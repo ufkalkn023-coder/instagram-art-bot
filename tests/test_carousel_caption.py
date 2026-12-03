@@ -98,3 +98,75 @@ def test_adaptive_featured_works_numbering_matches_exact_final_order(featured_co
     ]
     assert f"{featured_count + 1}." not in caption
     assert cover["title"] not in caption
+
+
+def test_format_carousel_caption_bundle_builds_ordered_full_credits_without_em_dashes():
+    from src.carousel_copy import CarouselCopyBundle
+
+    artworks = [
+        {
+            "artist": "Berthe Morisot",
+            "title": "The Cradle",
+            "year": "1872",
+            "medium": "Oil on canvas",
+            "museum": "Musee d'Orsay",
+        },
+        {
+            "artist": "Mary Cassatt",
+            "title": "The Child's Bath",
+            "year": "1893",
+            "medium": "Oil on canvas",
+            "museum": "Art Institute of Chicago",
+        },
+    ]
+    bundle = CarouselCopyBundle(
+        cover_headline="Quiet Gestures in Domestic Light",
+        opening_hook="Two 19th-century interiors shaped by close observation.",
+        narrative_paragraph=(
+            "Both painters focus on quiet domestic gesture, framing figures in soft daylight "
+            "with restrained oil brushwork."
+        ),
+        closing_question="Which composition feels quieter to you?",
+        hashtags=["#ArtHistory", "#MuseumArt", "#OilPainting"],
+        seo_keywords=["oil on canvas", "museum painting"],
+    )
+
+    caption = format_carousel_caption(bundle, artworks)
+
+    assert "\u2014" not in caption
+    assert caption.startswith("Two 19th-century interiors shaped by close observation.")
+    assert "1. Berthe Morisot, The Cradle, 1872, Oil on canvas, Musee d'Orsay" in caption
+    assert "2. Mary Cassatt, The Child's Bath, 1893, Oil on canvas, Art Institute of Chicago" in caption
+    assert "Which composition feels quieter to you?" in caption
+    assert caption.endswith("#ArtHistory #MuseumArt #OilPainting")
+    assert len(caption) <= 2200
+
+
+def test_format_carousel_caption_bundle_enforces_2200_char_limit():
+    from src.carousel_copy import CarouselCopyBundle
+
+    artworks = [
+        {
+            "artist": f"Artist {idx}",
+            "title": f"Long Gallery Study {idx}",
+            "year": str(1800 + idx),
+            "medium": "Oil on canvas",
+            "museum": "Art Institute of Chicago",
+        }
+        for idx in range(1, 9)
+    ]
+    bundle = CarouselCopyBundle(
+        cover_headline="Studies in Quiet Interior Light",
+        opening_hook="Eight museum paintings examining interior shadow.",
+        narrative_paragraph=("A calm study of painted light across gallery walls. " * 60).strip(),
+        closing_question="Which work stands out?",
+        hashtags=["#ArtHistory", "#MuseumArt", "#FineArt"],
+        seo_keywords=["museum painting"],
+    )
+
+    caption = format_carousel_caption(bundle, artworks)
+    assert len(caption) <= 2200
+    assert "1. Artist 1, Long Gallery Study 1, 1801, Oil on canvas, Art Institute of Chicago" in caption
+    assert "8. Artist 8, Long Gallery Study 8, 1808, Oil on canvas, Art Institute of Chicago" in caption
+    assert "\u2014" not in caption
+
