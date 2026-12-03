@@ -1,0 +1,382 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-11-25",
+  "shards": {
+    "remotion-and-rendering": "knowledge/experiences/remotion-and-rendering.json",
+    "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
+    "workflow-and-agents": "knowledge/experiences/workflow-and-agents.json"
+  },
+  "entries": [
+    {
+      "id": "EXP-REM-001",
+      "shard": "remotion-and-rendering",
+      "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
+      "project": "artfolio-reels-v3",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "bt709",
+        "h264",
+        "silent-first",
+        "afm-retired"
+      ],
+      "file_paths": [
+        "src/v3/v3-render.ts",
+        "src/v3/design-tokens.json",
+        "src/v3/technical-qa.ts",
+        "src/v4/render/V4Root.tsx",
+        "scripts/v4-produce.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-002",
+      "shard": "remotion-and-rendering",
+      "title": "Eliminate museum calibration bars and outer frame leaks via ArtworkIntelligenceEngine",
+      "project": "artfolio-reels-v3",
+      "category": "rendering-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "artwork-intelligence",
+        "calibration-bar",
+        "frame-leak",
+        "met_41468",
+        "met_435867"
+      ],
+      "file_paths": [
+        "src/v3/artwork-intelligence.ts",
+        "scripts/v3-produce.ts",
+        "src/v3/V3Root.tsx",
+        "src/doc/pilots/pilot3-time-machines.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-003",
+      "shard": "remotion-and-rendering",
+      "title": "Fix 19px mobile labels, system font drift, and mid-word breaks with self-hosted fonts, pretext, and APCA",
+      "project": "artfolio-reels-v3",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "typography",
+        "pretext",
+        "apca-w3",
+        "fontsource",
+        "26px"
+      ],
+      "file_paths": [
+        "package.json",
+        "src/v3/design-tokens.json",
+        "scripts/v3-generate-reports.ts",
+        "scripts/v3-build-studio-ui.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-004",
+      "shard": "remotion-and-rendering",
+      "title": "Await Reel render lifecycle and reuse V3StudioSession with M2 Air 16GB concurrency profiles",
+      "project": "artfolio-reels-v3",
+      "category": "performance-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "rspack",
+        "concurrency",
+        "m2-air",
+        "session-reuse"
+      ],
+      "file_paths": [
+        "src/v3/v3-render.ts",
+        "src/v3/design-tokens.json",
+        "scripts/v3-produce.ts",
+        "scripts/v3-generate-reports.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-005",
+      "shard": "remotion-and-rendering",
+      "title": "VisualCritic base-score inflation (95-99/100) masked Documentary V3 visual defects",
+      "project": "artfolio-reels-v3",
+      "category": "failed-approach",
+      "status": "PARTIAL",
+      "tags": [
+        "visual-critic",
+        "documentary",
+        "audit",
+        "powerpoint-anti-pattern",
+        "v4"
+      ],
+      "file_paths": [
+        "src/v3/visual-critic.ts",
+        "src/doc/DocSceneRenderer.tsx",
+        "src/doc/components/DocChrome.tsx",
+        "src/doc/components/DocVisuals.tsx",
+        "src/doc/DocComposition.tsx",
+        "docs/v4/DOCUMENTARY_VISUAL_AUDIT.md"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-006",
+      "shard": "remotion-and-rendering",
+      "title": "Harden Gemini Reel planner payloads, timeouts, overlong titles, and rejected motion-only cache",
+      "project": "artfolio-reels",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "planner",
+        "timeout",
+        "payload",
+        "cache-refresh"
+      ],
+      "file_paths": [
+        "scripts/plan.ts",
+        "scripts/reel.ts",
+        "scripts/reels-batch.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-007",
+      "shard": "remotion-and-rendering",
+      "title": "Legacy mandatory AFM production audio requirement (Retired)",
+      "project": "artfolio-reels",
+      "category": "regression-rule",
+      "status": "OBSOLETE",
+      "tags": [
+        "afm",
+        "audio",
+        "obsolete",
+        "retired"
+      ],
+      "file_paths": [
+        "scripts/render-reel.ts",
+        "scripts/package-release.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": "EXP-REM-001"
+    },
+    {
+      "id": "EXP-BOT-001",
+      "shard": "artbot-and-publishing",
+      "title": "Use stable museum searches for prepared Feed public-domain rights",
+      "project": "instagram-art-bot-push",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "museum-api",
+        "rights",
+        "prepared-feed",
+        "public-domain"
+      ],
+      "file_paths": [
+        "src/museum_api.py",
+        "src/feed_queue.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-002",
+      "shard": "artbot-and-publishing",
+      "title": "Enforce explicit Gemini opt-in, strict JSON Schema, and redacted rejection diagnostics",
+      "project": "instagram-art-bot-push",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "json-schema",
+        "opt-in",
+        "redaction",
+        "editorial"
+      ],
+      "file_paths": [
+        "src/automatic_editorial_copy.py",
+        "tests/test_automatic_editorial.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-003",
+      "shard": "artbot-and-publishing",
+      "title": "Enforce carousel fact provenance, uncropped mobile layout, and full-description documented pairing",
+      "project": "instagram-art-bot-push",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "carousel",
+        "fact-provenance",
+        "mobile-layout",
+        "documented-pairs"
+      ],
+      "file_paths": [
+        "src/carousel_design.py",
+        "src/carousel_delivery.py",
+        "tests/test_carousel_delivery.py",
+        "docs/CAROUSEL-REFINEMENT.md",
+        "scripts/preview_carousel_cached.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-004",
+      "shard": "artbot-and-publishing",
+      "title": "Monthly calendar scheduling, zero-repeat cross-month reuse ledger, and delayed Feed schedule fix",
+      "project": "instagram-art-bot-push",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "scheduling",
+        "reuse-ledger",
+        "calendar",
+        "feed-cadence"
+      ],
+      "file_paths": [
+        "src/monthly_planner.py",
+        "src/carousel_delivery.py",
+        "src/feed_cadence.py",
+        "src/feed_calendar.py",
+        "src/feed_schedule.py",
+        "tests/test_feed_schedule_delay.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-005",
+      "shard": "artbot-and-publishing",
+      "title": "Production publishing safety: read-only dry-run, authorization fence, Insights isolation, and Python 3.10 timestamps",
+      "project": "instagram-art-bot-push",
+      "category": "regression-rule",
+      "status": "VERIFIED",
+      "tags": [
+        "safety",
+        "dry-run",
+        "insights",
+        "authorization",
+        "python-3.10"
+      ],
+      "file_paths": [
+        ".github/workflows/instagram_bot.yml",
+        "src/feed_schedule.py",
+        "src/carousel_delivery.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-006",
+      "shard": "artbot-and-publishing",
+      "title": "Deliver reviewed Artfolio stories in prepared Feed with fail-closed carousel adapter boundary",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "adapter",
+        "fail-closed",
+        "prepared-feed",
+        "stories"
+      ],
+      "file_paths": [
+        "src/carousel_production_adapter.py",
+        "src/carousel_delivery.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-001",
+      "shard": "workflow-and-agents",
+      "title": "Enforce 5-repo/worktree topology to prevent wrong-directory and concurrent-edit collisions",
+      "project": "artfolio-workspace",
+      "category": "parallel-execution-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "worktree",
+        "topology",
+        "parallel-agents",
+        "workspace"
+      ],
+      "file_paths": [
+        "knowledge/project-map.json"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-002",
+      "shard": "workflow-and-agents",
+      "title": "Pin Remotion 4.0.515 exactly and avoid unnecessary dependency installs",
+      "project": "artfolio-reels-v3",
+      "category": "dependency-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "version-pinning",
+        "4.0.515",
+        "dependencies"
+      ],
+      "file_paths": [
+        "package.json",
+        "docs/v3/DEPENDENCY_REGISTRY.md"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-003",
+      "shard": "workflow-and-agents",
+      "title": "Use progressive disclosure, compacting checkpoints, and subagent proposal isolation",
+      "project": "artfolio-workspace",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "progressive-disclosure",
+        "checkpoints",
+        "proposals",
+        "context-engineering"
+      ],
+      "file_paths": [
+        "knowledge/index.json",
+        "knowledge/preferences.json",
+        "knowledge/checkpoints/.gitkeep",
+        "knowledge/proposals/.gitkeep",
+        "references/schema.md"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-004",
+      "shard": "workflow-and-agents",
+      "title": "Prevent .agents/skills/ drift across Artfolio repos and worktrees via centralized symlinks",
+      "project": "artfolio-workspace",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "skills",
+        "symlinks",
+        "drift-prevention",
+        "multi-repo"
+      ],
+      "file_paths": [
+        "knowledge/project-map.json"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    }
+  ]
+}

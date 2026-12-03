@@ -1,0 +1,443 @@
+{
+  "schema_version": "1.0",
+  "shard": "remotion-and-rendering",
+  "records": [
+    {
+      "id": "EXP-REM-001",
+      "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-reels-v3",
+      "component": "v3-render / V4Root",
+      "file_paths": [
+        "src/v3/v3-render.ts",
+        "src/v3/design-tokens.json",
+        "src/v3/technical-qa.ts",
+        "src/v4/render/V4Root.tsx",
+        "scripts/v4-produce.ts"
+      ],
+      "task_type": "architecture",
+      "category": "architecture-decision",
+      "symptoms": [
+        "Legacy V1/V2 pipelines failed or stalled when AFM music generation was unavailable or rejected",
+        "Color shifts occurred when renders omitted explicit bt709 color space metadata"
+      ],
+      "error_signature": "AFM audio track missing or non-bt709 H.264 output",
+      "root_cause": "V1/V2 coupled Reel completion to automated AFM audio tracks (commit 28a7824) and did not enforce silent-first bt709 yuv420p encoding across all render profiles.",
+      "failed_approaches": [
+        "Requiring AFM-generated audio tracks for every production Reel (superseded legacy commit 28a7824)"
+      ],
+      "verified_solution": "Render silent-by-default H.264 yuv420p MP4s at 1080x1920 @ 30fps with explicit colorSpace: 'bt709' and muted audio (--muted / audio: none), allowing manual music attachment in Instagram or post-production.",
+      "working_commands": [
+        "npm run typecheck && npm run lint && npm run v3:test",
+        "npx tsx scripts/v4-produce.ts"
+      ],
+      "preconditions": [
+        "Run inside /Users/ufuk/Developer/artfolio-reels-v3 with Node v24.11.1 and Remotion 4.0.515"
+      ],
+      "dependency_versions": {
+        "remotion": "4.0.515",
+        "@remotion/renderer": "4.0.515",
+        "node": "v24.11.1"
+      },
+      "verification_method": "Checked src/v3/design-tokens.json, docs/v3/RUNTIME_CAPABILITIES.md, docs/v3/TECHNICAL_QA_REPORT.md, and scripts/v4-produce.ts.",
+      "test_results": "TechnicalQA reports 1080x1920 @ 30fps h264/yuv420p bt709 Silent PASS across V3/V4 renders.",
+      "source_refs": [
+        "docs/v3/RUNTIME_CAPABILITIES.md",
+        "docs/v3/TECHNICAL_QA_REPORT.md",
+        "src/v3/design-tokens.json",
+        "scripts/v4-produce.ts"
+      ],
+      "preventive_control": "src/v4/schema.ts enforces colorSpace: z.literal('bt709') and TechnicalQA validates h264/yuv420p/bt709 silent output.",
+      "regression_test": "npm run v3:test",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "bt709",
+        "h264",
+        "silent-first",
+        "afm-retired"
+      ],
+      "related_ids": [
+        "EXP-REM-007",
+        "PREF-002",
+        "PREF-003"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-002",
+      "title": "Eliminate museum calibration bars and outer frame leaks via ArtworkIntelligenceEngine",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-reels-v3",
+      "component": "ArtworkIntelligenceEngine",
+      "file_paths": [
+        "src/v3/artwork-intelligence.ts",
+        "scripts/v3-produce.ts",
+        "src/v3/V3Root.tsx",
+        "src/doc/pilots/pilot3-time-machines.ts"
+      ],
+      "task_type": "bugfix",
+      "category": "rendering-lesson",
+      "symptoms": [
+        "met_41468 (Wu Zhen Fisherman) showed museum grayscale calibration bars in rendered frames",
+        "met_435867 (Paul Cezanne Bathers) leaked outer wooden picture frame borders into full-bleed motion shots"
+      ],
+      "error_signature": "Artifact leak: grayscale calibration strip or outer wooden frame visible inside safe artwork bounds",
+      "root_cause": "Raw museum JPEGs include archival calibration strips and physical frames; rendering them directly without border detection and derivative pre-trimming leaks non-artwork pixels.",
+      "failed_approaches": [
+        "Rendering raw public/reel-assets/*.jpg directly without deterministic border detection",
+        "Blind fixed-percentage center cropping that risked cutting off valid artwork edges"
+      ],
+      "verified_solution": "Run ArtworkIntelligenceEngine pre-analysis before Rspack snapshots public/, computing trimConfidence and only emitting cleaned derivatives into public/v3-derived/ when trimConfidence >= 0.65.",
+      "working_commands": [
+        "npx tsx scripts/v3-produce.ts",
+        "npm run v3:test"
+      ],
+      "preconditions": [
+        "Cleaned derivatives must be written to public/v3-derived/ before V3StudioSession bundles public/."
+      ],
+      "dependency_versions": {
+        "sharp": "^0.34.5",
+        "smartcrop": "^2.0.5",
+        "remotion": "4.0.515"
+      },
+      "verification_method": "Inspected src/v3/artwork-intelligence.ts, scripts/v3-produce.ts, and docs/v3/TECHNICAL_QA_REPORT.md.",
+      "test_results": "met_41468-v3.jpg and met_435867 derivatives pass TechnicalQA artifact-leak checks.",
+      "source_refs": [
+        "src/v3/artwork-intelligence.ts",
+        "scripts/v3-produce.ts",
+        "docs/v3/TECHNICAL_QA_REPORT.md"
+      ],
+      "preventive_control": "TechnicalQA includes deterministic artifact-leak verification and trimConfidence >= 0.65 gating.",
+      "regression_test": "npm run v3:test",
+      "confidence": 0.95,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "artwork-intelligence",
+        "calibration-bar",
+        "frame-leak",
+        "met_41468",
+        "met_435867"
+      ],
+      "related_ids": [
+        "EXP-REM-001"
+      ],
+      "occurrences": 2,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-003",
+      "title": "Fix 19px mobile labels, system font drift, and mid-word breaks with self-hosted fonts, pretext, and APCA",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-reels-v3",
+      "component": "editorial-typography",
+      "file_paths": [
+        "package.json",
+        "src/v3/design-tokens.json",
+        "scripts/v3-generate-reports.ts",
+        "scripts/v3-build-studio-ui.ts"
+      ],
+      "task_type": "bugfix",
+      "category": "design-lesson",
+      "symptoms": [
+        "Legacy 19px labels were illegible on mobile 1080x1920 playback",
+        "System font fallback caused cross-environment metric drift and mid-word/syllable breaks",
+        "Low-contrast overlays failed perceptual legibility over bright or dark artwork regions"
+      ],
+      "error_signature": "label < 26px or mid-word line wrap or APCA Lc below threshold",
+      "root_cause": "Unmeasured CSS wrapping with 19px labels and non-bundled fonts drifted between headless Chrome and design expectations.",
+      "failed_approaches": [
+        "Relying on 19px labels and unbundled system fonts",
+        "Using naive WCAG 2.x luminance ratios instead of perceptual APCA contrast"
+      ],
+      "verified_solution": "Bundle self-hosted @fontsource/* fonts (Source Serif 4, Newsreader, Source Sans 3, Inter), measure line breaks deterministically with @chenglou/pretext, enforce a 26px minimum label floor, and verify perceptual contrast with apca-w3.",
+      "working_commands": [
+        "npm run typecheck && npm run v3:test"
+      ],
+      "preconditions": [
+        "Self-hosted @fontsource packages must be installed and imported before text measurement."
+      ],
+      "dependency_versions": {
+        "@chenglou/pretext": "^1.0.0",
+        "apca-w3": "^0.1.9",
+        "@fontsource/source-serif-4": "^5.3.1",
+        "@fontsource/newsreader": "^5.3.0",
+        "@fontsource/source-sans-3": "^5.3.1",
+        "@fontsource/inter": "^5.3.0"
+      },
+      "verification_method": "Verified package.json dependencies, docs/v3/MIGRATION_GUIDE.md, and docs/v3/TECHNICAL_QA_REPORT.md (26px / Lc 94.4-97.4).",
+      "test_results": "met_435867 renders report 26px minimum label floor and APCA Lc 94.4-97.4 PASS with zero mid-word breaks.",
+      "source_refs": [
+        "package.json",
+        "docs/v3/MIGRATION_GUIDE.md",
+        "docs/v3/TECHNICAL_QA_REPORT.md",
+        "scripts/v3-generate-reports.ts"
+      ],
+      "preventive_control": "DESIGN_TOKENS.json v3.0.0 + TechnicalQA enforces label >= 26px and APCA contrast thresholds.",
+      "regression_test": "npm run v3:test",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "typography",
+        "pretext",
+        "apca-w3",
+        "fontsource",
+        "26px"
+      ],
+      "related_ids": [
+        "EXP-REM-001"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-004",
+      "title": "Await Reel render lifecycle and reuse V3StudioSession with M2 Air 16GB concurrency profiles",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-reels-v3",
+      "component": "render-session / performance",
+      "file_paths": [
+        "src/v3/v3-render.ts",
+        "src/v3/design-tokens.json",
+        "scripts/v3-produce.ts",
+        "scripts/v3-generate-reports.ts"
+      ],
+      "task_type": "performance",
+      "category": "performance-lesson",
+      "symptoms": [
+        "Unawaited render lifecycles exited or reported completion prematurely before MP4 flush",
+        "Re-bundling Rspack and spawning fresh Chrome per video added ~3-5s overhead per render",
+        "Unbounded concurrency on 16GB M2 Air caused memory/swap pressure during @remotion/three WebGL scenes"
+      ],
+      "error_signature": "Premature render exit or repeated 3-5s bundle overhead or swap pressure on 16GB M2 Air",
+      "root_cause": "Missing await on Remotion render lifecycle (fixed in 173cc20), per-video bundler invocation (fixed in de4150c), and lack of hardware-tiered concurrency profiles.",
+      "failed_approaches": [
+        "Calling renderMedia without awaiting the full lifecycle",
+        "Creating a new Rspack bundle and Chrome browser instance for every video in a batch"
+      ],
+      "verified_solution": "Await the complete render lifecycle (173cc20), reuse a single V3StudioSession (0.78s one-time Rspack bundle + shared headless Chrome, de4150c), and cap concurrency at 3 for draft/standard and 2 for premium/experimental (@remotion/three) on MacBook Air M2 16GB.",
+      "working_commands": [
+        "npx tsx scripts/v3-produce.ts"
+      ],
+      "preconditions": [
+        "Apple MacBook Air M2 (16 GB Unified Memory, passive cooling)"
+      ],
+      "dependency_versions": {
+        "remotion": "4.0.515",
+        "@remotion/bundler": "4.0.515",
+        "@remotion/renderer": "4.0.515",
+        "@remotion/three": "4.0.515"
+      },
+      "verification_method": "Verified commits 173cc20 and de4150c, src/v3/design-tokens.json, and docs/v3/PERFORMANCE_BENCHMARKS.md.",
+      "test_results": "Recorded 0.78s one-time Rspack bundle and stable bounded RSS across M2 profile benchmarks.",
+      "source_refs": [
+        "commit:173cc20",
+        "commit:de4150c",
+        "docs/v3/PERFORMANCE_BENCHMARKS.md",
+        "src/v3/design-tokens.json"
+      ],
+      "preventive_control": "Hardware profiles in src/v3/design-tokens.json lock concurrency=3 (draft/standard) and concurrency=2 (premium/experimental).",
+      "regression_test": "npm run v3:test",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "rspack",
+        "concurrency",
+        "m2-air",
+        "session-reuse"
+      ],
+      "related_ids": [
+        "PREF-015"
+      ],
+      "occurrences": 2,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-005",
+      "title": "VisualCritic base-score inflation (95-99/100) masked Documentary V3 visual defects",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-reels-v3",
+      "component": "VisualCritic / DocSceneRenderer",
+      "file_paths": [
+        "src/v3/visual-critic.ts",
+        "src/doc/DocSceneRenderer.tsx",
+        "src/doc/components/DocChrome.tsx",
+        "src/doc/components/DocVisuals.tsx",
+        "src/doc/DocComposition.tsx",
+        "docs/v4/DOCUMENTARY_VISUAL_AUDIT.md"
+      ],
+      "task_type": "qa-calibration",
+      "category": "failed-approach",
+      "symptoms": [
+        "VisualCritic awarded 95-99/100 scores to documentary renders despite severe visual flaws",
+        "Extracted 2s FFmpeg frames revealed muddy dark transitions, persistent DocTopBar chrome, locked DocSubtitleBand, 30-40% dead whitespace, PowerPoint-like DocAnimatedMap boxes with overlapping SVG labels, and single linear easeSinInOut camera motion"
+      ],
+      "error_signature": "VisualCritic score 95-99/100 while real FFmpeg frames fail editorial/cinematic inspection",
+      "root_cause": "src/v3/visual-critic.ts starts with high fixed base scores (cd=11.5, vc=12.0, md=12.6, ed=10.5; ~46.6 baseline + simple schema checks = 95-99/100) and never penalizes layout monotony, small artwork boxes, dead whitespace, or bypassed camera-engine.ts choreography.",
+      "failed_approaches": [
+        "Using self-scored VisualCritic rubrics as visual approval without inspecting extracted FFmpeg frames",
+        "Hardcoding DocTopBar + middle 895px box + locked DocSubtitleBand across all 10 Doc scene types"
+      ],
+      "verified_solution": "Treat TechnicalQA and self-scored VisualCritic as non-authoritative for aesthetics; audit real 2s FFmpeg frames (DOCUMENTARY_VISUAL_AUDIT.md) and redesign V4 documentary architecture around data-driven DocumentaryPlanner, real camera-engine.ts multi-shot choreography, and dynamic non-PowerPoint layouts.",
+      "working_commands": [
+        "ffmpeg -i output/documentaries/<file>.mp4 -vf fps=0.5 output/v4/audit-frames/every2s_%03d.jpg"
+      ],
+      "preconditions": [
+        "Rendered documentary MP4s available under output/documentaries/"
+      ],
+      "dependency_versions": {
+        "remotion": "4.0.515"
+      },
+      "verification_method": "Direct frame-by-frame audit documented in docs/v4/DOCUMENTARY_VISUAL_AUDIT.md against output/v4/audit-frames/pilot-{1,2,3}/.",
+      "test_results": "Audit confirmed 9 root defects across pilot-1, pilot-2, and pilot-3; V4 redesign in progress.",
+      "source_refs": [
+        "docs/v4/DOCUMENTARY_VISUAL_AUDIT.md",
+        "src/v3/visual-critic.ts",
+        "src/doc/DocSceneRenderer.tsx"
+      ],
+      "preventive_control": "PREF-009 & PREF-010: Never approve aesthetics without inspecting extracted FFmpeg frames or contact sheets.",
+      "regression_test": "Manual + FFmpeg frame inspection on V4 documentary pilots",
+      "confidence": 0.95,
+      "last_verified": "2026-11-25",
+      "status": "PARTIAL",
+      "tags": [
+        "visual-critic",
+        "documentary",
+        "audit",
+        "powerpoint-anti-pattern",
+        "v4"
+      ],
+      "related_ids": [
+        "PREF-007",
+        "PREF-008",
+        "PREF-009",
+        "PREF-010"
+      ],
+      "occurrences": 3,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-006",
+      "title": "Harden Gemini Reel planner payloads, timeouts, overlong titles, and rejected motion-only cache",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-reels",
+      "component": "gemini-reel-planner",
+      "file_paths": [
+        "scripts/plan.ts",
+        "scripts/reel.ts",
+        "scripts/reels-batch.ts"
+      ],
+      "task_type": "bugfix",
+      "category": "api-lesson",
+      "symptoms": [
+        "Large artwork images caused Gemini planner payload failures",
+        "120s planner timeouts aborted slower Gemini responses",
+        "Overlong handoff titles broke layout/handoff validation",
+        "Rejected motion-only cached plans were reused instead of refreshed"
+      ],
+      "error_signature": "Gemini planner payload error, 120s timeout, title overflow, or stale motion-only cache hit",
+      "root_cause": "Unbounded image bytes sent to Gemini (4837593), tight planner timeout (4d79e1a), unguarded handoff title length (07fc4b4), and cache hits not invalidating rejected motion-only plans (540d97e).",
+      "failed_approaches": [
+        "Sending full-resolution museum images directly to Gemini planner",
+        "Serving cached plans without checking prior motion-only rejection status"
+      ],
+      "verified_solution": "Bound Gemini planner image payloads (4837593), allow slower Gemini planner responses with stage telemetry (4d79e1a, 1ef2c53), normalize/handle overlong handoff titles (07fc4b4), and refresh rejected motion-only cached plans (540d97e).",
+      "working_commands": [
+        "npm run typecheck"
+      ],
+      "preconditions": [
+        "Gemini planner enabled in artfolio-reels / artfolio-reels-v3"
+      ],
+      "dependency_versions": {
+        "node": "v24.11.1",
+        "remotion": "4.0.515"
+      },
+      "verification_method": "Verified git commits 4837593, 4d79e1a, 07fc4b4, 540d97e, and 1ef2c53 in artfolio-reels history.",
+      "test_results": "Tagged stable milestones: stable-title-handoff, stable-planner-yield-timeout, stable-motion-cache-refresh, stable-planner-stage-telemetry.",
+      "source_refs": [
+        "commit:4837593",
+        "commit:4d79e1a",
+        "commit:07fc4b4",
+        "commit:540d97e",
+        "commit:1ef2c53"
+      ],
+      "preventive_control": "Stage telemetry + bounded image preprocessing + cache rejection check before reusing cached plans.",
+      "regression_test": "npm run typecheck",
+      "confidence": 0.95,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "planner",
+        "timeout",
+        "payload",
+        "cache-refresh"
+      ],
+      "related_ids": [
+        "EXP-BOT-002"
+      ],
+      "occurrences": 4,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-007",
+      "title": "Legacy mandatory AFM production audio requirement (Retired)",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-reels",
+      "component": "production-audio",
+      "file_paths": [
+        "scripts/render-reel.ts",
+        "scripts/package-release.ts"
+      ],
+      "task_type": "architecture",
+      "category": "regression-rule",
+      "symptoms": [
+        "Production Reel packaging rejected silent MP4s and required AFM-generated audio tracks"
+      ],
+      "error_signature": "Production audio required (AFM track missing)",
+      "root_cause": "Commit 28a7824 enforced mandatory AFM audio for V1/V2 production Reels prior to the user's decision to retire AFM and add music manually.",
+      "failed_approaches": [
+        "Requiring automated AFM music tracks for every Reel render"
+      ],
+      "verified_solution": "Obsoleted by silent-first bt709 H.264 MP4 architecture (EXP-REM-001) and user preferences PREF-002 and PREF-003.",
+      "working_commands": [],
+      "preconditions": [
+        "Historical reference only; do not re-enable."
+      ],
+      "dependency_versions": {
+        "remotion": "4.0.515"
+      },
+      "verification_method": "Verified commit 28a7824 and user preferences PREF-002 / PREF-003.",
+      "test_results": "Retired in V3/V4 silent-first pipeline.",
+      "source_refs": [
+        "commit:28a7824",
+        "docs/v3/RUNTIME_CAPABILITIES.md"
+      ],
+      "preventive_control": "PREF-002 (AFM will NOT be used) and PREF-003 (silent-first MP4s by default).",
+      "regression_test": "EXP-REM-001",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "OBSOLETE",
+      "tags": [
+        "afm",
+        "audio",
+        "obsolete",
+        "retired"
+      ],
+      "related_ids": [
+        "EXP-REM-001",
+        "PREF-002",
+        "PREF-003"
+      ],
+      "occurrences": 1,
+      "superseded_by": "EXP-REM-001"
+    }
+  ]
+}

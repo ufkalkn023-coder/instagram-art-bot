@@ -1,0 +1,4 @@
+interface:
+  display_name: "Artfolio Remotion Director"
+  short_description: "Art Bot tasarımlarından müziksiz Reel üretimi"
+  default_prompt: "$artfolio-remotion-director ile bu Art Bot tasarımını kayıtlı odağı koruyan İngilizce bir Reel olarak hazırla."

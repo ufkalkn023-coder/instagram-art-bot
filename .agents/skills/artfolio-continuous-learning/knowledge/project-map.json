@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-11-25",
+  "hardware_profile": {
+    "device": "Apple MacBook Air M2",
+    "memory": "16 GB Unified Memory",
+    "cooling": "passive cooling / fanless",
+    "operational_constraints": [
+      "Keep Remotion render concurrency bounded (3 for draft/standard, 2 for premium/experimental with @remotion/three) to prevent swap pressure.",
+      "Reuse V3StudioSession (single Rspack bundle + shared headless Chrome) across batch renders."
+    ]
+  },
+  "ufukos_boundary": {
+    "ufukos_path": "/Users/ufuk/Documents/UfukOS",
+    "ufukos_role": "Strategic, personal, and cross-project long-term memory.",
+    "artfolio_continuous_learning_role": "Fast, indexed Artfolio engineering memory, verified fixes, architectural lessons, and regression prevention.",
+    "boundary_rule": "Never duplicate raw codebase bug logs into UfukOS and never store personal/strategic non-Artfolio notes in artfolio-continuous-learning."
+  },
+  "repositories": [
+    {
+      "id": "instagram-art-bot-push",
+      "path": "/Users/ufuk/Developer/instagram-art-bot-push",
+      "git_role": "primary repo",
+      "default_branch": "main",
+      "active_branch": "codex/insights-measurement-reliability",
+      "purpose": "Primary Artfolio Python automation, Feed/Carousel publishing, museum ingestion, Insights collection, and centralized .agents/skills/ source of truth.",
+      "runtime": "Python 3.13.5",
+      "test_command": "pytest",
+      "safe_edit_policy": "Primary Antigravity workspace for Python bot, publishing workflows, and centralized skills. Never wire unapproved experimental Reels formats to live schedules."
+    },
+    {
+      "id": "artfolio-reels",
+      "path": "/Users/ufuk/Developer/artfolio-reels",
+      "git_role": "primary Remotion repo",
+      "default_branch": "main",
+      "active_branch": "main",
+      "purpose": "Mainline Remotion V1/V2 Reels repository.",
+      "runtime": "Node v24.11.1 / npm",
+      "test_command": "npm run typecheck",
+      "safe_edit_policy": "Stable mainline Remotion checkout. Do not develop V3/V4 documentary features here; use artfolio-reels-v3 worktree."
+    },
+    {
+      "id": "artfolio-reels-v3",
+      "path": "/Users/ufuk/Developer/artfolio-reels-v3",
+      "git_role": "git worktree of artfolio-reels",
+      "default_branch": "main",
+      "active_branch": "feat/artfolio-reels-v3",
+      "purpose": "Primary V3/V4 documentary and Remotion studio development directory.",
+      "runtime": "Node v24.11.1 / npm (Remotion 4.0.515)",
+      "test_command": "npm run typecheck && npm run lint && npm run v3:test",
+      "safe_edit_policy": "Active V3/V4 documentary studio. Coordinate concurrent edits on shared src/v3/ or src/doc/ files; keep exact Remotion 4.0.515 pinning."
+    },
+    {
+      "id": "instagram-art-bot-v3",
+      "path": "/Users/ufuk/Developer/instagram-art-bot-v3",
+      "git_role": "git worktree of instagram-art-bot-push",
+      "default_branch": "main",
+      "active_branch": "feat/artfolio-v3-studio",
+      "purpose": "V3 Studio integration worktree for Art Bot handoffs and studio tooling.",
+      "runtime": "Python 3.13.5",
+      "test_command": "pytest",
+      "safe_edit_policy": "Isolated feature worktree. Do not edit .agents/skills/ independently if symlinked; keep V3 handoff experiments isolated from live automation."
+    },
+    {
+      "id": "instagram-art-bot-astra-pilot",
+      "path": "/Users/ufuk/Developer/instagram-art-bot-astra-pilot",
+      "git_role": "git worktree of instagram-art-bot-push",
+      "default_branch": "main",
+      "active_branch": "feat/artfolio-astra-pilot",
+      "purpose": "Astra pilot worktree for experimental editorial/visual pilots.",
+      "runtime": "Python 3.13.5",
+      "test_command": "pytest",
+      "safe_edit_policy": "Experimental pilot worktree. Changes must be reviewed before merging to main or enabling in production workflows."
+    }
+  ]
+}

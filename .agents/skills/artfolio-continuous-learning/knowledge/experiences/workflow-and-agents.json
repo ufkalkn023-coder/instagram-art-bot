@@ -1,0 +1,228 @@
+{
+  "schema_version": "1.0",
+  "shard": "workflow-and-agents",
+  "records": [
+    {
+      "id": "EXP-AGT-001",
+      "title": "Enforce 5-repo/worktree topology to prevent wrong-directory and concurrent-edit collisions",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-workspace",
+      "component": "git-worktrees",
+      "file_paths": [
+        "knowledge/project-map.json"
+      ],
+      "task_type": "workflow",
+      "category": "parallel-execution-lesson",
+      "symptoms": [
+        "Agents risked editing V3/V4 Remotion code in artfolio-reels (main) instead of artfolio-reels-v3",
+        "Parallel agents editing the same files in a single checkout caused merge/overwrite conflicts"
+      ],
+      "error_signature": "Edits landed on wrong branch/checkout or collided across parallel subagents",
+      "root_cause": "Artfolio spans 2 primary repos and 3 active git worktrees (instagram-art-bot-push, artfolio-reels, artfolio-reels-v3, instagram-art-bot-v3, instagram-art-bot-astra-pilot).",
+      "failed_approaches": [
+        "Assuming a single repository root for both Python Art Bot and Remotion V3/V4",
+        "Assigning overlapping file ownership to parallel subagents"
+      ],
+      "verified_solution": "Consult knowledge/project-map.json before editing: use instagram-art-bot-push for Python Art Bot/skills, artfolio-reels-v3 for V3/V4 documentaries, and assign strictly disjoint owned files to parallel subagents.",
+      "working_commands": [
+        "git -C /Users/ufuk/Developer/instagram-art-bot-push branch --show-current",
+        "git -C /Users/ufuk/Developer/artfolio-reels-v3 branch --show-current"
+      ],
+      "preconditions": [
+        "All 5 checkouts present under /Users/ufuk/Developer/"
+      ],
+      "dependency_versions": {
+        "python": "3.13.5",
+        "node": "v24.11.1"
+      },
+      "verification_method": "Verified active branches and directory layout across all 5 Artfolio checkouts.",
+      "test_results": "All 5 paths and active branches confirmed via git branch --show-current.",
+      "source_refs": [
+        "knowledge/project-map.json"
+      ],
+      "preventive_control": "PREF-012, PREF-013, and explicit owned-file boundaries per subagent.",
+      "regression_test": "Verify pwd and git branch before edits",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "worktree",
+        "topology",
+        "parallel-agents",
+        "workspace"
+      ],
+      "related_ids": [
+        "PREF-012",
+        "PREF-013",
+        "PREF-014"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-002",
+      "title": "Pin Remotion 4.0.515 exactly and avoid unnecessary dependency installs",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-reels-v3",
+      "component": "dependency-management",
+      "file_paths": [
+        "package.json",
+        "docs/v3/DEPENDENCY_REGISTRY.md"
+      ],
+      "task_type": "workflow",
+      "category": "dependency-lesson",
+      "symptoms": [
+        "Mismatched @remotion/* package versions break bundler/renderer compatibility",
+        "Unnecessary npm installs waste time and risk breaking pinned studio/renderer contracts"
+      ],
+      "error_signature": "Remotion version mismatch between remotion, @remotion/bundler, @remotion/cli, and @remotion/renderer",
+      "root_cause": "Remotion packages require exact lockstep versions (4.0.515) across core, bundler, cli, renderer, layout-utils, shapes, three, transitions, and eslint-config-flat.",
+      "failed_approaches": [
+        "Using caret (^) ranges on @remotion/* packages or running ad-hoc npm install upgrades"
+      ],
+      "verified_solution": "Keep all remotion and @remotion/* packages pinned to exact 4.0.515 (no caret) as documented in docs/v3/DEPENDENCY_REGISTRY.md, and avoid installing redundant dependencies.",
+      "working_commands": [
+        "npm run typecheck && npm run lint && npm run v3:test"
+      ],
+      "preconditions": [
+        "Run in /Users/ufuk/Developer/artfolio-reels-v3"
+      ],
+      "dependency_versions": {
+        "remotion": "4.0.515",
+        "react": "19.2.3",
+        "typescript": "5.9.3"
+      },
+      "verification_method": "Verified package.json and docs/v3/DEPENDENCY_REGISTRY.md in artfolio-reels-v3.",
+      "test_results": "All @remotion/* packages confirmed pinned to exact 4.0.515.",
+      "source_refs": [
+        "package.json",
+        "docs/v3/DEPENDENCY_REGISTRY.md"
+      ],
+      "preventive_control": "Exact version pinning in package.json without ^ or ~ on remotion packages.",
+      "regression_test": "npm run typecheck",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "version-pinning",
+        "4.0.515",
+        "dependencies"
+      ],
+      "related_ids": [
+        "PREF-015"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-003",
+      "title": "Use progressive disclosure, compacting checkpoints, and subagent proposal isolation",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-workspace",
+      "component": "artfolio-continuous-learning",
+      "file_paths": [
+        "knowledge/index.json",
+        "knowledge/preferences.json",
+        "knowledge/checkpoints/.gitkeep",
+        "knowledge/proposals/.gitkeep",
+        "references/schema.md"
+      ],
+      "task_type": "workflow",
+      "category": "proven-workflow",
+      "symptoms": [
+        "Loading every full experience shard at session start bloats agent context",
+        "Long sessions lose state during compaction without structured checkpoints",
+        "Parallel subagents mutating shared experience JSON files cause race conditions"
+      ],
+      "error_signature": "Context bloat, compaction amnesia, or concurrent JSON write corruption",
+      "root_cause": "Unindexed flat memory files force full reads and lack concurrency isolation.",
+      "failed_approaches": [
+        "Stuffing all historical experiences into AGENTS.md or SKILL.md",
+        "Allowing multiple parallel subagents to write directly to the same shard JSON"
+      ],
+      "verified_solution": "Load only knowledge/preferences.json and knowledge/index.json first (progressive disclosure), fetch only matching shard records, write session handoffs to knowledge/checkpoints/, and isolate subagent candidate learnings to knowledge/proposals/ before promotion.",
+      "working_commands": [],
+      "preconditions": [
+        "Knowledge base initialized under .agents/skills/artfolio-continuous-learning/"
+      ],
+      "dependency_versions": {},
+      "verification_method": "Verified schema and directory isolation in references/schema.md.",
+      "test_results": "Schema, index parity, and isolation directories established.",
+      "source_refs": [
+        "references/schema.md",
+        "knowledge/index.json"
+      ],
+      "preventive_control": "Progressive disclosure + proposal isolation + index parity checks.",
+      "regression_test": "Validate index.json parity against shard files",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "progressive-disclosure",
+        "checkpoints",
+        "proposals",
+        "context-engineering"
+      ],
+      "related_ids": [
+        "PREF-014",
+        "PREF-015",
+        "PREF-016"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-004",
+      "title": "Prevent .agents/skills/ drift across Artfolio repos and worktrees via centralized symlinks",
+      "recorded_at": "2026-11-25",
+      "project": "artfolio-workspace",
+      "component": "skill-synchronization",
+      "file_paths": [
+        "knowledge/project-map.json"
+      ],
+      "task_type": "workflow",
+      "category": "architecture-decision",
+      "symptoms": [
+        "artfolio-reels only had 1 skill while instagram-art-bot-push, instagram-art-bot-v3, and artfolio-reels-v3 had 8-9 skills",
+        "Copied skill folders diverged silently across worktrees when updated in one repo only"
+      ],
+      "error_signature": "Stale or missing skills across sibling Artfolio repos/worktrees",
+      "root_cause": "Duplicating .agents/skills/ directories instead of maintaining a single source of truth in instagram-art-bot-push.",
+      "failed_approaches": [
+        "Manually copying skill directories between 5 repositories"
+      ],
+      "verified_solution": "Treat /Users/ufuk/Developer/instagram-art-bot-push/.agents/skills/ as the canonical source of truth and symlink shared skills into sibling repos/worktrees so knowledge updates propagate immediately without drift.",
+      "working_commands": [
+        "ls -la /Users/ufuk/Developer/instagram-art-bot-push/.agents/skills/"
+      ],
+      "preconditions": [
+        "Canonical skills directory in /Users/ufuk/Developer/instagram-art-bot-push/.agents/skills/"
+      ],
+      "dependency_versions": {},
+      "verification_method": "Inspected .agents/skills/ across instagram-art-bot-push, artfolio-reels, artfolio-reels-v3, and instagram-art-bot-v3.",
+      "test_results": "Confirmed skill count discrepancy (1 skill in artfolio-reels vs 8-9 in sibling repos) motivating centralized symlink sync.",
+      "source_refs": [
+        "knowledge/project-map.json"
+      ],
+      "preventive_control": "Single canonical skill directory in instagram-art-bot-push with symlinked distribution.",
+      "regression_test": "Verify symlinks point to instagram-art-bot-push/.agents/skills/",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "skills",
+        "symlinks",
+        "drift-prevention",
+        "multi-repo"
+      ],
+      "related_ids": [
+        "EXP-AGT-001",
+        "PREF-012",
+        "PREF-016"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    }
+  ]
+}
