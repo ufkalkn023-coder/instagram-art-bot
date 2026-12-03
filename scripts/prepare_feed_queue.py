@@ -77,26 +77,14 @@ def run(argv: list[str] | None = None) -> int:
     modes.add_argument("--status", action="store_true", help="Read the manifest only")
     modes.add_argument("--check-refill", action="store_true", help="Read-only R2 queue and exact-SHA schedule gate")
     modes.add_argument("--refill", action="store_true", help="Prepare only an empty, exhausted or expired R2 batch")
-    modes.add_argument('--check-editorial', action='store_true', help='Read-only approval and format readiness; never builds a queue')
-    parser.add_argument('--content-mode', choices=('automatic', 'editorial', 'legacy'),
-                        help='Default: reviewed editorial stock; scheduled Feed can generate on demand')
-    parser.add_argument('--editorial-workspace', type=Path, help='Select reviewed v2 projects from this local workspace')
+    parser.add_argument('--content-mode', choices=('automatic', 'legacy'),
+                        help='Default: automatic editorial generation; legacy skips editorial rendering')
     parser.add_argument("--early", action="store_true", help="Keep fresh READY entries and add three packages when at most two remain")
     parser.add_argument("--expected-sha", default=os.environ.get('GITHUB_SHA'))
     parser.add_argument("--github-output", action="store_true", help="Emit the read-only refill gate to GITHUB_OUTPUT")
     parser.add_argument("--r2", action="store_true", help="Explicitly install the prepared batch into private state R2")
     parser.add_argument("--skip-keychain", action="store_true", help="Use existing environment credentials instead")
-    parser.add_argument("--story-project", action="append", type=Path, default=[],
-                        help="Reviewed story project for the next matching single/carousel slot (repeatable)")
     args = parser.parse_args(argv)
-    if args.editorial_workspace and args.story_project:
-        parser.error('Select an editorial workspace or explicit story projects')
-    if args.editorial_workspace and args.status:
-        parser.error('--editorial-workspace cannot be used with --status')
-    if args.check_editorial and (args.r2 or not (args.editorial_workspace or args.story_project)):
-        parser.error('--check-editorial requires local project input and cannot use --r2')
-    if args.story_project and (args.status or args.check_refill or args.refill):
-        parser.error("--story-project cannot be used with status or refill modes")
     conditional = args.refill or args.check_refill
     if args.early and (not conditional or args.target != 3):
         parser.error("--early requires refill/check-refill mode with target3")
@@ -108,11 +96,7 @@ def run(argv: list[str] | None = None) -> int:
     queue = PreparedFeedQueue(args.directory)
     original_policy = os.environ.get(RIGHTS_POLICY_ENV)
     try:
-        content_mode = resolve_content_mode(args.content_mode or os.environ.get('ARTFOLIO_FEED_CONTENT_MODE', 'editorial'))
-        if args.editorial_workspace and content_mode != 'editorial' or args.check_editorial and content_mode != 'editorial':
-            raise ValueError('Editorial workspace checks require editorial content mode')
-        if content_mode == 'editorial' and not (args.status or conditional or args.editorial_workspace or args.story_project):
-            raise RuntimeError('EDITORIAL_REVIEW_REQUIRED: supply --editorial-workspace or reviewed --story-project inputs')
+        content_mode = resolve_content_mode(args.content_mode or os.environ.get('ARTFOLIO_FEED_CONTENT_MODE', 'automatic'))
         if args.r2 and not args.status and not args.skip_keychain:
             raise ValueError("R2 installation requires explicitly supplied state-writer credentials; use --skip-keychain")
         remote = R2PreparedFeedQueue(args.directory / '.remote-read') if args.r2 else None
@@ -121,27 +105,12 @@ def run(argv: list[str] | None = None) -> int:
                 and decision['reason'] in {'EMPTY', 'EXHAUSTED', 'EXPIRED', 'READY_PRESENT', 'LOW_STOCK'}):
             packages = remote._read_manifest()[0]['packages']
             eligible = [item for item in packages if item['state'] == 'READY'
-                        and item['content'].get('content_kind') == 'story'
-                        and item['content'].get('story_delivery', {}).get('schema_version')
-                        in {'artfolio-story-delivery-v2', 'artfolio-story-delivery-v3'}]
+                        and item['content'].get('content_kind', 'legacy') == 'legacy'
+                        and item['content'].get('publication_format') == 'carousel']
             decision = {**decision, 'refill_needed': False,
-                        'reason': 'EDITORIAL_STOCK_PRESENT' if eligible else 'ON_DEMAND_GENERATION_AVAILABLE',
-                        'editorial_ready_count': len(eligible), 'requires_editorial_review': False,
-                        'on_demand_generation': True, 'legacy_stock_preserved': True}
-        if (decision is not None and content_mode == 'editorial'
-                and decision['reason'] in {'READY_PRESENT', 'LOW_STOCK'}):
-            packages = remote._read_manifest()[0]['packages']
-            ready = [item for item in packages if item['state'] == 'READY']
-            editorial_ready = [item for item in ready if item['content'].get('content_kind') == 'story'
-                               and item['content'].get('story_delivery', {}).get('schema_version') == 'artfolio-story-delivery-v2']
-            if len(editorial_ready) != len(ready):
-                decision = {**decision, 'refill_needed': False, 'reason': 'EDITORIAL_REVIEW_REQUIRED',
-                            'requires_editorial_review': True, 'editorial_ready_count': len(editorial_ready),
-                            'legacy_stock_preserved': True}
-        if (decision is not None and decision['refill_needed'] and content_mode == 'editorial'
-                and not (args.editorial_workspace or args.story_project)):
-            decision = {**decision, 'refill_needed': False, 'reason': 'EDITORIAL_REVIEW_REQUIRED',
-                        'requires_editorial_review': True}
+                        'reason': 'CAROUSEL_STOCK_PRESENT' if eligible else 'ON_DEMAND_GENERATION_AVAILABLE',
+                        'ready_carousel_count': len(eligible),
+                        'on_demand_generation': True}
         if decision is not None and (args.check_refill or not decision['refill_needed']):
             if args.github_output:
                 output = os.environ.get('GITHUB_OUTPUT')
@@ -152,7 +121,7 @@ def run(argv: list[str] | None = None) -> int:
             print(json.dumps(decision, indent=2))
             return 0
         if not args.status:
-            if content_mode != 'editorial' and not args.skip_keychain:
+            if not args.skip_keychain:
                 status = load_keychain_credentials(ENGAGEMENT_AUDIT_PROFILE)
                 if any(not status[name] for name in credential_variables(ENGAGEMENT_AUDIT_PROFILE)):
                     raise ValueError("Read-only engagement-audit credentials are incomplete")
@@ -160,8 +129,6 @@ def run(argv: list[str] | None = None) -> int:
             first_format = (decision['next_format'] if decision is not None else
                             main._resolve_production_mode(SimpleNamespace(mode="auto")).value
                             if args.first_format == "auto" else args.first_format)
-            if content_mode == 'editorial' or args.story_project or args.editorial_workspace:
-                raise RuntimeError('EDITORIAL_STORY_SUBSYSTEM_REMOVED')
             from src.feed_editorial import FeedPairPlanner
             from src.feed_variety import context_from_inventory, variety_enabled
             inventory = ()

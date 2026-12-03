@@ -3,6 +3,7 @@
 Delivery v3 records automated validation, never a human project approval. The
 legacy-named reviewed_* fields bind the validated generation and its exact bytes.
 """
+import shutil
 from pathlib import Path
 
 from src.carousel_themes import get_default_theme_registry
@@ -43,32 +44,39 @@ def _source(artwork: dict, snapshot: Path) -> SourceArtwork:
 
 
 def prepare_automatic_editorial(acquired: PreparedFeedContent, output: Path) -> PreparedFeedContent:
-    # A legacy carousel's separate cover is presentation, not another featured work.
-    artworks = acquired.artworks if acquired.publication_format == 'single' else acquired.artworks[1:]
+    # A carousel's first item is the cover artwork; the brief covers the featured works.
+    single = acquired.publication_format == 'single'
+    featured_artworks = acquired.artworks if single else acquired.artworks[1:]
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     source_directory = output / 'sources'
     source_directory.mkdir()
     sources = [_source(art, source_directory / f'source-{index + 1:02d}.jpg')
-               for index, art in enumerate(artworks)]
+               for index, art in enumerate(featured_artworks)]
     identities = tuple(source.artwork.canonical_id for source in sources)
     if len(set(identities)) != len(identities):
         raise ValueError('Automatic editorial sources must be unique')
-    single = acquired.publication_format == 'single'
     theme = next((theme for theme in get_default_theme_registry().enabled_themes
                   if theme.id == acquired.theme_id), None)
     brief = generate_automatic_brief(sources, theme_title=theme.title if theme else ('Single artwork' if single else 'Museum collection'))
     draft = build_editorial_draft(brief, sources)
-    for index, page in enumerate(draft['pages']):
+    artwork_pages = [page for page in draft['pages'] if page['role'] == 'artwork']
+    for index, page in enumerate(artwork_pages):
         note = next(note for note in brief.notes if note.artwork_id == page['artwork_id'])
         page.update(title=brief.title if index == 0 else note.heading,
                     text=brief.lead if index == 0 else note.text)
     # Bind the durable metadata projection, excluding acquisition-only local paths.
-    # Queue persistence uses this same projection before validating delivery hashes.
-    artworks = tuple({key: value for key, value in art.items() if key in ARTWORK_FIELDS}
-                     for art in artworks)
-    paths = []
-    for index, page in enumerate(draft['pages']):
+    # Preserve full cover + featured cardinality for carousels.
+    projected_artworks = tuple({key: value for key, value in art.items() if key in ARTWORK_FIELDS}
+                               for art in acquired.artworks)
+    paths: list[str] = []
+    if not single:
+        cover_path = output / 'editorial-cover.jpg'
+        shutil.copyfile(acquired.media_paths[0], cover_path)
+        if not inspect_instagram_image_publishability(str(cover_path)).publishable:
+            raise ValueError('Automatic editorial cover is not Instagram compatible')
+        paths.append(str(cover_path))
+    for index, page in enumerate(artwork_pages):
         path = output / f'editorial-{index + 1:02d}.jpg'
         # Callers own a new staging directory; never overwrite an existing render.
         with path.open('xb') as stream:
@@ -84,9 +92,9 @@ def prepare_automatic_editorial(acquired: PreparedFeedContent, output: Path) -> 
     if len(caption) > 2200:
         raise ValueError('Automatic editorial caption exceeds Instagram capacity')
     return PreparedFeedContent(
-        acquired.publication_format, artworks, tuple(paths), caption,
+        acquired.publication_format, projected_artworks, tuple(paths), caption,
         alt_text=acquired.alt_text,
-        publication_metadata={'public_title': brief.title},
+        publication_metadata=dict(acquired.publication_metadata),
         theme_id=acquired.theme_id or 'single_artwork',
         theme_family=acquired.theme_family,
         carousel_format=acquired.carousel_format,

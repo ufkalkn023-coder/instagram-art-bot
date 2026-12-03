@@ -1278,12 +1278,9 @@ def run_feed_with_queue(args, mode: ProductionMode, authorization: ProductionAut
     if mode not in {ProductionMode.SINGLE, ProductionMode.CAROUSEL}:
         raise ValueError("Resolve the next successful Feed format before claiming content")
     from src.feed_content_policy import resolve_content_mode
-    content_mode = resolve_content_mode(getattr(args, 'content_mode', None))
-    if args.dry_run and content_mode == 'editorial':
-        raise ValueError('Use the editorial workspace for read-only previews; legacy dry runs require --content-mode legacy')
+    resolve_content_mode(getattr(args, 'content_mode', None))
     directory = getattr(args, "prepared_queue", None)
-    remote = (getattr(args, "prepared_queue_r2", False) or os.environ.get("ARTFOLIO_FEED_QUEUE_ENABLED") == "true"
-              or content_mode == 'editorial' and directory is None)
+    remote = getattr(args, "prepared_queue_r2", False) or os.environ.get("ARTFOLIO_FEED_QUEUE_ENABLED") == "true"
     if directory is not None and remote:
         raise ValueError("Select either a local or R2 prepared queue")
     if args.dry_run or (directory is None and not remote):
@@ -1302,17 +1299,13 @@ def run_feed_with_queue(args, mode: ProductionMode, authorization: ProductionAut
 
 def _consume_feed_queue(args, mode, authorization, queue, rights_revalidator=None):
     runner = run_single_post if mode is ProductionMode.SINGLE else run_carousel_post
-    from src.feed_content_policy import is_automatic_editorial_content, is_editorial_content, resolve_content_mode
+    from src.feed_content_policy import is_automatic_editorial_content, resolve_content_mode
     content_mode = resolve_content_mode(getattr(args, 'content_mode', None))
-    editorial = content_mode == 'editorial'
-    content_filter = is_editorial_content if editorial else is_automatic_editorial_content
     now = datetime.now(timezone.utc)
     claim = queue.claim(mode.value, protected_ids=history_tracker.get_posted_ids(),
                         owner=authorization.key, now=now, rights_revalidator=rights_revalidator,
-                        **({'content_filter': content_filter} if content_mode != 'legacy' else {}))
+                        **({'content_filter': is_automatic_editorial_content} if content_mode != 'legacy' else {}))
     if claim is None:
-        if editorial:
-            raise RuntimeError(f'EDITORIAL_REVIEW_REQUIRED: no reviewed {mode.value} package; prepare approved editorial stock')
         logger.info("prepared_queue_empty mode=%s fallback=fresh_acquisition", mode.value)
         return _run_fresh_feed(args, mode, authorization)
     try:
@@ -1346,8 +1339,8 @@ def _consume_feed_queue(args, mode, authorization, queue, rights_revalidator=Non
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Instagram Art Museum Automation Bot")
-    parser.add_argument('--content-mode', choices=('automatic', 'editorial', 'legacy'),
-                        help='Default: automatic editorial generation; editorial consumes human-reviewed stock only')
+    parser.add_argument('--content-mode', choices=('automatic', 'legacy'),
+                        help='Default: automatic editorial generation; legacy skips editorial rendering')
     parser.add_argument("--dry-run", action="store_true", help="Run bot locally without posting to Instagram")
     parser.add_argument("--prepared-queue", type=Path, help="Optional local prepared Feed queue; all publication gates still apply")
     parser.add_argument("--prepared-queue-r2", action="store_true", help="Consume the private R2 prepared queue with fresh rights checks")
