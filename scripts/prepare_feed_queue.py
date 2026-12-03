@@ -25,7 +25,6 @@ from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
 from src.local_credentials import ENGAGEMENT_AUDIT_PROFILE, credential_variables, load_keychain_credentials  # noqa: E402
 from src.rights_policy import RIGHTS_POLICY_ENV, RightsPolicyMode  # noqa: E402
 from src.feed_content_policy import resolve_content_mode  # noqa: E402
-from src.editorial_feed import EditorialStockUnavailable, editorial_readiness  # noqa: E402
 
 
 def _refill_decision(remote: R2PreparedFeedQueue, expected_sha: str, *, early: bool = False) -> dict:
@@ -113,7 +112,7 @@ def run(argv: list[str] | None = None) -> int:
         if args.editorial_workspace and content_mode != 'editorial' or args.check_editorial and content_mode != 'editorial':
             raise ValueError('Editorial workspace checks require editorial content mode')
         if content_mode == 'editorial' and not (args.status or conditional or args.editorial_workspace or args.story_project):
-            raise EditorialStockUnavailable('EDITORIAL_REVIEW_REQUIRED: supply --editorial-workspace or reviewed --story-project inputs')
+            raise RuntimeError('EDITORIAL_REVIEW_REQUIRED: supply --editorial-workspace or reviewed --story-project inputs')
         if args.r2 and not args.status and not args.skip_keychain:
             raise ValueError("R2 installation requires explicitly supplied state-writer credentials; use --skip-keychain")
         remote = R2PreparedFeedQueue(args.directory / '.remote-read') if args.r2 else None
@@ -161,62 +160,17 @@ def run(argv: list[str] | None = None) -> int:
             first_format = (decision['next_format'] if decision is not None else
                             main._resolve_production_mode(SimpleNamespace(mode="auto")).value
                             if args.first_format == "auto" else args.first_format)
-            if content_mode == 'editorial':
-                if args.editorial_workspace:
-                    from src.editorial_workspace import load_workspace
-                    entries = load_workspace(args.editorial_workspace)['projects']
-                else:
-                    entries = [dict(id=f'project-{n}', directory=str(path)) for n, path in enumerate(args.story_project, 1)]
-                readiness = editorial_readiness(entries, target=args.target, first_format=first_format,
-                                                excluded_ids=(decision or {}).get('excluded_artwork_ids', []))
-                if args.check_editorial:
-                    print(json.dumps(readiness, ensure_ascii=False, indent=2))
-                    return 0
-                if not readiness['ready']:
-                    missing = readiness['missing']
-                    raise EditorialStockUnavailable(f'EDITORIAL_REVIEW_REQUIRED: missing reviewed single={missing["single"]}, carousel={missing["carousel"]}; use --check-editorial for details')
-                args.story_project = [Path(row['directory']) for row in readiness['selected']]
-            slots = _carousel_slots(args.target, first_format)
-            story_contents = []
-            story_ids = set()
-            if args.story_project:
-                from src.story_feed import prepare_story_content
-                story_contents = [prepare_story_content(path) for path in args.story_project]
-                if content_mode == 'editorial' and any(content.story_delivery.reviewed_digest != row['digest']
-                                                       for content, row in zip(story_contents, readiness['selected'])):
-                    raise EditorialStockUnavailable('EDITORIAL_REVIEW_REQUIRED: selected project changed during preparation')
-                for content in story_contents:
-                    overlap = story_ids.intersection(content.publication_ids)
-                    if overlap:
-                        raise ValueError("Story projects repeat an artwork")
-                    story_ids.update(content.publication_ids)
-            matching_stories = {'single': [], 'carousel': []}
-            for path, content in zip(args.story_project, story_contents):
-                matching_stories[content.publication_format].append((path, content.story_delivery))
-            capacity = {'carousel': len(slots), 'single': args.target - len(slots)}
-            for format_name, stories in matching_stories.items():
-                if len(stories) > capacity[format_name]:
-                    raise ValueError(f'More story projects were supplied than available {format_name} slots')
+            if content_mode == 'editorial' or args.story_project or args.editorial_workspace:
+                raise RuntimeError('EDITORIAL_STORY_SUBSYSTEM_REMOVED')
             from src.feed_editorial import FeedPairPlanner
             from src.feed_variety import context_from_inventory, variety_enabled
             inventory = ()
             if args.early and remote is not None and variety_enabled():
                 inventory = context_from_inventory(remote._read_manifest()[0]['packages'], now=datetime.now(timezone.utc))
             planner = FeedPairPlanner(inventory_context=inventory)
+
             def prepare_slot(format_name, directory, excluded):
-                if matching_stories[format_name]:
-                    from src.story_feed import prepare_story_content
-                    path, expected_delivery = matching_stories[format_name].pop(0)
-                    story = prepare_story_content(path)
-                    if story.story_delivery != expected_delivery:
-                        raise ValueError('Reviewed story changed during queue preparation')
-                    if set(story.publication_ids).intersection(excluded):
-                        raise ValueError("Story repeats an artwork already used in this queue")
-                    planner.remember(story)
-                    return story
-                if content_mode == 'editorial':
-                    raise EditorialStockUnavailable('EDITORIAL_REVIEW_REQUIRED: no reviewed project for this slot')
-                acquired = planner.prepare(format_name, directory, excluded | story_ids | set((decision or {}).get("excluded_artwork_ids", [])), prepare=_prepare)
+                acquired = planner.prepare(format_name, directory, excluded | set((decision or {}).get("excluded_artwork_ids", [])), prepare=_prepare)
                 if content_mode == 'automatic':
                     from src.automatic_editorial import prepare_automatic_editorial
                     return prepare_automatic_editorial(acquired, directory / 'editorial')
@@ -240,8 +194,6 @@ def run(argv: list[str] | None = None) -> int:
         else:
             result = queue.status()
         print(json.dumps(result, indent=2))
-    except EditorialStockUnavailable as error:
-        parser.exit(1, str(error) + '\n')
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Feed queue preparation failed ({type(error).__name__}); existing artifacts are preserved\n")
     finally:

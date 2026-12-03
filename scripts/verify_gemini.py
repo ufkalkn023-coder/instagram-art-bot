@@ -33,7 +33,7 @@ def run(argv=None):
         content = prepare_automatic_editorial(acquired, args.output / format_name)
         (args.output / format_name / 'caption.txt').write_text(content.caption, encoding='utf-8')
         result = dict(format=format_name, model=config.GEMINI_MODEL, protocol=PROTOCOL,
-                      public_title=content.story_delivery.public_title,
+                      public_title=content.publication_metadata.get('public_title'),
                       source_ids=content.publication_ids, pages=len(content.media_paths), published=False)
         results.append(result)
     report = dict(model=config.GEMINI_MODEL, inference_calls=len(results), publications=0, results=results)

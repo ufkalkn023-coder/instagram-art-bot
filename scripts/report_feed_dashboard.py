@@ -25,8 +25,8 @@ from src.feed_dashboard import render_feed_dashboard  # noqa: E402
 from src.feed_selection_report import selection_metadata  # noqa: E402
 from src.feed_queue import PreparedFeedQueue  # noqa: E402
 from src.feed_schedule import FeedScheduleManager  # noqa: E402
-from src.insights_storage import InsightsStorage, parse_aware_timestamp  # noqa: E402
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
+from src.time_utils import parse_aware_timestamp  # noqa: E402
 
 logger = logging.getLogger(__name__)
 MAX_ASSET_BYTES = 8_000_000
@@ -54,14 +54,7 @@ def _read_json(path: Path):
 
 
 def _story_summary(directory: Path) -> dict:
-    from src.story_feed import prepare_story_content
-    from src.story_project import load_project
-
-    project = load_project(directory)
-    content = prepare_story_content(directory)
-    delivery = content.publication_metadata["story_delivery"]
-    return {"title": project.plan.public_title, "approved": True,
-            "source_count": len(delivery["source_ids"]), "page_count": len(delivery["pages"])}
+    return {"title": directory.name, "approved": False, "error": "StorySubsystemRemoved"}
 
 
 def _queue_details(packages, thumbnail_loader=None):
@@ -200,10 +193,7 @@ def load_dashboard_inputs(args, *, now: datetime, include_thumbnails: bool = Tru
                 and schedule["generation"] != safety_state.generation):
             raise RuntimeError("Schedule and publication-state snapshots changed during read")
         history = publication_state.history_view(safety_state)
-        media_configuration = r2_media._load_configuration(require_public_url=False)
-        read_client = ReadOnlyClient(r2_media._get_s3_client(media_configuration))
-        insights = InsightsStorage(read_client, media_configuration.bucket_name)
-        snapshots = insights.load_all_snapshots()
+        snapshots = []
         with tempfile.TemporaryDirectory(prefix="artfolio-feed-dashboard-") as directory:
             queue_store = R2PreparedFeedQueue(directory)
             queue_store.client = ReadOnlyClient(queue_store.client)

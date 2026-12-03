@@ -17,7 +17,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from src.feed_queue import MAX_MANIFEST_BYTES, MAX_PACKAGE_AGE_HOURS, PreparedFeedQueue, _now
 from src.models import require_canonical_artwork_id
-from src.insights_storage import parse_aware_timestamp
+from src.time_utils import parse_aware_timestamp
 from src import publication_state
 from src.publication_state import StateConfiguration, canonical_bytes, seal
 

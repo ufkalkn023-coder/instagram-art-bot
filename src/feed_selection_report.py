@@ -6,9 +6,8 @@ from math import isfinite
 
 from pydantic import ValidationError
 
-from src.feed_analytics import build_feed_analytics_report
-from src.insights_storage import parse_aware_timestamp
 from src.models import PublicationRecord
+from src.time_utils import parse_aware_timestamp
 
 COMPONENT_LABELS = {
     'quality_component': 'Kalite / editoryal katkı',
@@ -41,20 +40,26 @@ def selection_metadata(value) -> dict:
 
 
 def build_selection_report(history, queue, *, now: datetime) -> list[dict]:
-    validated = build_feed_analytics_report(history, [], now=now)
-    identities = {row['publication_id']: row for row in validated['windows']}
-    rows = []
+    parsed_pubs = []
+    media_counts: dict[str, int] = {}
+    id_counts: dict[str, int] = {}
     for pub in history.get('publications', []):
         try:
             parsed = PublicationRecord.model_validate(pub)
         except ValidationError:
             continue
-        identity = identities.get(parsed.id)
-        if (identity is not None and parsed.media_id == identity['media_id']
-                and parse_aware_timestamp(parsed.posted_at) == parse_aware_timestamp(identity['posted_at'])):
-            rows.append({'id': parsed.id, 'title': parsed.carousel_theme or parsed.id,
-                         'origin': 'published', 'components': selection_metadata(pub),
-                         'posted_at': identity['posted_at']})
+        posted_at = parse_aware_timestamp(parsed.posted_at)
+        if posted_at is not None and parsed.type in {'single', 'carousel'}:
+            parsed_pubs.append((parsed, pub))
+            media_counts[parsed.media_id] = media_counts.get(parsed.media_id, 0) + 1
+            id_counts[parsed.id] = id_counts.get(parsed.id, 0) + 1
+    rows = [
+        {'id': parsed.id, 'title': parsed.carousel_theme or parsed.id,
+         'origin': 'published', 'components': selection_metadata(pub),
+         'posted_at': parsed.posted_at}
+        for parsed, pub in parsed_pubs
+        if media_counts[parsed.media_id] == 1 and id_counts[parsed.id] == 1
+    ]
     rows.sort(key=lambda row: (row['posted_at'], row['id']))
     rows = rows[-MAX_SELECTION_ROWS:]
     for package in queue[:MAX_SELECTION_ROWS]:

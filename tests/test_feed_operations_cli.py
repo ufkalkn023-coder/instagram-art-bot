@@ -1,7 +1,7 @@
 import importlib
 import json
 
-from tests.test_feed_analytics import NOW
+from tests._helpers import NOW
 
 
 def test_offline_combined_report_needs_no_credentials_or_writes(tmp_path, capsys):

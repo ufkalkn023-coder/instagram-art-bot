@@ -3,13 +3,11 @@ import subprocess
 import sys
 import hashlib
 import uuid
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from src.publication_state import canonical_bytes, seal
-from src.feed_dashboard import render_feed_dashboard
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,25 +99,6 @@ def test_dashboard_preserves_cooldown_seconds_and_explains_hourly_schedule(tmp_p
     assert "Her saatin 17. dakikasında" in page
 
 
-def test_real_cohort_schema_shows_reach_and_save_rate_with_sample_caveat():
-    now = datetime(2026, 10, 7, 19, tzinfo=timezone.utc)
-    published_at = now - timedelta(hours=80)
-    history = {"publications": [{"id": "p-1", "media_id": "m-1", "type": "single",
-                                 "artwork_ids": ["aic_1"], "posted_at": published_at.isoformat()}]}
-    snapshots = [{"publication_id": "p-1", "media_id": "m-1", "target_age_hours": 72,
-                  "captured_at": (published_at + timedelta(hours=72)).isoformat(),
-                  "metrics": {"reach": 100, "saved": 20}}]
-
-    page = render_feed_dashboard({}, [], history, snapshots, now=now)
-
-    assert "100 · 1 gözlem" in page
-    assert "20.0% · 1 gözlem" in page
-    assert "1 kullanılabilir / 1 uygun yayın" in page
-    assert "minimum örneklem 5" in page
-    assert "Ölçüm kapsamı: Eksik pencereler var" in page
-    assert "Ölçüm güncelliği: Güncel" in page
-
-
 def test_queue_report_input_renders_validated_operator_rows(tmp_path):
     _inputs(tmp_path)
     report = [{"id": "package-1", "state": "CONSUMED", "publication_format": "carousel",
@@ -149,7 +128,6 @@ def test_local_cli_never_constructs_external_stores(tmp_path, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("local mode attempted external storage access")
     monkeypatch.setattr(cli, "FeedScheduleManager", forbidden)
-    monkeypatch.setattr(cli, "InsightsStorage", forbidden)
     monkeypatch.setattr(cli, "R2PreparedFeedQueue", forbidden)
 
     result = cli.run(["--schedule", str(tmp_path / "schedule.json"),
@@ -175,14 +153,6 @@ def test_r2_uses_authoritative_publication_state_history_and_guards_writes(tmp_p
         def status(self, *, expected_sha, now):
             assert expected_sha == "abc123"
             return {"status": "READY", "next_eligible_at": None}
-    class Insights:
-        def __init__(self, client, bucket_name):
-            assert isinstance(client, cli.ReadOnlyClient)
-            assert bucket_name == "analytics-bucket"
-        def load_history(self):
-            raise AssertionError("legacy Insights history must not be used")
-        def load_all_snapshots(self):
-            return []
     class QueueStore:
         def __init__(self, directory):
             self.client = object()
@@ -192,13 +162,9 @@ def test_r2_uses_authoritative_publication_state_history_and_guards_writes(tmp_p
         captured["history"] = history
         return "<html></html>"
     monkeypatch.setattr(cli, "FeedScheduleManager", ScheduleManager)
-    monkeypatch.setattr(cli, "InsightsStorage", Insights)
     monkeypatch.setattr(cli, "R2PreparedFeedQueue", QueueStore)
     monkeypatch.setattr(cli, "render_feed_dashboard", capture)
     monkeypatch.setattr("src.publication_state.history_view", lambda state: authoritative)
-    from types import SimpleNamespace
-    monkeypatch.setattr("src.r2_media._load_configuration",
-                        lambda *, require_public_url: SimpleNamespace(bucket_name="analytics-bucket"))
     monkeypatch.setattr("src.r2_media._get_s3_client", lambda config: object())
     output = tmp_path / "r2-dashboard.html"
 

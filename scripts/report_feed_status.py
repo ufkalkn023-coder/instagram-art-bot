@@ -16,8 +16,8 @@ from src.feed_operations import FeedStatusNotifications, build_feed_operations  
 from src.feed_queue import PreparedFeedQueue  # noqa: E402
 from src.feed_schedule import FeedScheduleManager  # noqa: E402
 from src.history_tracker import load_history_with_etag  # noqa: E402
-from src.insights_storage import InsightsStorage, parse_aware_timestamp  # noqa: E402
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
+from src.time_utils import parse_aware_timestamp  # noqa: E402
 
 
 def run(argv=None):
@@ -45,7 +45,7 @@ def run(argv=None):
             if args.r2:
                 schedule = FeedScheduleManager().status(expected_sha=args.expected_sha, now=timestamp)
                 history, _ = load_history_with_etag()
-                snapshots = InsightsStorage().load_all_snapshots()
+                snapshots = []
                 queue_store = R2PreparedFeedQueue(directory)
                 queue = queue_store.status()
             else:

@@ -16,7 +16,11 @@ import requests
 from PIL import Image
 
 from src.artwork_intelligence import validate_artwork_resolution
-from src.neon_kit import parse_year
+
+
+def parse_year(date_str: str) -> int | None:
+    match = re.search(r"(1[0-9]{3}|20[0-2][0-9])", str(date_str or ""))
+    return int(match.group(1)) if match else None
 
 REUSE_COOLDOWN_DAYS = 180
 VERIFIED_RIGHTS_STATUSES = frozenset({"CONFIRMED_PUBLIC_DOMAIN", "CONFIRMED_OPEN_ACCESS"})

@@ -8,6 +8,7 @@ import os
 import re
 import uuid
 from collections.abc import Mapping, Sequence
+from enum import Enum
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageStat
@@ -22,7 +23,6 @@ from src.art_fetcher import (
     resolve_selection_run_seed,
 )
 from src.carousel_plan import CoverAsset, CoverMode, CoverScoreBreakdown
-from src.editorial_experiments import CoverVariant
 from src.carousel_editorial import (
     derive_carousel_editorial_facts,
     format_count,
@@ -40,6 +40,13 @@ from src.region import normalize_region
 from src.theme_acquisition import ThemeAcquisitionResult, ThemeCandidate
 
 logger = logging.getLogger(__name__)
+
+
+class CoverVariant(str, Enum):
+    """Current cover treatment plus a stable seam for future visual variants."""
+
+    EDITORIAL = "editorial"
+    EDITORIAL_PANEL = "editorial_panel"
 
 COVER_WIDTH = 1080
 COVER_HEIGHT = 1350

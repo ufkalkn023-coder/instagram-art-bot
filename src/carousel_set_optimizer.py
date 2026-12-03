@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import Any
 
 from src.artwork_visual_features import (
     ArtworkOrientation,
@@ -40,9 +40,6 @@ from src.carousel_policy import (
 )
 
 logger = logging.getLogger(__name__)
-
-if TYPE_CHECKING:
-    from src.engagement_learning import EngagementModel
 
 FINALIST_POOL_SIZE = 24
 SET_BEAM_WIDTH = 64
@@ -361,7 +358,7 @@ def score_carousel_set(
     features: Sequence[ArtworkSelectionFeatures],
     theme: CarouselThemeDefinition,
     *,
-    engagement_model: "EngagementModel | None" = None,
+    engagement_model: Any = None,
     engagement_context: Mapping[str, object] | None = None,
 ) -> CarouselSetScoreBreakdown:
     if not features:
@@ -450,7 +447,7 @@ def _beam_construct(
     count: int,
     theme: CarouselThemeDefinition,
     cover_candidate_ids: frozenset[str],
-    engagement_model: "EngagementModel | None" = None,
+    engagement_model: Any = None,
     engagement_context: Mapping[str, object] | None = None,
 ) -> tuple[ArtworkSelectionFeatures, ...] | None:
     beam: list[tuple[ArtworkSelectionFeatures, ...]] = [()]
@@ -491,7 +488,7 @@ def _optimize_for_size(
     count: int,
     theme: CarouselThemeDefinition,
     cover_candidate_ids: frozenset[str],
-    engagement_model: "EngagementModel | None" = None,
+    engagement_model: Any = None,
     engagement_context: Mapping[str, object] | None = None,
 ) -> tuple[
     tuple[ArtworkSelectionFeatures, ...],
@@ -574,7 +571,7 @@ def _marginal_inclusion_utility(
     *,
     theme: CarouselThemeDefinition,
     size_policy: CarouselSizePolicy,
-    engagement_model: "EngagementModel | None" = None,
+    engagement_model: Any = None,
     engagement_context: Mapping[str, object] | None = None,
 ) -> tuple[float, str]:
     """Score the least worthwhile member using existing set and item utilities."""
@@ -614,7 +611,7 @@ def optimize_carousel_set(
     min_relevance: float | None = DEFAULT_MIN_THEME_RELEVANCE,
     cover_candidate_ids: Sequence[str] = (),
     size_policy: CarouselSizePolicy = ADAPTIVE_CAROUSEL_SIZE_POLICY,
-    engagement_model: "EngagementModel | None" = None,
+    engagement_model: Any = None,
     engagement_context: Mapping[str, object] | None = None,
 ) -> CarouselSetOptimizationResult:
     """Choose the strongest feasible 5–8-work set using bounded marginal utility."""

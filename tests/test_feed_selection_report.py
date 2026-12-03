@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 
-from tests.test_feed_analytics import NOW, publication
+from tests._helpers import NOW, publication
 
 
 def test_selection_report_uses_recorded_components_and_rejects_conflicting_parents():

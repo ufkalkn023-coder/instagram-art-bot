@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from html import escape
 
-from src.insights_storage import parse_aware_timestamp, utc_timestamp
+from src.time_utils import parse_aware_timestamp, utc_timestamp
 from src.source_health import normalize_source_failure_category
 from src.theme_feasibility import ThemeFeasibilityStorageError, validate_state
 

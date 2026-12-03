@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 import requests
 
-from src import production_config, reel_candidate_acquisition
+from src import production_config
 from src.museums import rijksmuseum
 from src.museums.base import AdapterHTTPError
 
@@ -545,4 +545,3 @@ def test_seeded_identifier_sampling_is_reproducible(monkeypatch):
 def test_rijksmuseum_no_longer_depends_on_a_credential():
     assert rijksmuseum.RijksmuseumAdapter().unavailable_reason() is None
     assert "rijksmuseum" not in production_config.OPTIONAL_INTEGRATION_VARIABLES
-    assert "rijksmuseum" not in reel_candidate_acquisition._REQUIRED_CREDENTIAL_ENV

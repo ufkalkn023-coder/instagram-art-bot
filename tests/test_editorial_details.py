@@ -1,7 +1,7 @@
 import pytest
 
 from tests.test_editorial_brief import brief_data
-from tests.test_story_suggestions import make_sources
+from tests._helpers import make_sources
 
 
 def test_detail_requires_specific_heading_and_explicit_observation(tmp_path):

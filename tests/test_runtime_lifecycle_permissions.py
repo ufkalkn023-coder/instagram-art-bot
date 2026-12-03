@@ -3,7 +3,7 @@
 import pytest
 
 import main
-from src import publication_reconciliation, publication_state, reel_reconciliation
+from src import publication_reconciliation, publication_state
 from tests.test_publication_state import safety_candidate
 
 
@@ -15,7 +15,6 @@ class StopAfterObjectReads(Exception):
     "reconcile",
     (
         publication_reconciliation.reconcile_publications,
-        reel_reconciliation.reconcile_reel_publications,
     ),
 )
 def test_reconciliation_reaches_required_objects_without_lifecycle_permission(monkeypatch, reconcile):

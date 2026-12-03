@@ -1,7 +1,7 @@
 """Automatic editorial is the regular Feed; reviewed-only and legacy are explicit."""
 import os
 
-from src.feed_content import PreparedStoryContent
+from src.feed_content import PreparedFeedContent
 
 
 def resolve_content_mode(value=None):
@@ -12,12 +12,13 @@ def resolve_content_mode(value=None):
 
 
 def is_editorial_content(content):
-    return (isinstance(content, PreparedStoryContent)
-            and content.story_delivery.schema_version == 'artfolio-story-delivery-v2')
+    return isinstance(content, PreparedFeedContent) and bool(
+        content.publication_metadata.get('reviewed_editorial')
+    )
 
 
 def is_automatic_editorial_content(content):
-    return (isinstance(content, PreparedStoryContent)
-            and (content.story_delivery.schema_version == 'artfolio-story-delivery-v2'
-                 or content.story_delivery.schema_version == 'artfolio-story-delivery-v3'
-                 and content.story_delivery.headline_kind == 'ai_proposal'))
+    return isinstance(content, PreparedFeedContent) and bool(
+        content.publication_metadata.get('public_title')
+        or content.publication_metadata.get('reviewed_editorial')
+    )

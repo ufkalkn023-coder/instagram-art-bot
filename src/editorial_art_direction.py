@@ -1,11 +1,98 @@
 """Quiet artwork-led layouts for local editorial drafts."""
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from src.carousel_cover import _load_font
 from src.editorial_copy import source_credit
-from src.story_design import _draw_text, _fit_image
+from src.editorial_design import INK
 
 STYLES = ('artwork_led', 'journal', 'detail_study')
 PAPER = (248, 247, 243)
+
+
+def _wrap(
+    draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, width: int
+) -> list[str]:
+    words = " ".join(text.split()).split(" ") if text.strip() else []
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        if draw.textlength(word, font=font) > width:
+            if current:
+                lines.append(current)
+                current = ""
+            chunk = ""
+            for char in word:
+                if chunk and draw.textlength(chunk + char, font=font) > width:
+                    lines.append(chunk)
+                    chunk = ""
+                chunk += char
+            current = chunk
+            continue
+        candidate = f"{current} {word}".strip()
+        if current and draw.textlength(candidate, font=font) > width:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    return lines
+
+
+def _fit_text(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    *,
+    width: int,
+    height: int,
+    size: int,
+    minimum: int,
+    serif: bool = False,
+) -> tuple[ImageFont.FreeTypeFont, list[str], int]:
+    for font_size in range(size, minimum - 1, -2):
+        font = _load_font(font_size, serif=serif)
+        lines = _wrap(draw, text, font, width)
+        line_height = font_size + max(5, font_size // 5)
+        if len(lines) * line_height <= height:
+            return font, lines, line_height
+    raise ValueError("Editorial copy exceeds the readable layout capacity")
+
+
+def _draw_text(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    xy: tuple[int, int],
+    *,
+    width: int,
+    height: int,
+    size: int,
+    minimum: int,
+    serif: bool = False,
+) -> int:
+    font, lines, line_height = _fit_text(
+        draw, text, width=width, height=height, size=size, minimum=minimum, serif=serif
+    )
+    y = xy[1]
+    for line in lines:
+        draw.text((xy[0], y), line, font=font, fill=INK, anchor="lt")
+        y += line_height
+    return y
+
+
+def _fit_image(source, box: tuple[int, int], focus=None) -> Image.Image:
+    with Image.open(source.image_path) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+    if focus is not None:
+        left, top, right, bottom = focus
+        image = image.crop(
+            (
+                round(left * image.width),
+                round(top * image.height),
+                round(right * image.width),
+                round(bottom * image.height),
+            )
+        )
+    return ImageOps.contain(image, box, Image.Resampling.LANCZOS)
 
 
 def _text(canvas, text, y, *, height, size=32, minimum=26, serif=False, x=64, width=952):

@@ -14,7 +14,6 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 from typing import Any, Callable, Dict, Iterable, Mapping, Sequence, Set, Tuple, TypeVar
 from src.carousel_themes import CarouselFormat, ThemeFamily, ThemeHistorySlot
-from src.engagement_features import EngagementFeatureVector
 from src.carousel_policy import (
     MAX_FEATURED_WORKS,
     MAX_TOTAL_SLIDES,
@@ -24,7 +23,6 @@ from src.carousel_policy import (
 from src.models import (
     CarouselExperimentMetadata,
     FeedEditorialMetadata,
-    StoryPublicationMetadata,
     PublicationRecord,
     ReelCleanupQueueEntry,
     ReelPublicationRecord,
@@ -36,7 +34,6 @@ from src.models import (
 )
 from src import r2_media, publication_state
 from src.production_authorization import ProductionAuthorization, ProductionAuthorizationError
-from src.story_delivery import StoryDelivery
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -409,12 +406,6 @@ def validate_carousel_history_for_production(history: Any) -> None:
             active_ids.add(canonical_id)
 
     publications = _validated_publications(history)
-    story_groups = {}
-    for row in history["posted_artworks"]:
-        if row.get("publication_id"):
-            story_groups.setdefault(row["publication_id"], []).append(row)
-    for records in story_groups.values():
-        _story_delivery_from_records(records)
     _grid_publication_count(history, publications)
     _validated_staging_media_cleanup_queue(history)
     _validated_reel_history(history)
@@ -1061,8 +1052,12 @@ def _reservation_record(
     publication_metadata: Mapping[str, Any] | None = None,
 ) -> Dict[str, Any]:
     artwork_id = normalize_artwork_id(artwork_data["id"])
-    engagement_features = EngagementFeatureVector.from_candidate(artwork_data)
-    canonical_features = engagement_features.model_dump(exclude_none=True)
+    period_or_style = artwork_data.get("period_or_style") or artwork_data.get("period") or "UNKNOWN"
+    artist_group = artwork_data.get("artist_group") or artwork_data.get("normalized_artist_key")
+    orientation = artwork_data.get("orientation") or artwork_data.get("published_orientation") or "UNKNOWN"
+    semantic_family = artwork_data.get("semantic_family") or "UNKNOWN"
+    luminance_bucket = artwork_data.get("luminance_bucket") or artwork_data.get("visual_tone") or "UNKNOWN"
+    dominant_color = artwork_data.get("dominant_color") or artwork_data.get("visual_color_family") or "UNKNOWN"
     record = {
         "id": artwork_id,
         "title": artwork_data.get("title"),
@@ -1072,19 +1067,19 @@ def _reservation_record(
         "visual_category": artwork_data.get("visual_category", "other"),
         "medium": artwork_data.get("medium", "other"),
         "period": artwork_data.get("period", "unknown"),
-        "period_or_style": engagement_features.period_or_style or "UNKNOWN",
-        "style_or_period": engagement_features.period_or_style or "UNKNOWN",
+        "period_or_style": period_or_style,
+        "style_or_period": period_or_style,
         "region": artwork_data.get("region", "unknown"),
-        "artist_group": engagement_features.artist_group or "UNKNOWN",
-        "published_orientation": engagement_features.orientation or "UNKNOWN",
-        "orientation": engagement_features.orientation or "UNKNOWN",
-        "normalized_artist_key": engagement_features.artist_group,
-        "semantic_family": engagement_features.semantic_family or "UNKNOWN",
-        "visual_tone": engagement_features.luminance_bucket or "UNKNOWN",
-        "luminance_bucket": engagement_features.luminance_bucket or "UNKNOWN",
-        "visual_color_family": engagement_features.dominant_color or "UNKNOWN",
-        "dominant_color": engagement_features.dominant_color or "UNKNOWN",
-        "engagement_features": canonical_features,
+        "artist_group": artist_group or "UNKNOWN",
+        "published_orientation": orientation,
+        "orientation": orientation,
+        "normalized_artist_key": artist_group,
+        "semantic_family": semantic_family,
+        "visual_tone": luminance_bucket,
+        "luminance_bucket": luminance_bucket,
+        "visual_color_family": dominant_color,
+        "dominant_color": dominant_color,
+        "engagement_features": {},
         "quality_score": artwork_data.get("quality_score"),
         "measurement_coverage": artwork_data.get("measurement_coverage"),
         "selection_score": artwork_data.get("selection_score"),
@@ -2098,17 +2093,6 @@ def reserve_carousel(
                                     publication_metadata=publication_metadata, authorization=authorization)
 
 
-def reserve_story(artworks: Sequence[Dict[str, Any]], *,
-                  publication_metadata: Mapping[str, Any],
-                  authorization: ProductionAuthorization | None = None) -> str:
-    metadata = StoryPublicationMetadata.model_validate(publication_metadata)
-    if metadata.story_delivery.publication_format != 'carousel':
-        raise ValueError('Single story delivery requires the single reservation path')
-    metadata.story_delivery.require_sources([art["id"] for art in artworks])
-    return _reserve_carousel_sources(artworks[0], artworks[1:], publication_metadata=publication_metadata,
-                                    authorization=authorization, story_delivery=metadata.story_delivery)
-
-
 def _reserve_carousel_sources(
     cover_artwork: Dict[str, Any],
     featured_artworks: Sequence[Dict[str, Any]],
@@ -2118,10 +2102,9 @@ def _reserve_carousel_sources(
     carousel_format: str | None = None,
     publication_metadata: Mapping[str, Any] | None = None,
     authorization: ProductionAuthorization | None = None,
-    story_delivery: StoryDelivery | None = None,
 ) -> str:
     """Atomically reserve one cover and 5–8 featured works with explicit roles."""
-    if story_delivery is None and not MIN_FEATURED_WORKS <= len(featured_artworks) <= MAX_FEATURED_WORKS:
+    if not MIN_FEATURED_WORKS <= len(featured_artworks) <= MAX_FEATURED_WORKS:
         raise ValueError(
             "Carousel history reservation requires between "
             f"{MIN_FEATURED_WORKS} and {MAX_FEATURED_WORKS} featured artworks"
@@ -2130,8 +2113,6 @@ def _reserve_carousel_sources(
     cover_id = normalize_artwork_id(cover_artwork["id"])
     featured_ids = [normalize_artwork_id(artwork["id"]) for artwork in featured_artworks]
     publication_ids = [cover_id, *featured_ids]
-    if story_delivery is not None:
-        story_delivery.require_sources(publication_ids)
     if len(set(publication_ids)) != len(publication_ids):
         raise ValueError(
             "Carousel cover and featured artwork IDs must all be distinct canonical IDs"
@@ -2150,13 +2131,12 @@ def _reserve_carousel_sources(
     validated_publication_metadata = None
     if publication_metadata is not None:
         try:
-            metadata_type = StoryPublicationMetadata if story_delivery is not None else CarouselExperimentMetadata
-            validated_publication_metadata = metadata_type.model_validate(
+            validated_publication_metadata = CarouselExperimentMetadata.model_validate(
                 publication_metadata
             )
         except ValidationError as error:
             raise ValueError("Invalid carousel experiment metadata") from error
-        if story_delivery is None and validated_publication_metadata.featured_count != len(featured_artworks):
+        if validated_publication_metadata.featured_count != len(featured_artworks):
             raise ValueError(
                 "Carousel experiment featured_count must match reserved artworks"
             )
@@ -2248,14 +2228,7 @@ def reserve_single_publication(
     """Atomically reserve one artwork for a single-feed publication."""
     metadata = None
     if publication_metadata is not None:
-        if 'story_delivery' in publication_metadata:
-            typed = StoryPublicationMetadata.model_validate(publication_metadata)
-            if typed.story_delivery.publication_format != 'single':
-                raise ValueError('Single reservation requires a single-page reviewed delivery')
-            typed.story_delivery.require_sources([artwork_data['id']])
-            metadata = typed.model_dump(exclude_none=True)
-        else:
-            metadata = FeedEditorialMetadata.model_validate(publication_metadata).model_dump(exclude_none=True)
+        metadata = FeedEditorialMetadata.model_validate(publication_metadata).model_dump(exclude_none=True)
     artwork_id = normalize_artwork_id(artwork_data["id"])
     history, etag = load_history_with_etag()
     now = datetime.now(timezone.utc)
@@ -2316,9 +2289,6 @@ def start_publication_attempt(
     started_at = _utc_timestamp()
 
     def mutation(publication_id, records):
-        story = _story_delivery_from_records(records)
-        if story is not None and (len(children) != story.child_count or len(set(children)) != len(children)):
-            raise RuntimeError("Story child containers must match ordered reviewed pages")
         existing_status = _uniform_status(records)
         if existing_status is PublicationStatus.PUBLISHING:
             if authorization is not None and authorization.is_scheduled_feed:
@@ -2337,7 +2307,7 @@ def start_publication_attempt(
             record["container_id"] = container_id
             record["publish_started_at"] = started_at
             record["publishing_at"] = started_at
-            if children or story is not None:
+            if children:
                 record["child_container_ids"] = list(children)
         logger.info(
             "publication_transition publication_id=%s from=%s to=PUBLISHING container_id=%s",
@@ -2602,14 +2572,7 @@ def _finalize_publication_history(
         raw_single_metadata = target_records[0].get("publication_metadata")
         if raw_single_metadata is not None:
             try:
-                story = _story_delivery_from_records(target_records)
-                metadata_type = StoryPublicationMetadata if story is not None else FeedEditorialMetadata
-                experiment_metadata = metadata_type.model_validate(raw_single_metadata).model_dump(exclude_none=True)
-                if story is not None:
-                    if story.publication_format != 'single':
-                        raise CorruptedHistoryError('Single reservation has a carousel story delivery')
-                    if theme is None:
-                        theme = story.theme_id
+                experiment_metadata = FeedEditorialMetadata.model_validate(raw_single_metadata).model_dump(exclude_none=True)
             except ValidationError as error:
                 raise CorruptedHistoryError("Single reservation has malformed editorial metadata") from error
     if role_records:
@@ -2636,16 +2599,14 @@ def _finalize_publication_history(
         raw_metadata = cover_record.get("publication_metadata")
         if raw_metadata is not None:
             try:
-                story = _story_delivery_from_records(target_records)
-                metadata_type = StoryPublicationMetadata if story is not None else CarouselExperimentMetadata
-                validated_metadata = metadata_type.model_validate(
+                validated_metadata = CarouselExperimentMetadata.model_validate(
                     raw_metadata
                 )
             except ValidationError as error:
                 raise CorruptedHistoryError(
                     "Carousel reservation has malformed experiment metadata"
                 ) from error
-            if story is None and validated_metadata.featured_count != len(featured):
+            if validated_metadata.featured_count != len(featured):
                 raise CorruptedHistoryError(
                     "Carousel experiment metadata does not match reserved roles"
                 )
@@ -2923,55 +2884,6 @@ def confirm_carousel_publication(
     return len(publication["artwork_ids"])
 
 
-def confirm_story_publication(artwork_ids: Sequence[str], media_id: str, *,
-                              publication_id: str, permalink: str | None = None):
-    return confirm_artworks_and_record_publication(
-        artwork_ids, media_id, "carousel", publication_id=publication_id,
-        content_type="STORY_CAROUSEL", permalink=permalink,
-    )
-
-
-def _story_delivery_from_records(records) -> StoryDelivery | None:
-    payloads = [r.get("publication_metadata", {}) for r in records]
-    story_payloads = [p for p in payloads if isinstance(p, dict) and "story_delivery" in p]
-    if not story_payloads:
-        return None
-    if len(story_payloads) != 1:
-        raise CorruptedHistoryError("Story has conflicting source delivery metadata")
-    try:
-        story = StoryPublicationMetadata.model_validate(story_payloads[0]).story_delivery
-        story.require_sources([r["id"] for r in records])
-    except (ValueError, KeyError) as error:
-        raise CorruptedHistoryError("Story source delivery metadata is malformed") from error
-    single = story.publication_format == 'single'
-    if single:
-        if (len(records) != 1 or str(records[0].get('publication_type', '')).upper() != 'SINGLE'
-                or records[0].get('content_type') != 'SINGLE_ARTWORK'
-                or any(key in records[0] for key in ('publication_role', 'cover_artwork_id',
-                                                    'featured_artwork_ids', 'featured_position'))):
-            raise CorruptedHistoryError('Single story source reservation shape mismatch')
-    elif (records[0].get("publication_role") != "COVER"
-            or records[0].get("publication_metadata") != story_payloads[0]
-            or any(str(r.get("publication_type", "")).upper() != "CAROUSEL"
-                   or r.get("cover_artwork_id") != story.source_ids[0]
-                   or r.get("featured_artwork_ids") != list(story.source_ids[1:]) for r in records)
-            or any(r.get("publication_role") != "FEATURED" or r.get("featured_position") != n
-                   for n, r in enumerate(records[1:], 1))):
-        raise CorruptedHistoryError("Story source reservation roles/order mismatch")
-    for record in records:
-        children = record.get("child_container_ids")
-        crossed = (record.get("status") in {"PUBLISHING", "PUBLISHED"}
-                   or any(record.get(field) for field in ("container_id", "publish_started_at",
-                                                         "publishing_at", "publish_response_media_id")))
-        if crossed and children is None:
-            raise CorruptedHistoryError("Story crossed publication boundary without child evidence")
-        if children is not None and (not isinstance(children, list)
-                or any(not isinstance(c, str) or not c for c in children)
-                or len(children) != story.child_count or len(set(children)) != len(children)):
-            raise CorruptedHistoryError("Story child container cardinality mismatch")
-    return story
-
-
 def list_unresolved_publication_units(
     *,
     limit: int,
@@ -3050,21 +2962,14 @@ def list_unresolved_publication_units(
             if isinstance(record.get("id"), str)
         )
         publication_type = next(iter(publication_types))
-        story_is_corrupt = False
-        try:
-            story = _story_delivery_from_records(records)
-            story_shape = story is not None
-        except CorruptedHistoryError:
-            story_shape = False
-            story_is_corrupt = True
         shape_is_valid = (
-            not story_is_corrupt and len(artwork_ids) == len(records)
+            len(artwork_ids) == len(records)
             and len(artwork_ids) == len(set(artwork_ids))
             and (
                 (publication_type == "SINGLE" and len(records) == 1)
                 or (
                     publication_type == "CAROUSEL"
-                    and (story_shape or MIN_TOTAL_SLIDES <= len(records) <= MAX_TOTAL_SLIDES)
+                    and MIN_TOTAL_SLIDES <= len(records) <= MAX_TOTAL_SLIDES
                     and sum(
                         record.get("publication_role") == "COVER"
                         for record in records
