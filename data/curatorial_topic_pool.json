@@ -1,0 +1,5074 @@
+{
+  "version": 2,
+  "topic_count": 112,
+  "categories": [
+    "art_movement",
+    "artist_biography",
+    "artist_focus",
+    "artistic_technique",
+    "atmosphere_aesthetic",
+    "comparative_art",
+    "cross_cultural_dialogue",
+    "date_range_period",
+    "emotion_human",
+    "geography_city",
+    "historical_event",
+    "shared_motif",
+    "specific_year",
+    "visual_discovery"
+  ],
+  "topics": [
+    {
+      "topic_id": "artist_monet_water_light",
+      "title_en": "How Claude Monet Painted Moving Water and Light",
+      "title_tr": "Claude Monet Akan Suyu ve Isigi Nasil Resmetti",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "Follow Claude Monet's shifting brushwork across rivers, ponds, and coastal light from public-domain museum collections.",
+      "description_tr": "Claude Monet'nin nehirler, goller ve kiyi isigi uzerindeki degisen firca darbelerini kamu mali muze koleksiyonlarindan izleyin.",
+      "selection_criteria": {
+        "search_queries": [
+          "Claude Monet",
+          "Monet water",
+          "Monet Giverny"
+        ],
+        "artist": "Claude Monet",
+        "medium_hints": [
+          "oil"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 94,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "artist_van_gogh_color_rhythm",
+      "title_en": "Vincent van Gogh in Full Color and Brushstroke",
+      "title_tr": "Vincent van Gogh: Renk ve Firca Ritmi",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "Six verified canvases by Vincent van Gogh tracing his bold shift from Dutch earth tones to southern sunlight.",
+      "description_tr": "Vincent van Gogh'un Hollanda toprak tonlarindan guney gunesine uzanan guclu donusumunu gosteren alti dogrulanmis tablo.",
+      "selection_criteria": {
+        "search_queries": [
+          "Vincent van Gogh",
+          "Van Gogh painting"
+        ],
+        "artist": "Vincent van Gogh",
+        "medium_hints": [
+          "oil"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "rijksmuseum"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 96,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "artist_rembrandt_shadow_faces",
+      "title_en": "Rembrandt and the Architecture of Shadow",
+      "title_tr": "Rembrandt ve Golgenin Mimarisi",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "Intimate portraits and chiaroscuro studies by Rembrandt van Rijn held in major open-access collections.",
+      "description_tr": "Rembrandt van Rijn'in acik erisimli buyuk koleksiyonlarda yer alan samimi portreleri ve isik-golge calismalari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Rembrandt van Rijn",
+          "Rembrandt portrait"
+        ],
+        "artist": "Rembrandt",
+        "medium_hints": [
+          "oil",
+          "etching"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "rijksmuseum",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "artist_hokusai_waves_peaks",
+      "title_en": "Katsushika Hokusai Beyond the Great Wave",
+      "title_tr": "Buyuk Dalganin Otesinde Katsushika Hokusai",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "Explore Katsushika Hokusai's woodblock mastery across bridges, waterfalls, Mount Fuji, and everyday Edo life.",
+      "description_tr": "Katsushika Hokusai'nin kopruler, selaleler, Fuji Dagi ve gundelik Edo yasamini isleyen ahsap baski ustaligi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Katsushika Hokusai",
+          "Hokusai Fuji"
+        ],
+        "artist": "Katsushika Hokusai",
+        "medium_hints": [
+          "woodblock",
+          "print"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "artist_degas_rehearsal_motion",
+      "title_en": "Edgar Degas Behind the Curtain of Movement",
+      "title_tr": "Perde Arkasindaki Hareket: Edgar Degas",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "Rehearsals, racetracks, and off-center compositions by Edgar Degas that redefined modern framing.",
+      "description_tr": "Edgar Degas'nin provalari, hipodromlari ve modern kadraji yeniden tanimlayan merkez disi kompozisyonlari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Edgar Degas",
+          "Degas dancer"
+        ],
+        "artist": "Edgar Degas",
+        "medium_hints": [
+          "oil",
+          "pastel"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "artist_cassatt_intimate_gestures",
+      "title_en": "Mary Cassatt and the Quiet Eye of Everyday Life",
+      "title_tr": "Mary Cassatt ve Gundelik Hayatin Sessiz Gozu",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "How Mary Cassatt painted domestic presence, reading, and shared attention with crisp color and Japanese print poise.",
+      "description_tr": "Mary Cassatt'in ev ici varligi, okuma anlarini ve paylasilan dikkati Japon baskisi dengesiyle nasil resmettigi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Mary Cassatt",
+          "Cassatt painting"
+        ],
+        "artist": "Mary Cassatt",
+        "medium_hints": [
+          "oil",
+          "pastel"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "smithsonian"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "artist_turner_weather_sublime",
+      "title_en": "J. M. W. Turner Painting Wind, Mist, and Fire",
+      "title_tr": "J. M. W. Turner: Ruzgar, Sis ve Ates Resmi",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "Atmospheric seascapes and luminous skies by J. M. W. Turner where horizon lines dissolve into pure weather.",
+      "description_tr": "J. M. W. Turner'in ufuk cizgisinin saf hava durumuna karistigi atmosferik deniz manzaralari ve isikli gokyuzleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Joseph Mallord William Turner",
+          "Turner seascape"
+        ],
+        "artist": "Turner",
+        "medium_hints": [
+          "oil",
+          "watercolor"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "artist_hiroshige_rain_roads",
+      "title_en": "Utagawa Hiroshige Along the Fifty-Three Stations",
+      "title_tr": "Utagawa Hiroshige ile Elli Uc Istasyon Boyunca",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "Travelers, sudden rain, and twilight bridges in Utagawa Hiroshige's poetic woodblock landscapes.",
+      "description_tr": "Utagawa Hiroshige'nin siirsel ahsap baski manzaralarinda yolcular, ani yagmur ve alacakaranlik kopruleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Utagawa Hiroshige",
+          "Hiroshige Tokaido"
+        ],
+        "artist": "Hiroshige",
+        "medium_hints": [
+          "woodblock",
+          "print"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "muted_olive",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 93,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "year_1889_paintings",
+      "title_en": "What Artists Painted in 1889",
+      "title_tr": "1889 Yilinda Ressamlar Neler Resmetti",
+      "category": "specific_year",
+      "format_type": "C",
+      "description_en": "A precise museum snapshot of 1889, the year of the Eiffel Tower and a remarkable burst of modern color.",
+      "description_tr": "Eyfel Kulesi'nin acildigi ve modern rengin patlama yasadigi 1889 yilina kesin olarak tarihlenen muze eserleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "1889 painting",
+          "1889 oil canvas"
+        ],
+        "exact_year": 1889,
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "year_1874_impressionist_dawn",
+      "title_en": "1874: The Year Painting Stepped Outdoors",
+      "title_tr": "1874: Resmin Acik Havaya Ciktigi Yil",
+      "category": "specific_year",
+      "format_type": "C",
+      "description_en": "Verified works dated strictly to 1874, when the first Impressionist exhibition opened in Paris.",
+      "description_tr": "Ilk Empresyonist serginin Paris'te acildigi 1874 yilina kesin olarak tarihlenen dogrulanmis eserler.",
+      "selection_criteria": {
+        "search_queries": [
+          "1874 painting",
+          "1874 landscape"
+        ],
+        "exact_year": 1874,
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 94,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "year_1888_arles_and_beyond",
+      "title_en": "Inside the Year 1888 Across Different Studios",
+      "title_tr": "Farkli Atolyelerden 1888 Yilina Bakis",
+      "category": "specific_year",
+      "format_type": "C",
+      "description_en": "Paintings dated precisely to 1888, contrasting sunlit southern landscapes with quiet northern portraits.",
+      "description_tr": "Kesin olarak 1888 tarihli tablolarla guneyin gunesli manzaralarini kuzeyin sakin portreleriyle yan yana getiriyor.",
+      "selection_criteria": {
+        "search_queries": [
+          "1888 painting",
+          "1888 oil"
+        ],
+        "exact_year": 1888,
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "typography_first",
+      "palette": "charcoal",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "year_1665_dutch_light",
+      "title_en": "What 1665 Looked Like in Paint",
+      "title_tr": "1665 Yili Resimde Nasil Gorunuyordu",
+      "category": "specific_year",
+      "format_type": "C",
+      "description_en": "Exact-year works from 1665 capturing seventeenth-century interiors, ships, and still lifes in crisp detail.",
+      "description_tr": "On yedinci yuzyil ic mekanlarini, gemilerini ve natuormortlarini yakalayan kesin 1665 tarihli eserler.",
+      "selection_criteria": {
+        "search_queries": [
+          "1665 painting",
+          "1665 Dutch"
+        ],
+        "exact_year": 1665,
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 89,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "year_1890_turn_of_decade",
+      "title_en": "1890: A Turning Point on Canvas",
+      "title_tr": "1890: Tuvalde Bir Donum Noktasi",
+      "category": "specific_year",
+      "format_type": "C",
+      "description_en": "Paintings created strictly in 1890 as Symbolism, Post-Impressionism, and Realism converged.",
+      "description_tr": "Sembolizm, Post-Empresyonizm ve Realizmin kesistigi 1890 yilinda kesin olarak uretilmis tablolar.",
+      "selection_criteria": {
+        "search_queries": [
+          "1890 painting",
+          "1890 oil"
+        ],
+        "exact_year": 1890,
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "midnight_blue",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 89,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "year_1831_romantic_pulse",
+      "title_en": "What Artists Created in 1831",
+      "title_tr": "1831 Yilinda Sanatcilar Neler Uretti",
+      "category": "specific_year",
+      "format_type": "C",
+      "description_en": "A cross-collection look at 1831, from Romantic skies in Europe to late-Edo prints in Japan.",
+      "description_tr": "Avrupa'daki Romantik gokyuzlerinden Japonya'daki gec Edo baskilarina 1831 yilina capraz bir bakis.",
+      "selection_criteria": {
+        "search_queries": [
+          "1831 painting",
+          "1831 print"
+        ],
+        "exact_year": 1831,
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "typography_first",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 86,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "year_1881_paris_salons",
+      "title_en": "1881: Modern Life Framed in a Single Year",
+      "title_tr": "1881: Tek Bir Yilda Cercevelenen Modern Hayat",
+      "category": "specific_year",
+      "format_type": "C",
+      "description_en": "Boulevards, cafes, and portraits dated strictly to 1881 across American and European collections.",
+      "description_tr": "Amerikan ve Avrupa koleksiyonlarinda kesin olarak 1881 tarihli bulvarlar, kafeler ve portreler.",
+      "selection_criteria": {
+        "search_queries": [
+          "1881 painting",
+          "1881 portrait"
+        ],
+        "exact_year": 1881,
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "smithsonian"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 87,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "year_1900_century_threshold",
+      "title_en": "1900: Paintings on the Threshold of a New Century",
+      "title_tr": "1900: Yeni Bir Yuzyilin Esigindeki Tablolar",
+      "category": "specific_year",
+      "format_type": "C",
+      "description_en": "Verified works dated exactly to 1900 capturing electric streets, quiet gardens, and changing taste.",
+      "description_tr": "Elektrikli sokaklari, sessiz bahceleri ve degisen zevkleri yakalayan kesin 1900 tarihli eserler.",
+      "selection_criteria": {
+        "search_queries": [
+          "1900 painting",
+          "1900 oil"
+        ],
+        "exact_year": 1900,
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "smithsonian",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "period_paris_1850_1900",
+      "title_en": "Paris Between 1850 and 1900 in Paint",
+      "title_tr": "1850 ile 1900 Arasinda Resimde Paris",
+      "category": "date_range_period",
+      "format_type": "C",
+      "description_en": "Haussmann's boulevards, bridges, and quiet parks recorded by painters across five transformative decades.",
+      "description_tr": "Haussmann bulvarlari, kopruleri ve sessiz parklariyla elli yillik donusumde ressamlarin gozunden Paris.",
+      "selection_criteria": {
+        "search_queries": [
+          "Paris",
+          "Seine",
+          "boulevard"
+        ],
+        "year_range": [
+          1850,
+          1900
+        ],
+        "required_keywords": [
+          "paris",
+          "seine",
+          "boulevard",
+          "montmartre"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "period_edo_japan_1603_1868",
+      "title_en": "Everyday Beauty in Edo Period Japan (1603-1868)",
+      "title_tr": "Edo Donemi Japonyasi'nda Gundelik Guzellik (1603-1868)",
+      "category": "date_range_period",
+      "format_type": "C",
+      "description_en": "Screens, scrolls, and woodblock prints from Edo Japan celebrating seasons, travel, and urban craft.",
+      "description_tr": "Mevsimleri, yolculuklari ve kent zanaatini kutlayan Edo donemi paravanlari, rulolari ve ahsap baskilari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Edo period Japan",
+          "ukiyo-e"
+        ],
+        "year_range": [
+          1603,
+          1868
+        ],
+        "required_keywords": [
+          "edo",
+          "japan",
+          "japanese",
+          "ukiyo"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "period_dutch_golden_age",
+      "title_en": "The Dutch Golden Age in Quiet Detail (1600-1675)",
+      "title_tr": "Sessiz Ayrintilarda Hollanda Altin Cagi (1600-1675)",
+      "category": "date_range_period",
+      "format_type": "C",
+      "description_en": "Seventeenth-century Dutch interiors, harbors, and still lifes built on sharp observation of light.",
+      "description_tr": "Isigin keskin gozlemi uzerine kurulu on yedinci yuzyil Hollanda ic mekanlari, limanlari ve natuormortlari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Dutch 17th century painting",
+          "Netherlands"
+        ],
+        "year_range": [
+          1600,
+          1675
+        ],
+        "required_keywords": [
+          "dutch",
+          "netherlands",
+          "amsterdam",
+          "haarlem",
+          "delft"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "period_italian_renaissance_1450_1550",
+      "title_en": "How Perspective Changed Italian Painting (1450-1550)",
+      "title_tr": "Perspektif Italyan Resmini Nasil Degistirdi (1450-1550)",
+      "category": "date_range_period",
+      "format_type": "C",
+      "description_en": "A century of Italian panels and canvases where architectural depth and human proportion took center stage.",
+      "description_tr": "Mimari derinlik ve insan oranlarinin one ciktigi bir yuzyillik Italyan Ronesans panolari ve tuvelleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Italian Renaissance painting",
+          "Florence Venice"
+        ],
+        "year_range": [
+          1450,
+          1550
+        ],
+        "required_keywords": [
+          "italian",
+          "florence",
+          "venice",
+          "renaissance"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "period_american_gilded_age_1875_1910",
+      "title_en": "American Painting Between 1875 and 1910",
+      "title_tr": "1875-1910 Arasi Amerikan Resminde Isik ve Portre",
+      "category": "date_range_period",
+      "format_type": "C",
+      "description_en": "From coastal landscapes to salon portraits, explore American art during a rapid era of travel and study abroad.",
+      "description_tr": "Kiyi manzaralarindan salon portrelerine, Amerikan resminin hizli donusum yillarini kesfedin.",
+      "selection_criteria": {
+        "search_queries": [
+          "American painting 1880",
+          "Sargent Homer"
+        ],
+        "year_range": [
+          1875,
+          1910
+        ],
+        "required_keywords": [
+          "american",
+          "united states",
+          "new york",
+          "boston"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "smithsonian",
+        "aic"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 12,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 86,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "period_ming_qing_landscapes",
+      "title_en": "Mountain and Mist in Ming and Qing Painting (1400-1850)",
+      "title_tr": "Ming ve Qing Resminde Dag ve Sis (1400-1850)",
+      "category": "date_range_period",
+      "format_type": "C",
+      "description_en": "Ink landscapes and hanging scrolls where empty paper carries as much weight as brush and stone.",
+      "description_tr": "Bos kagidin firca ve kaya kadar agirlik tasidigi Ming ve Qing donemi murekkep manzaralari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Ming dynasty landscape",
+          "Qing painting"
+        ],
+        "year_range": [
+          1400,
+          1850
+        ],
+        "required_keywords": [
+          "ming",
+          "qing",
+          "chinese",
+          "china",
+          "scroll"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "period_rococo_eighteenth_century",
+      "title_en": "Pastel Light and Leisure in 18th-Century France (1715-1785)",
+      "title_tr": "18. Yuzyil Fransa'sinda Pastel Isik ve Zarafet (1715-1785)",
+      "category": "date_range_period",
+      "format_type": "C",
+      "description_en": "Silks, gardens, and theatrical light across French paintings from the age of Watteau, Boucher, and Fragonard.",
+      "description_tr": "Watteau, Boucher ve Fragonard cagindan ipekler, bahceler ve sahne isigiyla bezeli Fransiz tablolari.",
+      "selection_criteria": {
+        "search_queries": [
+          "French 18th century painting",
+          "Rococo"
+        ],
+        "year_range": [
+          1715,
+          1785
+        ],
+        "required_keywords": [
+          "french",
+          "france",
+          "rococo",
+          "paris"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 12,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 86,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "period_joseon_korea_paintings",
+      "title_en": "Quiet Brushwork of Joseon Dynasty Korea (1392-1897)",
+      "title_tr": "Joseon Hanedani Kore Resminde Sessiz Firca (1392-1897)",
+      "category": "date_range_period",
+      "format_type": "C",
+      "description_en": "Scholar landscapes, flora, and ink studies from Joseon Korea held in open-access museum collections.",
+      "description_tr": "Acik erisimli muze koleksiyonlarindan Joseon donemi Kore manzaralari, doga ve murekkep calismalari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Joseon Korea painting",
+          "Korean scroll"
+        ],
+        "year_range": [
+          1392,
+          1897
+        ],
+        "required_keywords": [
+          "joseon",
+          "korea",
+          "korean"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "gallery_white",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 11,
+        "completeness": 5
+      },
+      "editorial_score": 87,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "event_industrial_revolution_smoke",
+      "title_en": "When Steam and Iron Entered Landscape Painting",
+      "title_tr": "Buhar ve Demirin Manzara Resmine Girdigi An",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "Trains, factories, and coal smoke reshaping nineteenth-century horizons as the Industrial Revolution unfolded.",
+      "description_tr": "Sanayi Devrimi ile birlikte trenlerin, fabrikalarin ve komur dumaninin on dokuzuncu yuzyil ufkunu degistirmesi.",
+      "selection_criteria": {
+        "search_queries": [
+          "train painting",
+          "factory smoke",
+          "railway"
+        ],
+        "year_range": [
+          1820,
+          1915
+        ],
+        "required_keywords": [
+          "train",
+          "railway",
+          "steam",
+          "factory",
+          "industrial",
+          "locomotive",
+          "smoke"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "event_japonisme_in_paris",
+      "title_en": "How Japanese Prints Transformed European Painting",
+      "title_tr": "Japon Baskilari Avrupa Resmini Nasil Donusturdu",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "After Japan reopened trade in the 1850s, flat color, bold diagonals, and kimonos swept European studios.",
+      "description_tr": "1850'lerde ticaretin acilmasinin ardindan Japon baskilarinin Avrupa atolyelerinde kompozisyon ve rengi donusturmesi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Japonisme",
+          "kimono painting",
+          "Japanese fan"
+        ],
+        "year_range": [
+          1860,
+          1910
+        ],
+        "required_keywords": [
+          "japan",
+          "japanese",
+          "kimono",
+          "fan",
+          "japonisme"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "diptych",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 10,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "event_rise_of_photography",
+      "title_en": "How Early Photography Changed the Way Painters Framed Reality",
+      "title_tr": "Erken Fotografin Ressamlarin Kadrajini Degistirmesi",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "Cropped edges, candid motion, and off-center figures that emerged in painting alongside the nineteenth-century camera.",
+      "description_tr": "On dokuzuncu yuzyil kamerasiyla birlikte resme giren kesilmis kenarlar, anlik hareket ve dogal kadrajlar.",
+      "selection_criteria": {
+        "search_queries": [
+          "street scene 1870",
+          "candid portrait 1880",
+          "Degas street"
+        ],
+        "year_range": [
+          1855,
+          1905
+        ],
+        "required_keywords": [
+          "street",
+          "boulevard",
+          "balcony",
+          "cafe",
+          "crowd",
+          "theater"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "typography_first",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "event_grand_tour_italy",
+      "title_en": "Postcards of the Grand Tour: Ruins and Skies of Italy",
+      "title_tr": "Buyuk Tur'un Kartpostallari: Italya Harabeleri ve Gokyuzu",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "Eighteenth- and nineteenth-century views of Rome, Venice, and Naples painted for travelers on the Grand Tour.",
+      "description_tr": "Buyuk Tur gezginleri icin on sekizinci ve on dokuzuncu yuzyilda resmedilmis Roma, Venedik ve Napoli manzaralari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Venice Grand Canal",
+          "Roman ruins painting",
+          "Naples bay"
+        ],
+        "year_range": [
+          1720,
+          1860
+        ],
+        "required_keywords": [
+          "venice",
+          "rome",
+          "ruins",
+          "naples",
+          "canal",
+          "italy"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic",
+        "rijksmuseum"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "event_dutch_maritime_trade",
+      "title_en": "Seas of Trade: Ships and Harbors of the 1600s",
+      "title_tr": "Ticaret Denizleri: 1600'lerin Gemileri ve Limanlari",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "Merchant fleets, calm estuaries, and dramatic squalls documenting Europe's seventeenth-century maritime networks.",
+      "description_tr": "On yedinci yuzyilin deniz ticaret aglarini belgeleyen filolar, sakin halicler ve firtinali sular.",
+      "selection_criteria": {
+        "search_queries": [
+          "Dutch ship painting",
+          "harbor 17th century"
+        ],
+        "year_range": [
+          1600,
+          1700
+        ],
+        "required_keywords": [
+          "ship",
+          "harbor",
+          "sea",
+          "fleet",
+          "vessel",
+          "port"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 89,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "event_invention_of_paint_tubes",
+      "title_en": "How Tin Paint Tubes Freed Artists From the Studio",
+      "title_tr": "Metal Boya Tupleri Ressamlari Atolyeden Nasil Ozgurlestirdi",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "After 1841, portable oil tubes let painters chase clouds, meadows, and coastal weather directly outdoors.",
+      "description_tr": "1841 sonrasinda tasinabilir boya tupleriyle acik havada bulut, cayir ve kiyi isiginin pesine dusen ressamlar.",
+      "selection_criteria": {
+        "search_queries": [
+          "plein air landscape",
+          "Barbizon landscape",
+          "Monet meadow"
+        ],
+        "year_range": [
+          1841,
+          1895
+        ],
+        "required_keywords": [
+          "landscape",
+          "meadow",
+          "field",
+          "coast",
+          "river",
+          "forest"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "muted_olive",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 10,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 94,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "event_napoleonic_era_portraits",
+      "title_en": "Portraits and Drama of the Napoleonic Era (1799-1815)",
+      "title_tr": "Napolyon Doneminin Portreleri ve Sahne Dramasi (1799-1815)",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "Neoclassical poise and military tension painted across Europe during the Napoleonic years.",
+      "description_tr": "Napolyon yillarinda Avrupa boyunca resmedilen Neoklasik durus ve tarihsel gerilim.",
+      "selection_criteria": {
+        "search_queries": [
+          "Napoleonic portrait",
+          "Neoclassical France 1805"
+        ],
+        "year_range": [
+          1799,
+          1815
+        ],
+        "required_keywords": [
+          "napoleon",
+          "empire",
+          "french",
+          "portrait",
+          "general"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic",
+        "rijksmuseum"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 85,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "event_tulip_botanical_craze",
+      "title_en": "Botanical Obsession in Seventeenth-Century Floral Painting",
+      "title_tr": "On Yedinci Yuzyil Cicek Resminde Botanik Tutkusu",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "Rare tulips, shells, and imported blooms assembled into impossible seasonal bouquets during the Dutch floral boom.",
+      "description_tr": "Hollanda cicek cilginligi doneminde nadir laleler ve egzotik ciceklerle kurulan olaganustu natuormortlar.",
+      "selection_criteria": {
+        "search_queries": [
+          "tulip still life",
+          "Dutch flower painting"
+        ],
+        "year_range": [
+          1600,
+          1720
+        ],
+        "required_keywords": [
+          "tulip",
+          "flower",
+          "still life",
+          "bouquet",
+          "vase"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "ink_black",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "emotion_solitude_stillness",
+      "title_en": "Loneliness and Quiet Solitude in Painting",
+      "title_tr": "Resimde Yalnizlik ve Sessiz Tenhalik",
+      "category": "emotion_human",
+      "format_type": "E",
+      "description_en": "Solitary figures in rooms, beside windows, and along empty paths where silence becomes the subject.",
+      "description_tr": "Odalarda, pencere kenarlarinda ve tenha yollarda sessizligin ana ozneye donustugu yalniz figurler.",
+      "selection_criteria": {
+        "search_queries": [
+          "solitude painting",
+          "alone window",
+          "quiet room"
+        ],
+        "required_keywords": [
+          "alone",
+          "solitude",
+          "window",
+          "quiet",
+          "seated",
+          "interior",
+          "waiting"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "question_cover",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 10,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 96,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "emotion_tenderness_motherhood",
+      "title_en": "Quiet Tenderness Between Parent and Child",
+      "title_tr": "Ebeveyn ve Cocuk Arasindaki Sessiz Sefkat",
+      "category": "emotion_human",
+      "format_type": "E",
+      "description_en": "Unposed gestures of care, shared reading, and stillness across centuries of family portraiture.",
+      "description_tr": "Yuzyillar boyu aile portrelerinde yakalanan dogal sefkat, birlikte okuma ve sakin yakinlik anlari.",
+      "selection_criteria": {
+        "search_queries": [
+          "mother and child painting",
+          "child portrait"
+        ],
+        "required_keywords": [
+          "mother",
+          "child",
+          "cradle",
+          "family",
+          "baby"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "emotion_melancholy_gaze",
+      "title_en": "Faces Lost in Thought: Melancholy Across Centuries",
+      "title_tr": "Dusuncelere Dalmis Yuzler: Yuzyillar Boyu Melankoli",
+      "category": "emotion_human",
+      "format_type": "E",
+      "description_en": "Downcast eyes, resting chins, and paused postures that invite viewers to slow down and look closely.",
+      "description_tr": "Inik bakislar, ele yaslanmis yuzler ve izleyiciyi yavaslamaya cagiran durgun portreler.",
+      "selection_criteria": {
+        "search_queries": [
+          "melancholy portrait",
+          "pensive woman painting"
+        ],
+        "required_keywords": [
+          "melancholy",
+          "pensive",
+          "thought",
+          "seated",
+          "portrait",
+          "sorrow"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "emotion_wonder_vast_nature",
+      "title_en": "Tiny Figures Facing the Vastness of Nature",
+      "title_tr": "Doganin Ucusuz Bucaksizligi Karsisinda Kucuk Figurler",
+      "category": "emotion_human",
+      "format_type": "E",
+      "description_en": "Painters placing small human travelers against towering peaks, cliffs, and open skies to evoke scale and awe.",
+      "description_tr": "Olcek ve hayranlik duygusu yaratmak icin yuksek zirveler ve acik gokyuzu onune yerlestirilen kucuk figurler.",
+      "selection_criteria": {
+        "search_queries": [
+          "mountain travelers landscape",
+          "romantic cliff"
+        ],
+        "required_keywords": [
+          "mountain",
+          "cliff",
+          "valley",
+          "waterfall",
+          "sky",
+          "landscape"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "emotion_quiet_grief_mourning",
+      "title_en": "How Painters Held Grief Without Speaking",
+      "title_tr": "Ressamlar Yasi Sozsuz Nasil Tasidi",
+      "category": "emotion_human",
+      "format_type": "E",
+      "description_en": "Restrained postures, muted palettes, and candlelit farewells that treat sorrow with quiet dignity.",
+      "description_tr": "Kederi sessiz bir agirbaslilikla isleyen olculu duruslar, kisik paletler ve mum isigindaki vedalar.",
+      "selection_criteria": {
+        "search_queries": [
+          "mourning painting",
+          "grief sorrow painting"
+        ],
+        "required_keywords": [
+          "mourning",
+          "grief",
+          "sorrow",
+          "lamentation",
+          "widow",
+          "grave"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "question_cover",
+      "palette": "ink_black",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 87,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "emotion_joy_of_gathering",
+      "title_en": "Shared Tables, Music, and the Warmth of Company",
+      "title_tr": "Paylasilan Sofralar, Muzik ve Bir Arada Olmanin Sicakligi",
+      "category": "emotion_human",
+      "format_type": "E",
+      "description_en": "Lively tables, village dances, and sunlit picnics celebrating ordinary human warmth across eras.",
+      "description_tr": "Farkli caglarda siradan insan sicakligini kutlayan canli sofralar, koy danslari ve gunesli piknikler.",
+      "selection_criteria": {
+        "search_queries": [
+          "feast painting",
+          "picnic garden painting",
+          "music party"
+        ],
+        "required_keywords": [
+          "feast",
+          "picnic",
+          "dance",
+          "table",
+          "gathering",
+          "music",
+          "banquet"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "rijksmuseum",
+        "cleveland"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 8,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 88,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "emotion_anticipation_letters",
+      "title_en": "Waiting for News: The Tension of an Unopened Letter",
+      "title_tr": "Haber Beklerken: Acilmamis Bir Mektubun Gerilimi",
+      "category": "emotion_human",
+      "format_type": "E",
+      "description_en": "Paused hands, tilted heads, and sunlit parlors where a single sheet of paper holds an entire unseen story.",
+      "description_tr": "Tek bir kagit parcasinin gorunmeyen bir hikaye tasidigi aydinlik odalar ve duraklamis eller.",
+      "selection_criteria": {
+        "search_queries": [
+          "letter painting",
+          "reading letter"
+        ],
+        "required_keywords": [
+          "letter",
+          "correspondence",
+          "writing",
+          "reading"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "question_cover",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "emotion_rest_and_sleep",
+      "title_en": "The Rare Peace of Sleep in Art History",
+      "title_tr": "Sanat Tarihinde Uykunun Nadir Huzuru",
+      "category": "emotion_human",
+      "format_type": "E",
+      "description_en": "Resting travelers, sleeping children, and afternoon naps painted with gentle, unguarded stillness.",
+      "description_tr": "Dinlenen yolcular, uyuyan cocuklar ve ogleden sonra uykulariyla sakin bir huzur seckisi.",
+      "selection_criteria": {
+        "search_queries": [
+          "sleeping painting",
+          "asleep portrait",
+          "nap"
+        ],
+        "required_keywords": [
+          "sleep",
+          "sleeping",
+          "asleep",
+          "resting",
+          "slumber"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "midnight_blue",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "atmosphere_rainy_streets",
+      "title_en": "Rain-Slicked Streets and Umbrellas in Paint",
+      "title_tr": "Resimde Yagmurla Islanmis Sokaklar ve Semsiyeler",
+      "category": "atmosphere_aesthetic",
+      "format_type": "H",
+      "description_en": "Wet cobblestones, reflections, and dark umbrellas turning ordinary weather into luminous composition.",
+      "description_tr": "Islak kaldirim taslari, yansimalar ve koyu semsiyelerle siradan havayi isikli kompozisyona donusturen eserler.",
+      "selection_criteria": {
+        "search_queries": [
+          "rain street painting",
+          "umbrella rain"
+        ],
+        "required_keywords": [
+          "rain",
+          "rainy",
+          "umbrella",
+          "wet",
+          "storm"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "aic",
+        "met",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 10,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 96,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "atmosphere_evening_dusk_light",
+      "title_en": "The Last Ten Minutes of Daylight in Painting",
+      "title_tr": "Resimde Gun Isiginin Son On Dakikasi",
+      "category": "atmosphere_aesthetic",
+      "format_type": "H",
+      "description_en": "Amber horizons, violet shadows, and quiet waters painted right as afternoon gives way to dusk.",
+      "description_tr": "Ogleden sonranin alacakaranliga donustugu anda resmedilen kehribar ufuklar, mor golgeler ve durgun sular.",
+      "selection_criteria": {
+        "search_queries": [
+          "twilight painting",
+          "sunset landscape",
+          "dusk"
+        ],
+        "required_keywords": [
+          "evening",
+          "dusk",
+          "twilight",
+          "sunset"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 96,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "atmosphere_quiet_interiors",
+      "title_en": "Quiet Rooms Filled Only With Daylight",
+      "title_tr": "Yalnizca Gun Isigiyla Dolan Sessiz Odalar",
+      "category": "atmosphere_aesthetic",
+      "format_type": "H",
+      "description_en": "Empty chairs, sunlit floorboards, and calm domestic walls where atmosphere replaces narrative action.",
+      "description_tr": "Bos sandalyeler, gunesli ahsap zeminler ve anlatinin yerini atmosferin aldigi sakin ev odalari.",
+      "selection_criteria": {
+        "search_queries": [
+          "quiet interior painting",
+          "sunlit room"
+        ],
+        "required_keywords": [
+          "interior",
+          "room",
+          "parlor",
+          "bedroom",
+          "studio",
+          "hall"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "atmosphere_fog_and_mist",
+      "title_en": "When Fog Softens the Entire World",
+      "title_tr": "Sis Tum Dunyayi Yumusattiginda",
+      "category": "atmosphere_aesthetic",
+      "format_type": "H",
+      "description_en": "River mist, harbor haze, and mountain cloud banks where painters traded crisp lines for muted tone.",
+      "description_tr": "Nehir sisi, liman pususu ve dag bulutlariyla keskin cizgilerin yerini yumusak tonlara biraktigi eserler.",
+      "selection_criteria": {
+        "search_queries": [
+          "fog painting",
+          "mist landscape",
+          "haze river"
+        ],
+        "required_keywords": [
+          "fog",
+          "mist",
+          "misty",
+          "haze",
+          "cloud"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 93,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "atmosphere_winter_snow_silence",
+      "title_en": "The Strange Silence of Snow in Landscape Painting",
+      "title_tr": "Manzara Resminde Karin Tuhaf Sessizligi",
+      "category": "atmosphere_aesthetic",
+      "format_type": "H",
+      "description_en": "Snow-covered villages, frozen canals, and pale winter skies capturing cold air with crisp restraint.",
+      "description_tr": "Karla kapli koyler, donmus kanallar ve solgun kis gokyuzuyle soguk havayi yalinlikla aktaran tablolar.",
+      "selection_criteria": {
+        "search_queries": [
+          "winter snow painting",
+          "frozen canal"
+        ],
+        "required_keywords": [
+          "snow",
+          "winter",
+          "ice",
+          "frost",
+          "frozen"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "rijksmuseum",
+        "cleveland"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "gallery_white",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "atmosphere_autumn_amber_woods",
+      "title_en": "Amber Woods and Falling Leaves in Paint",
+      "title_tr": "Resimde Kehribar Ormanlar ve Dokulen Yapraklar",
+      "category": "atmosphere_aesthetic",
+      "format_type": "H",
+      "description_en": "Ochre trees, russet footpaths, and cool autumn light across European and American forest paintings.",
+      "description_tr": "Avrupa ve Amerikan orman resimlerinde okra agaclar, kizil patikalar ve serin sonbahar isigi.",
+      "selection_criteria": {
+        "search_queries": [
+          "autumn forest painting",
+          "fall landscape"
+        ],
+        "required_keywords": [
+          "autumn",
+          "fall",
+          "forest",
+          "woods",
+          "trees"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "smithsonian",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "muted_olive",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 17,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "atmosphere_storm_gathering_skies",
+      "title_en": "Seconds Before the Storm Breaks",
+      "title_tr": "Firtina Kopmadan Saniyeler Once",
+      "category": "atmosphere_aesthetic",
+      "format_type": "H",
+      "description_en": "Heavy cloud banks, wind-bent trees, and churning coastlines painted at the peak of atmospheric tension.",
+      "description_tr": "Agir bulut kumeleri, ruzgarla egilen agaclar ve kopuren kiyilarla atmosferik gerilimin zirvesi.",
+      "selection_criteria": {
+        "search_queries": [
+          "storm painting",
+          "tempest sea",
+          "approaching storm"
+        ],
+        "required_keywords": [
+          "storm",
+          "tempest",
+          "squall",
+          "wind",
+          "thunder"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "charcoal",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "atmosphere_golden_afternoon_gardens",
+      "title_en": "Sun-Dappled Gardens in Late Afternoon Light",
+      "title_tr": "Ikindi Isiginda Gunes Benekli Bahceler",
+      "category": "atmosphere_aesthetic",
+      "format_type": "H",
+      "description_en": "Filtered sunlight through leaves, walled courtyards, and blooming borders painted in warm afternoon air.",
+      "description_tr": "Yapraklardan suzulen gunes isigi, duvarli avlular ve cicek acmis bahcelerde ilik ikindi havasi.",
+      "selection_criteria": {
+        "search_queries": [
+          "garden sunlight painting",
+          "courtyard garden"
+        ],
+        "required_keywords": [
+          "garden",
+          "courtyard",
+          "orchard",
+          "sunlight",
+          "blossom"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "motif_women_reading",
+      "title_en": "Women Reading: A Quiet Obsession Across Art History",
+      "title_tr": "Kitap Okuyan Kadinlar: Sanat Tarihinde Sessiz Bir Tutku",
+      "category": "shared_motif",
+      "format_type": "A",
+      "description_en": "From seventeenth-century parlors to nineteenth-century gardens, see how painters framed the private act of reading.",
+      "description_tr": "On yedinci yuzyil odalarindan on dokuzuncu yuzyil bahcelerine, ressamlarin okuma anini nasil cerceveledigi.",
+      "selection_criteria": {
+        "search_queries": [
+          "woman reading painting",
+          "girl reading book"
+        ],
+        "required_keywords": [
+          "reading",
+          "book",
+          "reader"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 10,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 98,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "motif_open_windows",
+      "title_en": "Open Windows: Framing Two Worlds at Once",
+      "title_tr": "Acik Pencereler: Ayni Anda Iki Dunyayi Cercevelemek",
+      "category": "shared_motif",
+      "format_type": "A",
+      "description_en": "Windows let painters hold intimate interiors and distant skies inside a single balanced composition.",
+      "description_tr": "Pencereler, ressamlarin tek bir kompozisyonda hem mahrem bir odayi hem de uzak gokyuzunu birlestirmesini saglar.",
+      "selection_criteria": {
+        "search_queries": [
+          "open window painting",
+          "by the window"
+        ],
+        "required_keywords": [
+          "window",
+          "windowsill",
+          "casement",
+          "balcony"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "gallery_white",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "motif_moon_and_nocturnes",
+      "title_en": "The Moon as a Lantern in Night Paintings",
+      "title_tr": "Gece Resimlerinde Bir Fener Olarak Ay",
+      "category": "shared_motif",
+      "format_type": "A",
+      "description_en": "Silver reflections on water, cloud-veiled moons, and quiet nocturnal horizons across museum collections.",
+      "description_tr": "Sudaki gumus yansimalar, bulutlu aylar ve sessiz gece ufuklariyla muze koleksiyonlarindan nokturler.",
+      "selection_criteria": {
+        "search_queries": [
+          "moonlight painting",
+          "moon night landscape"
+        ],
+        "required_keywords": [
+          "moon",
+          "moonlight",
+          "moonlit",
+          "nocturne",
+          "night"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 10,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 98,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "motif_candlelight_glow",
+      "title_en": "Painted by Candlelight: Mastering a Single Flame",
+      "title_tr": "Mum Isiginda Resim: Tek Bir Alevin Ustaligi",
+      "category": "shared_motif",
+      "format_type": "A",
+      "description_en": "How Baroque and nineteenth-century artists built dramatic warmth from one shielded candle or oil lamp.",
+      "description_tr": "Barok ve on dokuzuncu yuzyil sanatcilarinin tek bir mum veya gaz lambasindan kurdugu dramatik sicaklik.",
+      "selection_criteria": {
+        "search_queries": [
+          "candlelight painting",
+          "candle night"
+        ],
+        "required_keywords": [
+          "candle",
+          "candlelight",
+          "candlelit",
+          "lamp",
+          "lamplight"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "rijksmuseum",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 96,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "motif_bridges_across_water",
+      "title_en": "Bridges Where City and River Meet",
+      "title_tr": "Sehirle Nehrin Bulustugu Kopruler",
+      "category": "shared_motif",
+      "format_type": "A",
+      "description_en": "Stone arches in Paris, wooden spans in Edo, and iron crossings in London painted as living stage sets.",
+      "description_tr": "Paris'in tas kemerleri, Edo'nun ahsap kopruleri ve Londra'nin demir gecitleriyle nehir uzerinde yasam.",
+      "selection_criteria": {
+        "search_queries": [
+          "bridge river painting",
+          "stone bridge"
+        ],
+        "required_keywords": [
+          "bridge",
+          "bridges",
+          "viaduct",
+          "footbridge"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "motif_mirrors_and_reflections",
+      "title_en": "Mirrors: The Trick Painters Used to Double a Room",
+      "title_tr": "Aynalar: Ressamlarin Bir Odayi Ikiye Katlama Hilesi",
+      "category": "shared_motif",
+      "format_type": "A",
+      "description_en": "Looking glasses that reveal hidden faces, sunlit windows behind the viewer, and quiet self-awareness.",
+      "description_tr": "Gizli yuzleri, izleyicinin arkasindaki pencereleri ve sessiz ozfarkindaligi ortaya cikaran aynali tablolar.",
+      "selection_criteria": {
+        "search_queries": [
+          "mirror painting",
+          "looking glass portrait"
+        ],
+        "required_keywords": [
+          "mirror",
+          "reflection",
+          "looking glass"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "question_cover",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "motif_musical_instruments",
+      "title_en": "Silent Music: Instruments Held in Paint",
+      "title_tr": "Sessiz Muzik: Resimde Tutulan Enstrumanlar",
+      "category": "shared_motif",
+      "format_type": "A",
+      "description_en": "Lutes, violins, pianos, and flutes painted with tactile attention to wood grain and poised fingers.",
+      "description_tr": "Ahsap dokusuna ve parmak duruslarina incelikle odaklanan lavta, keman, piyano ve flut tablolari.",
+      "selection_criteria": {
+        "search_queries": [
+          "musician violin painting",
+          "lute piano painting"
+        ],
+        "required_keywords": [
+          "music",
+          "violin",
+          "lute",
+          "piano",
+          "guitar",
+          "flute",
+          "harp"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "motif_cats_and_dogs_companion",
+      "title_en": "Cats and Dogs Stealing the Scene in Classic Paintings",
+      "title_tr": "Klasik Tablolarda Sahneyi Calan Kediler ve Kopekler",
+      "category": "shared_motif",
+      "format_type": "A",
+      "description_en": "Curled cats on rugs and watchful hounds beside portraits that bring unscripted life into formal rooms.",
+      "description_tr": "Hali uzerinde kivrilan kediler ve portrelerin yanindaki sadik kopeklerle resmi odalara dolan dogallik.",
+      "selection_criteria": {
+        "search_queries": [
+          "cat painting",
+          "dog portrait painting"
+        ],
+        "required_keywords": [
+          "cat",
+          "kitten",
+          "dog",
+          "hound",
+          "spaniel"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 10,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 93,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "compare_flowers_across_cultures",
+      "title_en": "How Different Cultures Painted the Same Subject: Flowers",
+      "title_tr": "Farkli Kulturler Ayni Konuyu Nasil Resmetti: Cicekler",
+      "category": "comparative_art",
+      "format_type": "D",
+      "description_en": "Place Dutch floral still lifes beside Japanese botanical woodblocks, Chinese scrolls, and French bouquets.",
+      "description_tr": "Hollanda cicek natuormortlarini Japon botanik baskilari, Cin rulolari ve Fransiz buketleriyle yan yana gorun.",
+      "selection_criteria": {
+        "search_queries": [
+          "flower still life",
+          "botanical scroll",
+          "iris peony"
+        ],
+        "required_keywords": [
+          "flower",
+          "flowers",
+          "floral",
+          "bouquet",
+          "blossom",
+          "peony",
+          "iris",
+          "rose"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "diptych",
+      "palette": "gallery_white",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "compare_the_sea_across_centuries",
+      "title_en": "The Sea Across Four Centuries of Painting",
+      "title_tr": "Dort Yuzyillik Resimde Deniz",
+      "category": "comparative_art",
+      "format_type": "D",
+      "description_en": "Compare Dutch maritime realism, Japanese woodblock swells, Romantic storms, and Impressionist coastlines.",
+      "description_tr": "Hollanda deniz realizmini, Japon dalga baskilarini, Romantik firtinalari ve Empresyonist kiyilari karsilastirin.",
+      "selection_criteria": {
+        "search_queries": [
+          "seascape painting",
+          "ocean wave",
+          "coastline"
+        ],
+        "required_keywords": [
+          "sea",
+          "ocean",
+          "wave",
+          "waves",
+          "coast",
+          "seascape",
+          "shore"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "diptych",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "compare_self_portraits_gazes",
+      "title_en": "How Artists Looked Back at Themselves",
+      "title_tr": "Sanatcilar Kendilerine Nasil Baktilar",
+      "category": "comparative_art",
+      "format_type": "D",
+      "description_en": "Compare self-portraits across eras to see how posture, studio tools, and direct eye contact evolved.",
+      "description_tr": "Durus, atolye araclarina ve dogrudan goz temasina bakarak yuzyillar icinde otoportrenin evrimini izleyin.",
+      "selection_criteria": {
+        "search_queries": [
+          "self-portrait painting",
+          "self portrait"
+        ],
+        "required_keywords": [
+          "self-portrait",
+          "self portrait"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "rijksmuseum",
+        "cleveland"
+      ],
+      "cover_family": "diptych",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 94,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "compare_night_skies_east_west",
+      "title_en": "Night Skies Painted in Europe and Japan",
+      "title_tr": "Avrupa ve Japonya'da Resmedilen Gece Gokyuzleri",
+      "category": "comparative_art",
+      "format_type": "D",
+      "description_en": "Side-by-side nocturnal studies showing how European oil glazes and Japanese woodblock gradients rendered darkness.",
+      "description_tr": "Avrupa yagliboya katmanlari ile Japon ahsap baski gecislerinin karanligi nasil isledigini yan yana inceleyin.",
+      "selection_criteria": {
+        "search_queries": [
+          "night sky painting",
+          "nocturne print"
+        ],
+        "required_keywords": [
+          "night",
+          "moon",
+          "stars",
+          "nocturne",
+          "evening"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "diptych",
+      "palette": "midnight_blue",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "compare_still_life_tables",
+      "title_en": "From Golden Age Feast to Modern Simplicity: Still Life Tables",
+      "title_tr": "Altin Cag Sofrasindan Modern Yalinliga: Natuormort Masalari",
+      "category": "comparative_art",
+      "format_type": "D",
+      "description_en": "Watch the painted tabletop shift from lavish Dutch banquets to Chardin's restraint and Cezanne's apples.",
+      "description_tr": "Resmedilen masanin gorkemli Hollanda sofralarindan Chardin'in yalinligina ve Cezanne'in elmalarina evrimi.",
+      "selection_criteria": {
+        "search_queries": [
+          "still life fruit",
+          "still life table"
+        ],
+        "required_keywords": [
+          "still life",
+          "fruit",
+          "apples",
+          "table",
+          "bowl",
+          "pitcher"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "compare_winter_europe_vs_japan",
+      "title_en": "Two Ways of Painting Snow: Dutch Canals and Edo Streets",
+      "title_tr": "Kari Resmetmenin Iki Yolu: Hollanda Kanallari ve Edo Sokaklari",
+      "category": "comparative_art",
+      "format_type": "D",
+      "description_en": "Contrast dense oil snowscapes of the Low Countries with the crisp paper-white snowfall of Japanese woodblocks.",
+      "description_tr": "Hollanda'nin yogun yagliboya kis manzaralari ile Japon baskilarindaki kagit beyazi kar yagisini karsilastirin.",
+      "selection_criteria": {
+        "search_queries": [
+          "snow canal Dutch",
+          "snow Edo print"
+        ],
+        "required_keywords": [
+          "snow",
+          "winter",
+          "ice"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "diptych",
+      "palette": "gallery_white",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 94,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "compare_hands_in_portraits",
+      "title_en": "What Hands Reveal in Portraits Across Three Centuries",
+      "title_tr": "Uc Yuzyillik Portrelerde Eller Neyi Anlatir",
+      "category": "comparative_art",
+      "format_type": "D",
+      "description_en": "Gloved, folded, or resting on books: compare how portraitists used hands to signal craft, status, and calm.",
+      "description_tr": "Eldivenli, kavusturulmus ya da kitap uzerinde duran ellerin portrelerde zanaat ve sakinligi nasil aktardigi.",
+      "selection_criteria": {
+        "search_queries": [
+          "portrait hands",
+          "portrait book"
+        ],
+        "required_keywords": [
+          "portrait",
+          "man",
+          "woman",
+          "lady",
+          "gentleman"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "question_cover",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 16,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 86,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "compare_mountains_ink_vs_oil",
+      "title_en": "Mountains in Ink vs. Mountains in Oil",
+      "title_tr": "Murekkep ile Daglar, Yagliboya ile Daglar",
+      "category": "comparative_art",
+      "format_type": "D",
+      "description_en": "Compare East Asian ink-wash peaks built from mist and void with Western alpine oils built from pigment and light.",
+      "description_tr": "Sis ve boslukla kurulan Dogu Asya murekkep zirveleri ile Bati'nin boya ve isikla kurulan Alp manzaralari.",
+      "selection_criteria": {
+        "search_queries": [
+          "mountain ink scroll",
+          "alpine oil painting"
+        ],
+        "required_keywords": [
+          "mountain",
+          "mountains",
+          "peak",
+          "peaks",
+          "alps"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic",
+        "smithsonian"
+      ],
+      "cover_family": "diptych",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "movement_impressionism_light",
+      "title_en": "Impressionism in Six Luminous Paintings",
+      "title_tr": "Alti Isikli Tabloda Empresyonizm",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "Broken color, outdoor brushwork, and fleeting sunlight from the painters who broke with the Paris Salon.",
+      "description_tr": "Paris Salonu'ndan kopan ressamlarin kirik renkleri, acik hava fircasi ve gecici gun isigi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Impressionism painting",
+          "Monet Renoir Pissarro"
+        ],
+        "year_range": [
+          1865,
+          1905
+        ],
+        "required_keywords": [
+          "impressionis",
+          "monet",
+          "renoir",
+          "pissarro",
+          "sisley",
+          "morisot"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "movement_romanticism_sublime",
+      "title_en": "Romanticism: When Emotion Outweighed Symmetry",
+      "title_tr": "Romantizm: Duygunun Simetriyi Astigi An",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "Stormy seas, moonlit ruins, and untamed mountains painted during Europe's Romantic rebellion.",
+      "description_tr": "Avrupa'nin Romantik baskaldirisinda resmedilen firtinali denizler, ay isikli harabeler ve vahsi daglar.",
+      "selection_criteria": {
+        "search_queries": [
+          "Romanticism painting",
+          "Friedrich Turner Delacroix"
+        ],
+        "year_range": [
+          1790,
+          1860
+        ],
+        "required_keywords": [
+          "romantic",
+          "storm",
+          "ruins",
+          "mountain",
+          "sea",
+          "moon"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "typography_first",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "movement_ukiyo_e_floating_world",
+      "title_en": "Ukiyo-e: Pictures of the Floating World",
+      "title_tr": "Ukiyo-e: Gecici Dunyanin Resimleri",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "Woodblock prints from Edo Japan capturing actors, travelers, seasonal rain, and crisp graphic design.",
+      "description_tr": "Edo Japonyasi'ndan oyunculari, yolculari, mevsim yagmurlarini ve keskin grafik tasarimi yakalayan baskilar.",
+      "selection_criteria": {
+        "search_queries": [
+          "ukiyo-e woodblock",
+          "Edo print"
+        ],
+        "required_keywords": [
+          "ukiyo",
+          "woodblock",
+          "edo",
+          "japan",
+          "japanese"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "movement_post_impressionism_structure",
+      "title_en": "Post-Impressionism: Beyond the Fleeting Moment",
+      "title_tr": "Post-Empresyonizm: Gecici Anin Otesinde",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "How Cezanne, Seurat, Van Gogh, and Gauguin rebuilt painting around geometry, pure color, and feeling.",
+      "description_tr": "Cezanne, Seurat, Van Gogh ve Gauguin'in resmi geometri, saf renk ve duygu uzerinden yeniden kurmasi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Post-Impressionism painting",
+          "Cezanne Seurat Gauguin"
+        ],
+        "year_range": [
+          1884,
+          1906
+        ],
+        "required_keywords": [
+          "post-impression",
+          "cezanne",
+          "seurat",
+          "gauguin",
+          "van gogh"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 94,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "movement_realism_ordinary_labor",
+      "title_en": "Realism: Painting Everyday Work Without Glamour",
+      "title_tr": "Realizm: Gundelik Emegi Suslemeden Resmetmek",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "Harvesters, stonebreakers, and quiet village roads painted with direct honesty in nineteenth-century Europe.",
+      "description_tr": "On dokuzuncu yuzyil Avrupasi'nda hasatcilar, emekciler ve sakin koy yollariyla dolaysiz gercekcilik.",
+      "selection_criteria": {
+        "search_queries": [
+          "Realism painting",
+          "Millet Courbet Breton"
+        ],
+        "year_range": [
+          1845,
+          1890
+        ],
+        "required_keywords": [
+          "peasant",
+          "harvest",
+          "field",
+          "worker",
+          "farm",
+          "shepherd",
+          "realism"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "muted_olive",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 89,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "movement_baroque_drama_light",
+      "title_en": "Baroque Light: Painting Like a Theater Stage",
+      "title_tr": "Barok Isik: Bir Tiyatro Sahnesi Gibi Resmetmek",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "Deep darks, diagonal shafts of light, and rich fabric textures that turned seventeenth-century canvas into drama.",
+      "description_tr": "Derin karanliklar, capraz isik huzmeleri ve zengin kumas dokulariyla on yedinci yuzyilin sahne etkisi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Baroque painting",
+          "chiaroscuro 17th century"
+        ],
+        "year_range": [
+          1600,
+          1720
+        ],
+        "required_keywords": [
+          "baroque",
+          "italian",
+          "dutch",
+          "flemish",
+          "spanish"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "rijksmuseum",
+        "aic"
+      ],
+      "cover_family": "typography_first",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 88,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "movement_hudson_river_school",
+      "title_en": "The Hudson River School and the American Wilderness",
+      "title_tr": "Hudson River Okulu ve Amerikan Vahsi Dogasi",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "Panoramic valleys, autumn rivers, and glowing skies painted across nineteenth-century North America.",
+      "description_tr": "On dokuzuncu yuzyil Kuzey Amerikasi'ndan panoramik vadiler, sonbahar nehirleri ve isildayan gokyuzleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Hudson River School",
+          "Cole Church Bierstadt"
+        ],
+        "year_range": [
+          1825,
+          1885
+        ],
+        "required_keywords": [
+          "hudson",
+          "valley",
+          "river",
+          "mountain",
+          "catskill",
+          "american"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "smithsonian",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "muted_olive",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "movement_symbolism_dream_images",
+      "title_en": "Symbolism: Painting the World Behind Closed Eyes",
+      "title_tr": "Sembolizm: Kapali Gozlerin Ardindaki Dunyayi Resmetmek",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "Mythic silence, strange twilight colors, and enigmatic figures from late nineteenth-century Symbolist studios.",
+      "description_tr": "On dokuzuncu yuzyil sonu Sembolist atolyelerinden mitolojik sessizlik, alacakaranlik renkleri ve gizemli figurler.",
+      "selection_criteria": {
+        "search_queries": [
+          "Symbolism painting",
+          "Redon Moreau Puvis"
+        ],
+        "year_range": [
+          1875,
+          1915
+        ],
+        "required_keywords": [
+          "symbolis",
+          "dream",
+          "myth",
+          "angel",
+          "muse",
+          "mystery"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "question_cover",
+      "palette": "midnight_blue",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 88,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "geo_venice_water_stone",
+      "title_en": "Venice in Paint: Where Water Mirrors Every Wall",
+      "title_tr": "Resimde Venedik: Suyun Her Duvari Yansittigi Sehir",
+      "category": "geography_city",
+      "format_type": "A",
+      "description_en": "Canals, gondolas, and rose-gold facades painted across three centuries of Venetian light.",
+      "description_tr": "Kanallar, gondollar ve gul-altin cepheleriyle uc yuzyil boyunca resmedilen Venedik isigi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Venice painting",
+          "Grand Canal Venice"
+        ],
+        "required_keywords": [
+          "venice",
+          "venetian",
+          "lagoon",
+          "gondola",
+          "canal"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "geo_amsterdam_canals_brick",
+      "title_en": "Amsterdam Along the Canals in Old Master Paintings",
+      "title_tr": "Eski Ustalarin Tablolarinda Amsterdam Kanallari",
+      "category": "geography_city",
+      "format_type": "A",
+      "description_en": "Brick gables, drawbridges, and winter ice along Amsterdam's waterways preserved in public-domain works.",
+      "description_tr": "Tugla cepheler, acilir kopruler ve kis buzlariyla Amsterdam su yollarinin kamu mali tablolari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Amsterdam canal painting",
+          "Amsterdam city view"
+        ],
+        "required_keywords": [
+          "amsterdam",
+          "canal",
+          "dutch"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "geo_london_thames_fog",
+      "title_en": "London and the Thames Through Mist and Smoke",
+      "title_tr": "Sis ve Duman Icinde Londra ve Thames Nehri",
+      "category": "geography_city",
+      "format_type": "A",
+      "description_en": "Bridges, Parliament silhouettes, and river barges emerging from London's famous nineteenth-century fog.",
+      "description_tr": "On dokuzuncu yuzyilin unlu Londra sisinden beliren kopruler, Parlamento siluetleri ve nehir tekneleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Thames London painting",
+          "Westminster Bridge"
+        ],
+        "required_keywords": [
+          "london",
+          "thames",
+          "westminster",
+          "waterloo"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "charcoal",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "geo_kyoto_edo_seasons",
+      "title_en": "The Changing Seasons of Old Kyoto and Edo",
+      "title_tr": "Eski Kyoto ve Edo'da Degisen Mevsimler",
+      "category": "geography_city",
+      "format_type": "A",
+      "description_en": "Cherry blossoms, summer bridges, autumn maples, and snowy shrines from historic Japanese city views.",
+      "description_tr": "Kiraz cicekleri, yaz kopruleri, sonbahar akcaagaclari ve karli tapinaklarla eski Japon sehir manzaralari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Edo bridge print",
+          "Kyoto landscape Japan"
+        ],
+        "required_keywords": [
+          "edo",
+          "kyoto",
+          "tokyo",
+          "fuji",
+          "japan"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 94,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "geo_new_york_early_skyline",
+      "title_en": "New York Before the Glass Towers",
+      "title_tr": "Cam Gokdelenlerden Once New York",
+      "category": "geography_city",
+      "format_type": "A",
+      "description_en": "Snowy avenues, harbor ferries, and Central Park paths painted in late nineteenth- and early twentieth-century New York.",
+      "description_tr": "On dokuzuncu yuzyil sonu ve yirminci yuzyil basinda karli bulvarlar, liman vapurlari ve Central Park.",
+      "selection_criteria": {
+        "search_queries": [
+          "New York painting",
+          "Central Park painting",
+          "Manhattan harbor"
+        ],
+        "required_keywords": [
+          "new york",
+          "manhattan",
+          "central park",
+          "brooklyn",
+          "hudson"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "smithsonian",
+        "aic"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "geo_rome_eternal_ruins",
+      "title_en": "Rome's Ruins and Pine Trees in Golden Light",
+      "title_tr": "Altin Isikta Roma Harabeleri ve Cam Agaclari",
+      "category": "geography_city",
+      "format_type": "A",
+      "description_en": "Aqueducts, forums, and sun-baked Roman hills painted by generations of artists drawn to antiquity.",
+      "description_tr": "Su kemerleri, forumlar ve gunesli Roma tepeleriyle antikiteye cekilen kusaklarin resimleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Rome landscape painting",
+          "Roman Campagna"
+        ],
+        "required_keywords": [
+          "rome",
+          "roman",
+          "colosseum",
+          "campagna",
+          "tiber"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 8,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 88,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "geo_normandy_coast_cliffs",
+      "title_en": "The Cliffs and Tides of Normandy",
+      "title_tr": "Normandiya'nin Ucurumlari ve Gelgitleri",
+      "category": "geography_city",
+      "format_type": "A",
+      "description_en": "Chalk cliffs, fishing boats, and shifting Channel skies that drew Monet, Boudin, and Courbet to Normandy.",
+      "description_tr": "Monet, Boudin ve Courbet'yi kiyilara ceken tebesir ucurumlari, balikci tekneleri ve degisken gokyuzu.",
+      "selection_criteria": {
+        "search_queries": [
+          "Normandy coast painting",
+          "Etretat Honfleur"
+        ],
+        "required_keywords": [
+          "normandy",
+          "etretat",
+          "honfleur",
+          "trouville",
+          "cliff",
+          "coast"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 8,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "geo_istanbul_bosphorus_views",
+      "title_en": "Constantinople and the Bosphorus in 19th-Century Views",
+      "title_tr": "19. Yuzyil Resimlerinde Istanbul ve Bogazici",
+      "category": "geography_city",
+      "format_type": "A",
+      "description_en": "Waterfront domes, caiques, and twilight silhouettes along the Golden Horn and Bosphorus in museum archives.",
+      "description_tr": "Muze arsivlerinden Halic ve Bogazici boyunca kubbeler, kayiklar ve alacakaranlik siluetleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Constantinople painting",
+          "Bosphorus Istanbul"
+        ],
+        "required_keywords": [
+          "constantinople",
+          "istanbul",
+          "bosphorus",
+          "golden horn",
+          "ottoman"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "rijksmuseum",
+        "europeana",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 10,
+        "save_potential": 10,
+        "share_potential": 10,
+        "source_reliability": 11,
+        "completeness": 5
+      },
+      "editorial_score": 93,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "tech_chiaroscuro_shadow_craft",
+      "title_en": "Chiaroscuro: How Artists Sculpted Form Out of Darkness",
+      "title_tr": "Chiaroscuro: Sanatcilar Karanliktan Formu Nasil Yonttu",
+      "category": "artistic_technique",
+      "format_type": "G",
+      "description_en": "Study high-contrast paintings where deep shadow makes a single cheek, sleeve, or flame seem three-dimensional.",
+      "description_tr": "Derin golgenin tek bir yuzu, kumasi veya alevi uc boyutlu kildigi yuksek kontrastli tablolar.",
+      "selection_criteria": {
+        "search_queries": [
+          "chiaroscuro painting",
+          "Rembrandt Caravaggio light"
+        ],
+        "required_keywords": [
+          "candle",
+          "night",
+          "shadow",
+          "portrait",
+          "chiaroscuro",
+          "dark"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "rijksmuseum",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "tech_watercolor_transparency",
+      "title_en": "The Impossible Precision of Transparent Watercolor",
+      "title_tr": "Seffaf Suluboyanin Imkansiz Kesinligi",
+      "category": "artistic_technique",
+      "format_type": "G",
+      "description_en": "Luminous watercolors where untouched white paper supplies the brightest highlights without a drop of white paint.",
+      "description_tr": "Tek damla beyaz boya kullanmadan en parlak isigi bos kagittan alan isikli suluboya eserler.",
+      "selection_criteria": {
+        "search_queries": [
+          "watercolor landscape",
+          "watercolor study"
+        ],
+        "required_keywords": [
+          "watercolor",
+          "watercolour"
+        ],
+        "medium_hints": [
+          "watercolor"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "smithsonian",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "gallery_white",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "tech_pastel_velvet_color",
+      "title_en": "Pastel Dust: Dry Pigment Turned Into Velvet Light",
+      "title_tr": "Pastel Tozu: Kadife Isiga Donusen Kuru Pigment",
+      "category": "artistic_technique",
+      "format_type": "G",
+      "description_en": "Portrait and studio pastels prized for their powdery brilliance and immediacy without wet oil drying time.",
+      "description_tr": "Yagliboyanin kuruma suresi olmadan tozsu parlaklik ve anlik etki sunan pastel portreler ve sahneler.",
+      "selection_criteria": {
+        "search_queries": [
+          "pastel portrait",
+          "Degas Cassatt pastel"
+        ],
+        "required_keywords": [
+          "pastel"
+        ],
+        "medium_hints": [
+          "pastel"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "tech_gold_leaf_tempera",
+      "title_en": "Gold Leaf and Egg Tempera on Medieval and Early Renaissance Panels",
+      "title_tr": "Ortacag ve Erken Ronesans Panolarinda Altin Varak ve Tempera",
+      "category": "artistic_technique",
+      "format_type": "G",
+      "description_en": "Burnished gold grounds and crisp egg-tempera brushwork designed to shimmer in candlelit chapels.",
+      "description_tr": "Mum isikli sapellerde parildamak uzere yapilmis parlatilmis altin varak ve yumurta tempera panolar.",
+      "selection_criteria": {
+        "search_queries": [
+          "tempera gold panel",
+          "gold ground painting"
+        ],
+        "required_keywords": [
+          "tempera",
+          "gold",
+          "panel"
+        ],
+        "medium_hints": [
+          "tempera",
+          "gold"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "ink_black",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "tech_impasto_thick_paint",
+      "title_en": "Impasto: When Paint Leaves the Flat Surface",
+      "title_tr": "Impasto: Boya Duz Yuzeyden Yukselip Heykele Donustugunde",
+      "category": "artistic_technique",
+      "format_type": "G",
+      "description_en": "Visible ridges of oil paint catching real gallery light across canvases by Van Gogh, Rembrandt, and Courbet.",
+      "description_tr": "Van Gogh, Rembrandt ve Courbet tuvallerinde gercek galeri isigini yakalayan kalin boya sirtlari.",
+      "selection_criteria": {
+        "search_queries": [
+          "Van Gogh oil",
+          "Courbet landscape",
+          "Rembrandt oil"
+        ],
+        "required_keywords": [
+          "oil",
+          "canvas"
+        ],
+        "medium_hints": [
+          "oil on canvas"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "rijksmuseum",
+        "cleveland"
+      ],
+      "cover_family": "diptych",
+      "palette": "charcoal",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "tech_japanese_woodblock_layers",
+      "title_en": "How One Japanese Woodblock Print Takes Ten Carved Blocks",
+      "title_tr": "Tek Bir Japon Ahsap Baskisi Nasil On Oyma Kalip Gerektirir",
+      "category": "artistic_technique",
+      "format_type": "G",
+      "description_en": "Explore crisp key-block outlines, bokashi sky gradients, and paper embossing in Edo woodblock prints.",
+      "description_tr": "Edo ahsap baskilarinda keskin konturler, bokashi gokyuzu gecisleri ve kagit kabartma ustaligi.",
+      "selection_criteria": {
+        "search_queries": [
+          "polychrome woodblock print Japan",
+          "nishiki-e"
+        ],
+        "required_keywords": [
+          "woodblock",
+          "print",
+          "japan",
+          "japanese"
+        ],
+        "medium_hints": [
+          "woodblock"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 10,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "tech_east_asian_ink_wash",
+      "title_en": "Sumi and Silk: Painting With Only Black Ink and Water",
+      "title_tr": "Murekkep ve Ipek: Yalnizca Siyah Murekkep ve Suyla Resim",
+      "category": "artistic_technique",
+      "format_type": "G",
+      "description_en": "Monochrome ink paintings where dilution, paper absorbency, and brush speed create infinite shades of gray.",
+      "description_tr": "Su orani, kagit emiciligi ve firca hiziyla sonsuz gri tonlari yaratan tek renkli murekkep resimleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "ink on paper scroll",
+          "ink on silk landscape"
+        ],
+        "required_keywords": [
+          "ink",
+          "scroll",
+          "silk",
+          "paper"
+        ],
+        "medium_hints": [
+          "ink"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "gallery_white",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "tech_etching_copper_lines",
+      "title_en": "Lines Etched in Copper: Masterpieces Without Color",
+      "title_tr": "Bakira Kazinan Cizgiler: Renksiz Basyapitlar",
+      "category": "artistic_technique",
+      "format_type": "G",
+      "description_en": "Intricate etchings by Rembrandt, Piranesi, and Whistler proving how pure line creates atmosphere and depth.",
+      "description_tr": "Saf cizginin atmosfer ve derinlik yarattigini kanitlayan Rembrandt, Piranesi ve Whistler gravurleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "etching Rembrandt",
+          "Whistler etching",
+          "Piranesi etching"
+        ],
+        "required_keywords": [
+          "etching",
+          "drypoint",
+          "engraving"
+        ],
+        "medium_hints": [
+          "etching"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "rijksmuseum",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "typography_first",
+      "palette": "ink_black",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 13,
+        "thematic_link": 18,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 89,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "bio_monet_at_giverny",
+      "title_en": "Claude Monet's Final Sanctuary at Giverny",
+      "title_tr": "Claude Monet'nin Giverny'deki Son Siginagi",
+      "category": "artist_biography",
+      "format_type": "B",
+      "description_en": "After building his water garden in 1893, Monet spent decades painting the same pond through shifting seasons and failing sight.",
+      "description_tr": "1893'te su bahcesini kurduktan sonra Monet'nin degisen mevsimler boyunca ayni goleti resmettigi yillar.",
+      "selection_criteria": {
+        "search_queries": [
+          "Monet Giverny",
+          "Monet Water Lilies"
+        ],
+        "artist": "Claude Monet",
+        "year_range": [
+          1890,
+          1926
+        ],
+        "required_keywords": [
+          "giverny",
+          "water",
+          "lily",
+          "lilies",
+          "pond",
+          "bridge",
+          "garden"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "muted_olive",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "bio_van_gogh_saint_remy",
+      "title_en": "What Vincent van Gogh Painted From His Window in Saint-Remy",
+      "title_tr": "Vincent van Gogh'un Saint-Remy Penceresinden Resmettikleri",
+      "category": "artist_biography",
+      "format_type": "B",
+      "description_en": "Olive groves, cypresses, and wheatfields painted between 1889 and 1890 during Van Gogh's year in Provence.",
+      "description_tr": "1889-1890 yillarinda Provence'ta zeytinlikler, selviler ve bugday tarlalariyla Van Gogh'un en yogun donemi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Van Gogh Saint-Remy",
+          "Van Gogh cypress olive"
+        ],
+        "artist": "Vincent van Gogh",
+        "year_range": [
+          1889,
+          1890
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "rijksmuseum"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 10,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "bio_homer_maine_coast",
+      "title_en": "Winslow Homer's Solitary Years on the Maine Coast",
+      "title_tr": "Winslow Homer'in Maine Kiyisindaki Yalniz Yillari",
+      "category": "artist_biography",
+      "format_type": "B",
+      "description_en": "After moving to Prouts Neck in 1883, Winslow Homer turned his full attention to winter waves and rocky shores.",
+      "description_tr": "1883'te Prouts Neck'e yerlestikten sonra Winslow Homer'in kis dalgalarina ve kayalik kiyilara adadigi yillar.",
+      "selection_criteria": {
+        "search_queries": [
+          "Winslow Homer sea",
+          "Winslow Homer Maine"
+        ],
+        "artist": "Winslow Homer",
+        "year_range": [
+          1883,
+          1910
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "smithsonian",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "bio_sargent_travels_venice",
+      "title_en": "John Singer Sargent Away From the Portrait Studio",
+      "title_tr": "Portre Atolyesinden Uzakta John Singer Sargent",
+      "category": "artist_biography",
+      "format_type": "B",
+      "description_en": "Sunlit Venetian alleys, alpine streams, and loose travel sketches painted when Sargent stepped away from formal commissions.",
+      "description_tr": "Resmi siparislerden uzaklastiginda Sargent'in resmettigi Venedik sokaklari, Alp dereleri ve gezi eskizleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "John Singer Sargent Venice",
+          "Sargent watercolor"
+        ],
+        "artist": "John Singer Sargent",
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "smithsonian",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "bio_rembrandt_late_portraits",
+      "title_en": "Rembrandt's Late Years: Rougher Paint, Deeper Presence",
+      "title_tr": "Rembrandt'in Gec Yillari: Daha Kalin Boya, Daha Derin Varlik",
+      "category": "artist_biography",
+      "format_type": "B",
+      "description_en": "After financial ruin in the 1650s, Rembrandt's brushwork grew bolder, warmer, and more direct than ever.",
+      "description_tr": "1650'lerdeki mali cokusun ardindan Rembrandt'in fircasinin daha cesur, sicak ve dolaysiz hale gelmesi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Rembrandt 1655",
+          "Rembrandt 1660"
+        ],
+        "artist": "Rembrandt",
+        "year_range": [
+          1652,
+          1669
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "rijksmuseum",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "bio_whistler_london_nocturnes",
+      "title_en": "James McNeill Whistler Naming Paintings Like Music",
+      "title_tr": "Tablolarina Muzik Isimleri Veren Ressam: Whistler",
+      "category": "artist_biography",
+      "format_type": "B",
+      "description_en": "Arrangements, Harmonies, and Nocturnes painted in London as Whistler argued for color and mood over storytelling.",
+      "description_tr": "Londra'da oyku yerine renk ve atmosferi savunan Whistler'in Noktur, Armoni ve Aranjman serileri.",
+      "selection_criteria": {
+        "search_queries": [
+          "James McNeill Whistler Nocturne",
+          "Whistler Arrangement"
+        ],
+        "artist": "Whistler",
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "smithsonian",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "ink_black",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 91,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "bio_cezanne_mont_sainte_victoire",
+      "title_en": "Why Paul Cezanne Painted the Same Mountain Dozens of Times",
+      "title_tr": "Paul Cezanne Ayni Dagi Neden Duzinelerce Kez Resmetti",
+      "category": "artist_biography",
+      "format_type": "B",
+      "description_en": "Returning home to Aix-en-Provence, Cezanne used one limestone peak to rethink space, color, and modern painting.",
+      "description_tr": "Aix-en-Provence'a donen Cezanne'in tek bir dag uzerinden mekani, rengi ve modern resmi yeniden dusunmesi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Cezanne Mont Sainte-Victoire",
+          "Paul Cezanne Provence"
+        ],
+        "artist": "Paul Cezanne",
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "timeline_cover",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "bio_bonheur_animal_studies",
+      "title_en": "Rosa Bonheur: Sketching Horses and Lions From Life",
+      "title_tr": "Rosa Bonheur: Atlar ve Aslanlari Canli Gozlemden Resmetmek",
+      "category": "artist_biography",
+      "format_type": "B",
+      "description_en": "Anatomy, movement, and rural life painted by nineteenth-century France's most celebrated animal painter.",
+      "description_tr": "On dokuzuncu yuzyil Fransa'sinin en unlu hayvan ressaminin anatomi, hareket ve kir yasami gozlemleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Rosa Bonheur",
+          "Bonheur horse"
+        ],
+        "artist": "Rosa Bonheur",
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic",
+        "smithsonian"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "discover_tiny_dogs_and_corners",
+      "title_en": "Small Details Hidden in the Corners of Museum Paintings",
+      "title_tr": "Muze Tablolarinin Koselerinde Gizlenen Kucuk Ayrintilar",
+      "category": "visual_discovery",
+      "format_type": "G",
+      "description_en": "Look past the main subject to find sleeping pets, distant ships, and painted inscriptions tucked near the frame.",
+      "description_tr": "Ana konunun otesine bakarak cerceve kenarlarina gizlenmis hayvanlari, uzak gemileri ve yazilari kesfedin.",
+      "selection_criteria": {
+        "search_queries": [
+          "Dutch interior painting",
+          "genre scene painting"
+        ],
+        "required_keywords": [
+          "interior",
+          "kitchen",
+          "tavern",
+          "parlor",
+          "courtyard"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "question_cover",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "discover_reflections_in_water",
+      "title_en": "Look Twice at the Water: Masters of Painted Reflections",
+      "title_tr": "Suya Ikinci Kez Bakin: Yansima Ustalarinin Tablolari",
+      "category": "visual_discovery",
+      "format_type": "G",
+      "description_en": "Broken ripples, inverted bridges, and sky colors mirrored in ponds, canals, and wet harbor water.",
+      "description_tr": "Goletlerde, kanallarda ve liman sularinda kirilan dalgaciklar, ters kopruler ve gokyuzu yansimalari.",
+      "selection_criteria": {
+        "search_queries": [
+          "water reflection painting",
+          "river reflection"
+        ],
+        "required_keywords": [
+          "river",
+          "pond",
+          "canal",
+          "lake",
+          "water",
+          "harbor"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "diptych",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 93,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "discover_silk_and_lace_illusion",
+      "title_en": "How Old Masters Painted Silk, Lace, and Glass",
+      "title_tr": "Eski Ustalar Ipek, Dantel ve Cami Nasil Resmetti",
+      "category": "visual_discovery",
+      "format_type": "G",
+      "description_en": "Zoom into seventeenth-century collars, satin sleeves, and crystal goblets built from tiny flecks of white lead.",
+      "description_tr": "On yedinci yuzyil yakalarina, saten kollara ve kristal kadehlere yakindan bakarak isik illuzyonunu gorun.",
+      "selection_criteria": {
+        "search_queries": [
+          "Dutch still life glass",
+          "lace portrait 17th century"
+        ],
+        "required_keywords": [
+          "still life",
+          "glass",
+          "portrait",
+          "lace",
+          "satin",
+          "silk"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "discover_diagonal_compositions",
+      "title_en": "Why These Paintings Pull Your Eye Straight Across the Frame",
+      "title_tr": "Bu Tablolar Gozunuzu Neden Kadraj Boyunca Surukluyor",
+      "category": "visual_discovery",
+      "format_type": "G",
+      "description_en": "Bridges, roads, staircases, and riverbanks arranged on bold diagonals to create instant visual movement.",
+      "description_tr": "Aninda gorsel hareket yaratmak icin guclu diyagonallere yerlestirilmis kopruler, yollar ve nehir kiyilari.",
+      "selection_criteria": {
+        "search_queries": [
+          "road landscape painting",
+          "bridge diagonal",
+          "staircase painting"
+        ],
+        "required_keywords": [
+          "road",
+          "path",
+          "bridge",
+          "river",
+          "avenue",
+          "stairs"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "question_cover",
+      "palette": "gallery_white",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 89,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "discover_clouds_as_architecture",
+      "title_en": "Skies That Take Up Eighty Percent of the Canvas",
+      "title_tr": "Tuvalin Yuzde Seksenini Kaplayan Gokyuzleri",
+      "category": "visual_discovery",
+      "format_type": "G",
+      "description_en": "Low horizons where towering Dutch and Romantic cloudscapes become the true architecture of the painting.",
+      "description_tr": "Alcak ufuk cizgileriyle yuksek bulutlarin tablonun gercek mimarisine donustugu Hollanda ve Romantik manzaralari.",
+      "selection_criteria": {
+        "search_queries": [
+          "cloud sky landscape",
+          "Dutch landscape sky"
+        ],
+        "required_keywords": [
+          "sky",
+          "cloud",
+          "clouds",
+          "horizon",
+          "landscape",
+          "coast"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "horizontal_cover",
+      "palette": "cool_stone",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "discover_shadows_that_tell_time",
+      "title_en": "Reading the Time of Day From Painted Shadows",
+      "title_tr": "Resmedilen Golgelerden Gunun Saatini Okumak",
+      "category": "visual_discovery",
+      "format_type": "G",
+      "description_en": "Long morning shadows, high noon glare, and soft evening light revealed simply by watching where shadows fall.",
+      "description_tr": "Uzun sabah golgeleri, ogle pariltisi ve yumusak aksam isigini golgelerin yonunden okuyun.",
+      "selection_criteria": {
+        "search_queries": [
+          "morning shadow landscape",
+          "sunlight street painting"
+        ],
+        "required_keywords": [
+          "morning",
+          "afternoon",
+          "sunlight",
+          "shadow",
+          "noon",
+          "evening"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "smithsonian"
+      ],
+      "cover_family": "question_cover",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 89,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "discover_red_accent_points",
+      "title_en": "One Touch of Red: How Painters Anchor a Quiet Landscape",
+      "title_tr": "Tek Bir Kirmizi Dokunus: Ressamlar Sakin Bir Manzarayi Nasil Dengeler",
+      "category": "visual_discovery",
+      "format_type": "G",
+      "description_en": "A red scarf, roof, or buoy placed deliberately inside green and gray landscapes to guide the viewer's gaze.",
+      "description_tr": "Yesil ve gri manzaralarin icine izleyici bakisini yonlendirmek icin bilincli yerlestirilen kirmizi bir ayrinti.",
+      "selection_criteria": {
+        "search_queries": [
+          "landscape red figure",
+          "Corot landscape",
+          "Dutch winter skaters"
+        ],
+        "required_keywords": [
+          "landscape",
+          "river",
+          "winter",
+          "village",
+          "meadow"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "rijksmuseum",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "deep_burgundy",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 16,
+        "visual_appeal": 14,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 90,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "discover_maps_and_globes_in_paint",
+      "title_en": "Hidden Maps and Globes Inside 17th-Century Rooms",
+      "title_tr": "17. Yuzyil Odalarinin Icindeki Gizli Haritalar ve Kureler",
+      "category": "visual_discovery",
+      "format_type": "G",
+      "description_en": "Wall maps and celestial globes painted inside Dutch interiors that quietly connected domestic rooms to global trade.",
+      "description_tr": "Hollanda ev iclerini kuresel ticarete sessizce baglayan duvar haritalari ve gokyuzu kureleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "map interior Dutch painting",
+          "globe scholar painting"
+        ],
+        "required_keywords": [
+          "map",
+          "globe",
+          "geographer",
+          "astronomer",
+          "scholar",
+          "interior"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "soft_sand",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "cross_blue_and_white_porcelain",
+      "title_en": "Blue and White Porcelain Traveling From China to Dutch Tables",
+      "title_tr": "Cin'den Hollanda Sofralarina Uzanan Mavi-Beyaz Porselen",
+      "category": "cross_cultural_dialogue",
+      "format_type": "D",
+      "description_en": "Trace how Ming and Qing porcelain inspired Dutch still lifes and Delftware across global sea routes.",
+      "description_tr": "Ming ve Qing porselenlerinin deniz ticaret hatlariyla Hollanda natuormortlarina ve Delft seramigine yansimasi.",
+      "selection_criteria": {
+        "search_queries": [
+          "porcelain still life",
+          "Chinese blue white porcelain"
+        ],
+        "required_keywords": [
+          "porcelain",
+          "ceramic",
+          "bowl",
+          "vase",
+          "chinese",
+          "dutch"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "rijksmuseum",
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "diptych",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 10,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 97,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "cross_carpet_weaves_renaissance",
+      "title_en": "Anatolian and Persian Carpets Inside European Paintings",
+      "title_tr": "Avrupa Tablolarinin Icindeki Anadolu ve Iran Halilari",
+      "category": "cross_cultural_dialogue",
+      "format_type": "D",
+      "description_en": "Woven carpets draped over tables and steps in Renaissance and Dutch canvases, treasured as portable art.",
+      "description_tr": "Ronesans ve Hollanda tablolarinda masalara ve basamaklara serilen, tasinabilir sanat eseri sayilan halilar.",
+      "selection_criteria": {
+        "search_queries": [
+          "carpet still life painting",
+          "rug table Renaissance"
+        ],
+        "required_keywords": [
+          "carpet",
+          "rug",
+          "tapestry",
+          "textile",
+          "table"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "rijksmuseum",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 10,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 95,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "cross_persian_miniature_gardens",
+      "title_en": "Paradise Gardens in Persian and Mughal Painting",
+      "title_tr": "Iran ve Babur Minyaturlerinde Cennet Bahceleri",
+      "category": "cross_cultural_dialogue",
+      "format_type": "D",
+      "description_en": "Jewel-like manuscript paintings where tiled courtyards, cypresses, and flowing streams map an ideal garden.",
+      "description_tr": "Cinili avlular, selviler ve akan sularla ideal bahceyi haritalayan Iran ve Babur elyazmasi resimleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Persian miniature garden",
+          "Mughal garden painting"
+        ],
+        "required_keywords": [
+          "persian",
+          "iran",
+          "mughal",
+          "india",
+          "garden",
+          "manuscript",
+          "foliage"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "smithsonian",
+        "aic"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "muted_olive",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 10,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 14,
+        "completeness": 5
+      },
+      "editorial_score": 96,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "cross_birds_and_blossoms_global",
+      "title_en": "Birds and Blossoms: A Shared Language From China to Europe",
+      "title_tr": "Kuslar ve Cicekler: Cin'den Avrupa'ya Ortak Bir Dil",
+      "category": "cross_cultural_dialogue",
+      "format_type": "D",
+      "description_en": "Compare Chinese bird-and-flower scrolls, Japanese woodblocks, Indian studies, and European natural history art.",
+      "description_tr": "Cin kus-ve-cicek rulolari, Japon baskilari, Hint calismalari ve Avrupa doga tarihi resimlerini karsilastirin.",
+      "selection_criteria": {
+        "search_queries": [
+          "bird blossom scroll",
+          "bird flower print"
+        ],
+        "required_keywords": [
+          "bird",
+          "birds",
+          "blossom",
+          "branch",
+          "flower",
+          "crane",
+          "heron"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "smithsonian",
+        "aic"
+      ],
+      "cover_family": "diptych",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 19,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 96,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "cross_tea_and_coffee_rituals",
+      "title_en": "Tea and Coffee Rituals Painted Across Three Continents",
+      "title_tr": "Uc Kitada Resmedilen Cay ve Kahve Rituelleri",
+      "category": "cross_cultural_dialogue",
+      "format_type": "D",
+      "description_en": "Porcelain teacups in Paris, tea houses in Edo, and coffee service in Europe painted as quiet daily ceremonies.",
+      "description_tr": "Paris'te porselen fincanlar, Edo'da cay evleri ve Avrupa'da kahve servisiyle gundelik huzur torenleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "tea painting",
+          "coffee cup painting",
+          "teahouse print"
+        ],
+        "required_keywords": [
+          "tea",
+          "coffee",
+          "cup",
+          "teapot",
+          "teahouse"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "aic",
+        "cleveland",
+        "rijksmuseum"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "warm_ivory",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 14,
+        "originality": 10,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 13,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "cross_ultramarine_lapis_route",
+      "title_en": "From Afghanistan to Venice: The Pigment Worth More Than Gold",
+      "title_tr": "Afganistan'dan Venedik'e: Altindan Degerli Mavi Pigment",
+      "category": "cross_cultural_dialogue",
+      "format_type": "D",
+      "description_en": "Trace lapis lazuli ultramarine across Persian manuscripts and European Renaissance panels connected by trade.",
+      "description_tr": "Ticaret hatlariyla Iran minyaturlerinden Avrupa Ronesans panolarina uzanan lapis lazuli laciverdi.",
+      "selection_criteria": {
+        "search_queries": [
+          "Renaissance blue robe tempera",
+          "Persian manuscript lapis blue"
+        ],
+        "required_keywords": [
+          "blue",
+          "lapis",
+          "madonna",
+          "manuscript",
+          "tempera",
+          "persian"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "aic"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "midnight_blue",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 15,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 10,
+        "save_potential": 10,
+        "share_potential": 9,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 92,
+      "verification_status": "needs_research"
+    },
+    {
+      "topic_id": "cross_waterfront_cities_world",
+      "title_en": "Waterfront Cities From Venice to Edo and Amsterdam",
+      "title_tr": "Venedik'ten Edo'ya ve Amsterdam'a Su Kiyisi Sehirleri",
+      "category": "cross_cultural_dialogue",
+      "format_type": "D",
+      "description_en": "How canals, bridges, and boats shaped parallel urban rhythms in three distant maritime cultures.",
+      "description_tr": "Kanallarin, koprulerin ve teknelerin uc uzak deniz kulturunde yarattigi paralel kent ritimleri.",
+      "selection_criteria": {
+        "search_queries": [
+          "Venice canal",
+          "Amsterdam canal",
+          "Edo bridge"
+        ],
+        "required_keywords": [
+          "canal",
+          "bridge",
+          "boat",
+          "venice",
+          "amsterdam",
+          "edo"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "rijksmuseum",
+        "aic",
+        "cleveland"
+      ],
+      "cover_family": "diptych",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 18,
+        "visual_appeal": 15,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 9,
+        "source_reliability": 15,
+        "completeness": 5
+      },
+      "editorial_score": 94,
+      "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "cross_mythic_dragons_and_guardians",
+      "title_en": "Dragons, Lions, and Guardian Figures Across World Art",
+      "title_tr": "Dunya Sanatinda Ejderhalar, Aslanlar ve Koruyucu Figurler",
+      "category": "cross_cultural_dialogue",
+      "format_type": "D",
+      "description_en": "Painted screens, manuscripts, and panels showing how different cultures pictured mythic strength and protection.",
+      "description_tr": "Farkli kulturlerin mitolojik guc ve koruma kavramini nasil gorsellestirdigini gosteren paravan ve panolar.",
+      "selection_criteria": {
+        "search_queries": [
+          "dragon painting scroll",
+          "lion painting medieval"
+        ],
+        "required_keywords": [
+          "dragon",
+          "lion",
+          "guardian",
+          "tiger",
+          "phoenix"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "cleveland",
+        "smithsonian",
+        "aic"
+      ],
+      "cover_family": "curated_collage",
+      "palette": "ink_black",
+      "estimated_slides": 6,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 14,
+        "originality": 9,
+        "save_potential": 9,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "editorial_score": 88,
+      "verification_status": "needs_research"
+    }
+  ]
+}
