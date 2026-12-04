@@ -96,7 +96,7 @@ def _make_carousel_content(
         publication_metadata={"approval_status": approval_status},
         theme_id=f"theme-{prefix}",
         theme_family="subject",
-        carousel_format="thematic_collection",
+        carousel_format="THEMATIC_COLLECTION",
     )
 
 
@@ -167,6 +167,13 @@ def _stub_publish_env(monkeypatch, tmp_path: Path):
     monkeypatch.setenv("INSTAGRAM_ACCESS_TOKEN", "token-xyz")
 
     monkeypatch.setattr(history_tracker, "get_posted_ids", lambda: set(posted_ids | ambiguous_ids))
+    monkeypatch.setattr(
+        history_tracker,
+        "has_conflicting_publication_state",
+        lambda ids, *, expected_publication_id, now=None: any(
+            pid in (posted_ids | ambiguous_ids) for pid in ids
+        ),
+    )
     monkeypatch.setattr(history_tracker, "get_recent_publications", lambda: list(publications))
 
     def fake_reserve(cover, featured, **kwargs):
@@ -520,4 +527,137 @@ def test_prepared_feed_queue_claim_approved_or_fallback_prefers_approved_and_ski
     # Next claim has only draft carousel left -> returns None!
     second = queue.claim_approved_or_fallback(protected_ids=set(), owner="schedule:2", now=NOW)
     assert second is None
+
+
+def test_real_history_tracker_4_slide_carousel_retry_with_pending_lock_and_conflict_guard(
+    monkeypatch, tmp_path
+):
+    """Exercise REAL history_tracker reservation, PENDING retry tolerance, and conflict blocking."""
+    import copy
+
+    store_doc: dict = {
+        "posted_artworks": [],
+        "publications": [],
+        "consumed_authorizations": [],
+        "grid_publication_count": 0,
+    }
+
+    monkeypatch.setenv("INSTAGRAM_ACCOUNT_ID", "account-123")
+    monkeypatch.setenv("INSTAGRAM_ACCESS_TOKEN", "token-xyz")
+    monkeypatch.setattr(instagram_poster.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(
+        history_tracker,
+        "load_history_with_etag",
+        lambda: (copy.deepcopy(store_doc), '"etag-1"'),
+    )
+
+    def fake_upload_history(history, etag=None):
+        store_doc.clear()
+        store_doc.update(copy.deepcopy(history))
+
+    monkeypatch.setattr(history_tracker, "_upload_history", fake_upload_history)
+
+    uploads: list[str] = []
+
+    def fake_upload(path, publication_id):
+        uploads.append(str(path))
+        object_key = f"{r2_media.OWNED_MEDIA_ROOT}/{publication_id}/20261204121700_{len(uploads):032x}.jpg"
+        return r2_media.TempMediaUpload(
+            publication_id=publication_id,
+            object_key=object_key,
+            public_url=f"https://media.example/{object_key}",
+        )
+
+    monkeypatch.setattr(main.image_processor, "upload_temp_media", fake_upload)
+    monkeypatch.setattr(r2_media, "cleanup_publication_media", lambda *a, **k: SimpleNamespace(complete=True))
+    monkeypatch.setattr(r2_media, "rollback_temp_media_uploads", lambda *a, **k: None)
+    monkeypatch.setattr(history_tracker, "acknowledge_staging_media_cleanup", lambda *a, **k: None)
+    monkeypatch.setattr(
+        instagram_poster,
+        "get_instagram_permalink",
+        lambda media_id, token: f"https://www.instagram.com/p/{media_id}/",
+    )
+
+    # 4-slide (1 cover + 3 featured) carousel with simplified non-experiment metadata
+    four_slide = _make_carousel_content(
+        tmp_path / "four", prefix="four", approval_status="approved", artwork_count=3
+    )
+    queue = _StubQueue([("pkg-four-01", four_slide)])
+
+    attempts = []
+
+    def flaky_post(*, media_urls, caption, account_id, access_token, before_publish=None, **kwargs):
+        attempts.append(len(attempts) + 1)
+        if len(attempts) < 3:
+            # Verify our own PENDING reservation is active in real history_tracker
+            # and does NOT falsely trigger has_conflicting_publication_state.
+            assert any(item.get("status") == "PENDING" for item in store_doc["posted_artworks"])
+            raise instagram_poster.InstagramTransientError("HTTP 503 temporary", status_code=503)
+        if before_publish is not None:
+            before_publish("parent-four", ("c1", "c2", "c3", "c4"))
+        return "ig-media-four-01"
+
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", flaky_post)
+
+    outcome = main.run_scheduled_carousel_publish(
+        queue=queue,
+        authorization=None,
+        archive_root=tmp_path / "archive-real",
+        status_path=tmp_path / "status-real.json",
+        now=NOW,
+    )
+
+    assert outcome.status == "published"
+    assert outcome.media_id == "ig-media-four-01"
+    assert attempts == [1, 2, 3]
+    assert len(store_doc["publications"]) == 1
+    assert len(store_doc["publications"][0]["artwork_ids"]) == 4
+
+    # Verify conflicting PUBLISHED / PUBLISHING state still blocks retries
+    assert history_tracker.has_conflicting_publication_state(
+        four_slide.publication_ids,
+        expected_publication_id="some-other-pub",
+        now=NOW,
+    ) is True
+
+
+def test_archive_failure_after_confirmed_publish_still_finishes_queue_and_records_published_status(
+    monkeypatch, tmp_path
+):
+    _stub_publish_env(monkeypatch, tmp_path)
+    approved = _make_carousel_content(tmp_path / "archfail", prefix="archfail", approval_status="approved")
+    queue = _StubQueue([("pkg-archfail-01", approved)])
+
+    def fake_post_carousel(*, media_urls, caption, account_id, access_token, before_publish=None, **kwargs):
+        if before_publish is not None:
+            before_publish("parent-archfail", tuple(f"child-{i}" for i in range(len(media_urls))))
+        return "ig-media-archfail-01"
+
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", fake_post_carousel)
+    monkeypatch.setattr(
+        main,
+        "archive_published_carousel",
+        lambda **kwargs: (_ for _ in ()).throw(OSError("disk full")),
+    )
+
+    status_path = tmp_path / "status-archfail.json"
+    outcome = main.run_scheduled_carousel_publish(
+        queue=queue,
+        authorization=_fake_authorization(),
+        archive_root=tmp_path / "archive-fail",
+        status_path=status_path,
+        now=NOW,
+    )
+
+    assert outcome.status == "published"
+    assert outcome.media_id == "ig-media-archfail-01"
+    assert outcome.archive_dir is None
+    assert outcome.error is not None and "OSError" in outcome.error
+    # Queue MUST be marked CONSUMED despite archive I/O failure
+    assert queue.packages[0]["state"] == "CONSUMED"
+    saved = json.loads(status_path.read_text(encoding="utf-8"))
+    assert saved["status"] == "published"
+    assert saved["media_id"] == "ig-media-archfail-01"
+    assert "OSError" in saved["error"]
+
 

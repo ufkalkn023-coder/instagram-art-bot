@@ -1376,13 +1376,17 @@ def _publish_carousel_with_idempotent_retry(
     max_retries: int = instagram_poster.MAX_TRANSIENT_RETRIES,
 ) -> tuple[str, str, str | None]:
     """Publish a preflight-approved carousel with idempotent checks and at most 2 transient retries."""
+    raw_metadata = content.publication_metadata or {}
+    reservation_metadata = (
+        raw_metadata if "selection_model_version" in raw_metadata else None
+    )
     publication_id = history_tracker.reserve_carousel(
         dict(content.artworks[0]),
         [dict(art) for art in content.artworks[1:]],
         theme_id=content.theme_id,
         theme_family=content.theme_family,
         carousel_format=content.carousel_format,
-        publication_metadata=content.publication_metadata,
+        publication_metadata=reservation_metadata,
         authorization=authorization,
     )
     logger.info("reservation_complete mode=carousel count=%s", len(content.publication_ids))
@@ -1405,11 +1409,14 @@ def _publish_carousel_with_idempotent_retry(
 
     for attempt in range(1, max_attempts + 1):
         if attempt > 1:
-            # Idempotent guard: never retry if any artwork is already published or locked.
-            protected_now = history_tracker.get_posted_ids()
-            if any(pid in protected_now for pid in content.publication_ids):
+            # Idempotent guard: allow retrying under our own PENDING reservation, but never
+            # retry if any artwork transitioned to PUBLISHED/PUBLISHING/AMBIGUOUS or another lock.
+            if history_tracker.has_conflicting_publication_state(
+                content.publication_ids,
+                expected_publication_id=publication_id,
+            ):
                 raise RuntimeError(
-                    "Idempotent publish guard blocked retry: artwork already published or locked"
+                    "Idempotent publish guard blocked retry: artwork already published, publishing, ambiguous, or locked by another publication"
                 )
             instagram_poster._backoff(attempt - 1)
 
@@ -1666,6 +1673,10 @@ def run_scheduled_carousel_publish(
             error=f"{type(error).__name__}: {error}",
         )
 
+    # Finalize queue claim immediately after confirmed publication so an archive
+    # I/O error can never leave an already-published package stuck as CLAIMED.
+    queue.finish(claim.package_id, owner=owner, successful=True)
+
     archive_metadata = {
         "package_id": claim.package_id,
         "publication_id": publication_id,
@@ -1678,14 +1689,26 @@ def run_scheduled_carousel_publish(
         "cover_artwork": dict(enriched_content.artworks[0]),
         "artworks": [dict(art) for art in enriched_content.artworks[1:]],
     }
-    archive_dir = archive_published_carousel(
-        package_id=claim.package_id,
-        published_at=timestamp,
-        slide_paths=[Path(p) for p in enriched_content.media_paths],
-        metadata=archive_metadata,
-        archive_root=resolved_archive_root,
-    )
-    queue.finish(claim.package_id, owner=owner, successful=True)
+    archive_dir: Path | None = None
+    archive_error_msg: str | None = None
+    try:
+        archive_dir = archive_published_carousel(
+            package_id=claim.package_id,
+            published_at=timestamp,
+            slide_paths=[Path(p) for p in enriched_content.media_paths],
+            metadata=archive_metadata,
+            archive_root=resolved_archive_root,
+        )
+    except Exception as archive_error:
+        archive_error_msg = f"archive_failed:{type(archive_error).__name__}: {archive_error}"
+        logger.exception(
+            "scheduled_carousel_archive_failed package_id=%s publication_id=%s media_id=%s error=%s",
+            claim.package_id,
+            publication_id,
+            media_id,
+            type(archive_error).__name__,
+        )
+
     record_carousel_publish_status(
         resolved_status_path,
         status=PUBLISH_STATUS_PUBLISHED,
@@ -1694,6 +1717,7 @@ def run_scheduled_carousel_publish(
         media_id=media_id,
         archive_dir=archive_dir,
         approval_status=claim.approval_status,
+        error=archive_error_msg,
         now=timestamp,
     )
     return ScheduledPublishOutcome(
@@ -1703,6 +1727,7 @@ def run_scheduled_carousel_publish(
         media_id=media_id,
         archive_dir=archive_dir,
         approval_status=claim.approval_status,
+        error=archive_error_msg,
     )
 
 

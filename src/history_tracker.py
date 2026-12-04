@@ -2093,6 +2093,58 @@ def reserve_carousel(
                                     publication_metadata=publication_metadata, authorization=authorization)
 
 
+MIN_RESERVED_FEATURED_WORKS = min(3, MIN_FEATURED_WORKS)
+MAX_RESERVED_FEATURED_WORKS = MAX_FEATURED_WORKS
+
+
+def has_conflicting_publication_state(
+    artwork_ids: Sequence[str],
+    *,
+    expected_publication_id: str,
+    now: datetime | None = None,
+) -> bool:
+    """Return True if any artwork is published, publishing, ambiguous, or locked by another publication."""
+    target_ids = {normalize_artwork_id(artwork_id) for artwork_id in artwork_ids}
+    if not target_ids:
+        return False
+    history, _ = load_history_with_etag()
+    reference_time = now or datetime.now(timezone.utc)
+
+    for publication in history.get("publications", []):
+        if not isinstance(publication, dict):
+            continue
+        pub_artworks = publication.get("artwork_ids") or ()
+        if any(
+            isinstance(aid, str) and normalize_artwork_id(aid) in target_ids
+            for aid in pub_artworks
+        ):
+            return True
+
+    for item in history.get("posted_artworks", []):
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            continue
+        if normalize_artwork_id(item["id"]) not in target_ids:
+            continue
+        raw_status = item.get("status")
+        if raw_status is None:
+            return True
+        status = str(raw_status).upper()
+        if status == PublicationStatus.EXPIRED.value:
+            continue
+        if status in {
+            PublicationStatus.PUBLISHED.value,
+            PublicationStatus.PUBLISHING.value,
+            PublicationStatus.AMBIGUOUS.value,
+        }:
+            return True
+        if status == PublicationStatus.PENDING.value:
+            if item.get("publication_id") == expected_publication_id:
+                continue
+            if "_safety_state" in history or not _is_stale_pending(item, reference_time):
+                return True
+    return False
+
+
 def _reserve_carousel_sources(
     cover_artwork: Dict[str, Any],
     featured_artworks: Sequence[Dict[str, Any]],
@@ -2103,11 +2155,11 @@ def _reserve_carousel_sources(
     publication_metadata: Mapping[str, Any] | None = None,
     authorization: ProductionAuthorization | None = None,
 ) -> str:
-    """Atomically reserve one cover and 5–8 featured works with explicit roles."""
-    if not MIN_FEATURED_WORKS <= len(featured_artworks) <= MAX_FEATURED_WORKS:
+    """Atomically reserve one cover and 3–8 featured works with explicit roles."""
+    if not MIN_RESERVED_FEATURED_WORKS <= len(featured_artworks) <= MAX_RESERVED_FEATURED_WORKS:
         raise ValueError(
             "Carousel history reservation requires between "
-            f"{MIN_FEATURED_WORKS} and {MAX_FEATURED_WORKS} featured artworks"
+            f"{MIN_RESERVED_FEATURED_WORKS} and {MAX_RESERVED_FEATURED_WORKS} featured artworks"
         )
 
     cover_id = normalize_artwork_id(cover_artwork["id"])
@@ -2867,12 +2919,12 @@ def confirm_carousel_publication(
     featured_ids = [normalize_artwork_id(artwork_id) for artwork_id in featured_artwork_ids]
     expected_ids = {cover_id, *featured_ids}
     if (
-        not MIN_FEATURED_WORKS <= len(featured_ids) <= MAX_FEATURED_WORKS
+        not MIN_RESERVED_FEATURED_WORKS <= len(featured_ids) <= MAX_RESERVED_FEATURED_WORKS
         or len(expected_ids) != len(featured_ids) + 1
     ):
         raise ValueError(
             "Carousel finalization requires one cover and between "
-            f"{MIN_FEATURED_WORKS} and {MAX_FEATURED_WORKS} distinct featured artworks"
+            f"{MIN_RESERVED_FEATURED_WORKS} and {MAX_RESERVED_FEATURED_WORKS} distinct featured artworks"
         )
 
     finalization_kwargs = {"permalink": permalink} if permalink is not None else {}

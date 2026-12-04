@@ -84,7 +84,7 @@ class CarouselExperimentMetadata(BaseModel):
     engagement_model_version: str = Field(..., min_length=1)
     carousel_theme: str = Field(..., min_length=1)
     carousel_format: str = Field(..., min_length=1)
-    featured_count: int = Field(..., ge=5, le=8)
+    featured_count: int = Field(..., ge=3, le=8)
     cover_variant: str = Field(..., min_length=1)
     caption_hook_type: str = Field(..., min_length=1)
     publish_slot: Literal["slot_1", "slot_2", "slot_3", "slot_4"]
