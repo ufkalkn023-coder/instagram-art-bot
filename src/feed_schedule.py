@@ -538,6 +538,13 @@ class FeedScheduleManager:
         base.update(ready=True, status="READY", reason="READY", next_check_at=None)
         return base
 
+    def is_slot_ready(
+        self, *, expected_sha: str | None = None, now: datetime | None = None
+    ) -> tuple[bool, dict[str, Any]]:
+        """Check whether the next scheduled 6-hour slot is ready via durable state."""
+        snapshot = self.status(expected_sha=expected_sha, now=now)
+        return bool(snapshot.get("ready")), snapshot
+
     def _clean(
         self, state: PublicationSafetyState, ledger: PublicationReceipts, now: datetime
     ) -> None:

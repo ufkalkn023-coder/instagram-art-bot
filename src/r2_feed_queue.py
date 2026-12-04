@@ -15,7 +15,16 @@ from pathlib import Path
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from src.feed_queue import MAX_MANIFEST_BYTES, MAX_PACKAGE_AGE_HOURS, PreparedFeedQueue, _now
+from src.feed_queue import (
+    ALLOWED_SCHEDULED_APPROVAL_STATUSES,
+    APPROVED_APPROVAL_STATUS,
+    MAX_MANIFEST_BYTES,
+    MAX_PACKAGE_AGE_HOURS,
+    SAFE_FALLBACK_APPROVAL_STATUS,
+    PreparedFeedQueue,
+    _now,
+    package_approval_status,
+)
 from src.models import require_canonical_artwork_id
 from src.time_utils import parse_aware_timestamp
 from src import publication_state
@@ -24,6 +33,17 @@ from src.publication_state import StateConfiguration, canonical_bytes, seal
 QUEUE_PREFIX = "feed-queue/v1"
 MANIFEST_KEY = f"{QUEUE_PREFIX}/manifest.json"
 MAX_ASSET_BYTES = 8_000_000
+
+__all__ = [
+    "ALLOWED_SCHEDULED_APPROVAL_STATUSES",
+    "APPROVED_APPROVAL_STATUS",
+    "MANIFEST_KEY",
+    "MAX_ASSET_BYTES",
+    "QUEUE_PREFIX",
+    "R2PreparedFeedQueue",
+    "SAFE_FALLBACK_APPROVAL_STATUS",
+    "package_approval_status",
+]
 
 
 class R2PreparedFeedQueue(PreparedFeedQueue):

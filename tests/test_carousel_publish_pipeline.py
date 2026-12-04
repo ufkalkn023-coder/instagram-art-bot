@@ -1,0 +1,523 @@
+"""Tests for the 4x/day scheduled carousel publisher, safe fallback, max-2 retry, and strict CI."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+from PIL import Image
+import yaml
+
+import main
+from src import history_tracker, instagram_poster, r2_media
+from src.feed_content import PreparedFeedContent
+from src.feed_queue import PreparedFeedQueue
+
+NOW = datetime(2026, 12, 4, 12, 17, 0, tzinfo=timezone.utc)
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _make_slide(path: Path, size: tuple[int, int] = (1080, 1350)) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img = Image.new("RGB", size, color=(24, 28, 34))
+    img.save(path, format="JPEG", quality=92)
+    return path
+
+
+def _make_carousel_content(
+    workdir: Path,
+    *,
+    prefix: str,
+    approval_status: str,
+    caption: str | None = None,
+    slide_size: tuple[int, int] = (1080, 1350),
+    artwork_count: int = 3,
+) -> PreparedFeedContent:
+    artworks = []
+    paths = []
+
+    cover_path = _make_slide(workdir / f"{prefix}_cover.jpg", size=slide_size)
+    paths.append(str(cover_path))
+    artworks.append(
+        {
+            "id": f"met_{prefix}_cover",
+            "title": f"{prefix.title()} Cover Work",
+            "artist": "Master Cover",
+            "date": "1650",
+            "medium": "Oil on canvas",
+            "museum": "The Metropolitan Museum of Art",
+            "source": "met",
+            "image_url": f"https://example.org/{prefix}-cover.jpg",
+            "artwork_url": f"https://example.org/{prefix}-cover",
+            "is_public_domain": True,
+            "rights_status": "CONFIRMED_PUBLIC_DOMAIN",
+        }
+    )
+
+    credit_lines = []
+    for idx in range(1, artwork_count + 1):
+        slide_path = _make_slide(workdir / f"{prefix}_{idx:02d}.jpg", size=slide_size)
+        paths.append(str(slide_path))
+        art = {
+            "id": f"met_{prefix}_{idx}",
+            "title": f"Study {prefix} {idx}",
+            "artist": f"Artist {prefix} {idx}",
+            "date": f"166{idx}",
+            "medium": "Oil on canvas",
+            "museum": "Rijksmuseum",
+            "source": "rijksmuseum",
+            "image_url": f"https://example.org/{prefix}-{idx}.jpg",
+            "artwork_url": f"https://example.org/{prefix}-{idx}",
+            "is_public_domain": True,
+            "rights_status": "CONFIRMED_PUBLIC_DOMAIN",
+        }
+        artworks.append(art)
+        credit_lines.append(
+            f"{idx}. {art['artist']}, {art['title']}, {art['date']}, {art['medium']}, {art['museum']}"
+        )
+
+    final_caption = (
+        caption
+        if caption is not None
+        else (
+            f"Close visual study across {artwork_count} museum works.\n\n"
+            + "\n".join(credit_lines)
+            + "\n\n#ArtHistory #MuseumArt #Artfolio"
+        )
+    )
+    return PreparedFeedContent(
+        "carousel",
+        tuple(artworks),
+        tuple(paths),
+        final_caption,
+        publication_metadata={"approval_status": approval_status},
+        theme_id=f"theme-{prefix}",
+        theme_family="subject",
+        carousel_format="thematic_collection",
+    )
+
+
+class _StubQueue:
+    """Minimal in-memory queue exercising approval_status selection and finish tracking."""
+
+    def __init__(self, packages: list[tuple[str, PreparedFeedContent]]):
+        self.packages = [
+            {"id": pkg_id, "state": "READY", "owner": None, "content": content}
+            for pkg_id, content in packages
+        ]
+        self.finished: list[tuple[str, str, bool]] = []
+
+    def claim_approved_or_fallback(
+        self,
+        *,
+        protected_ids: set[str],
+        owner: str,
+        now: datetime | None = None,
+        rights_revalidator=None,
+    ):
+        from src.feed_queue import (
+            ALLOWED_SCHEDULED_APPROVAL_STATUSES,
+            QueueClaim,
+            package_approval_status,
+        )
+
+        expiry = (now or NOW) + timedelta(days=7)
+        for target_status in ALLOWED_SCHEDULED_APPROVAL_STATUSES:
+            for pkg in self.packages:
+                if pkg["state"] != "READY":
+                    continue
+                content = pkg["content"]
+                if package_approval_status(content) != target_status:
+                    continue
+                if any(pid in protected_ids for pid in content.publication_ids):
+                    pkg["state"] = "QUARANTINED"
+                    continue
+                if rights_revalidator is not None and not rights_revalidator(content):
+                    pkg["state"] = "QUARANTINED"
+                    continue
+                pkg["state"] = "CLAIMED"
+                pkg["owner"] = owner
+                return QueueClaim(
+                    pkg["id"],
+                    content,
+                    expiry,
+                    approval_status=target_status,
+                )
+        return None
+
+    def finish(self, package_id: str, *, owner: str, successful: bool) -> None:
+        self.finished.append((package_id, owner, successful))
+        for pkg in self.packages:
+            if pkg["id"] == package_id:
+                pkg["state"] = "CONSUMED" if successful else "QUARANTINED"
+
+
+def _stub_publish_env(monkeypatch, tmp_path: Path):
+    """Stub R2 media upload and durable history tracker with in-memory state."""
+    posted_ids: set[str] = set()
+    ambiguous_ids: set[str] = set()
+    publications: list[dict] = []
+    reserved: list[dict] = []
+    uploads: list[str] = []
+
+    monkeypatch.setenv("INSTAGRAM_ACCOUNT_ID", "account-123")
+    monkeypatch.setenv("INSTAGRAM_ACCESS_TOKEN", "token-xyz")
+
+    monkeypatch.setattr(history_tracker, "get_posted_ids", lambda: set(posted_ids | ambiguous_ids))
+    monkeypatch.setattr(history_tracker, "get_recent_publications", lambda: list(publications))
+
+    def fake_reserve(cover, featured, **kwargs):
+        pub_id = f"pub-{len(reserved) + 1}"
+        reserved.append({"publication_id": pub_id, "ids": [cover["id"], *[f["id"] for f in featured]]})
+        return pub_id
+
+    def fake_start_attempt(ids, container_id, child_ids, *, expected_publication_id=None, **kwargs):
+        return None
+
+    def fake_record_response(ids, media_id, *, expected_publication_id=None):
+        return None
+
+    def fake_confirm(cover_id, featured_ids, media_id, *, publication_id=None, **kwargs):
+        all_ids = [cover_id, *featured_ids]
+        posted_ids.update(all_ids)
+        publications.append(
+            {
+                "id": publication_id,
+                "type": "carousel",
+                "artwork_ids": all_ids,
+                "posted_at": NOW.isoformat().replace("+00:00", "Z"),
+            }
+        )
+
+    def fake_mark_ambiguous(ids, reason=None, *, expected_publication_id=None):
+        ambiguous_ids.update(ids)
+
+    def fake_mark_not_published(ids, reason, *, authoritative=False, expected_publication_id=None):
+        return None
+
+    def fake_upload(path, publication_id):
+        uploads.append(str(path))
+        object_key = f"{r2_media.OWNED_MEDIA_ROOT}/{publication_id}/20261204121700_{len(uploads):032x}.jpg"
+        return r2_media.TempMediaUpload(
+            publication_id=publication_id,
+            object_key=object_key,
+            public_url=f"https://media.example/{object_key}",
+        )
+
+    monkeypatch.setattr(history_tracker, "reserve_carousel", fake_reserve)
+    monkeypatch.setattr(history_tracker, "start_publication_attempt", fake_start_attempt)
+    monkeypatch.setattr(history_tracker, "record_publish_response", fake_record_response)
+    monkeypatch.setattr(history_tracker, "confirm_carousel_publication", fake_confirm)
+    monkeypatch.setattr(history_tracker, "mark_artworks_ambiguous", fake_mark_ambiguous)
+    monkeypatch.setattr(history_tracker, "mark_publication_not_published", fake_mark_not_published)
+    monkeypatch.setattr(main.image_processor, "upload_temp_media", fake_upload)
+    monkeypatch.setattr(r2_media, "cleanup_publication_media", lambda *a, **k: SimpleNamespace(complete=True))
+    monkeypatch.setattr(r2_media, "rollback_temp_media_uploads", lambda *a, **k: None)
+    monkeypatch.setattr(history_tracker, "acknowledge_staging_media_cleanup", lambda *a, **k: None)
+    monkeypatch.setattr(
+        instagram_poster,
+        "get_instagram_permalink",
+        lambda media_id, token: f"https://www.instagram.com/p/{media_id}/",
+    )
+
+    return {
+        "posted_ids": posted_ids,
+        "ambiguous_ids": ambiguous_ids,
+        "publications": publications,
+        "uploads": uploads,
+    }
+
+
+def _fake_authorization():
+    return SimpleNamespace(
+        key="schedule:run-101",
+        is_scheduled_feed=True,
+        run_id=101,
+        run_attempt=1,
+    )
+
+
+def test_empty_approved_queue_uses_safe_fallback_never_unapproved_draft(monkeypatch, tmp_path):
+    state = _stub_publish_env(monkeypatch, tmp_path)
+    draft_content = _make_carousel_content(tmp_path / "draft", prefix="draft", approval_status="draft")
+    fallback_content = _make_carousel_content(
+        tmp_path / "fallback", prefix="fallback", approval_status="safe_fallback"
+    )
+    queue = _StubQueue([("pkg-draft-1", draft_content), ("pkg-fallback-1", fallback_content)])
+
+    published_urls: list[list[str]] = []
+
+    def fake_post_carousel(*, media_urls, caption, account_id, access_token, before_publish=None, **kwargs):
+        published_urls.append(list(media_urls))
+        if before_publish is not None:
+            before_publish("parent-1", tuple(f"child-{i}" for i in range(len(media_urls))))
+        return "ig-media-fallback-1"
+
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", fake_post_carousel)
+
+    archive_root = tmp_path / "archive"
+    status_path = tmp_path / "publish_status.json"
+
+    outcome = main.run_scheduled_carousel_publish(
+        queue=queue,
+        authorization=_fake_authorization(),
+        archive_root=archive_root,
+        status_path=status_path,
+        now=NOW,
+    )
+
+    assert outcome.status == "published"
+    assert outcome.package_id == "pkg-fallback-1"
+    assert outcome.approval_status == "safe_fallback"
+    assert len(published_urls) == 1
+    # Draft must remain untouched and never published
+    assert queue.packages[0]["state"] == "READY"
+    assert "met_draft_1" not in state["posted_ids"]
+    assert "met_fallback_1" in state["posted_ids"]
+
+    # Now queue has ONLY the unapproved draft: must wait cleanly without calling Instagram API
+    published_urls.clear()
+    waiting_outcome = main.run_scheduled_carousel_publish(
+        queue=queue,
+        authorization=_fake_authorization(),
+        archive_root=archive_root,
+        status_path=status_path,
+        now=NOW,
+    )
+    assert waiting_outcome.status == "waiting"
+    assert published_urls == []
+    assert queue.packages[0]["state"] == "READY"
+
+
+def test_transient_api_error_retries_at_most_twice_without_double_publish(monkeypatch, tmp_path):
+    state = _stub_publish_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(instagram_poster.time, "sleep", lambda _s: None)
+
+    # Case 1: 2 transient errors then success on 3rd attempt (initial + 2 retries)
+    approved_ok = _make_carousel_content(tmp_path / "ok", prefix="ok", approval_status="approved")
+    queue_ok = _StubQueue([("pkg-ok", approved_ok)])
+    attempts = []
+
+    def flaky_then_ok(*, media_urls, caption, account_id, access_token, before_publish=None, **kwargs):
+        attempts.append(len(attempts) + 1)
+        if len(attempts) < 3:
+            raise instagram_poster.InstagramTransientError("HTTP 503 temporary outage", status_code=503)
+        if before_publish is not None:
+            before_publish("parent-ok", ("c1", "c2", "c3", "c4"))
+        return "ig-media-ok"
+
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", flaky_then_ok)
+    res_ok = main.run_scheduled_carousel_publish(
+        queue=queue_ok,
+        authorization=_fake_authorization(),
+        archive_root=tmp_path / "archive-ok",
+        status_path=tmp_path / "status-ok.json",
+        now=NOW,
+    )
+    assert res_ok.status == "published"
+    assert attempts == [1, 2, 3]
+
+    # Case 2: Persistent transient 503 -> halts after 3 attempts total (initial + max 2 retries) and records error
+    approved_fail = _make_carousel_content(tmp_path / "fail", prefix="fail", approval_status="approved")
+    queue_fail = _StubQueue([("pkg-fail", approved_fail)])
+    fail_attempts = []
+
+    def always_transient(*, media_urls, caption, account_id, access_token, before_publish=None, **kwargs):
+        fail_attempts.append(len(fail_attempts) + 1)
+        raise instagram_poster.InstagramTransientError("HTTP 503 persistent", status_code=503)
+
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", always_transient)
+    status_fail_path = tmp_path / "status-fail.json"
+    res_fail = main.run_scheduled_carousel_publish(
+        queue=queue_fail,
+        authorization=_fake_authorization(),
+        archive_root=tmp_path / "archive-fail",
+        status_path=status_fail_path,
+        now=NOW,
+    )
+    assert res_fail.status == "error"
+    assert len(fail_attempts) == 3  # 1 initial + 2 retries max
+    saved_fail = json.loads(status_fail_path.read_text(encoding="utf-8"))
+    assert saved_fail["status"] == "error"
+
+    # Case 3: Ambiguous post-boundary failure -> NEVER retried (1 attempt only), prevents double publish
+    approved_amb = _make_carousel_content(tmp_path / "amb", prefix="amb", approval_status="approved")
+    queue_amb = _StubQueue([("pkg-amb", approved_amb)])
+    amb_attempts = []
+
+    def ambiguous_publish(*, media_urls, caption, account_id, access_token, before_publish=None, **kwargs):
+        amb_attempts.append(len(amb_attempts) + 1)
+        if before_publish is not None:
+            before_publish("parent-amb", ("c1", "c2", "c3", "c4"))
+        raise instagram_poster.InstagramPublishAmbiguousError("timeout during media_publish")
+
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", ambiguous_publish)
+    status_amb_path = tmp_path / "status-amb.json"
+    res_amb = main.run_scheduled_carousel_publish(
+        queue=queue_amb,
+        authorization=_fake_authorization(),
+        archive_root=tmp_path / "archive-amb",
+        status_path=status_amb_path,
+        now=NOW,
+    )
+    assert res_amb.status == "error"
+    assert len(amb_attempts) == 1
+    assert "met_amb_1" in state["ambiguous_ids"]
+
+
+def test_preflight_failure_aborts_before_instagram_api_call(monkeypatch, tmp_path):
+    state = _stub_publish_env(monkeypatch, tmp_path)
+    # Em-dash violation in caption -> must fail run_carousel_preflight
+    bad_content = _make_carousel_content(
+        tmp_path / "bad",
+        prefix="bad",
+        approval_status="approved",
+        caption=(
+            "A study in light \u2014 quiet rooms.\n\n"
+            "1. Artist bad 1, Study bad 1, 1661, Oil on canvas, Rijksmuseum\n"
+            "2. Artist bad 2, Study bad 2, 1662, Oil on canvas, Rijksmuseum\n"
+            "3. Artist bad 3, Study bad 3, 1663, Oil on canvas, Rijksmuseum"
+        ),
+    )
+    queue = _StubQueue([("pkg-bad-preflight", bad_content)])
+
+    ig_mock = MagicMock(side_effect=AssertionError("Instagram API must not be called on preflight failure"))
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", ig_mock)
+
+    status_path = tmp_path / "status-preflight.json"
+    outcome = main.run_scheduled_carousel_publish(
+        queue=queue,
+        authorization=_fake_authorization(),
+        archive_root=tmp_path / "archive",
+        status_path=status_path,
+        now=NOW,
+    )
+
+    assert outcome.status == "error"
+    assert outcome.preflight_errors
+    assert ig_mock.call_count == 0
+    assert state["uploads"] == []
+    saved = json.loads(status_path.read_text(encoding="utf-8"))
+    assert saved["status"] == "error"
+
+
+def test_successful_publish_archives_slides_and_updates_status(monkeypatch, tmp_path):
+    _stub_publish_env(monkeypatch, tmp_path)
+    approved = _make_carousel_content(tmp_path / "good", prefix="good", approval_status="approved")
+    queue = _StubQueue([("pkg-good-01", approved)])
+
+    def fake_post_carousel(*, media_urls, caption, account_id, access_token, before_publish=None, **kwargs):
+        if before_publish is not None:
+            before_publish("parent-good", tuple(f"child-{i}" for i in range(len(media_urls))))
+        return "ig-media-good-01"
+
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", fake_post_carousel)
+
+    archive_root = tmp_path / "archive"
+    status_path = tmp_path / "publish_status.json"
+
+    outcome = main.run_scheduled_carousel_publish(
+        queue=queue,
+        authorization=_fake_authorization(),
+        archive_root=archive_root,
+        status_path=status_path,
+        now=NOW,
+    )
+
+    assert outcome.status == "published"
+    assert outcome.media_id == "ig-media-good-01"
+    assert outcome.archive_dir is not None
+    assert outcome.archive_dir == archive_root / "2026" / "12" / "2026-12-04_pkg-good-01"
+    assert outcome.archive_dir.is_dir()
+
+    archived_slides = sorted(outcome.archive_dir.glob("slide_*.jpg"))
+    assert [p.name for p in archived_slides] == [
+        "slide_01.jpg",
+        "slide_02.jpg",
+        "slide_03.jpg",
+        "slide_04.jpg",
+    ]
+    assert (outcome.archive_dir / "caption.txt").read_text(encoding="utf-8") == approved.caption
+    meta = json.loads((outcome.archive_dir / "metadata.json").read_text(encoding="utf-8"))
+    assert meta["package_id"] == "pkg-good-01"
+    assert meta["instagram_media_id"] == "ig-media-good-01"
+    assert meta["status"] == "published"
+
+    saved_status = json.loads(status_path.read_text(encoding="utf-8"))
+    assert saved_status["status"] == "published"
+    assert saved_status["package_id"] == "pkg-good-01"
+    assert saved_status["media_id"] == "ig-media-good-01"
+    assert queue.packages[0]["state"] == "CONSUMED"
+
+
+def test_workflows_and_ci_are_aligned_for_carousel_only_publishing():
+    ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    ci_yaml = yaml.safe_load(ci_text)
+    ci_steps = [s.get("name", "") for s in ci_yaml["jobs"]["test"]["steps"]]
+    assert "Install FFmpeg" not in ci_steps
+    assert "ffmpeg" not in ci_text.lower()
+    assert "./scripts/compile_requirements.sh" in ci_text
+    assert "ruff check main.py src scripts tests" in ci_text
+    assert "pytest -q" in ci_text
+
+    bot_text = (REPO_ROOT / ".github" / "workflows" / "instagram_bot.yml").read_text(encoding="utf-8")
+    assert "ARTFOLIO_CAPTION_EXPERIMENT_ENABLED" not in bot_text
+    assert "ARTFOLIO_COVER_EXPERIMENT_ENABLED" not in bot_text
+    assert "GITHUB_RUN_ATTEMPT" in bot_text
+    assert "python main.py --publish-scheduled" in bot_text
+
+    prep_text = (REPO_ROOT / ".github" / "workflows" / "prepare_feed_queue.yml").read_text(encoding="utf-8")
+    assert "test_editorial_production.py" not in prep_text
+
+
+def test_prepared_feed_queue_claim_approved_or_fallback_prefers_approved_and_skips_drafts(tmp_path):
+    queue = PreparedFeedQueue(tmp_path / "queue")
+    draft = _make_carousel_content(tmp_path / "d", prefix="draftq", approval_status="draft")
+    fallback = _make_carousel_content(tmp_path / "f", prefix="fallbackq", approval_status="safe_fallback")
+    approved = _make_carousel_content(tmp_path / "a", prefix="approvedq", approval_status="approved")
+    items = iter([draft, fallback, approved])
+
+    queue.build(
+        target=3,
+        first_format="carousel",
+        prepare=lambda fmt, workdir, excluded: (
+            next(items)
+            if fmt == "carousel"
+            else PreparedFeedContent(
+                "single",
+                (
+                    {
+                        "id": f"met_single_{len(excluded)}",
+                        "title": "Single",
+                        "artist": "Artist",
+                        "date": "1650",
+                        "medium": "Oil",
+                        "museum": "Met",
+                        "source": "met",
+                        "image_url": "https://example.org/s.jpg",
+                        "artwork_url": "https://example.org/s",
+                        "is_public_domain": True,
+                        "rights_status": "CONFIRMED_PUBLIC_DOMAIN",
+                    },
+                ),
+                (str(_make_slide(workdir / "single.jpg")),),
+                "Single caption",
+                publication_metadata={"approval_status": "draft"},
+            )
+        ),
+        now=NOW,
+    )
+
+    # First carousel is draft, third is fallback (second is single). Must claim fallback, never draft!
+    claim = queue.claim_approved_or_fallback(protected_ids=set(), owner="schedule:1", now=NOW)
+    assert claim is not None
+    assert claim.approval_status == "safe_fallback"
+    assert claim.content.theme_id == "theme-fallbackq"
+
+    # Next claim has only draft carousel left -> returns None!
+    second = queue.claim_approved_or_fallback(protected_ids=set(), owner="schedule:2", now=NOW)
+    assert second is None
+

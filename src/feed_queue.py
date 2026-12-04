@@ -41,11 +41,29 @@ ARTWORK_FIELDS = frozenset({
 })
 
 
+APPROVED_APPROVAL_STATUS = "approved"
+SAFE_FALLBACK_APPROVAL_STATUS = "safe_fallback"
+DEFAULT_UNAPPROVED_STATUS = "draft"
+ALLOWED_SCHEDULED_APPROVAL_STATUSES = (
+    APPROVED_APPROVAL_STATUS,
+    SAFE_FALLBACK_APPROVAL_STATUS,
+)
+
+
+def package_approval_status(content: PreparedFeedContent) -> str:
+    """Return normalized approval status for a prepared package; defaults to unapproved draft."""
+    raw = (content.publication_metadata or {}).get("approval_status")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip().casefold()
+    return DEFAULT_UNAPPROVED_STATUS
+
+
 @dataclass(frozen=True)
 class QueueClaim:
     package_id: str
     content: PreparedFeedContent
     expires_at: datetime
+    approval_status: str | None = None
 
 
 def _now(value: datetime | None) -> datetime:
@@ -263,10 +281,44 @@ class PreparedFeedQueue:
                     continue
                 package.update(state="CLAIMED", owner=owner, reason=None)
                 self._write(document)
-                return QueueClaim(package["id"], content, expiry)
+                return QueueClaim(
+                    package["id"],
+                    content,
+                    expiry,
+                    approval_status=package_approval_status(content),
+                )
             if changed:
                 self._write(document)
             return None
+
+    def claim_approved_or_fallback(
+        self,
+        *,
+        protected_ids: set[str],
+        owner: str,
+        now: datetime | None = None,
+        rights_revalidator: Callable[[PreparedFeedContent], bool] | None = None,
+    ) -> QueueClaim | None:
+        """Claim next approved carousel; fall back to pre-vetted safe_fallback; never claim drafts."""
+        for target_status in ALLOWED_SCHEDULED_APPROVAL_STATUSES:
+            claim = self.claim(
+                "carousel",
+                protected_ids=protected_ids,
+                owner=owner,
+                now=now,
+                rights_revalidator=rights_revalidator,
+                content_filter=lambda content, expected=target_status: (
+                    package_approval_status(content) == expected
+                ),
+            )
+            if claim is not None:
+                return QueueClaim(
+                    claim.package_id,
+                    claim.content,
+                    claim.expires_at,
+                    approval_status=target_status,
+                )
+        return None
 
     def finish(self, package_id: str, *, owner: str, successful: bool) -> None:
         with self._lock():

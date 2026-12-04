@@ -21,7 +21,7 @@ class PreparedFeedContent:
     def __post_init__(self) -> None:
         count = len(self.artworks)
         if (self.publication_format == "single" and count != 1
-                or self.publication_format == "carousel" and not 6 <= count <= 9
+                or self.publication_format == "carousel" and not 4 <= count <= 9
                 or self.publication_format not in {"single", "carousel"}
                 or len(self.media_paths) != count):
             raise ValueError("Prepared content must match the Feed format cardinality")

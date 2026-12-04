@@ -23,7 +23,15 @@ from src import (
     publication_reconciliation,
     r2_media,
 )
+from src.carousel_archive import archive_published_carousel
 from src.carousel_caption import format_carousel_caption
+from src.carousel_preflight import run_carousel_preflight
+from src.feed_operations import (
+    PUBLISH_STATUS_ERROR,
+    PUBLISH_STATUS_PUBLISHED,
+    PUBLISH_STATUS_WAITING,
+    record_carousel_publish_status,
+)
 from src.production_authorization import ProductionAuthorization, load_workflow_authorization
 from src import feed_schedule
 from src.carousel_featured import (
@@ -1337,6 +1345,367 @@ def _consume_feed_queue(args, mode, authorization, queue, rights_revalidator=Non
     return publication_id
 
 
+@dataclass(frozen=True)
+class ScheduledPublishOutcome:
+    """Result of one scheduled 4x/day carousel publish invocation."""
+
+    status: str
+    package_id: str | None = None
+    publication_id: str | None = None
+    media_id: str | None = None
+    archive_dir: Path | None = None
+    approval_status: str | None = None
+    preflight_errors: tuple[str, ...] = ()
+    error: str | None = None
+
+
+def _default_archive_root() -> Path:
+    configured = os.environ.get("ARTFOLIO_ARCHIVE_DIR", "").strip()
+    return Path(configured) if configured else Path(config.DATA_DIR) / "archive"
+
+
+def _default_publish_status_path() -> Path:
+    configured = os.environ.get("ARTFOLIO_PUBLISH_STATUS_PATH", "").strip()
+    return Path(configured) if configured else Path(config.DATA_DIR) / "publish_status.json"
+
+
+def _publish_carousel_with_idempotent_retry(
+    content: PreparedFeedContent,
+    *,
+    authorization: ProductionAuthorization | None,
+    max_retries: int = instagram_poster.MAX_TRANSIENT_RETRIES,
+) -> tuple[str, str, str | None]:
+    """Publish a preflight-approved carousel with idempotent checks and at most 2 transient retries."""
+    publication_id = history_tracker.reserve_carousel(
+        dict(content.artworks[0]),
+        [dict(art) for art in content.artworks[1:]],
+        theme_id=content.theme_id,
+        theme_family=content.theme_family,
+        carousel_format=content.carousel_format,
+        publication_metadata=content.publication_metadata,
+        authorization=authorization,
+    )
+    logger.info("reservation_complete mode=carousel count=%s", len(content.publication_ids))
+
+    media_uploads: list[r2_media.TempMediaUpload] = []
+    try:
+        for path in content.media_paths:
+            media_uploads.append(image_processor.upload_temp_media(path, publication_id))
+    except Exception:
+        _handle_pre_meta_staging_failure(content.publication_ids, publication_id, media_uploads)
+        raise
+    public_urls = [upload.public_url for upload in media_uploads]
+    logger.info("upload_complete mode=carousel count=%s", len(public_urls))
+
+    account_id = os.environ.get("INSTAGRAM_ACCOUNT_ID")
+    access_token = os.environ.get("INSTAGRAM_ACCESS_TOKEN")
+
+    max_attempts = max(1, max_retries + 1)
+    carousel_id: str | None = None
+
+    for attempt in range(1, max_attempts + 1):
+        if attempt > 1:
+            # Idempotent guard: never retry if any artwork is already published or locked.
+            protected_now = history_tracker.get_posted_ids()
+            if any(pid in protected_now for pid in content.publication_ids):
+                raise RuntimeError(
+                    "Idempotent publish guard blocked retry: artwork already published or locked"
+                )
+            instagram_poster._backoff(attempt - 1)
+
+        publish_attempt_started = False
+
+        def before_publish(container_id: str, child_container_ids: tuple[str, ...]) -> None:
+            nonlocal publish_attempt_started
+            history_tracker.start_publication_attempt(
+                content.publication_ids,
+                container_id,
+                child_container_ids,
+                expected_publication_id=publication_id,
+                **(
+                    {"authorization": authorization}
+                    if authorization is not None and authorization.is_scheduled_feed
+                    else {}
+                ),
+            )
+            publish_attempt_started = True
+
+        try:
+            carousel_id = instagram_poster.post_carousel_to_instagram_graph_api(
+                media_urls=public_urls,
+                caption=content.caption,
+                account_id=account_id,
+                access_token=access_token,
+                before_publish=before_publish,
+            )
+            if not publish_attempt_started:
+                history_tracker.mark_artworks_ambiguous(
+                    content.publication_ids,
+                    "publisher_skipped_durable_boundary",
+                    expected_publication_id=publication_id,
+                )
+                raise RuntimeError("Instagram publisher skipped the durable publication boundary")
+            logger.info("publish_complete mode=carousel media_id=%s attempt=%s", carousel_id, attempt)
+            break
+        except instagram_poster.InstagramTransientError as error:
+            if publish_attempt_started:
+                history_tracker.mark_artworks_ambiguous(
+                    content.publication_ids,
+                    f"transient_post_boundary_error:{type(error).__name__}",
+                    expected_publication_id=publication_id,
+                )
+                raise
+            already_exhausted = getattr(error, "retries_exhausted", False)
+            if not already_exhausted and attempt < max_attempts:
+                logger.warning(
+                    "scheduled_carousel_transient_retry attempt=%s/%s error=%s",
+                    attempt + 1,
+                    max_attempts,
+                    type(error).__name__,
+                )
+                continue
+            history_tracker.mark_publication_not_published(
+                content.publication_ids,
+                f"transient_retries_exhausted:{type(error).__name__}",
+                authoritative=True,
+                expected_publication_id=publication_id,
+            )
+            _cleanup_authoritatively_expired_media(
+                publication_id,
+                reason="transient_retries_exhausted",
+            )
+            raise
+        except instagram_poster.InstagramPrePublishBoundaryError:
+            history_tracker.mark_publication_not_published(
+                content.publication_ids,
+                "pre_publish_boundary_failure",
+                authoritative=True,
+                expected_publication_id=publication_id,
+            )
+            _cleanup_authoritatively_expired_media(
+                publication_id,
+                reason="pre_publish_boundary_failure",
+            )
+            raise
+        except instagram_poster.InstagramPublishAmbiguousError:
+            logger.error("Instagram carousel publish result is ambiguous; preserving duplicate locks.")
+            history_tracker.mark_artworks_ambiguous(
+                content.publication_ids,
+                expected_publication_id=publication_id,
+            )
+            raise
+        except instagram_poster.InstagramAPIError as error:
+            if publish_attempt_started:
+                history_tracker.mark_publication_not_published(
+                    content.publication_ids,
+                    f"definitive_media_publish_rejection:{type(error).__name__}",
+                    authoritative=True,
+                    expected_publication_id=publication_id,
+                )
+                _cleanup_authoritatively_expired_media(
+                    publication_id,
+                    reason="definitive_media_publish_rejection",
+                )
+            raise
+        except Exception as error:
+            if publish_attempt_started:
+                history_tracker.mark_artworks_ambiguous(
+                    content.publication_ids,
+                    f"unexpected_post_boundary_error:{type(error).__name__}",
+                    expected_publication_id=publication_id,
+                )
+            raise
+
+    assert carousel_id is not None
+    try:
+        history_tracker.record_publish_response(
+            content.publication_ids,
+            carousel_id,
+            expected_publication_id=publication_id,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to record Instagram carousel media ID before final history confirmation; "
+            "the durable parent-container lock remains."
+        )
+    permalink = _get_published_instagram_permalink(carousel_id, access_token)
+    finalization_kwargs = {"permalink": permalink} if permalink is not None else {}
+    history_tracker.confirm_carousel_publication(
+        content.publication_ids[0],
+        content.featured_ids,
+        carousel_id,
+        publication_id=publication_id,
+        **finalization_kwargs,
+    )
+    logger.info("history_confirmed mode=carousel count=%s", len(content.publication_ids))
+    return publication_id, carousel_id, permalink
+
+
+def run_scheduled_carousel_publish(
+    *,
+    queue,
+    authorization: ProductionAuthorization | None,
+    archive_root: Path | None = None,
+    status_path: Path | None = None,
+    rights_revalidator=None,
+    now: datetime | None = None,
+) -> ScheduledPublishOutcome:
+    """Execute one 4x/day scheduled carousel publish: claim -> preflight -> retry-bounded publish -> archive."""
+    timestamp = now or datetime.now(timezone.utc)
+    resolved_archive_root = Path(archive_root) if archive_root is not None else _default_archive_root()
+    resolved_status_path = Path(status_path) if status_path is not None else _default_publish_status_path()
+    owner = authorization.key if authorization is not None else "scheduled"
+
+    protected_ids = history_tracker.get_posted_ids()
+    claim = queue.claim_approved_or_fallback(
+        protected_ids=protected_ids,
+        owner=owner,
+        now=timestamp,
+        rights_revalidator=rights_revalidator,
+    )
+    if claim is None:
+        logger.info("scheduled_carousel_queue_empty approved=0 safe_fallback=0 action=wait")
+        record_carousel_publish_status(
+            resolved_status_path,
+            status=PUBLISH_STATUS_WAITING,
+            now=timestamp,
+        )
+        return ScheduledPublishOutcome(status=PUBLISH_STATUS_WAITING)
+
+    content = claim.content
+    if timestamp >= claim.expires_at:
+        queue.finish(claim.package_id, owner=owner, successful=False)
+        record_carousel_publish_status(
+            resolved_status_path,
+            status=PUBLISH_STATUS_ERROR,
+            package_id=claim.package_id,
+            approval_status=claim.approval_status,
+            error="package_expired",
+            now=timestamp,
+        )
+        return ScheduledPublishOutcome(
+            status=PUBLISH_STATUS_ERROR,
+            package_id=claim.package_id,
+            approval_status=claim.approval_status,
+            error="package_expired",
+        )
+
+    preflight = run_carousel_preflight(
+        slide_paths=[Path(p) for p in content.media_paths],
+        caption=content.caption,
+        artworks=content.artworks[1:],
+        published_ids=protected_ids,
+    )
+    if not preflight.passed:
+        logger.error(
+            "scheduled_carousel_preflight_failed package_id=%s errors=%s",
+            claim.package_id,
+            ";".join(preflight.errors),
+        )
+        queue.finish(claim.package_id, owner=owner, successful=False)
+        record_carousel_publish_status(
+            resolved_status_path,
+            status=PUBLISH_STATUS_ERROR,
+            package_id=claim.package_id,
+            approval_status=claim.approval_status,
+            error=f"preflight_failed:{';'.join(preflight.errors)}",
+            now=timestamp,
+        )
+        return ScheduledPublishOutcome(
+            status=PUBLISH_STATUS_ERROR,
+            package_id=claim.package_id,
+            approval_status=claim.approval_status,
+            preflight_errors=preflight.errors,
+            error="preflight_failed",
+        )
+
+    metadata = dict(content.publication_metadata)
+    preceding = _preceding_post_distance_minutes(timestamp)
+    metadata.pop("preceding_post_distance_minutes", None)
+    metadata.pop("previous_post_spacing_bucket", None)
+    if preceding is not None:
+        metadata["preceding_post_distance_minutes"] = preceding
+    metadata["publish_slot"] = _canonical_publish_slot(timestamp)
+    enriched_content = replace(content, publication_metadata=metadata)
+
+    try:
+        publication_id, media_id, permalink = _publish_carousel_with_idempotent_retry(
+            enriched_content,
+            authorization=authorization,
+        )
+        confirmed = any(
+            pub["id"] == publication_id
+            and pub["type"] == "carousel"
+            and tuple(pub["artwork_ids"]) == enriched_content.publication_ids
+            for pub in history_tracker.get_recent_publications()
+        )
+        if not confirmed:
+            raise RuntimeError("Scheduled carousel publication has no matching confirmed record")
+    except Exception as error:
+        logger.exception(
+            "scheduled_carousel_publish_failed package_id=%s error=%s",
+            claim.package_id,
+            type(error).__name__,
+        )
+        try:
+            queue.finish(claim.package_id, owner=owner, successful=False)
+        except Exception:
+            logger.exception("prepared_queue_outcome_uncertain package_claim_retained=true")
+        record_carousel_publish_status(
+            resolved_status_path,
+            status=PUBLISH_STATUS_ERROR,
+            package_id=claim.package_id,
+            approval_status=claim.approval_status,
+            error=f"{type(error).__name__}: {error}",
+            now=timestamp,
+        )
+        return ScheduledPublishOutcome(
+            status=PUBLISH_STATUS_ERROR,
+            package_id=claim.package_id,
+            approval_status=claim.approval_status,
+            error=f"{type(error).__name__}: {error}",
+        )
+
+    archive_metadata = {
+        "package_id": claim.package_id,
+        "publication_id": publication_id,
+        "instagram_media_id": media_id,
+        "permalink": permalink,
+        "caption": enriched_content.caption,
+        "theme_id": enriched_content.theme_id,
+        "approval_status": claim.approval_status,
+        "status": PUBLISH_STATUS_PUBLISHED,
+        "cover_artwork": dict(enriched_content.artworks[0]),
+        "artworks": [dict(art) for art in enriched_content.artworks[1:]],
+    }
+    archive_dir = archive_published_carousel(
+        package_id=claim.package_id,
+        published_at=timestamp,
+        slide_paths=[Path(p) for p in enriched_content.media_paths],
+        metadata=archive_metadata,
+        archive_root=resolved_archive_root,
+    )
+    queue.finish(claim.package_id, owner=owner, successful=True)
+    record_carousel_publish_status(
+        resolved_status_path,
+        status=PUBLISH_STATUS_PUBLISHED,
+        package_id=claim.package_id,
+        publication_id=publication_id,
+        media_id=media_id,
+        archive_dir=archive_dir,
+        approval_status=claim.approval_status,
+        now=timestamp,
+    )
+    return ScheduledPublishOutcome(
+        status=PUBLISH_STATUS_PUBLISHED,
+        package_id=claim.package_id,
+        publication_id=publication_id,
+        media_id=media_id,
+        archive_dir=archive_dir,
+        approval_status=claim.approval_status,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Instagram Art Museum Automation Bot")
     parser.add_argument('--content-mode', choices=('automatic', 'legacy'),
@@ -1349,6 +1718,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=[mode.value for mode in ProductionMode],
         default=ProductionMode.CAROUSEL.value,
         help="Publish a carousel, one artwork, or alternate formats from successful Feed history",
+    )
+    parser.add_argument(
+        "--publish-scheduled",
+        action="store_true",
+        help="Run the 4x/day scheduled carousel publisher (approved -> safe_fallback, preflight, max-2 retry, archive)",
     )
     parser.add_argument(
         "--validate-production-config",
@@ -1480,7 +1854,12 @@ def main(argv: list[str] | None = None) -> int:
                 summary.errors or getattr(summary, "cleanup_failures", 0)
             ) else 0
 
-        mode = _resolve_production_mode(args)
+        if args.publish_scheduled:
+            if args.dry_run:
+                raise ValueError("--publish-scheduled cannot be combined with --dry-run")
+            mode = ProductionMode.CAROUSEL
+        else:
+            mode = _resolve_production_mode(args)
         if not args.dry_run:
             logger.info("production_start mode=%s", mode.value)
             optional_status = validate_carousel_production_preflight()
@@ -1524,16 +1903,48 @@ def main(argv: list[str] | None = None) -> int:
                     "STOP_AUTOMATED_PRODUCTION: reconciliation or cleanup incomplete"
                 )
 
-        # Resolve auto again after reconciliation so an older confirmed outcome
-        # cannot leave format selection based on a stale publication projection.
-        if not args.dry_run and args.mode == ProductionMode.AUTO.value:
-            mode = _resolve_production_mode(args)
-        logger.info("production_format_selected mode=%s", mode.value)
-        run_feed_with_queue(args, mode, authorization)
+        if args.publish_scheduled:
+            from src.feed_queue import PreparedFeedQueue
+            from src.feed_queue_rights import revalidate_source_rights
+            from src.r2_feed_queue import R2PreparedFeedQueue
 
-        if not args.dry_run:
-            logger.info("production_success mode=%s", mode.value)
-        result = 0
+            if args.prepared_queue is not None:
+                outcome = run_scheduled_carousel_publish(
+                    queue=PreparedFeedQueue(args.prepared_queue),
+                    authorization=authorization,
+                )
+            else:
+                with tempfile.TemporaryDirectory(prefix="artfolio-feed-queue-") as workdir:
+                    outcome = run_scheduled_carousel_publish(
+                        queue=R2PreparedFeedQueue(workdir),
+                        authorization=authorization,
+                        rights_revalidator=revalidate_source_rights,
+                    )
+            if outcome.status == PUBLISH_STATUS_ERROR:
+                logger.error(
+                    "scheduled_carousel_publish_error package_id=%s error=%s",
+                    outcome.package_id,
+                    outcome.error,
+                )
+                result = 1
+            else:
+                logger.info(
+                    "production_success mode=carousel status=%s package_id=%s",
+                    outcome.status,
+                    outcome.package_id,
+                )
+                result = 0
+        else:
+            # Resolve auto again after reconciliation so an older confirmed outcome
+            # cannot leave format selection based on a stale publication projection.
+            if not args.dry_run and args.mode == ProductionMode.AUTO.value:
+                mode = _resolve_production_mode(args)
+            logger.info("production_format_selected mode=%s", mode.value)
+            run_feed_with_queue(args, mode, authorization)
+
+            if not args.dry_run:
+                logger.info("production_success mode=%s", mode.value)
+            result = 0
     except (KeyboardInterrupt, SystemExit) as error:
         schedule_interrupted = "CANCELLED"
         logger.error("production_interrupted error=%s", type(error).__name__)

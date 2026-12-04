@@ -2,6 +2,10 @@
 
 from collections import Counter
 from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import tempfile
 
 from pydantic import ValidationError
 
@@ -11,6 +15,54 @@ from src.time_utils import parse_aware_timestamp, utc_timestamp
 
 STATUS_KEY = "feed-status/v1/notifications.json"
 NORMAL_STATES = frozenset({"READY", "WAITING_COOLDOWN", "WAITING_FAILURE_BACKOFF", "WAITING_WINDOW"})
+PUBLISH_STATUS_PUBLISHED = "published"
+PUBLISH_STATUS_ERROR = "error"
+PUBLISH_STATUS_WAITING = "waiting"
+VALID_PUBLISH_STATUSES = frozenset(
+    {PUBLISH_STATUS_PUBLISHED, PUBLISH_STATUS_ERROR, PUBLISH_STATUS_WAITING}
+)
+
+
+def record_carousel_publish_status(
+    status_path: Path | str,
+    *,
+    status: str,
+    package_id: str | None = None,
+    publication_id: str | None = None,
+    media_id: str | None = None,
+    archive_dir: Path | str | None = None,
+    approval_status: str | None = None,
+    error: str | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """Atomically persist a simple carousel publish status record (published / error / waiting)."""
+    if status not in VALID_PUBLISH_STATUSES:
+        raise ValueError(f"Unsupported publish status: {status!r}")
+    timestamp = now or datetime.now(timezone.utc)
+    record = {
+        "status": status,
+        "updated_at": utc_timestamp(timestamp),
+        "package_id": package_id,
+        "publication_id": publication_id,
+        "media_id": media_id,
+        "archive_dir": str(archive_dir) if archive_dir is not None else None,
+        "approval_status": approval_status,
+        "error": error,
+    }
+    target = Path(status_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    encoded = (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(encoded)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, target)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+    return record
 
 
 def build_feed_operations(schedule, queue, history, snapshots=(), *, now=None):

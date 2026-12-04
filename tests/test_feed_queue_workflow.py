@@ -11,7 +11,7 @@ def test_regular_feed_uses_automatic_editorial_and_keeps_authoritative_flow():
                    if step['name'] == 'Fetch artwork, process image, and post to Instagram')
     assert publish['env']['ARTFOLIO_FEED_QUEUE_ENABLED'] == 'true'
     assert publish['env']['ARTFOLIO_FEED_CONTENT_MODE'] == 'automatic'
-    assert publish['run'] == 'python main.py --mode auto'
+    assert publish['run'] == 'python main.py --publish-scheduled'
 
 
 def test_editorial_stock_workflow_is_read_only_and_never_assumes_local_paths_exist_on_runner():
