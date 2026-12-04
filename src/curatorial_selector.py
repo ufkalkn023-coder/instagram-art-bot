@@ -483,7 +483,13 @@ def _qualify_candidates(
         if not enriched.get("artist"):
             enriched["artist"] = str(enriched.get("artist_name") or "").strip()
         if not enriched.get("year"):
-            year_val = enriched.get("date_display") or enriched.get("date") or enriched.get("year_created") or ""
+            year_val = (
+                enriched.get("date_text")
+                or enriched.get("date_display")
+                or enriched.get("date")
+                or enriched.get("year_created")
+                or ""
+            )
             enriched["year"] = str(year_val).strip()
         if not enriched.get("museum"):
             enriched["museum"] = str(
