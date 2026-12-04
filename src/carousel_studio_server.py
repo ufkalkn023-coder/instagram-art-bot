@@ -627,186 +627,515 @@ def render_studio_html() -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Artfolio Carousel Stüdyosu</title>
+<title>Artfolio · Carousel Stüdyosu</title>
 <style>
   :root {{
-    --bg: #f5f1ea;
-    --surface: #ffffff;
-    --ink: #221f1c;
-    --muted: #6c665e;
-    --border: #ddd5c9;
-    --accent: #2f2a25;
-    --ok: #266b46;
-    --ok-bg: #e7f5ed;
-    --bad: #a62d2d;
-    --bad-bg: #fbeaea;
+    --dark-bar: #1a1816;
+    --dark-rail: #1f1c19;
+    --dark-border: #332e29;
+    --dark-ink: #f3ece0;
+    --dark-muted: #a69c8e;
+    --gold: #c49a52;
+    --gold-deep: #9c7738;
+    --gold-soft: rgba(196, 154, 82, 0.16);
+    --bg: #f1eae0;
+    --panel: #faf6ef;
+    --card: #ffffff;
+    --ink: #241f1a;
+    --muted: #6e655b;
+    --border: #dfd5c6;
+    --ok: #256442;
+    --ok-bg: #e4f3ea;
+    --ok-border: #b6dec5;
+    --bad: #9e2f2b;
+    --bad-bg: #fae9e8;
+    --bad-border: #ebbdbc;
+    --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }}
   * {{ box-sizing: border-box; }}
+  html, body {{ height: 100%; }}
   body {{
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background: var(--bg);
+    font-family: var(--sans);
+    background: var(--dark-bar);
     color: var(--ink);
     line-height: 1.45;
-  }}
-  header {{
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 14px 20px;
     display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
+    flex-direction: column;
+    overflow: hidden;
+  }}
+
+  /* Top dark atelier header */
+  .topbar {{
+    height: 58px;
+    background: linear-gradient(90deg, #171513 0%, #231f1b 55%, #2b241d 100%);
+    border-bottom: 1px solid var(--dark-border);
+    padding: 0 22px;
+    display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+    color: var(--dark-ink);
   }}
-  .brand h1 {{ margin: 0; font-size: 18px; letter-spacing: 0.02em; }}
-  .brand small {{ color: var(--muted); font-size: 12px; }}
-  .status-strip {{
+  .brand {{
     display: flex;
-    flex-wrap: wrap;
+    align-items: baseline;
     gap: 12px;
-    align-items: center;
-    font-size: 13px;
   }}
-  .pill {{
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 4px 12px;
+  .brand h1 {{
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 24px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    color: #f6efe2;
   }}
-  .pill.ok {{ background: var(--ok-bg); color: var(--ok); border-color: #b7e2c9; }}
-  .pill.bad {{ background: var(--bad-bg); color: var(--bad); border-color: #f0c0c0; }}
-  .gen-bar {{
+  .brand .sep {{ color: #5b5247; font-weight: 300; }}
+  .brand small {{
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 14px;
+    color: var(--dark-muted);
+  }}
+  .top-nav {{
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
     align-items: center;
+    gap: 8px;
+  }}
+  .top-pill {{
+    background: rgba(196, 154, 82, 0.16);
+    border: 1px solid rgba(196, 154, 82, 0.45);
+    color: #f3dfb7;
+    border-radius: 8px;
+    padding: 6px 14px;
     font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
   }}
-  button, select {{
-    font: inherit;
-    padding: 7px 12px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--ink);
-    cursor: pointer;
+  .top-right {{
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }}
-  button.primary {{
-    background: var(--accent);
-    color: #fff;
-    border-color: var(--accent);
+  .status-badge {{
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--dark-border);
+    background: rgba(255,255,255,0.06);
+    color: var(--dark-ink);
   }}
-  button.approve {{
-    background: var(--ok);
-    color: #fff;
-    border-color: var(--ok);
-  }}
-  button.reject {{
-    background: var(--bad);
-    color: #fff;
-    border-color: var(--bad);
-  }}
-  button:disabled {{ opacity: 0.45; cursor: not-allowed; }}
+  .status-badge.ok {{ background: rgba(37, 100, 66, 0.28); border-color: #3c8f62; color: #b9f0d0; }}
+  .status-badge.bad {{ background: rgba(158, 47, 43, 0.30); border-color: #c25550; color: #f8c6c4; }}
+
   #error-banner {{
     display: none;
     background: var(--bad-bg);
     color: var(--bad);
-    padding: 10px 20px;
-    border-bottom: 1px solid #f0c0c0;
+    padding: 9px 20px;
+    border-bottom: 1px solid var(--bad-border);
     font-size: 13px;
+    flex-shrink: 0;
   }}
-  main {{
+
+  /* Workspace shell */
+  .shell {{
+    flex: 1;
+    min-height: 0;
     display: grid;
-    grid-template-columns: 270px minmax(320px, 430px) 1fr;
-    gap: 20px;
-    padding: 20px;
-    max-width: 1440px;
-    margin: 0 auto;
-  }}
-  @media (max-width: 1024px) {{
-    main {{ grid-template-columns: 1fr; }}
-  }}
-  .panel {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px;
-  }}
-  .pkg-list {{ display: flex; flex-direction: column; gap: 8px; }}
-  .pkg-item {{
-    text-align: left;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    grid-template-columns: 176px 270px minmax(360px, 1fr) 410px;
     background: var(--bg);
   }}
-  .pkg-item.active {{ border-color: var(--accent); background: #fff; box-shadow: 0 0 0 1px var(--accent); }}
-  .pkg-meta {{ display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }}
+  @media (max-width: 1200px) {{
+    body {{ overflow: auto; }}
+    .shell {{ grid-template-columns: 1fr; height: auto; }}
+  }}
+
+  /* Left dark navigation rail */
+  .rail {{
+    background: var(--dark-rail);
+    border-right: 1px solid var(--dark-border);
+    padding: 18px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--dark-muted);
+  }}
+  .rail-btn {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #c9bfb0;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }}
+  .rail-btn:hover {{ background: rgba(255,255,255,0.05); color: #fff; }}
+  .rail-btn.active {{
+    background: var(--gold-soft);
+    border-color: rgba(196, 154, 82, 0.42);
+    color: #f6e3be;
+    font-weight: 600;
+  }}
+  .rail-count {{
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.10);
+    color: #e8decb;
+  }}
+  .rail-foot {{
+    margin-top: auto;
+    padding: 12px 10px 4px;
+    border-top: 1px solid var(--dark-border);
+    font-size: 11px;
+    color: #82786c;
+    line-height: 1.5;
+  }}
+
+  /* Packages column */
+  .col-packages {{
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }}
+  .col-head {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }}
+  .col-head h2 {{
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 500;
+  }}
+  .btn-gold {{
+    background: linear-gradient(180deg, #b88f4c 0%, #967135 100%);
+    color: #fffaf0;
+    border: 1px solid #8a662e;
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }}
+  .btn-gold:hover {{ filter: brightness(1.06); }}
+  .pkg-list {{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }}
+  .pkg-item {{
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    padding: 9px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }}
+  .pkg-item:hover {{ border-color: var(--gold); }}
+  .pkg-item.active {{
+    border-color: var(--gold-deep);
+    box-shadow: 0 0 0 1px var(--gold-deep), 0 4px 14px rgba(36, 31, 26, 0.08);
+    background: #fffdf9;
+  }}
+  .pkg-thumb {{
+    width: 44px;
+    height: 55px;
+    border-radius: 5px;
+    object-fit: cover;
+    background: #231f1b;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+  }}
+  .pkg-body {{ flex: 1; min-width: 0; }}
+  .pkg-title-txt {{
+    font-family: var(--serif);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }}
+  .pkg-meta {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+  }}
+  .mini-badge {{
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }}
+  .mini-badge.ok {{ background: var(--ok-bg); color: var(--ok); }}
+  .mini-badge.bad {{ background: var(--bad-bg); color: var(--bad); }}
+
+  /* Center preview stage */
+  .col-stage {{
+    background: radial-gradient(circle at 50% 35%, #f7f2e9 0%, #ebe3d5 100%);
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    overflow-y: auto;
+  }}
+  .stage-wrap {{
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    width: 100%;
+    max-width: 480px;
+  }}
+  .nav-circle {{
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(36, 31, 26, 0.22);
+    background: rgba(29, 26, 23, 0.86);
+    color: #f5ede0;
+    font-size: 18px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.12s ease, background 0.15s ease;
+  }}
+  .nav-circle:hover {{ background: #12100e; transform: scale(1.05); }}
   .phone-frame {{
     width: 100%;
     max-width: 390px;
-    margin: 0 auto;
     aspect-ratio: 4 / 5;
-    background: #1c1916;
+    background: #1b1815;
     border-radius: 14px;
     overflow: hidden;
-    border: 1px solid var(--border);
+    border: 1px solid rgba(36, 31, 26, 0.18);
+    box-shadow: 0 18px 42px rgba(28, 22, 16, 0.22);
     display: flex;
     align-items: center;
     justify-content: center;
   }}
   .phone-frame img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
-  .carousel-nav {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  .stage-counter {{
     margin-top: 10px;
-    font-size: 13px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
   }}
   .thumbs {{
     display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    margin-top: 10px;
-    padding-bottom: 4px;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 12px;
   }}
-  .thumbs img {{
-    width: 48px;
-    height: 60px;
-    object-fit: cover;
-    border-radius: 4px;
-    border: 2px solid transparent;
+  .thumb-slot {{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
     cursor: pointer;
   }}
-  .thumbs img.active {{ border-color: var(--accent); }}
-  .control-row {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 12px;
+  .thumb-slot img {{
+    width: 54px;
+    height: 68px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 2px solid transparent;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    transition: border-color 0.15s ease, transform 0.12s ease;
   }}
+  .thumb-slot img.active {{ border-color: var(--gold-deep); transform: translateY(-2px); }}
+  .thumb-num {{ font-size: 11px; color: var(--muted); font-weight: 600; }}
+  .thumb-slot.active .thumb-num {{ color: var(--ink); }}
+
+  /* Right inspector */
+  .col-inspector {{
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 18px 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+  }}
+  .insp-header {{
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }}
+  .insp-header h2 {{
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.25;
+  }}
+  .pill {{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }}
+  .pill.ok {{ background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }}
+  .pill.bad {{ background: var(--bad-bg); color: var(--bad); border-color: var(--bad-border); }}
+
+  .card {{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }}
+  .card-title {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: 0.01em;
+  }}
+  .style-grid {{
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 8px;
+    align-items: end;
+  }}
+  .field label {{
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 4px;
+    font-weight: 600;
+  }}
+  select, button {{
+    font: inherit;
+    font-size: 13px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    padding: 7px 10px;
+  }}
+  select {{ width: 100%; }}
+  button {{ cursor: pointer; }}
+  button:disabled {{ opacity: 0.42; cursor: not-allowed; }}
+  .swatch-row {{
+    display: flex;
+    gap: 4px;
+    margin-top: 6px;
+  }}
+  .swatch {{
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid rgba(0,0,0,0.14);
+  }}
+
   .artwork-row {{
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    margin-bottom: 6px;
-    font-size: 13px;
-  }}
-  .caption-box {{
-    white-space: pre-wrap;
-    background: var(--bg);
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 8px;
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 12px;
+    margin-bottom: 6px;
+    background: #fcfaf6;
+  }}
+  .art-left {{
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }}
+  .art-mini {{
+    width: 34px;
+    height: 42px;
+    border-radius: 4px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    background: #221f1c;
+    flex-shrink: 0;
+  }}
+  .art-info {{ min-width: 0; }}
+  .art-title {{
     font-size: 13px;
-    max-height: 320px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }}
+  .art-sub {{
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }}
+  .art-actions {{
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }}
+  .icon-btn {{
+    padding: 4px 8px;
+    font-size: 12px;
+    border-radius: 6px;
+    background: var(--card);
+  }}
+  .icon-btn.del {{ color: var(--bad); border-color: var(--bad-border); }}
+
+  .caption-box {{
+    white-space: pre-wrap;
+    background: #faf6ef;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 11px 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    max-height: 190px;
     overflow-y: auto;
+    color: var(--ink);
   }}
   .violations {{
     margin: 8px 0 0;
@@ -814,21 +1143,190 @@ def render_studio_html() -> str:
     color: var(--bad);
     font-size: 12px;
   }}
+  .action-bar {{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 2px;
+  }}
+  button.approve {{
+    background: var(--ok);
+    color: #fff;
+    border-color: #1f5538;
+    font-weight: 600;
+    padding: 9px 12px;
+  }}
+  button.reject {{
+    background: var(--bad);
+    color: #fff;
+    border-color: #842522;
+    font-weight: 600;
+    padding: 9px 12px;
+  }}
+  button.approve:hover, button.reject:hover {{ filter: brightness(1.07); }}
+
+  /* Bottom dark footer bar */
+  .footerbar {{
+    height: 52px;
+    background: var(--dark-bar);
+    border-top: 1px solid var(--dark-border);
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+    color: var(--dark-muted);
+    font-size: 12.5px;
+  }}
+  .foot-status {{
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+  }}
+  .foot-pill {{
+    color: #dfd6c7;
+  }}
+  .foot-pill.ok {{ color: #8fe0b1; font-weight: 600; }}
+  .foot-gen {{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }}
+  .foot-gen label {{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #d7cebf;
+    font-size: 12.5px;
+  }}
+  .foot-gen select {{
+    width: auto;
+    background: #27231f;
+    color: #f5ede0;
+    border-color: var(--dark-border);
+    padding: 5px 8px;
+  }}
 </style>
 </head>
 <body>
 {CONFIG_MARKER}
-<header>
+<header class="topbar">
   <div class="brand">
-    <h1>Artfolio Carousel Stüdyosu</h1>
-    <small>Yerel inceleme, stil ayarı ve yayın öncesi kontrol</small>
+    <h1>Artfolio</h1>
+    <span class="sep">|</span>
+    <small>Carousel Stüdyosu</small>
   </div>
-  <div class="status-strip">
-    <span class="pill" id="buffer-pill">Kuyruk: 0 / 7</span>
-    <span class="pill" id="next-slot-pill">Sonraki yayın: planlanmadı</span>
-    <span class="pill" id="last-pub-pill">Son paylaşım: yok</span>
+  <nav class="top-nav">
+    <span class="top-pill">Carousel</span>
+  </nav>
+  <div class="top-right">
+    <span class="status-badge" id="top-preflight-badge">Kontrol: -</span>
   </div>
-  <div class="gen-bar">
+</header>
+
+<div id="error-banner"></div>
+
+<div class="shell">
+  <aside class="rail">
+    <button class="rail-btn active" data-filter="all">
+      <span>Projeler</span>
+      <span class="rail-count" id="count-all">0</span>
+    </button>
+    <button class="rail-btn" data-filter="approved">
+      <span>Onaylı Kuyruk</span>
+      <span class="rail-count" id="count-approved">0</span>
+    </button>
+    <button class="rail-btn" data-filter="published">
+      <span>Yayınlananlar</span>
+      <span class="rail-count" id="count-published">0</span>
+    </button>
+    <div class="rail-foot">
+      Sade Carousel Modu<br>4:5 · Kırpmasız · Sıfır Em-Dash
+    </div>
+  </aside>
+
+  <section class="col-packages">
+    <div class="col-head">
+      <h2>Paketler</h2>
+      <button class="btn-gold" id="btn-new-pkg">+ Yeni Paket</button>
+    </div>
+    <div id="pkg-list" class="pkg-list"></div>
+  </section>
+
+  <section class="col-stage">
+    <div class="stage-wrap">
+      <button class="nav-circle" id="btn-prev" title="Önceki slayt">&#8249;</button>
+      <div class="phone-frame" id="phone-frame">
+        <span style="color:#a69c8e;font-size:13px">Bir taslak seçin veya yeni taslak üretin</span>
+      </div>
+      <button class="nav-circle" id="btn-next" title="Sonraki slayt">&#8250;</button>
+    </div>
+    <div class="stage-counter" id="slide-counter">0 / 0</div>
+    <div class="thumbs" id="thumbs"></div>
+  </section>
+
+  <section class="col-inspector">
+    <div class="insp-header">
+      <h2 id="pkg-title">Paket seçilmedi</h2>
+      <span class="pill" id="preflight-badge">Kontrol: -</span>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>Kapak ve Stil</span></div>
+      <div class="style-grid">
+        <div class="field">
+          <label for="cover-template">Kapak</label>
+          <select id="cover-template">
+            <option value="hero_triptych">Üçlü Kapak (Hero)</option>
+            <option value="single_editorial">Editoryal Dergi</option>
+            <option value="split_duo">İkili Bölünmüş</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="palette-mode">Palet</label>
+          <select id="palette-mode">
+            <option value="light">Açık Kağıt</option>
+            <option value="dark">Koyu Galeri</option>
+          </select>
+        </div>
+        <button id="btn-apply-style">Uygula</button>
+      </div>
+      <div class="swatch-row" id="palette-swatches"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Slaytlar ve Sıra</span>
+        <small id="slides-count-label" style="color:var(--muted);font-weight:500"></small>
+      </div>
+      <div id="artworks-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Açıklama (Caption)</span>
+        <small id="caption-len" style="color:var(--muted);font-weight:500"></small>
+      </div>
+      <div class="caption-box" id="caption-box"></div>
+      <ul class="violations" id="violations-list"></ul>
+    </div>
+
+    <div class="action-bar">
+      <button class="approve" id="btn-approve">R2 Kuyruğu İçin Onayla</button>
+      <button class="reject" id="btn-reject">Reddet ve Yenisini Üret</button>
+    </div>
+  </section>
+</div>
+
+<footer class="footerbar">
+  <div class="foot-status">
+    <span class="foot-pill" id="buffer-pill">Kuyruk: 0 / 7</span>
+    <span class="foot-pill" id="next-slot-pill">Sonraki yayın: planlanmadı</span>
+    <span class="foot-pill" id="last-pub-pill">Son paylaşım: yok</span>
+  </div>
+  <div class="foot-gen">
     <label>Taslak
       <select id="gen-count">
         <option value="1">1</option>
@@ -837,65 +1335,22 @@ def render_studio_html() -> str:
         <option value="5">5</option>
       </select>
     </label>
-    <label><input type="checkbox" id="use-gemini"> Gemini metni kullan (isteğe bağlı)</label>
-    <button class="primary" id="btn-generate">Taslak Üret</button>
+    <label><input type="checkbox" id="use-gemini"> Gemini metni kullan</label>
+    <button class="btn-gold" id="btn-generate">&#10022; Taslak Üret</button>
   </div>
-</header>
-<div id="error-banner"></div>
-<main>
-  <section class="panel">
-    <h3 style="margin-top:0">Paketler</h3>
-    <div id="pkg-list" class="pkg-list"></div>
-  </section>
-  <section class="panel">
-    <div class="phone-frame" id="phone-frame">
-      <span style="color:#aaa;font-size:13px">Bir taslak seçin veya yeni taslak üretin</span>
-    </div>
-    <div class="carousel-nav">
-      <button id="btn-prev">Önceki</button>
-      <span id="slide-counter">0 / 0</span>
-      <button id="btn-next">Sonraki</button>
-    </div>
-    <div class="thumbs" id="thumbs"></div>
-  </section>
-  <section class="panel">
-    <div class="control-row" style="justify-content:space-between">
-      <strong id="pkg-title">Paket seçilmedi</strong>
-      <span class="pill" id="preflight-badge">Kontrol: -</span>
-    </div>
-    <div class="control-row">
-      <label>Kapak
-        <select id="cover-template">
-          <option value="hero_triptych">Üçlü Kapak (Hero)</option>
-          <option value="single_editorial">Tekil Editoryal</option>
-          <option value="split_duo">İkili Bölünmüş</option>
-        </select>
-      </label>
-      <label>Palet
-        <select id="palette-mode">
-          <option value="light">Açık Kağıt</option>
-          <option value="dark">Koyu Galeri</option>
-        </select>
-      </label>
-      <button id="btn-apply-style">Stili Uygula</button>
-    </div>
-    <div class="control-row">
-      <button class="approve" id="btn-approve">R2 Kuyruğu İçin Onayla</button>
-      <button class="reject" id="btn-reject">Reddet ve Yenisini Üret</button>
-    </div>
-    <h4 style="margin:12px 0 6px">Slaytlar ve Sıra</h4>
-    <div id="artworks-list"></div>
-    <h4 style="margin:12px 0 6px">Açıklama (Caption) <small id="caption-len" style="color:var(--muted)"></small></h4>
-    <div class="caption-box" id="caption-box"></div>
-    <ul class="violations" id="violations-list"></ul>
-  </section>
-</main>
+</footer>
+
 <script>
 (function() {{
   const cfg = JSON.parse(document.getElementById("studio-config").textContent || "{{}}");
   const TOKEN = cfg.token || "";
-  let state = {{ packages: [], activeId: null, slideIdx: 0 }};
+  let state = {{ packages: [], activeId: null, slideIdx: 0, filter: "all" }};
   let inFlight = false;
+
+  const PALETTE_SWATCHES = {{
+    light: ["#f6f1e8", "#ded5c8", "#a8803e", "#262420"],
+    dark:  ["#191715", "#2d2823", "#c59b56", "#f2ece1"]
+  }};
 
   function esc(str) {{
     return String(str || "").replace(/[&<>"']/g, c => ({{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","'":"&#39;"}})[c]);
@@ -910,7 +1365,7 @@ def render_studio_html() -> str:
 
   function setActionBusy(busy) {{
     inFlight = busy;
-    ["btn-generate", "btn-apply-style", "btn-approve", "btn-reject"].forEach(id => {{
+    ["btn-generate", "btn-new-pkg", "btn-apply-style", "btn-approve", "btn-reject"].forEach(id => {{
       const el = document.getElementById(id);
       if (el) el.disabled = busy;
     }});
@@ -936,7 +1391,7 @@ def render_studio_html() -> str:
     }}
     if (!resp.ok) {{
       const detail = data.violations ? " (" + data.violations.join(", ") + ")" : "";
-      const message = (data.error || ("Request failed (HTTP " + resp.status + ")")) + detail;
+      const message = (data.error || ("İstek başarısız oldu (HTTP " + resp.status + ")")) + detail;
       showError(message);
       throw new Error(message);
     }}
@@ -948,20 +1403,55 @@ def render_studio_html() -> str:
     return map[status] || status || "";
   }}
 
+  function filteredPackages() {{
+    if (state.filter === "approved") return state.packages.filter(p => p.status === "approved");
+    if (state.filter === "published") return state.packages.filter(p => p.status === "published");
+    return state.packages;
+  }}
+
   function activePkg() {{
-    return state.packages.find(p => p.id === state.activeId) || null;
+    const visible = filteredPackages();
+    return visible.find(p => p.id === state.activeId) || state.packages.find(p => p.id === state.activeId) || null;
+  }}
+
+  function renderSwatches(palette) {{
+    const colors = PALETTE_SWATCHES[palette] || PALETTE_SWATCHES.light;
+    document.getElementById("palette-swatches").innerHTML = colors
+      .map(c => `<span class="swatch" style="background:${{c}}"></span>`).join("");
   }}
 
   function render() {{
+    document.getElementById("count-all").textContent = String(state.packages.length);
+    document.getElementById("count-approved").textContent = String(state.packages.filter(p => p.status === "approved").length);
+    document.getElementById("count-published").textContent = String(state.packages.filter(p => p.status === "published").length);
+
+    document.querySelectorAll(".rail-btn").forEach(btn => {{
+      btn.classList.toggle("active", btn.dataset.filter === state.filter);
+    }});
+
+    const visible = filteredPackages();
     const listEl = document.getElementById("pkg-list");
-    listEl.innerHTML = state.packages.map(p => {{
-      const badge = p.preflight && p.preflight.passed ? "GEÇTİ" : "HATA";
+    listEl.innerHTML = visible.map(p => {{
+      const passed = p.preflight && p.preflight.passed;
+      const badgeText = passed ? "GEÇTİ" : "HATA";
+      const badgeCls = passed ? "mini-badge ok" : "mini-badge bad";
       const cls = p.id === state.activeId ? "pkg-item active" : "pkg-item";
+      const coverUrl = (p.slide_urls && p.slide_urls[0]) ? p.slide_urls[0] : "";
+      const slideCount = (p.slide_urls || []).length;
+      const thumbHtml = coverUrl
+        ? `<img class="pkg-thumb" src="${{esc(coverUrl)}}" alt="Kapak">`
+        : `<div class="pkg-thumb"></div>`;
       return `<button class="${{cls}}" data-id="${{esc(p.id)}}">
-        <div><strong>${{esc(p.theme_title)}}</strong></div>
-        <div class="pkg-meta"><span>${{esc(statusLabel(p.status))}}</span><span>${{badge}}</span></div>
+        ${{thumbHtml}}
+        <div class="pkg-body">
+          <div class="pkg-title-txt">${{esc(p.theme_title)}}</div>
+          <div class="pkg-meta">
+            <span>${{esc(statusLabel(p.status))}} · ${{slideCount}} slayt</span>
+            <span class="${{badgeCls}}">${{badgeText}}</span>
+          </div>
+        </div>
       </button>`;
-    }}).join("") || "<small style='color:var(--muted)'>Henüz paket yok.</small>";
+    }}).join("") || "<small style='color:var(--muted)'>Bu görünümde paket yok.</small>";
 
     listEl.querySelectorAll(".pkg-item").forEach(btn => {{
       btn.addEventListener("click", () => {{
@@ -974,14 +1464,22 @@ def render_studio_html() -> str:
     const pkg = activePkg();
     const frame = document.getElementById("phone-frame");
     const thumbs = document.getElementById("thumbs");
+    const topBadge = document.getElementById("top-preflight-badge");
     if (!pkg) {{
-      frame.innerHTML = "<span style='color:#aaa;font-size:13px'>Bir taslak seçin veya yeni taslak üretin</span>";
+      frame.innerHTML = "<span style='color:#a69c8e;font-size:13px'>Bir taslak seçin veya yeni taslak üretin</span>";
       thumbs.innerHTML = "";
       document.getElementById("slide-counter").textContent = "0 / 0";
       document.getElementById("pkg-title").textContent = "Paket seçilmedi";
+      document.getElementById("preflight-badge").textContent = "Kontrol: -";
+      document.getElementById("preflight-badge").className = "pill";
+      topBadge.textContent = "Kontrol: -";
+      topBadge.className = "status-badge";
+      document.getElementById("slides-count-label").textContent = "";
       document.getElementById("caption-box").textContent = "";
+      document.getElementById("caption-len").textContent = "";
       document.getElementById("artworks-list").innerHTML = "";
       document.getElementById("violations-list").innerHTML = "";
+      renderSwatches("light");
       return;
     }}
 
@@ -989,36 +1487,58 @@ def render_studio_html() -> str:
     if (state.slideIdx >= urls.length) state.slideIdx = Math.max(0, urls.length - 1);
     frame.innerHTML = urls[state.slideIdx]
       ? `<img src="${{esc(urls[state.slideIdx])}}" alt="Slayt önizleme">`
-      : "<span style='color:#aaa'>Slayt yok</span>";
+      : "<span style='color:#a69c8e'>Slayt yok</span>";
     document.getElementById("slide-counter").textContent = `${{state.slideIdx + 1}} / ${{urls.length}}`;
-    thumbs.innerHTML = urls.map((u, i) =>
-      `<img src="${{esc(u)}}" class="${{i === state.slideIdx ? "active" : ""}}" data-idx="${{i}}" alt="Küçük resim">`
-    ).join("");
-    thumbs.querySelectorAll("img").forEach(img => {{
-      img.addEventListener("click", () => {{ state.slideIdx = Number(img.dataset.idx); render(); }});
+    thumbs.innerHTML = urls.map((u, i) => `
+      <div class="thumb-slot ${{i === state.slideIdx ? "active" : ""}}" data-idx="${{i}}">
+        <img src="${{esc(u)}}" class="${{i === state.slideIdx ? "active" : ""}}" alt="Slayt ${{i + 1}}">
+        <span class="thumb-num">${{i + 1}}</span>
+      </div>
+    `).join("");
+    thumbs.querySelectorAll(".thumb-slot").forEach(slot => {{
+      slot.addEventListener("click", () => {{ state.slideIdx = Number(slot.dataset.idx); render(); }});
     }});
 
     document.getElementById("pkg-title").textContent = `${{pkg.theme_title}} (${{statusLabel(pkg.status)}})`;
     const pf = pkg.preflight || {{ passed: false, errors: [] }};
+    const pfText = pf.passed ? "Kontrol: GEÇTİ" : `Kontrol: HATA (${{(pf.errors || []).length}})`;
     const pfBadge = document.getElementById("preflight-badge");
-    pfBadge.textContent = pf.passed ? "Kontrol: GEÇTİ" : `Kontrol: HATA (${{(pf.errors || []).length}})`;
+    pfBadge.textContent = pfText;
     pfBadge.className = "pill " + (pf.passed ? "ok" : "bad");
+    topBadge.textContent = pfText;
+    topBadge.className = "status-badge " + (pf.passed ? "ok" : "bad");
 
     document.getElementById("cover-template").value = pkg.cover_template || "hero_triptych";
-    document.getElementById("palette-mode").value = pkg.palette || "light";
+    const pal = pkg.palette || "light";
+    document.getElementById("palette-mode").value = pal;
+    renderSwatches(pal);
 
     const artworks = pkg.artworks || [];
+    document.getElementById("slides-count-label").textContent = `${{artworks.length}} eser`;
     const artEl = document.getElementById("artworks-list");
-    artEl.innerHTML = artworks.map((a, idx) => `
-      <div class="artwork-row">
-        <span>${{idx + 1}}. ${{esc(a.title)}} (${{esc(a.artist)}})</span>
-        <span>
-          <button data-act="up" data-idx="${{idx}}" ${{idx === 0 ? "disabled" : ""}}>Yukarı</button>
-          <button data-act="down" data-idx="${{idx}}" ${{idx === artworks.length - 1 ? "disabled" : ""}}>Aşağı</button>
-          <button data-act="remove" data-aid="${{esc(a.id)}}" ${{artworks.length <= 3 ? "disabled" : ""}}>Çıkar</button>
-        </span>
-      </div>
-    `).join("");
+    artEl.innerHTML = artworks.map((a, idx) => {{
+      const slideUrl = urls[idx + 1] || "";
+      const miniHtml = slideUrl
+        ? `<img class="art-mini" src="${{esc(slideUrl)}}" alt="">`
+        : `<div class="art-mini"></div>`;
+      const metaLine = [a.artist, a.year].filter(Boolean).join(" · ");
+      return `
+        <div class="artwork-row">
+          <div class="art-left">
+            ${{miniHtml}}
+            <div class="art-info">
+              <div class="art-title">${{idx + 1}}. ${{esc(a.title)}}</div>
+              <div class="art-sub">${{esc(metaLine)}}</div>
+            </div>
+          </div>
+          <div class="art-actions">
+            <button class="icon-btn" data-act="up" data-idx="${{idx}}" ${{idx === 0 ? "disabled" : ""}} title="Yukarı">&#8593;</button>
+            <button class="icon-btn" data-act="down" data-idx="${{idx}}" ${{idx === artworks.length - 1 ? "disabled" : ""}} title="Aşağı">&#8595;</button>
+            <button class="icon-btn del" data-act="remove" data-aid="${{esc(a.id)}}" ${{artworks.length <= 3 ? "disabled" : ""}} title="Çıkar">&#10005;</button>
+          </div>
+        </div>
+      `;
+    }}).join("");
     artEl.querySelectorAll("button").forEach(btn => {{
       btn.addEventListener("click", async () => {{
         if (inFlight) return;
@@ -1053,7 +1573,7 @@ def render_studio_html() -> str:
     const data = await resp.json();
     const buf = document.getElementById("buffer-pill");
     buf.textContent = `Kuyruk: ${{data.approved_count}} / ${{data.buffer_target}}`;
-    buf.className = "pill " + (data.approved_count >= data.buffer_target ? "ok" : "");
+    buf.className = "foot-pill " + (data.approved_count >= data.buffer_target ? "ok" : "");
     document.getElementById("next-slot-pill").textContent =
       "Sonraki yayın: " + (data.next_scheduled_slot || "planlanmadı");
     document.getElementById("last-pub-pill").textContent =
@@ -1068,6 +1588,37 @@ def render_studio_html() -> str:
     render();
   }}
 
+  async function triggerGenerate(overrideCount) {{
+    if (inFlight) return;
+    const count = overrideCount || Number(document.getElementById("gen-count").value || 1);
+    const useGemini = document.getElementById("use-gemini").checked;
+    setActionBusy(true);
+    try {{
+      const res = await apiPost("/api/generate", {{ count, use_gemini: useGemini }});
+      const firstId = res.generated && res.generated.length ? res.generated[0].id : null;
+      state.filter = "all";
+      await refreshStatus(firstId);
+    }} catch (err) {{
+      showError((err && err.message) || "Taslak üretimi başarısız oldu");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }}
+
+  document.querySelectorAll(".rail-btn").forEach(btn => {{
+    btn.addEventListener("click", () => {{
+      state.filter = btn.dataset.filter || "all";
+      const visible = filteredPackages();
+      if (visible.length && !visible.some(p => p.id === state.activeId)) {{
+        state.activeId = visible[0].id;
+        state.slideIdx = 0;
+      }}
+      render();
+    }});
+  }});
+  document.getElementById("palette-mode").addEventListener("change", e => {{
+    renderSwatches(e.target.value);
+  }});
   document.getElementById("btn-prev").addEventListener("click", () => {{
     const pkg = activePkg();
     if (!pkg || !pkg.slide_urls.length) return;
@@ -1084,21 +1635,8 @@ def render_studio_html() -> str:
     if (e.key === "ArrowLeft") document.getElementById("btn-prev").click();
     if (e.key === "ArrowRight") document.getElementById("btn-next").click();
   }});
-  document.getElementById("btn-generate").addEventListener("click", async () => {{
-    if (inFlight) return;
-    const count = Number(document.getElementById("gen-count").value || 1);
-    const useGemini = document.getElementById("use-gemini").checked;
-    setActionBusy(true);
-    try {{
-      const res = await apiPost("/api/generate", {{ count, use_gemini: useGemini }});
-      const firstId = res.generated && res.generated.length ? res.generated[0].id : null;
-      await refreshStatus(firstId);
-    }} catch (err) {{
-      showError((err && err.message) || "Taslak üretimi başarısız oldu");
-    }} finally {{
-      setActionBusy(false);
-    }}
-  }});
+  document.getElementById("btn-generate").addEventListener("click", () => triggerGenerate());
+  document.getElementById("btn-new-pkg").addEventListener("click", () => triggerGenerate(1));
   document.getElementById("btn-apply-style").addEventListener("click", async () => {{
     if (inFlight) return;
     const pkg = activePkg();

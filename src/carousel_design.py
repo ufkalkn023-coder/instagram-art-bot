@@ -402,18 +402,49 @@ def render_cover_slide(
 
     elif template == "single_editorial":
         hero = _resolve_artwork_image(artworks[0])
-        h_font, h_lines, h_lh = fit_copy(
-            draw, clean_headline, size=72, minimum_size=40, max_width=usable_width - 48, max_height=240, serif=True
-        )
-        text_height = len(h_lines) * h_lh
-        text_y = HEIGHT - MARGIN - text_height
-        rule_y = text_y - 28
+        is_dark = palette == "dark"
+        # Full-canvas stage with uncropped contain geometry so no artwork edge is ever cropped.
+        _paste_contained(canvas, hero, (MARGIN // 2, 92, WIDTH - MARGIN // 2, HEIGHT - 280))
+
+        # Soft editorial gradient scrim at the bottom third for magazine cover legibility.
+        scrim_top = HEIGHT - 540
+        scrim_rgba = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        scrim_draw = ImageDraw.Draw(scrim_rgba)
+        base_rgb = (22, 19, 16) if is_dark else pal.background
+        max_alpha = 235 if is_dark else 242
+        span = max(1, HEIGHT - scrim_top)
+        for y in range(scrim_top, HEIGHT):
+            t = (y - scrim_top) / span
+            alpha = round(max_alpha * (t ** 1.45))
+            scrim_draw.line((0, y, WIDTH, y), fill=(*base_rgb, alpha))
+        canvas = Image.alpha_composite(canvas.convert("RGBA"), scrim_rgba).convert("RGB")
+        draw = ImageDraw.Draw(canvas)
 
         if clean_handle:
-            draw.text((WIDTH // 2, 44), clean_handle, font=handle_font, fill=pal.muted, anchor="mt")
+            draw.text((MARGIN, 38), clean_handle, font=handle_font, fill=pal.muted, anchor="lt")
 
-        _paste_contained(canvas, hero, (MARGIN + 24, 108, WIDTH - MARGIN - 24, rule_y - 36))
-        draw.line((MARGIN + 180, rule_y, WIDTH - MARGIN - 180, rule_y), fill=pal.accent, width=2)
+        gold_accent = (197, 155, 86) if is_dark else (168, 128, 62)
+        h_font, h_lines, h_lh = fit_copy(
+            draw, clean_headline, size=82, minimum_size=44, max_width=usable_width - 32, max_height=280, serif=True
+        )
+        museums = {
+            _clean_viewer_text(str(item.get("museum") or "")).strip()
+            for item in artworks
+            if _clean_viewer_text(str(item.get("museum") or "")).strip()
+        }
+        work_word = "WORK" if len(artworks) == 1 else "WORKS"
+        if museums:
+            mus_word = "MUSEUM" if len(museums) == 1 else "MUSEUMS"
+            subline = f"{len(artworks)} {work_word} ACROSS {len(museums)} {mus_word}"
+        else:
+            subline = f"{len(artworks)} CURATED {work_word}"
+        sub_font = load_font(22, serif=False)
+
+        sub_y = HEIGHT - MARGIN - 28
+        rule_y = sub_y - 26
+        text_height = len(h_lines) * h_lh
+        text_y = rule_y - 26 - text_height
+
         _draw_centered_lines(
             draw,
             h_lines,
@@ -423,6 +454,8 @@ def render_cover_slide(
             top_y=text_y,
             fill=pal.ink,
         )
+        draw.line((WIDTH // 2 - 72, rule_y, WIDTH // 2 + 72, rule_y), fill=gold_accent, width=3)
+        draw.text((WIDTH // 2, sub_y), subline, font=sub_font, fill=pal.muted, anchor="mt")
 
     else:  # split_duo
         images = [_resolve_artwork_image(item) for item in artworks[:2]]
