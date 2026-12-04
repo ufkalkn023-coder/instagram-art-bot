@@ -623,11 +623,11 @@ class CarouselStudioService:
 def render_studio_html() -> str:
     """Return the self-contained 1-page Studio HTML/CSS/JS application."""
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="tr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Artfolio Carousel Studio</title>
+<title>Artfolio Carousel Stüdyosu</title>
 <style>
   :root {{
     --bg: #f5f1ea;
@@ -820,16 +820,16 @@ def render_studio_html() -> str:
 {CONFIG_MARKER}
 <header>
   <div class="brand">
-    <h1>Artfolio Carousel Studio</h1>
-    <small>Local loopback review, style tuning, and preflight gate</small>
+    <h1>Artfolio Carousel Stüdyosu</h1>
+    <small>Yerel inceleme, stil ayarı ve yayın öncesi kontrol</small>
   </div>
   <div class="status-strip">
-    <span class="pill" id="buffer-pill">Buffer: 0 / 7</span>
-    <span class="pill" id="next-slot-pill">Next slot: not scheduled</span>
-    <span class="pill" id="last-pub-pill">Last published: none</span>
+    <span class="pill" id="buffer-pill">Kuyruk: 0 / 7</span>
+    <span class="pill" id="next-slot-pill">Sonraki yayın: planlanmadı</span>
+    <span class="pill" id="last-pub-pill">Son paylaşım: yok</span>
   </div>
   <div class="gen-bar">
-    <label>Drafts
+    <label>Taslak
       <select id="gen-count">
         <option value="1">1</option>
         <option value="2">2</option>
@@ -837,55 +837,55 @@ def render_studio_html() -> str:
         <option value="5">5</option>
       </select>
     </label>
-    <label><input type="checkbox" id="use-gemini"> Use Gemini copy (opt-in)</label>
-    <button class="primary" id="btn-generate">Generate Drafts</button>
+    <label><input type="checkbox" id="use-gemini"> Gemini metni kullan (isteğe bağlı)</label>
+    <button class="primary" id="btn-generate">Taslak Üret</button>
   </div>
 </header>
 <div id="error-banner"></div>
 <main>
   <section class="panel">
-    <h3 style="margin-top:0">Packages</h3>
+    <h3 style="margin-top:0">Paketler</h3>
     <div id="pkg-list" class="pkg-list"></div>
   </section>
   <section class="panel">
     <div class="phone-frame" id="phone-frame">
-      <span style="color:#aaa;font-size:13px">Select or generate a draft</span>
+      <span style="color:#aaa;font-size:13px">Bir taslak seçin veya yeni taslak üretin</span>
     </div>
     <div class="carousel-nav">
-      <button id="btn-prev">Prev</button>
+      <button id="btn-prev">Önceki</button>
       <span id="slide-counter">0 / 0</span>
-      <button id="btn-next">Next</button>
+      <button id="btn-next">Sonraki</button>
     </div>
     <div class="thumbs" id="thumbs"></div>
   </section>
   <section class="panel">
     <div class="control-row" style="justify-content:space-between">
-      <strong id="pkg-title">No package selected</strong>
-      <span class="pill" id="preflight-badge">Preflight: -</span>
+      <strong id="pkg-title">Paket seçilmedi</strong>
+      <span class="pill" id="preflight-badge">Kontrol: -</span>
     </div>
     <div class="control-row">
-      <label>Cover
+      <label>Kapak
         <select id="cover-template">
-          <option value="hero_triptych">Hero Triptych</option>
-          <option value="single_editorial">Single Editorial</option>
-          <option value="split_duo">Split Duo</option>
+          <option value="hero_triptych">Üçlü Kapak (Hero)</option>
+          <option value="single_editorial">Tekil Editoryal</option>
+          <option value="split_duo">İkili Bölünmüş</option>
         </select>
       </label>
-      <label>Palette
+      <label>Palet
         <select id="palette-mode">
-          <option value="light">Light Paper</option>
-          <option value="dark">Dark Gallery</option>
+          <option value="light">Açık Kağıt</option>
+          <option value="dark">Koyu Galeri</option>
         </select>
       </label>
-      <button id="btn-apply-style">Apply Style</button>
+      <button id="btn-apply-style">Stili Uygula</button>
     </div>
     <div class="control-row">
-      <button class="approve" id="btn-approve">Approve for R2 Queue</button>
-      <button class="reject" id="btn-reject">Reject &amp; Replace</button>
+      <button class="approve" id="btn-approve">R2 Kuyruğu İçin Onayla</button>
+      <button class="reject" id="btn-reject">Reddet ve Yenisini Üret</button>
     </div>
-    <h4 style="margin:12px 0 6px">Slides &amp; Order</h4>
+    <h4 style="margin:12px 0 6px">Slaytlar ve Sıra</h4>
     <div id="artworks-list"></div>
-    <h4 style="margin:12px 0 6px">Caption <small id="caption-len" style="color:var(--muted)"></small></h4>
+    <h4 style="margin:12px 0 6px">Açıklama (Caption) <small id="caption-len" style="color:var(--muted)"></small></h4>
     <div class="caption-box" id="caption-box"></div>
     <ul class="violations" id="violations-list"></ul>
   </section>
@@ -943,6 +943,11 @@ def render_studio_html() -> str:
     return data;
   }}
 
+  function statusLabel(status) {{
+    const map = {{ draft: "Taslak", approved: "Onaylı", rejected: "Reddedildi", published: "Paylaşıldı" }};
+    return map[status] || status || "";
+  }}
+
   function activePkg() {{
     return state.packages.find(p => p.id === state.activeId) || null;
   }}
@@ -950,13 +955,13 @@ def render_studio_html() -> str:
   function render() {{
     const listEl = document.getElementById("pkg-list");
     listEl.innerHTML = state.packages.map(p => {{
-      const badge = p.preflight && p.preflight.passed ? "PASS" : "FAIL";
+      const badge = p.preflight && p.preflight.passed ? "GEÇTİ" : "HATA";
       const cls = p.id === state.activeId ? "pkg-item active" : "pkg-item";
       return `<button class="${{cls}}" data-id="${{esc(p.id)}}">
         <div><strong>${{esc(p.theme_title)}}</strong></div>
-        <div class="pkg-meta"><span>${{esc(p.status)}}</span><span>${{badge}}</span></div>
+        <div class="pkg-meta"><span>${{esc(statusLabel(p.status))}}</span><span>${{badge}}</span></div>
       </button>`;
-    }}).join("") || "<small style='color:var(--muted)'>No packages yet.</small>";
+    }}).join("") || "<small style='color:var(--muted)'>Henüz paket yok.</small>";
 
     listEl.querySelectorAll(".pkg-item").forEach(btn => {{
       btn.addEventListener("click", () => {{
@@ -970,10 +975,10 @@ def render_studio_html() -> str:
     const frame = document.getElementById("phone-frame");
     const thumbs = document.getElementById("thumbs");
     if (!pkg) {{
-      frame.innerHTML = "<span style='color:#aaa;font-size:13px'>Select or generate a draft</span>";
+      frame.innerHTML = "<span style='color:#aaa;font-size:13px'>Bir taslak seçin veya yeni taslak üretin</span>";
       thumbs.innerHTML = "";
       document.getElementById("slide-counter").textContent = "0 / 0";
-      document.getElementById("pkg-title").textContent = "No package selected";
+      document.getElementById("pkg-title").textContent = "Paket seçilmedi";
       document.getElementById("caption-box").textContent = "";
       document.getElementById("artworks-list").innerHTML = "";
       document.getElementById("violations-list").innerHTML = "";
@@ -983,20 +988,20 @@ def render_studio_html() -> str:
     const urls = pkg.slide_urls || [];
     if (state.slideIdx >= urls.length) state.slideIdx = Math.max(0, urls.length - 1);
     frame.innerHTML = urls[state.slideIdx]
-      ? `<img src="${{esc(urls[state.slideIdx])}}" alt="Slide preview">`
-      : "<span style='color:#aaa'>No slide</span>";
+      ? `<img src="${{esc(urls[state.slideIdx])}}" alt="Slayt önizleme">`
+      : "<span style='color:#aaa'>Slayt yok</span>";
     document.getElementById("slide-counter").textContent = `${{state.slideIdx + 1}} / ${{urls.length}}`;
     thumbs.innerHTML = urls.map((u, i) =>
-      `<img src="${{esc(u)}}" class="${{i === state.slideIdx ? "active" : ""}}" data-idx="${{i}}" alt="Thumb">`
+      `<img src="${{esc(u)}}" class="${{i === state.slideIdx ? "active" : ""}}" data-idx="${{i}}" alt="Küçük resim">`
     ).join("");
     thumbs.querySelectorAll("img").forEach(img => {{
       img.addEventListener("click", () => {{ state.slideIdx = Number(img.dataset.idx); render(); }});
     }});
 
-    document.getElementById("pkg-title").textContent = `${{pkg.theme_title}} (${{pkg.status}})`;
+    document.getElementById("pkg-title").textContent = `${{pkg.theme_title}} (${{statusLabel(pkg.status)}})`;
     const pf = pkg.preflight || {{ passed: false, errors: [] }};
     const pfBadge = document.getElementById("preflight-badge");
-    pfBadge.textContent = pf.passed ? "Preflight: PASS" : `Preflight: FAIL (${{(pf.errors || []).length}})`;
+    pfBadge.textContent = pf.passed ? "Kontrol: GEÇTİ" : `Kontrol: HATA (${{(pf.errors || []).length}})`;
     pfBadge.className = "pill " + (pf.passed ? "ok" : "bad");
 
     document.getElementById("cover-template").value = pkg.cover_template || "hero_triptych";
@@ -1008,9 +1013,9 @@ def render_studio_html() -> str:
       <div class="artwork-row">
         <span>${{idx + 1}}. ${{esc(a.title)}} (${{esc(a.artist)}})</span>
         <span>
-          <button data-act="up" data-idx="${{idx}}" ${{idx === 0 ? "disabled" : ""}}>Up</button>
-          <button data-act="down" data-idx="${{idx}}" ${{idx === artworks.length - 1 ? "disabled" : ""}}>Down</button>
-          <button data-act="remove" data-aid="${{esc(a.id)}}" ${{artworks.length <= 3 ? "disabled" : ""}}>Remove</button>
+          <button data-act="up" data-idx="${{idx}}" ${{idx === 0 ? "disabled" : ""}}>Yukarı</button>
+          <button data-act="down" data-idx="${{idx}}" ${{idx === artworks.length - 1 ? "disabled" : ""}}>Aşağı</button>
+          <button data-act="remove" data-aid="${{esc(a.id)}}" ${{artworks.length <= 3 ? "disabled" : ""}}>Çıkar</button>
         </span>
       </div>
     `).join("");
@@ -1029,7 +1034,7 @@ def render_studio_html() -> str:
           }}
           await refreshStatus(pkg.id);
         }} catch (err) {{
-          showError((err && err.message) || "Slide update failed");
+          showError((err && err.message) || "Slayt güncellenemedi");
         }} finally {{
           setActionBusy(false);
         }}
@@ -1038,7 +1043,7 @@ def render_studio_html() -> str:
 
     const cap = pkg.caption || "";
     document.getElementById("caption-box").textContent = cap;
-    document.getElementById("caption-len").textContent = `${{cap.length}} / 2200 chars`;
+    document.getElementById("caption-len").textContent = `${{cap.length}} / 2200 karakter`;
     document.getElementById("violations-list").innerHTML = (pf.errors || [])
       .map(e => `<li>${{esc(e)}}</li>`).join("");
   }}
@@ -1047,12 +1052,12 @@ def render_studio_html() -> str:
     const resp = await fetch("/api/status");
     const data = await resp.json();
     const buf = document.getElementById("buffer-pill");
-    buf.textContent = `Buffer: ${{data.approved_count}} / ${{data.buffer_target}}`;
+    buf.textContent = `Kuyruk: ${{data.approved_count}} / ${{data.buffer_target}}`;
     buf.className = "pill " + (data.approved_count >= data.buffer_target ? "ok" : "");
     document.getElementById("next-slot-pill").textContent =
-      "Next slot: " + (data.next_scheduled_slot || "not scheduled");
+      "Sonraki yayın: " + (data.next_scheduled_slot || "planlanmadı");
     document.getElementById("last-pub-pill").textContent =
-      "Last published: " + (data.last_published ? (data.last_published.theme_title || data.last_published.id) : "none");
+      "Son paylaşım: " + (data.last_published ? (data.last_published.theme_title || data.last_published.id) : "yok");
     if (data.error) showError(data.error);
     state.packages = data.packages || [];
     if (preferId && state.packages.some(p => p.id === preferId)) {{
@@ -1089,7 +1094,7 @@ def render_studio_html() -> str:
       const firstId = res.generated && res.generated.length ? res.generated[0].id : null;
       await refreshStatus(firstId);
     }} catch (err) {{
-      showError((err && err.message) || "Draft generation failed");
+      showError((err && err.message) || "Taslak üretimi başarısız oldu");
     }} finally {{
       setActionBusy(false);
     }}
@@ -1106,7 +1111,7 @@ def render_studio_html() -> str:
       }});
       await refreshStatus(pkg.id);
     }} catch (err) {{
-      showError((err && err.message) || "Style update failed");
+      showError((err && err.message) || "Stil güncellenemedi");
     }} finally {{
       setActionBusy(false);
     }}
@@ -1120,7 +1125,7 @@ def render_studio_html() -> str:
       await apiPost(`/api/packages/${{pkg.id}}/approve`, {{}});
       await refreshStatus(pkg.id);
     }} catch (err) {{
-      showError((err && err.message) || "Approval failed");
+      showError((err && err.message) || "Onaylama başarısız oldu");
     }} finally {{
       setActionBusy(false);
     }}
@@ -1135,7 +1140,7 @@ def render_studio_html() -> str:
       const res = await apiPost(`/api/packages/${{pkg.id}}/reject`, {{ use_gemini: useGemini }});
       await refreshStatus(res.replacement ? res.replacement.id : pkg.id);
     }} catch (err) {{
-      showError((err && err.message) || "Rejection failed");
+      showError((err && err.message) || "Reddetme başarısız oldu");
     }} finally {{
       setActionBusy(false);
     }}
