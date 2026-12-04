@@ -10,8 +10,11 @@ import pytest
 from src.carousel_caption import format_carousel_caption
 from src.carousel_copy import (
     CarouselCopyBundle,
+    CuratorialCaptionResult,
     build_carousel_copy_bundle,
+    build_curatorial_caption_bundle,
     find_em_dash_or_slop_violations,
+    is_mechanical_catalogue_caption,
     validate_editorial_copy,
 )
 
@@ -297,3 +300,168 @@ def test_gemini_opt_in_accepts_valid_json_and_falls_back_on_slop_or_invalid_json
     )
     assert len(invalid_client.calls) == 1
     assert validate_editorial_copy(invalid_fallback, artworks) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("4 museum works brought together across 2 collections.", True),
+        (
+            "Drawn from Metropolitan Museum of Art, these 4 works compare how artists handle light, framing, and surface.",
+            True,
+        ),
+        ("A collection of artworks from European museums.", True),
+        ("Here are 5 paintings from the 19th century.", True),
+        ("One calendar year, 1889, seen through 3 dated museum works.", False),
+        ("Claude Monet, read closely through 4 public-domain works.", False),
+    ],
+)
+def test_is_mechanical_catalogue_caption(text: str, expected: bool):
+    assert is_mechanical_catalogue_caption(text) is expected
+
+
+def test_curatorial_caption_bundle_varied_category_openings_and_bilingual_output():
+    artworks = [
+        {
+            "canonical_id": "met_1",
+            "artist_name": "Claude Monet",
+            "title": "Bridge over a Pond of Water Lilies",
+            "creation_date": "1899",
+            "medium": "Oil on canvas",
+            "museum_name": "Metropolitan Museum of Art",
+            "inclusion_reason_en": "Dated precisely to 1899. Verified work by Claude Monet.",
+            "inclusion_reason_tr": "Kesin olarak 1899 yilina tarihleniyor. Claude Monet eseri.",
+        },
+        {
+            "canonical_id": "aic_2",
+            "artist_name": "Camille Pissarro",
+            "title": "The Place du Havre, Paris",
+            "creation_date": "1899",
+            "medium": "Oil on canvas",
+            "museum_name": "Art Institute of Chicago",
+            "inclusion_reason_en": "Dated precisely to 1899. Street light study.",
+            "inclusion_reason_tr": "Kesin olarak 1899 yilina tarihleniyor. Sokak isigi calismasi.",
+        },
+        {
+            "canonical_id": "cma_3",
+            "artist_name": "Vilhelm Hammershoi",
+            "title": "Interior with Sunlight on the Floor",
+            "creation_date": "1899",
+            "medium": "Oil on canvas",
+            "museum_name": "Cleveland Museum of Art",
+            "inclusion_reason_en": "Dated precisely to 1899. Quiet architectural daylight.",
+            "inclusion_reason_tr": "Kesin olarak 1899 yilina tarihleniyor. Sessiz mekan isigi.",
+        },
+    ]
+
+    topics = [
+        {
+            "topic_id": "year_1899",
+            "category": "specific_year",
+            "format_type": "C",
+            "title_en": "What Artists Painted in 1899",
+            "title_tr": "1899 Yilinda Ressamlar Neler Resmetti",
+            "description_en": "A verified snapshot of museum paintings dated precisely to 1899.",
+            "description_tr": "Kesin olarak 1899 yilina tarihlenen muze eserleri.",
+            "selection_criteria": {"exact_year": 1899},
+        },
+        {
+            "topic_id": "monet_focus",
+            "category": "artist_focus",
+            "format_type": "B",
+            "title_en": "Key Works by Claude Monet",
+            "title_tr": "Claude Monet Eserlerinden Secmeler",
+            "description_en": "A focused look at Claude Monet across public-domain collections.",
+            "description_tr": "Kamu mali koleksiyonlardan Claude Monet seckisi.",
+            "selection_criteria": {"artist": "Claude Monet"},
+        },
+        {
+            "topic_id": "quiet_solitude",
+            "category": "emotion_human",
+            "format_type": "E",
+            "title_en": "Quiet Solitude in Painted Rooms",
+            "title_tr": "Resmedilmis Odalarda Sessiz Yalnizlik",
+            "description_en": "Stillness and posture carried through subtle gestures in paint.",
+            "description_tr": "Resimde kucuk jestlerle tasinan sessizlik ve yalnizlik.",
+            "selection_criteria": {"required_keywords": ["interior"]},
+        },
+        {
+            "topic_id": "light_compare",
+            "category": "comparative_art",
+            "format_type": "D",
+            "title_en": "Two Approaches to Late Daylight",
+            "title_tr": "Gec Gun Isigina Iki Farkli Yaklasim",
+            "description_en": "Side-by-side contrasts in how painters build atmosphere.",
+            "description_tr": "Ressamlarin atmosfer kurma bicimlerinin karsilastirmasi.",
+            "selection_criteria": {"required_keywords": ["light"]},
+        },
+    ]
+
+    opening_hooks: list[str] = []
+    results_by_cat: dict[str, CuratorialCaptionResult] = {}
+
+    for topic in topics:
+        res = build_curatorial_caption_bundle(topic, artworks, allow_gemini=False)
+        assert isinstance(res, CuratorialCaptionResult)
+        assert res.used_gemini is False
+        assert res.title_en == topic["title_en"]
+        assert res.title_tr == topic["title_tr"]
+        assert res.caption_en.strip()
+        assert res.caption_tr.strip()
+        assert "\u2014" not in res.caption_en
+        assert "\u2014" not in res.caption_tr
+        assert len(res.caption_en) <= 2200
+        assert not is_mechanical_catalogue_caption(res.caption_en)
+        assert "1. Claude Monet, Bridge over a Pond of Water Lilies, 1899, Oil on canvas, Metropolitan Museum of Art" in res.caption_en
+        assert "3. Vilhelm Hammershoi, Interior with Sunlight on the Floor, 1899, Oil on canvas, Cleveland Museum of Art" in res.caption_en
+        assert "Eser Kunyeleri:" in res.caption_tr
+        assert 3 <= len(res.bundle.hashtags) <= 5
+        opening_hooks.append(res.bundle.opening_hook)
+        results_by_cat[str(topic["category"])] = res
+
+    # Distinct opening hooks across different editorial families
+    assert len(set(opening_hooks)) == len(topics)
+    # Closing question is natural/optional, not forced on every post
+    assert results_by_cat["specific_year"].bundle.closing_question is None
+    assert results_by_cat["artist_focus"].bundle.closing_question is None
+    assert results_by_cat["emotion_human"].bundle.closing_question is not None
+    assert results_by_cat["comparative_art"].bundle.closing_question is not None
+
+
+def test_curatorial_caption_bundle_never_calls_gemini_when_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    artworks = _sample_artworks(3)
+    topic = {
+        "topic_id": "window_light",
+        "category": "atmosphere_aesthetic",
+        "format_type": "H",
+        "title_en": "Quiet Figures Beside Open Windows",
+        "title_tr": "Acik Pencerelerin Yanindaki Sessiz Figurler",
+        "description_en": "Daylight entering quiet rooms across three museum collections.",
+        "description_tr": "Uc muze koleksiyonunda sessiz odalara giren gun isigi.",
+    }
+    real_import = builtins.__import__
+
+    def guarded_import(name, *args, **kwargs):
+        if name == "google" or name.startswith("google.genai") or name == "src.gemini_ai":
+            raise AssertionError(f"Unexpected Gemini import when allow_gemini=False: {name}")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+    monkeypatch.delitem(sys.modules, "google.genai", raising=False)
+
+    class ForbiddenClient:
+        def __getattr__(self, item: str):
+            raise AssertionError(f"Gemini client touched when allow_gemini=False: {item}")
+
+    res = build_curatorial_caption_bundle(
+        topic,
+        artworks,
+        allow_gemini=False,
+        client=ForbiddenClient(),
+    )
+    assert res.used_gemini is False
+    assert not is_mechanical_catalogue_caption(res.caption_en)
+    assert "\u2014" not in res.caption_en
+    assert res.caption_tr.strip()

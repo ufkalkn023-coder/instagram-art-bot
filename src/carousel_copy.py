@@ -814,3 +814,708 @@ def validate_carousel_publication(
     prefix = expected + "\n\n"
     if not caption.startswith(prefix) or not _HASHTAGS.fullmatch(caption[len(prefix) :]):
         raise ValueError("Caption artwork order or cover theme differs from slides")
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: Topic-Specific Curatorial Caption V2 (EN + TR)
+# ---------------------------------------------------------------------------
+
+_MECHANICAL_CATALOGUE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bmuseum\s+works?\s+brought\s+together\s+across\b", re.IGNORECASE),
+    re.compile(
+        r"\bdrawn\s+from\b.+?\bthese\s+\d+\s+works?\s+compare\s+how\s+artists\s+handle\s+light,\s*framing,\s*and\s+surface\b",
+        re.IGNORECASE | re.DOTALL,
+    ),
+    re.compile(
+        r"\ba\s+collection\s+of\s+(?:beautiful\s+|fine\s+|museum\s+|famous\s+|selected\s+)?(?:artworks?|paintings?|works?)\s+from\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bhere\s+are\s+\d+\s+(?:paintings?|artworks?|works?)\b", re.IGNORECASE),
+    re.compile(r"\bmuseum\s+works?\s+selected\s+for\s+close\s+visual\s+comparison\b", re.IGNORECASE),
+    re.compile(
+        r"\beach\s+slide\s+presents\s+one\s+full\s+artwork\s+followed\s+by\s+its\s+museum\s+credit\s+below\b",
+        re.IGNORECASE,
+    ),
+)
+
+_QUESTION_FRIENDLY_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "emotion_human",
+        "comparative_art",
+        "visual_discovery",
+        "atmosphere_aesthetic",
+        "shared_motif",
+    }
+)
+
+_CATEGORY_HASHTAG_MAP: dict[str, str] = {
+    "artist_focus": "#ArtistStudy",
+    "artist_biography": "#ArtistStudy",
+    "specific_year": "#ArtInHistory",
+    "date_range_period": "#ArtInHistory",
+    "historical_event": "#ArtInHistory",
+    "emotion_human": "#VisualStorytelling",
+    "atmosphere_aesthetic": "#LightInArt",
+    "shared_motif": "#ArtMotifs",
+    "comparative_art": "#ArtComparison",
+    "art_movement": "#ArtMovements",
+    "geography_city": "#ArtAndPlace",
+    "artistic_technique": "#PaintingTechnique",
+    "visual_discovery": "#CloseLooking",
+    "cross_cultural_dialogue": "#GlobalArtHistory",
+}
+
+_CATEGORY_TR_LABELS: dict[str, str] = {
+    "artist_focus": "Sanatci Odagi",
+    "artist_biography": "Sanatci Donemi",
+    "specific_year": "Tek Bir Yil",
+    "date_range_period": "Donem ve Cag",
+    "historical_event": "Tarihsel Donum Noktasi",
+    "emotion_human": "Insan Duygusu",
+    "atmosphere_aesthetic": "Atmosfer ve Isik",
+    "shared_motif": "Ortak Motif",
+    "comparative_art": "Karsilastirmali Okuma",
+    "art_movement": "Sanat Akimi",
+    "geography_city": "Sehir ve Cografya",
+    "artistic_technique": "Teknik ve Zanaat",
+    "visual_discovery": "Gorsel Kesif",
+    "cross_cultural_dialogue": "Kulturler Arasi Diyalog",
+}
+
+
+def is_mechanical_catalogue_caption(caption: str) -> bool:
+    """Return True if caption contains boilerplate or mechanical museum-catalogue phrasing."""
+    normalized = " ".join(str(caption or "").split())
+    if not normalized:
+        return False
+    return any(pattern.search(normalized) is not None for pattern in _MECHANICAL_CATALOGUE_PATTERNS)
+
+
+@dataclass(frozen=True)
+class CuratorialCaptionResult:
+    """Topic-specific EN + TR curatorial caption output for Studio review and publishing."""
+
+    title_en: str
+    title_tr: str
+    bundle: CarouselCopyBundle
+    caption_en: str
+    caption_tr: str
+    used_gemini: bool
+
+
+def _clean_no_em_dash(text: object) -> str:
+    return " ".join(str(text or "").replace("\u2014", " - ").split()).strip()
+
+
+def _normalize_artwork_for_copy(artwork: Mapping[str, Any]) -> dict[str, Any]:
+    """Normalize museum artwork keys so credit formatting and grounding checks work uniformly."""
+    data = dict(artwork)
+    artist = _clean_no_em_dash(artwork.get("artist") or artwork.get("artist_name") or "")
+    title = _clean_no_em_dash(artwork.get("title") or "")
+    year = _clean_no_em_dash(
+        artwork.get("year") or artwork.get("date") or artwork.get("creation_date") or ""
+    )
+    medium = _clean_no_em_dash(artwork.get("medium") or "")
+    museum = _clean_no_em_dash(
+        artwork.get("museum")
+        or artwork.get("museum_name")
+        or artwork.get("institution")
+        or artwork.get("source")
+        or ""
+    )
+    if artist:
+        data["artist"] = artist
+    if title:
+        data["title"] = title
+    if year:
+        data["year"] = year
+        data["date"] = year
+    if medium:
+        data["medium"] = medium
+    if museum:
+        data["museum"] = museum
+    return data
+
+
+def _safe_prose_fragment(text: str) -> str:
+    cleaned = _clean_no_em_dash(text)
+    if not cleaned:
+        return ""
+    if find_em_dash_or_slop_violations(cleaned):
+        return ""
+    return cleaned
+
+
+def _format_name_list_en(items: Sequence[str], *, limit: int = 3) -> str:
+    unique = [item for item in _dedupe_preserving_order(items) if item][:limit]
+    if not unique:
+        return ""
+    if len(unique) == 1:
+        return unique[0]
+    if len(unique) == 2:
+        return f"{unique[0]} and {unique[1]}"
+    return f"{', '.join(unique[:-1])}, and {unique[-1]}"
+
+
+def _format_name_list_tr(items: Sequence[str], *, limit: int = 3) -> str:
+    unique = [item for item in _dedupe_preserving_order(items) if item][:limit]
+    if not unique:
+        return ""
+    if len(unique) == 1:
+        return unique[0]
+    if len(unique) == 2:
+        return f"{unique[0]} ve {unique[1]}"
+    return f"{', '.join(unique[:-1])} ve {unique[-1]}"
+
+
+def _grounded_year_span(artworks: Sequence[Mapping[str, Any]]) -> tuple[str | None, str | None]:
+    years: list[int] = []
+    for art in artworks:
+        raw = str(art.get("year") or art.get("date") or art.get("creation_date") or "")
+        for match in _YEAR_RE.findall(raw):
+            years.append(int(match))
+    if not years:
+        return None, None
+    return str(min(years)), str(max(years))
+
+
+def _derive_curatorial_hashtags(
+    topic: Mapping[str, Any],
+    artworks: Sequence[Mapping[str, Any]],
+    title_en: str,
+) -> list[str]:
+    category = str(topic.get("category") or "").strip().lower()
+    tags: list[str] = ["#ArtHistory"]
+
+    cat_tag = _CATEGORY_HASHTAG_MAP.get(category)
+    if cat_tag and not find_em_dash_or_slop_violations(cat_tag):
+        tags.append(cat_tag)
+
+    for candidate in _derive_hashtags(artworks, title_en):
+        if len(tags) >= MAX_HASHTAGS:
+            break
+        if (
+            candidate not in tags
+            and _SINGLE_HASHTAG_RE.fullmatch(candidate)
+            and not find_em_dash_or_slop_violations(candidate)
+        ):
+            tags.append(candidate)
+
+    for fallback in ("#MuseumArt", "#FineArt", "#Artfolio"):
+        if len(tags) >= MIN_HASHTAGS:
+            break
+        if fallback not in tags:
+            tags.append(fallback)
+
+    return tags[:MAX_HASHTAGS]
+
+
+def _choose_closing_question(
+    category: str,
+    title_en: str,
+    format_type: str,
+) -> tuple[str | None, str | None]:
+    """Return an optional calm closing question (EN, TR) only when natural for the topic."""
+    wants_question = (
+        category in _QUESTION_FRIENDLY_CATEGORIES
+        or format_type in {"D", "E", "G"}
+        or "?" in title_en
+    )
+    if not wants_question:
+        return None, None
+
+    if category == "comparative_art" or format_type == "D":
+        return (
+            "Which pairing shifts how you read the subject?",
+            "Hangi karsilastirma konuya bakisinizi en cok degistirdi?",
+        )
+    if category == "visual_discovery" or format_type == "G":
+        return (
+            "Which detail caught your eye first?",
+            "Ilk olarak hangi ayrinti dikkatinizi cekti?",
+        )
+    if category == "emotion_human" or format_type == "E":
+        return (
+            "Which gesture stays with you after the final slide?",
+            "Son slayttan sonra aklinizda en cok hangi jest kaldi?",
+        )
+    if category == "atmosphere_aesthetic":
+        return (
+            "Which light or weather mood feels closest to you?",
+            "Hangi isik veya hava atmosferi size daha yakin geldi?",
+        )
+    return (
+        "Which work in this sequence holds your gaze longest?",
+        "Bu seckide bakisinizi en uzun sure tutan eser hangisi oldu?",
+    )
+
+
+def _trim_hook(text: str, limit: int = MAX_OPENING_HOOK_CHARS) -> str:
+    cleaned = " ".join(text.split()).strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    cut = cleaned[: limit - 1].rsplit(" ", 1)[0].rstrip(",;:-")
+    return f"{cut}."
+
+
+def _build_deterministic_curatorial_copy(
+    topic: Mapping[str, Any],
+    artworks: Sequence[Mapping[str, Any]],
+) -> CuratorialCaptionResult:
+    from src.carousel_caption import format_carousel_caption, format_ordered_museum_credits
+
+    norm_artworks = [_normalize_artwork_for_copy(a) for a in artworks]
+    category = str(topic.get("category") or "").strip().lower()
+    format_type = str(topic.get("format_type") or "").strip().upper()
+    criteria = topic.get("selection_criteria") or {}
+
+    title_en = _clean_no_em_dash(topic.get("title_en") or "Curated Museum Study")
+    title_tr = _clean_no_em_dash(topic.get("title_tr") or title_en)
+    desc_en = _safe_prose_fragment(str(topic.get("description_en") or ""))
+    desc_tr = _clean_no_em_dash(topic.get("description_tr") or "")
+
+    count = len(norm_artworks)
+    work_word = "work" if count == 1 else "works"
+
+    artists = [
+        str(a.get("artist") or "")
+        for a in norm_artworks
+        if str(a.get("artist") or "") and not find_em_dash_or_slop_violations(str(a.get("artist") or ""))
+    ]
+    museums = [
+        str(a.get("museum") or "")
+        for a in norm_artworks
+        if str(a.get("museum") or "") and not find_em_dash_or_slop_violations(str(a.get("museum") or ""))
+    ]
+    mediums = _dedupe_preserving_order(
+        [
+            str(a.get("medium") or "").casefold()
+            for a in norm_artworks
+            if str(a.get("medium") or "")
+            and not find_em_dash_or_slop_violations(str(a.get("medium") or ""))
+        ]
+    )
+    safe_titles = [
+        str(a.get("title") or "")
+        for a in norm_artworks
+        if str(a.get("title") or "") and not find_em_dash_or_slop_violations(str(a.get("title") or ""))
+    ]
+
+    min_year, max_year = _grounded_year_span(norm_artworks)
+    grounded_years = _collect_grounded_years(norm_artworks)
+
+    req_artist = _safe_prose_fragment(str(criteria.get("artist") or "")) or (artists[0] if artists else "")
+    req_exact_year = criteria.get("exact_year")
+    exact_year_str = (
+        str(req_exact_year)
+        if req_exact_year is not None and str(req_exact_year) in grounded_years
+        else (min_year if min_year and min_year == max_year else None)
+    )
+    req_year_range = criteria.get("year_range")
+    span_phrase = ""
+    if (
+        isinstance(req_year_range, Sequence)
+        and len(req_year_range) == 2
+        and str(req_year_range[0]) in grounded_years
+        and str(req_year_range[1]) in grounded_years
+    ):
+        span_phrase = f"from {req_year_range[0]} to {req_year_range[1]}"
+    elif min_year and max_year and min_year != max_year:
+        span_phrase = f"between {min_year} and {max_year}"
+    elif min_year:
+        span_phrase = f"in {min_year}"
+
+    artist_list_en = _format_name_list_en(artists, limit=3)
+    museum_list_en = _format_name_list_en(museums, limit=3)
+    title_sample_en = _format_name_list_en(safe_titles, limit=2)
+
+    # Category-specific opening voice and narrative structure (distinct per editorial family)
+    if category == "specific_year" and exact_year_str:
+        opening_hook = (
+            f"One calendar year, {exact_year_str}, seen through {count} dated museum {work_word}."
+        )
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"Every piece in this sequence carries a verified {exact_year_str} date."
+        )
+        detail_sentence = (
+            f"Seen side by side, {artist_list_en} show how distinct studios approached subject, "
+            f"surface, and light during the same twelve months."
+            if artist_list_en
+            else f"Placed side by side, these {count} {work_word} trace contrasting studio choices in {exact_year_str}."
+        )
+    elif category in {"artist_focus", "artist_biography"} and req_artist:
+        if category == "artist_biography":
+            opening_hook = (
+                f"A turning chapter in {req_artist}'s studio life, traced across {count} {work_word}."
+            )
+            lead_sentence = (
+                desc_en
+                if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+                else f"These {count} {work_word} follow {req_artist} {span_phrase}.".strip()
+            )
+            detail_sentence = (
+                f"From {title_sample_en}, the sequence tracks shifts in tone, framing, and brushwork."
+                if title_sample_en
+                else f"Held in {museum_list_en or 'public museum archives'}, the sequence traces shifts in tone and framing."
+            )
+        else:
+            opening_hook = (
+                f"{req_artist}, read closely through {count} public-domain {work_word}."
+            )
+            lead_sentence = (
+                desc_en
+                if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+                else f"Spanning {span_phrase or 'verified museum holdings'}, this edit focuses on {req_artist}."
+            )
+            detail_sentence = (
+                f"Works including {title_sample_en} highlight how {req_artist} balanced composition, "
+                f"color, and handling across canvases."
+                if title_sample_en
+                else f"Preserved across {museum_list_en or 'museum archives'}, these {count} {work_word} reveal recurring visual habits."
+            )
+    elif category == "date_range_period":
+        opening_hook = (
+            f"{title_en}: {count} museum {work_word} anchored {span_phrase or 'in a shared era'}."
+        )
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"Dated {span_phrase or 'within one historical span'}, this sequence maps a changing visual culture."
+        )
+        detail_sentence = (
+            f"Contributions by {artist_list_en} show how taste, format, and light shifted across the period."
+            if artist_list_en
+            else "Reading the slides in sequence highlights how framing and palette evolved over time."
+        )
+    elif category == "historical_event":
+        opening_hook = f"History leaves a visual record: {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"These {count} museum {work_word} document how artists responded to a decisive historical shift."
+        )
+        detail_sentence = (
+            f"Through {artist_list_en}, the sequence pairs documentary observation with studio craft."
+            if artist_list_en
+            else f"Held in {museum_list_en or 'public collections'}, each slide anchors a verified moment in paint."
+        )
+    elif category == "emotion_human":
+        opening_hook = f"{title_en}, observed in posture, silence, and expression."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"Across {count} museum {work_word}, human feeling is carried by small gestures rather than drama."
+        )
+        detail_sentence = (
+            f"Compare how {artist_list_en} use gaze, shadow, and stillness to hold a quiet emotional charge."
+            if artist_list_en
+            else "Notice how gaze, shadow, and posture carry weight without overt theatricality."
+        )
+    elif category == "atmosphere_aesthetic":
+        opening_hook = f"Notice how air and light set the register in {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"Weather, hour, and tonal restraint link these {count} museum {work_word}."
+        )
+        detail_sentence = (
+            f"In works by {artist_list_en}, atmospheric light shapes the entire mood before a single figure registers."
+            if artist_list_en
+            else "Across each slide, atmospheric tone shapes the scene before narrative detail takes over."
+        )
+    elif category == "shared_motif":
+        opening_hook = f"One recurring motif, reimagined {count} ways: {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else "Different artists return to the same visual threshold while changing its scale and mood."
+        )
+        detail_sentence = (
+            f"Moving from {artist_list_en}, the shared element acts as a lens for contrasting palettes and framing."
+            if artist_list_en
+            else f"Preserved in {museum_list_en or 'museum holdings'}, each work treats the shared motif with its own cadence."
+        )
+    elif category == "comparative_art":
+        opening_hook = f"Two or more visual answers to one subject: {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else "Side-by-side looking sharpens choices that stay hidden when a painting hangs alone."
+        )
+        detail_sentence = (
+            f"Setting {artist_list_en} in dialogue foregrounds differences in contour, value, and spatial depth."
+            if artist_list_en
+            else "Placing these works in dialogue foregrounds differences in contour, value, and spatial depth."
+        )
+    elif category == "art_movement":
+        opening_hook = f"Inside the visual language of {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"These {count} {work_word} trace key ideas that defined the movement."
+        )
+        detail_sentence = (
+            f"With {artist_list_en} represented from {museum_list_en or 'public collections'}, "
+            f"the sequence follows shared methods and individual departures."
+            if artist_list_en
+            else "Each slide highlights shared methods alongside individual studio departures."
+        )
+    elif category == "geography_city":
+        opening_hook = f"A place remembered in paint: {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"Architecture, water, and local light anchor these {count} museum {work_word}."
+        )
+        detail_sentence = (
+            f"Seen through {artist_list_en}, the same geography shifts with vantage point and season."
+            if artist_list_en
+            else "Across the sequence, vantage point and season reshape the sense of place."
+        )
+    elif category == "artistic_technique":
+        medium_note = mediums[0] if len(mediums) == 1 else "distinct historic media"
+        opening_hook = f"Close attention to craft in {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"Working with {medium_note}, these {count} {work_word} reward slow material looking."
+        )
+        detail_sentence = (
+            f"Examine how {artist_list_en} build edge, shadow, and surface across each frame."
+            if artist_list_en
+            else "Each slide invites slow attention to edge, shadow, and surface handling."
+        )
+    elif category == "visual_discovery":
+        opening_hook = f"Look past the center of the frame in {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"Overlooked corners and quiet compositional cues reward a second pass across these {count} {work_word}."
+        )
+        detail_sentence = (
+            f"In paintings by {artist_list_en}, small structural choices quietly steer where the eye lands."
+            if artist_list_en
+            else "Small structural choices quietly steer where the eye lands first."
+        )
+    elif category == "cross_cultural_dialogue":
+        opening_hook = f"Parallel visual traditions in conversation: {title_en}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"These {count} {work_word} trace shared visual ideas across distinct cultural lineages."
+        )
+        detail_sentence = (
+            f"Drawing from {museum_list_en or 'international museum archives'}, the edit pairs {artist_list_en or 'divergent studios'} "
+            f"to show where craft and composition meet."
+        )
+    else:
+        opening_hook = f"{title_en}, explored across {count} verified museum {work_word}."
+        lead_sentence = (
+            desc_en
+            if desc_en and not (set(_YEAR_RE.findall(desc_en)) - grounded_years)
+            else f"These {count} {work_word} follow one curatorial thread across public-domain archives."
+        )
+        detail_sentence = (
+            f"Featuring {artist_list_en}, each slide pairs visual restraint with verified provenance."
+            if artist_list_en
+            else "Each slide pairs visual restraint with verified museum provenance."
+        )
+
+    opening_hook = _trim_hook(_clean_no_em_dash(opening_hook))
+    if find_em_dash_or_slop_violations(opening_hook) or is_mechanical_catalogue_caption(opening_hook):
+        opening_hook = _trim_hook(f"Close curatorial study across {count} verified museum {work_word}.")
+
+    narrative_paragraph = _clean_no_em_dash(f"{lead_sentence} {detail_sentence}")
+    # Ensure no ungrounded years leak into narrative or hook
+    for candidate_field_name in ("opening_hook", "narrative_paragraph"):
+        val = opening_hook if candidate_field_name == "opening_hook" else narrative_paragraph
+        ungrounded = set(_YEAR_RE.findall(val)) - grounded_years
+        if ungrounded or find_em_dash_or_slop_violations(val) or is_mechanical_catalogue_caption(val):
+            if candidate_field_name == "opening_hook":
+                opening_hook = _trim_hook(
+                    f"A focused curatorial sequence of {count} public-domain {work_word}."
+                )
+            else:
+                narrative_paragraph = (
+                    f"This sequence brings {count} verified {work_word} into direct visual dialogue "
+                    f"around one curatorial thread, followed by ordered museum credits below."
+                )
+
+    closing_en, closing_tr = _choose_closing_question(category, title_en, format_type)
+    cover_headline = _sanitize_headline_words(title_en)
+    hashtags = _derive_curatorial_hashtags(topic, norm_artworks, title_en)
+    seo_keywords = _derive_seo_keywords(norm_artworks, title_en)
+
+    bundle = CarouselCopyBundle(
+        cover_headline=cover_headline,
+        opening_hook=opening_hook,
+        narrative_paragraph=narrative_paragraph,
+        closing_question=closing_en,
+        hashtags=hashtags,
+        seo_keywords=seo_keywords,
+    )
+    caption_en = format_carousel_caption(bundle, norm_artworks)
+
+    # Build natural Turkish review translation alongside full ordered credits
+    cat_tr = _CATEGORY_TR_LABELS.get(category, "Kuratoryel Secki")
+    artist_list_tr = _format_name_list_tr(artists, limit=3)
+    museum_list_tr = _format_name_list_tr(museums, limit=3)
+    credits_block = format_ordered_museum_credits(norm_artworks)
+
+    tr_sections: list[str] = [f"{title_tr} ({cat_tr})"]
+    if desc_tr:
+        tr_sections.append(desc_tr)
+    elif category == "specific_year" and exact_year_str:
+        tr_sections.append(
+            f"Kesin olarak {exact_year_str} yilina tarihlenen {count} dogrulanmis muze eseri bir arada okunuyor."
+        )
+    elif category in {"artist_focus", "artist_biography"} and req_artist:
+        tr_sections.append(
+            f"{req_artist} uzerine dogrulanmis {count} kamu mali eserden olusan odakli kuratoryel inceleme."
+        )
+    else:
+        tr_sections.append(
+            f"Bu seckide {count} dogrulanmis muze eseri ortak bir kuratoryel baglam etrafinda bir araya geliyor."
+        )
+
+    tr_context_parts: list[str] = []
+    if artist_list_tr:
+        tr_context_parts.append(f"Seckide {artist_list_tr} gibi isimlerin eserleri yer aliyor.")
+    if museum_list_tr:
+        tr_context_parts.append(f"Kaynak koleksiyonlar: {museum_list_tr}.")
+    tr_reasons = [
+        _clean_no_em_dash(a.get("inclusion_reason_tr") or "")
+        for a in norm_artworks
+        if str(a.get("inclusion_reason_tr") or "").strip()
+    ]
+    if tr_reasons:
+        tr_context_parts.append(f"Kuratoryel baglam notu: {tr_reasons[0]}")
+    if tr_context_parts:
+        tr_sections.append(" ".join(tr_context_parts))
+
+    if credits_block:
+        tr_sections.append(f"Eser Kunyeleri:\n{credits_block}")
+    if closing_tr:
+        tr_sections.append(closing_tr)
+    if hashtags:
+        tr_sections.append(" ".join(hashtags))
+
+    caption_tr = "\n\n".join(s for s in tr_sections if s).replace("\u2014", " - ")
+
+    return CuratorialCaptionResult(
+        title_en=title_en,
+        title_tr=title_tr,
+        bundle=bundle,
+        caption_en=caption_en,
+        caption_tr=caption_tr,
+        used_gemini=False,
+    )
+
+
+def _generate_curatorial_caption_with_gemini(
+    topic: Mapping[str, Any],
+    artworks: Sequence[Mapping[str, Any]],
+    *,
+    client: Any | None,
+) -> CuratorialCaptionResult | None:
+    """Opt-in Gemini generator for topic-specific EN + TR captions."""
+    from src.carousel_caption import format_carousel_caption
+
+    norm_artworks = [_normalize_artwork_for_copy(a) for a in artworks]
+    active_client = client
+    if active_client is None:
+        from google import genai  # Lazy import: never loaded when allow_gemini=False
+
+        active_client = genai.Client()
+
+    title_en = _clean_no_em_dash(topic.get("title_en") or "Curated Museum Study")
+    title_tr = _clean_no_em_dash(topic.get("title_tr") or title_en)
+    payload_input = {
+        "category": str(topic.get("category") or ""),
+        "title_en": title_en,
+        "title_tr": title_tr,
+        "description_en": str(topic.get("description_en") or ""),
+        "description_tr": str(topic.get("description_tr") or ""),
+        "artworks": [
+            {
+                "artist": a.get("artist", ""),
+                "title": a.get("title", ""),
+                "year": a.get("year", ""),
+                "medium": a.get("medium", ""),
+                "museum": a.get("museum", ""),
+                "inclusion_reason_en": a.get("inclusion_reason_en") or a.get("inclusion_reason") or "",
+            }
+            for a in norm_artworks
+        ],
+    }
+    prompt = (
+        "Return strict JSON with keys: cover_headline (3-6 words), opening_hook (<=150 chars), "
+        "narrative_paragraph (1 concise paragraph), closing_question (string or null, only if natural), "
+        "hashtags (3-5 clean #Tags), seo_keywords (list of English terms), caption_tr (natural Turkish review translation). "
+        "Rules: natural English for caption fields, zero em-dashes, no AI cliches, no mechanical catalogue openers, "
+        "strictly grounded in provided artwork records.\n"
+        f"Input: {json.dumps(payload_input, ensure_ascii=True)}"
+    )
+    response = active_client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    raw_text = getattr(response, "text", "") or ""
+    match = re.search(r"\{.*\}", raw_text, re.S)
+    if not match:
+        return None
+    parsed = json.loads(match.group(0))
+    bundle = CarouselCopyBundle(
+        cover_headline=_clean_no_em_dash(parsed.get("cover_headline") or ""),
+        opening_hook=_clean_no_em_dash(parsed.get("opening_hook") or ""),
+        narrative_paragraph=_clean_no_em_dash(parsed.get("narrative_paragraph") or ""),
+        closing_question=(
+            _clean_no_em_dash(parsed["closing_question"])
+            if parsed.get("closing_question")
+            else None
+        ),
+        hashtags=[str(t).strip() for t in (parsed.get("hashtags") or ())],
+        seo_keywords=[str(k).strip() for k in (parsed.get("seo_keywords") or ())],
+    )
+    if validate_editorial_copy(bundle, norm_artworks):
+        return None
+    caption_en = format_carousel_caption(bundle, norm_artworks)
+    if is_mechanical_catalogue_caption(caption_en) or "\u2014" in caption_en:
+        return None
+    caption_tr = _clean_no_em_dash(parsed.get("caption_tr") or "")
+    if not caption_tr:
+        fallback_tr = _build_deterministic_curatorial_copy(topic, norm_artworks).caption_tr
+        caption_tr = fallback_tr
+    return CuratorialCaptionResult(
+        title_en=title_en,
+        title_tr=title_tr,
+        bundle=bundle,
+        caption_en=caption_en,
+        caption_tr=caption_tr,
+        used_gemini=True,
+    )
+
+
+def build_curatorial_caption_bundle(
+    topic: Mapping[str, Any],
+    artworks: Sequence[Mapping[str, Any]],
+    *,
+    allow_gemini: bool = False,
+    client: Any = None,
+) -> CuratorialCaptionResult:
+    """Build a topic-specific EN + TR curatorial caption bundle.
+
+    Respects allow_gemini=False strictly (never imports or invokes Gemini unless opt-in).
+    """
+    if allow_gemini:
+        try:
+            candidate = _generate_curatorial_caption_with_gemini(
+                topic,
+                artworks,
+                client=client,
+            )
+            if candidate is not None:
+                return candidate
+        except Exception:
+            pass
+
+    return _build_deterministic_curatorial_copy(topic, artworks)
