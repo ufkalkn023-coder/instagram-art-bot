@@ -990,8 +990,16 @@ def _candidate_artwork_id(item: Mapping[str, object]) -> str:
 def _candidate_dimensions(item: Mapping[str, object]) -> tuple[int | None, int | None]:
     width = item.get("width") if item.get("width") is not None else item.get("image_width")
     height = item.get("height") if item.get("height") is not None else item.get("image_height")
-    if width is not None and height is not None:
-        return int(width), int(height)
+    if (
+        width is not None
+        and height is not None
+        and not isinstance(width, bool)
+        and not isinstance(height, bool)
+    ):
+        try:
+            return int(width), int(height)
+        except (TypeError, ValueError):
+            pass
     image_path = item.get("image_path")
     if image_path and Path(str(image_path)).is_file():
         try:

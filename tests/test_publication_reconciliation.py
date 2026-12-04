@@ -867,3 +867,68 @@ def test_startup_reconciliation_runs_before_new_acquisition(monkeypatch):
 
     assert main.main(["--mode", "carousel"]) == 0
     assert events == ["reconcile", "acquire"]
+
+
+@pytest.mark.parametrize("status", ["PUBLISHING", "AMBIGUOUS"])
+def test_four_slide_distinct_cover_carousel_reconciles_cleanly(monkeypatch, status):
+    records = _carousel(status=status, featured_count=3)
+    for record in records:
+        record["publish_response_media_id"] = "ig-media-4slide"
+    _backend(monkeypatch, records)
+    monkeypatch.setattr(
+        publication_reconciliation.instagram_poster,
+        "get_container_status",
+        lambda *args: pytest.fail("Recorded media ID should finalize without status query"),
+    )
+
+    units = history_tracker.list_unresolved_publication_units(limit=10, now=NOW)
+    assert len(units) == 1
+    assert units[0].status == history_tracker.PublicationStatus(status)
+    assert len(units[0].artwork_ids) == 4
+
+    summary = publication_reconciliation.reconcile_publications(
+        access_token="token", now=NOW
+    )
+
+    assert summary.errors == 0
+    assert summary.confirmed_published == 1
+    assert {record["status"] for record in records} == {"PUBLISHED"}
+
+
+@pytest.mark.parametrize("status", ["PUBLISHING", "AMBIGUOUS"])
+def test_four_slide_composite_cover_carousel_reconciles_cleanly(monkeypatch, status):
+    records = [
+        {
+            "id": f"aic_{index}",
+            "publication_id": "carousel-comp-1",
+            "publication_type": "CAROUSEL",
+            "publication_role": "FEATURED",
+            "cover_artwork_id": None,
+            "featured_position": index,
+            "status": status,
+            "reserved_at": "2026-08-26T09:00:00Z",
+            "publish_started_at": "2026-08-26T10:00:00Z",
+            "container_id": "parent-comp-1",
+            "child_container_ids": [f"child-{i}" for i in range(4)],
+        }
+        for index in range(1, 4)
+    ]
+    _backend(monkeypatch, records)
+    monkeypatch.setattr(
+        publication_reconciliation.instagram_poster,
+        "get_container_status",
+        lambda container_id, token: "FINISHED",
+    )
+
+    units = history_tracker.list_unresolved_publication_units(limit=10, now=NOW)
+    assert len(units) == 1
+    assert units[0].status == history_tracker.PublicationStatus(status)
+    assert len(units[0].artwork_ids) == 3
+
+    summary = publication_reconciliation.reconcile_publications(
+        access_token="token", now=NOW
+    )
+
+    assert summary.errors == 0
+    assert summary.still_ambiguous == 1
+    assert {record["status"] for record in records} == {"AMBIGUOUS"}

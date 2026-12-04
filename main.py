@@ -1141,10 +1141,11 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
     if args.dry_run:
         return
     output_media_paths = content.media_paths
-    # All selection, copy, validation, and rendering has succeeded. Reserve the
+    # All selection, copy, validation, and rendering has succeeded. Reserve
     # all variable-length canonical IDs together before any Instagram media operation.
     publication_id = history_tracker.reserve_carousel(
-        dict(content.artworks[0]), [dict(art) for art in content.artworks[1:]],
+        None if content.is_composite_cover else dict(content.artworks[0]),
+        [dict(art) for art in (content.artworks if content.is_composite_cover else content.artworks[1:])],
         theme_id=content.theme_id, theme_family=content.theme_family,
         carousel_format=content.carousel_format,
         publication_metadata=content.publication_metadata, authorization=authorization)
@@ -1254,8 +1255,12 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
     permalink = _get_published_instagram_permalink(carousel_id, access_token)
     finalization_kwargs = {"permalink": permalink} if permalink is not None else {}
     history_tracker.confirm_carousel_publication(
-        content.publication_ids[0], content.featured_ids, carousel_id,
-        publication_id=publication_id, **finalization_kwargs)
+        None if content.is_composite_cover else content.publication_ids[0],
+        content.featured_ids,
+        carousel_id,
+        publication_id=publication_id,
+        **finalization_kwargs,
+    )
     logger.info("history_confirmed mode=carousel count=%s", len(content.publication_ids))
     return publication_id
 
@@ -1381,8 +1386,8 @@ def _publish_carousel_with_idempotent_retry(
         raw_metadata if "selection_model_version" in raw_metadata else None
     )
     publication_id = history_tracker.reserve_carousel(
-        dict(content.artworks[0]),
-        [dict(art) for art in content.artworks[1:]],
+        None if content.is_composite_cover else dict(content.artworks[0]),
+        [dict(art) for art in (content.artworks if content.is_composite_cover else content.artworks[1:])],
         theme_id=content.theme_id,
         theme_family=content.theme_family,
         carousel_format=content.carousel_format,
@@ -1538,7 +1543,7 @@ def _publish_carousel_with_idempotent_retry(
     permalink = _get_published_instagram_permalink(carousel_id, access_token)
     finalization_kwargs = {"permalink": permalink} if permalink is not None else {}
     history_tracker.confirm_carousel_publication(
-        content.publication_ids[0],
+        None if content.is_composite_cover else content.publication_ids[0],
         content.featured_ids,
         carousel_id,
         publication_id=publication_id,
@@ -1597,12 +1602,21 @@ def run_scheduled_carousel_publish(
             error="package_expired",
         )
 
-    preflight = run_carousel_preflight(
-        slide_paths=[Path(p) for p in content.media_paths],
-        caption=content.caption,
-        artworks=content.artworks[1:],
-        published_ids=protected_ids,
-    )
+    if content.is_composite_cover:
+        preflight = run_carousel_preflight(
+            slide_paths=[Path(p) for p in content.media_paths],
+            caption=content.caption,
+            artworks=content.artworks,
+            published_ids=protected_ids,
+        )
+    else:
+        preflight = run_carousel_preflight(
+            slide_paths=[Path(p) for p in content.media_paths],
+            caption=content.caption,
+            artworks=content.artworks[1:],
+            published_ids=protected_ids,
+            cover_artwork=content.artworks[0],
+        )
     if not preflight.passed:
         logger.error(
             "scheduled_carousel_preflight_failed package_id=%s errors=%s",
@@ -1686,8 +1700,13 @@ def run_scheduled_carousel_publish(
         "theme_id": enriched_content.theme_id,
         "approval_status": claim.approval_status,
         "status": PUBLISH_STATUS_PUBLISHED,
-        "cover_artwork": dict(enriched_content.artworks[0]),
-        "artworks": [dict(art) for art in enriched_content.artworks[1:]],
+        "cover_mode": "composite" if enriched_content.is_composite_cover else "single_artwork",
+        "cover_artwork": None if enriched_content.is_composite_cover else dict(enriched_content.artworks[0]),
+        "artworks": (
+            [dict(art) for art in enriched_content.artworks]
+            if enriched_content.is_composite_cover
+            else [dict(art) for art in enriched_content.artworks[1:]]
+        ),
     }
     archive_dir: Path | None = None
     archive_error_msg: str | None = None

@@ -272,7 +272,8 @@ def test_bundle_artifacts_caption_order_and_publish_isolation(monkeypatch, tmp_p
     assert manifest["gemini_used"] is False
     assert [work["canonical_id"] for work in manifest["featured_artworks"]] == [f"work_{index}" for index in range(1, 9)]
     assert "cover_1" not in caption
-    assert [caption.index(f"Title {index} — Artist {index}") for index in range(1, 9)] == sorted(caption.index(f"Title {index} — Artist {index}") for index in range(1, 9))
+    assert [caption.index(f"Title {index}, Artist {index}") for index in range(1, 9)] == sorted(caption.index(f"Title {index}, Artist {index}") for index in range(1, 9))
+    assert "\u2014" not in caption
     assert "Museum 8" in caption
     assert (bundle.parent / "index.html").exists()
 

@@ -20,13 +20,29 @@ class PreparedFeedContent:
 
     def __post_init__(self) -> None:
         count = len(self.artworks)
-        if (self.publication_format == "single" and count != 1
-                or self.publication_format == "carousel" and not 4 <= count <= 9
-                or self.publication_format not in {"single", "carousel"}
-                or len(self.media_paths) != count):
+        media_count = len(self.media_paths)
+        if self.publication_format == "single":
+            valid = count == 1 and media_count == 1
+        elif self.publication_format == "carousel":
+            # Legacy distinct-cover carousels carry N+1 artworks for N+1 slides (4..9).
+            # Composite-cover carousels carry N artworks (3..7) with N+1 slides (4..8).
+            valid = (
+                (4 <= count <= 9 and media_count == count)
+                or (3 <= count <= 7 and media_count == count + 1)
+            )
+        else:
+            valid = False
+        if not valid:
             raise ValueError("Prepared content must match the Feed format cardinality")
         if not isinstance(self.caption, str) or not self.caption.strip() or len(self.caption) > 2200:
             raise ValueError("Prepared Feed caption is empty or too long")
+
+    @property
+    def is_composite_cover(self) -> bool:
+        return (
+            self.publication_format == "carousel"
+            and len(self.media_paths) == len(self.artworks) + 1
+        )
 
     @property
     def publication_ids(self) -> tuple[str, ...]:
@@ -34,6 +50,8 @@ class PreparedFeedContent:
 
     @property
     def featured_ids(self) -> tuple[str, ...]:
+        if self.is_composite_cover:
+            return self.publication_ids
         return self.publication_ids[1:]
 
 

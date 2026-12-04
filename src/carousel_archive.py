@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
+import tempfile
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -49,12 +49,9 @@ def archive_published_carousel(
         raise FileExistsError(f"Archive target already exists: {target_dir}")
 
     month_dir.mkdir(parents=True, exist_ok=True)
-    tmp_dir = month_dir / f".tmp_{folder_name}_{os.getpid()}"
-    if tmp_dir.exists():
-        shutil.rmtree(tmp_dir)
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".tmp_{folder_name}_", dir=month_dir))
 
     try:
-        tmp_dir.mkdir(parents=True, exist_ok=False)
         archived_slide_names: list[str] = []
         for idx, src_slide in enumerate(resolved_slides, start=1):
             suffix = src_slide.suffix or ".jpg"

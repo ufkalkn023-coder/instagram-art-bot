@@ -205,11 +205,8 @@ def _load_slop_rules() -> tuple[tuple[tuple[str, re.Pattern[str]], ...], tuple[t
     return compiled_terms, tuple(structures)
 
 
-def find_em_dash_or_slop_violations(text: str) -> list[str]:
-    """Return violation codes for em-dashes, invisible watermarks, URLs, and AI slop.
-
-    Designed for reuse by both copy validation and carousel preflight checks.
-    """
+def find_surface_safety_violations(text: str) -> list[str]:
+    """Return violation codes for em-dashes, invisible watermarks, and URLs."""
     violations: list[str] = []
     if "\u2014" in text:
         violations.append("em_dash_forbidden")
@@ -217,7 +214,12 @@ def find_em_dash_or_slop_violations(text: str) -> list[str]:
         violations.append("invisible_watermark_character")
     if _URL_RE.search(text):
         violations.append("url_in_copy")
+    return _dedupe_preserving_order(violations)
 
+
+def find_slop_violations(text: str) -> list[str]:
+    """Return AI-slop phrase, word, and structure violations."""
+    violations: list[str] = []
     compiled_terms, compiled_structures = _load_slop_rules()
     for term, pattern in compiled_terms:
         if pattern.search(text):
@@ -225,8 +227,17 @@ def find_em_dash_or_slop_violations(text: str) -> list[str]:
     for struct_id, pattern in compiled_structures:
         if pattern.search(text):
             violations.append(f"ai_slop_structure:{struct_id}")
-
     return _dedupe_preserving_order(violations)
+
+
+def find_em_dash_or_slop_violations(text: str) -> list[str]:
+    """Return violation codes for em-dashes, invisible watermarks, URLs, and AI slop.
+
+    Designed for reuse by both copy validation and carousel preflight checks.
+    """
+    return _dedupe_preserving_order(
+        [*find_surface_safety_violations(text), *find_slop_violations(text)]
+    )
 
 
 def _has_unsupported_language(text: str) -> bool:
@@ -414,11 +425,15 @@ def _derive_hashtags(artworks: Sequence[Mapping[str, object]], theme_title: str)
     tags: list[str] = ["#ArtHistory", "#MuseumArt"]
     mediums = " ".join(str(a.get("medium") or "") for a in artworks).casefold()
     if "oil" in mediums:
-        tags.append("#OilPainting")
+        medium_tag = "#OilPainting"
     elif "watercolor" in mediums or "paper" in mediums or "ink" in mediums:
-        tags.append("#WorksOnPaper")
+        medium_tag = "#WorksOnPaper"
     elif "bronze" in mediums or "marble" in mediums or "sculpture" in mediums:
-        tags.append("#Sculpture")
+        medium_tag = "#Sculpture"
+    else:
+        medium_tag = "#FineArt"
+    if not find_em_dash_or_slop_violations(medium_tag):
+        tags.append(medium_tag)
     else:
         tags.append("#FineArt")
 
@@ -429,11 +444,21 @@ def _derive_hashtags(artworks: Sequence[Mapping[str, object]], theme_title: str)
     ]
     if theme_words:
         candidate = f"#{''.join(theme_words[:2])}"
-        if _SINGLE_HASHTAG_RE.fullmatch(candidate) and candidate not in tags:
+        if (
+            _SINGLE_HASHTAG_RE.fullmatch(candidate)
+            and candidate not in tags
+            and not find_em_dash_or_slop_violations(candidate)
+        ):
             tags.append(candidate)
 
-    if "#Artfolio" not in tags and len(tags) < MAX_HASHTAGS:
-        tags.append("#Artfolio")
+    for fallback_tag in ("#Artfolio", "#MuseumCollection", "#VisualArt"):
+        if len(tags) >= MAX_HASHTAGS:
+            break
+        if (
+            fallback_tag not in tags
+            and not find_em_dash_or_slop_violations(fallback_tag)
+        ):
+            tags.append(fallback_tag)
 
     return tags[:MAX_HASHTAGS]
 
@@ -482,25 +507,37 @@ def _build_deterministic_bundle(
 
     cover_headline = _sanitize_headline_words(theme_title)
     work_label = "work" if count == 1 else "works"
+    safe_museums = [m for m in museums if m and not find_em_dash_or_slop_violations(m)]
+    use_named_museums = bool(museums) and len(safe_museums) == len(museums)
 
-    if museums and len(museums) == 1:
-        opening_hook = f"{count} museum {work_label} from {museums[0]}."
+    if use_named_museums and len(safe_museums) == 1:
+        opening_hook = f"{count} museum {work_label} from {safe_museums[0]}."
     elif museums:
         opening_hook = f"{count} museum {work_label} brought together across {len(museums)} collections."
     else:
         opening_hook = f"{count} museum {work_label} selected for close visual comparison."
+    if find_em_dash_or_slop_violations(opening_hook):
+        opening_hook = f"{count} museum {work_label} selected for close visual comparison."
 
     museum_clause = ""
-    if len(museums) == 1:
-        museum_clause = f"Drawn from {museums[0]}, "
-    elif len(museums) == 2:
-        museum_clause = f"Drawn from {museums[0]} and {museums[1]}, "
-    elif len(museums) > 2:
-        museum_clause = f"Drawn from {len(museums)} museum collections, "
+    if use_named_museums and len(safe_museums) == 1:
+        museum_clause = f"Drawn from {safe_museums[0]}, "
+    elif use_named_museums and len(safe_museums) == 2:
+        museum_clause = f"Drawn from {safe_museums[0]} and {safe_museums[1]}, "
+    elif len(museums) > 2 or (museums and not use_named_museums):
+        museum_clause = (
+            f"Drawn from {len(museums)} museum collections, "
+            if len(museums) > 1
+            else "Drawn from museum collections, "
+        )
 
-    medium_clause = (
-        f"working in {mediums[0]}" if len(mediums) == 1 else "working across varied materials"
-    )
+    if len(mediums) == 1 and not find_em_dash_or_slop_violations(mediums[0]):
+        medium_clause = f"working in {mediums[0]}"
+    elif len(mediums) == 1:
+        medium_clause = "working in historic media"
+    else:
+        medium_clause = "working across varied materials"
+
     narrative_paragraph = (
         f"{museum_clause}these {count} {work_label} compare how artists handle light, framing, "
         f"and surface while {medium_clause}. Each slide presents one full artwork followed by "
@@ -508,6 +545,12 @@ def _build_deterministic_bundle(
     )
     if not museum_clause:
         narrative_paragraph = narrative_paragraph[0].upper() + narrative_paragraph[1:]
+    if find_em_dash_or_slop_violations(narrative_paragraph):
+        narrative_paragraph = (
+            f"These {count} {work_label} compare how artists handle light, framing, "
+            f"and surface across museum collections. Each slide presents one full artwork "
+            f"followed by its museum credit below."
+        )
 
     closing_question = (
         "Which work holds your attention longest?" if include_closing_question else None

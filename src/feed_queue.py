@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import tempfile
+from collections.abc import Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -27,9 +28,10 @@ from src.publication_state import canonical_bytes, payload_digest, seal
 
 MAX_MANIFEST_BYTES = 2_000_000
 MAX_QUEUE_PACKAGES = 5
+MAX_MANIFEST_PACKAGES = 14
 MAX_PACKAGE_AGE_HOURS = 14 * 24
 ARTWORK_FIELDS = frozenset({
-    "id", "title", "artist", "date", "museum", "image_url", "artwork_url", "source",
+    "id", "title", "artist", "date", "year", "museum", "image_url", "artwork_url", "source",
     "is_public_domain", "rights_status", "license", "credit_line", "alt_text", "medium",
     "rights_text", "copyright_notice", "image_width", "image_height",
     "classification", "description", "period", "region", "quality_score", "measurement_coverage",
@@ -53,6 +55,16 @@ ALLOWED_SCHEDULED_APPROVAL_STATUSES = (
 def package_approval_status(content: PreparedFeedContent) -> str:
     """Return normalized approval status for a prepared package; defaults to unapproved draft."""
     raw = (content.publication_metadata or {}).get("approval_status")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip().casefold()
+    return DEFAULT_UNAPPROVED_STATUS
+
+
+def manifest_approval_status(package: Mapping[str, object]) -> str:
+    """Return normalized approval status directly from a queue manifest entry."""
+    content = package.get("content") if isinstance(package, Mapping) else None
+    meta = content.get("publication_metadata") if isinstance(content, Mapping) else None
+    raw = meta.get("approval_status") if isinstance(meta, Mapping) else None
     if isinstance(raw, str) and raw.strip():
         return raw.strip().casefold()
     return DEFAULT_UNAPPROVED_STATUS
@@ -107,7 +119,7 @@ class PreparedFeedQueue:
         if (not isinstance(document, dict) or document.get("schema_version") != 1
                 or document.get("payload_sha256") != payload_digest(document)
                 or not isinstance(document.get("packages"), list)
-                or not 3 <= len(document["packages"]) <= MAX_QUEUE_PACKAGES):
+                or not 1 <= len(document["packages"]) <= MAX_MANIFEST_PACKAGES):
             raise RuntimeError("Prepared queue manifest failed validation")
         seen = set()
         for package in document["packages"]:
@@ -190,6 +202,105 @@ class PreparedFeedQueue:
             raise ValueError("Prepared content requires confirmed source rights")
         return result
 
+    def _build_package_dict(
+        self,
+        prepared: PreparedFeedContent,
+        *,
+        package_id: str,
+        timestamp: datetime,
+        ttl_hours: int,
+    ) -> tuple[dict, PreparedFeedContent]:
+        workdir = self.directory / package_id
+        workdir.mkdir()
+        try:
+            assets = []
+            for index, source in enumerate(prepared.media_paths):
+                path = workdir / f"media-{index}.jpg"
+                if Path(source).resolve() != path.resolve():
+                    shutil.copyfile(source, path)
+                assets.append({"path": f"{package_id}/{path.name}",
+                               "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+            data = {"publication_format": prepared.publication_format,
+                    "artworks": [{key: value for key, value in art.items() if key in ARTWORK_FIELDS}
+                                 for art in prepared.artworks],
+                    "assets": assets, "caption": prepared.caption, "alt_text": prepared.alt_text,
+                    "publication_metadata": prepared.publication_metadata,
+                    "theme_id": prepared.theme_id, "theme_family": prepared.theme_family,
+                    "carousel_format": prepared.carousel_format}
+            package = {"id": package_id, "state": "READY", "owner": None, "reason": None,
+                       "created_at": utc_timestamp(timestamp),
+                       "expires_at": utc_timestamp(timestamp + timedelta(hours=ttl_hours)),
+                       "content": data, "content_sha256": hashlib.sha256(canonical_bytes(data)).hexdigest()}
+            validated = self._content(package)
+            return package, validated
+        except Exception:
+            shutil.rmtree(workdir, ignore_errors=True)
+            raise
+
+    def enqueue_package(
+        self,
+        prepared: PreparedFeedContent,
+        *,
+        now: datetime | None = None,
+        ttl_hours: int = MAX_PACKAGE_AGE_HOURS,
+    ) -> str:
+        """Append one validated READY package into the local queue without resetting existing entries."""
+        timestamp = _now(now)
+        if isinstance(ttl_hours, bool) or not isinstance(ttl_hours, int) or not 1 <= ttl_hours <= MAX_PACKAGE_AGE_HOURS:
+            raise ValueError("Prepared content expiry must be within 14 days")
+        with self._lock():
+            document = self._load()
+            packages = list(document.get("packages", []))
+            package_id = str(uuid4())
+            package, validated = self._build_package_dict(
+                prepared,
+                package_id=package_id,
+                timestamp=timestamp,
+                ttl_hours=ttl_hours,
+            )
+            try:
+                studio_id = (prepared.publication_metadata or {}).get("studio_package_id")
+                retained: list[dict] = []
+                for existing in packages:
+                    existing_studio_id = (
+                        existing.get("content", {})
+                        .get("publication_metadata", {})
+                        .get("studio_package_id")
+                    )
+                    if (
+                        studio_id
+                        and existing.get("state") == "READY"
+                        and existing_studio_id == studio_id
+                    ):
+                        continue
+                    retained.append(existing)
+                active_ids = {
+                    require_canonical_artwork_id(art["id"])
+                    for item in retained
+                    if item.get("state") in {"READY", "CLAIMED"}
+                    for art in item.get("content", {}).get("artworks", [])
+                }
+                if active_ids.intersection(validated.publication_ids):
+                    raise ValueError("Prepared queue already contains an active package with this artwork")
+                while len(retained) >= MAX_MANIFEST_PACKAGES:
+                    terminal_idx = next(
+                        (
+                            idx
+                            for idx, item in enumerate(retained)
+                            if item.get("state") in {"CONSUMED", "QUARANTINED"}
+                        ),
+                        None,
+                    )
+                    if terminal_idx is None:
+                        raise ValueError("Prepared queue active capacity reached")
+                    retained.pop(terminal_idx)
+                retained.append(package)
+                self._write({"schema_version": 1, "packages": retained})
+                return package_id
+            except Exception:
+                shutil.rmtree(self.directory / package_id, ignore_errors=True)
+                raise
+
     def build(self, *, target: int, first_format: str,
               prepare: Callable[[str, Path, set[str]], PreparedFeedContent],
               now: datetime | None = None, ttl_hours: int = MAX_PACKAGE_AGE_HOURS) -> None:
@@ -248,7 +359,8 @@ class PreparedFeedQueue:
     def claim(self, expected_format: str, *, protected_ids: set[str], owner: str,
               now: datetime | None = None,
               rights_revalidator: Callable[[PreparedFeedContent], bool] | None = None,
-              content_filter: Callable[[PreparedFeedContent], bool] | None = None) -> QueueClaim | None:
+              content_filter: Callable[[PreparedFeedContent], bool] | None = None,
+              manifest_filter: Callable[[dict], bool] | None = None) -> QueueClaim | None:
         timestamp = _now(now)
         if expected_format not in {"single", "carousel"} or not isinstance(owner, str) or not owner.strip():
             raise ValueError("Queue claim requires a Feed format and owner")
@@ -257,6 +369,8 @@ class PreparedFeedQueue:
             changed = False
             for package in document["packages"]:
                 if package["state"] != "READY" or package["content"]["publication_format"] != expected_format:
+                    continue
+                if manifest_filter is not None and not manifest_filter(package):
                     continue
                 created, expiry = parse_aware_timestamp(package["created_at"]), parse_aware_timestamp(package["expires_at"])
                 reason = None
@@ -307,6 +421,9 @@ class PreparedFeedQueue:
                 owner=owner,
                 now=now,
                 rights_revalidator=rights_revalidator,
+                manifest_filter=lambda pkg, expected=target_status: (
+                    manifest_approval_status(pkg) == expected
+                ),
                 content_filter=lambda content, expected=target_status: (
                     package_approval_status(content) == expected
                 ),

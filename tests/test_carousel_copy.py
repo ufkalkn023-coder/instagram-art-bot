@@ -217,3 +217,83 @@ def test_non_english_editorial_copy_rejected():
     )
     violations = validate_editorial_copy(bundle, artworks)
     assert "non_english_copy" in violations
+
+
+def test_deterministic_bundle_and_hashtags_screen_slop_words_from_medium_and_theme():
+    artworks = _sample_artworks(3)
+    for art in artworks:
+        art["medium"] = "Tapestry"
+        art["museum"] = "Tapestry Museum"
+
+    bundle = build_carousel_copy_bundle(
+        artworks,
+        theme_title="Tapestry",
+        allow_gemini=False,
+    )
+    assert validate_editorial_copy(bundle, artworks) == []
+    assert all(not find_em_dash_or_slop_violations(tag) for tag in bundle.hashtags)
+    assert len(bundle.hashtags) >= 3
+
+
+def test_gemini_opt_in_accepts_valid_json_and_falls_back_on_slop_or_invalid_json():
+    import json
+    from types import SimpleNamespace
+
+    artworks = _sample_artworks(3)
+
+    class StubClient:
+        def __init__(self, text: str):
+            self._text = text
+            self.calls: list[dict] = []
+            self.models = SimpleNamespace(generate_content=self._generate)
+
+        def _generate(self, *, model: str, contents: str):
+            self.calls.append({"model": model, "contents": contents})
+            return SimpleNamespace(text=self._text)
+
+    valid_payload = {
+        "cover_headline": "Window Light in Painted Rooms",
+        "opening_hook": "Three museum paintings shaped by quiet window light.",
+        "narrative_paragraph": (
+            "Across Chicago and Amsterdam, these painters use stillness and framed daylight "
+            "to anchor each room without theatrical gesture."
+        ),
+        "closing_question": "Which interior holds your eye longest?",
+        "hashtags": ["#ArtHistory", "#MuseumArt", "#OilPainting", "#Artfolio"],
+        "seo_keywords": ["interior light", "oil on canvas", "museum collection"],
+    }
+    valid_client = StubClient(json.dumps(valid_payload))
+    accepted = build_carousel_copy_bundle(
+        artworks,
+        theme_title="Quiet Interior Light",
+        allow_gemini=True,
+        gemini_client=valid_client,
+    )
+    assert len(valid_client.calls) == 1
+    assert accepted.cover_headline == "Window Light in Painted Rooms"
+    assert validate_editorial_copy(accepted, artworks) == []
+
+    slop_payload = {
+        **valid_payload,
+        "narrative_paragraph": "A breathtaking tapestry of timeless beauty across rooms.",
+    }
+    slop_client = StubClient(json.dumps(slop_payload))
+    slop_fallback = build_carousel_copy_bundle(
+        artworks,
+        theme_title="Quiet Interior Light",
+        allow_gemini=True,
+        gemini_client=slop_client,
+    )
+    assert len(slop_client.calls) == 1
+    assert slop_fallback.cover_headline != "Window Light in Painted Rooms"
+    assert validate_editorial_copy(slop_fallback, artworks) == []
+
+    invalid_client = StubClient("not-valid-json {{{")
+    invalid_fallback = build_carousel_copy_bundle(
+        artworks,
+        theme_title="Quiet Interior Light",
+        allow_gemini=True,
+        gemini_client=invalid_client,
+    )
+    assert len(invalid_client.calls) == 1
+    assert validate_editorial_copy(invalid_fallback, artworks) == []

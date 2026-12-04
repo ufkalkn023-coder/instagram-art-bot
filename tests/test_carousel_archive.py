@@ -148,3 +148,50 @@ def test_curation_policy_supports_3_to_7_works_monthly_artist_cap_and_50_50_bala
     ]
     seq_result = sequence_carousel_artworks(three_works, theme=theme)
     assert len(seq_result.ordered_artworks) == 3
+
+
+def test_candidate_dimensions_falls_back_to_image_open_on_malformed_metadata(tmp_path):
+    from src.museum_pool import select_balanced_carousel_candidates
+
+    img_paths = [_make_slide(tmp_path / f"cand_{i}.jpg", size=(1200, 1500)) for i in range(4)]
+    candidates = [
+        {
+            "canonical_id": f"met_dim_{i}",
+            "artist": f"Artist {i}",
+            "width": "1200px" if i == 0 else "",
+            "height": "unknown",
+            "image_path": str(img_paths[i]),
+            "is_recognized": i < 2,
+        }
+        for i in range(4)
+    ]
+
+    selected = select_balanced_carousel_candidates(candidates, count=3)
+    assert len(selected) == 3
+
+
+def test_archive_published_carousel_concurrent_mkdtemp_staging_safe(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from src.carousel_archive import archive_published_carousel
+
+    slides = [_make_slide(tmp_path / f"conc_{i}.jpg") for i in range(1, 5)]
+    published_at = datetime(2026, 12, 4, 15, 30, 0, tzinfo=timezone.utc)
+    archive_root = tmp_path / "archive"
+
+    def _run_archive(idx: int) -> Path:
+        return archive_published_carousel(
+            package_id=f"concurrent-pkg-{idx}",
+            published_at=published_at,
+            slide_paths=slides,
+            metadata={"caption": f"Caption {idx}"},
+            archive_root=archive_root,
+        )
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(_run_archive, range(4)))
+
+    assert len({r.name for r in results}) == 4
+    assert all(r.is_dir() for r in results)
+    month_dir = archive_root / "2026" / "12"
+    assert [p for p in month_dir.iterdir() if p.name.startswith(".tmp_")] == []

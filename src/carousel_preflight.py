@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 from PIL import Image
 
 from src.carousel_caption import MAX_CAPTION_CHARS
-from src.carousel_copy import find_em_dash_or_slop_violations
+from src.carousel_copy import find_em_dash_or_slop_violations, find_surface_safety_violations
 
 EXPECTED_SLIDE_WIDTH = 1080
 EXPECTED_SLIDE_HEIGHT = 1350
@@ -17,6 +18,7 @@ MIN_CAROUSEL_ARTWORKS = 3
 MAX_CAROUSEL_ARTWORKS = 7
 MIN_CAROUSEL_SLIDES = MIN_CAROUSEL_ARTWORKS + 1
 MAX_CAROUSEL_SLIDES = MAX_CAROUSEL_ARTWORKS + 1
+_CREDIT_LINE_RE = re.compile(r"^\s*(\d+)\.\s+")
 
 
 @dataclass(frozen=True)
@@ -34,12 +36,22 @@ def _norm(value: object) -> str:
     return " ".join(str(value or "").replace("\u2014", "-").split()).casefold()
 
 
-def _extract_artwork_id(artwork: Mapping[str, object]) -> str:
+def _extract_artwork_ids(artwork: Mapping[str, object]) -> list[str]:
+    ids: list[str] = []
+    seen: set[str] = set()
     for key in ("artwork_id", "canonical_id", "id"):
         val = artwork.get(key)
-        if val is not None and str(val).strip():
-            return str(val).strip()
-    return ""
+        if val is not None:
+            cleaned = str(val).strip()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                ids.append(cleaned)
+    return ids
+
+
+def _extract_artwork_id(artwork: Mapping[str, object]) -> str:
+    ids = _extract_artwork_ids(artwork)
+    return ids[0] if ids else ""
 
 
 def _validate_slide_image(path: Path, index: int) -> list[str]:
@@ -64,11 +76,89 @@ def _validate_slide_image(path: Path, index: int) -> list[str]:
     return errors
 
 
+def _locate_credits_lines(
+    raw_lines: Sequence[str], artwork_count: int
+) -> tuple[int, int] | None:
+    """Locate the numbered 1..N museum credits block inside caption lines."""
+    if artwork_count <= 0 or not raw_lines:
+        return None
+
+    starts: list[int] = []
+    for idx, line in enumerate(raw_lines):
+        match = _CREDIT_LINE_RE.match(line)
+        if match and int(match.group(1)) == 1:
+            starts.append(idx)
+    if not starts:
+        return None
+
+    best_span: tuple[int, int] | None = None
+    best_score = -1
+
+    for start_idx in starts:
+        matched_nums: set[int] = {1}
+        highest_num = 1
+        last_idx = start_idx
+        for j in range(start_idx + 1, len(raw_lines)):
+            line = raw_lines[j]
+            stripped = line.strip()
+            if not stripped:
+                # Continue only if the next non-blank line continues the numbered credit sequence.
+                next_line = next(
+                    (raw_lines[k] for k in range(j + 1, len(raw_lines)) if raw_lines[k].strip()),
+                    None,
+                )
+                next_match = _CREDIT_LINE_RE.match(next_line) if next_line is not None else None
+                if next_match and highest_num < int(next_match.group(1)) <= artwork_count:
+                    continue
+                break
+
+            match = _CREDIT_LINE_RE.match(line)
+            if match:
+                num = int(match.group(1))
+                if num == 1:
+                    break
+                if 1 < num <= artwork_count:
+                    matched_nums.add(num)
+                    highest_num = max(highest_num, num)
+                    last_idx = j
+                else:
+                    break
+            else:
+                if stripped.lstrip().startswith("#"):
+                    break
+                if highest_num >= artwork_count:
+                    # Allow at most an indented museum continuation line after the final credit.
+                    if line.startswith((" ", "\t")):
+                        last_idx = j
+                    break
+                last_idx = j
+
+        score = len(matched_nums)
+        if score >= best_score:
+            best_score = score
+            best_span = (start_idx, last_idx + 1)
+
+    return best_span
+
+
+def _extract_non_credit_caption(caption: str, artwork_count: int) -> str:
+    raw_lines = caption.splitlines()
+    span = _locate_credits_lines(raw_lines, artwork_count)
+    if span is None:
+        return caption
+    start_idx, end_idx = span
+    remaining = [*raw_lines[:start_idx], *raw_lines[end_idx:]]
+    return "\n".join(remaining)
+
+
 def _validate_ordered_credits(
     caption: str, artworks: Sequence[Mapping[str, object]]
 ) -> list[str]:
     errors: list[str] = []
-    lines = [_norm(line) for line in caption.splitlines() if line.strip()]
+    raw_lines = caption.splitlines()
+    span = _locate_credits_lines(raw_lines, len(artworks))
+    credit_raw_lines = raw_lines[span[0] : span[1]] if span is not None else []
+    lines = [_norm(line) for line in credit_raw_lines if line.strip()]
     match_indices: list[int | None] = []
     search_from = 0
 
@@ -90,6 +180,11 @@ def _validate_ordered_credits(
         missing_meta = [name for name, value in fields.items() if not value]
         for field_name in missing_meta:
             errors.append(f"missing_credit_metadata:{idx}:{field_name}")
+
+        if span is None:
+            errors.append(f"missing_or_out_of_order_credit:{idx}:title")
+            match_indices.append(None)
+            continue
 
         title = fields["title"]
         artist = fields["artist"]
@@ -137,6 +232,8 @@ def run_carousel_preflight(
     caption: str,
     artworks: Sequence[dict],
     published_ids: set[str],
+    *,
+    cover_artwork: Mapping[str, object] | None = None,
 ) -> PreflightResult:
     """Validate rendered carousel slides, caption copy, credits, and publication history."""
     errors: list[str] = []
@@ -164,22 +261,32 @@ def run_carousel_preflight(
     for idx, slide_path in enumerate(slide_paths, start=1):
         errors.extend(_validate_slide_image(Path(slide_path), idx))
 
-    # 3. Zero em-dash & zero AI-slop violations (reusing src/carousel_copy.py)
-    errors.extend(find_em_dash_or_slop_violations(caption_text))
+    # 3. Full-caption surface checks (em-dash/watermarks/URLs) + scoped editorial AI-slop check
+    editorial_caption_text = _extract_non_credit_caption(caption_text, artwork_count)
+    for violation in (
+        *find_surface_safety_violations(caption_text),
+        *find_em_dash_or_slop_violations(editorial_caption_text),
+    ):
+        if violation not in errors:
+            errors.append(violation)
 
     # 4. Zero previously published artwork IDs & zero duplicates within the carousel
     normalized_published = {str(pid).strip() for pid in published_ids if str(pid).strip()}
     seen_ids: set[str] = set()
-    for idx, artwork in enumerate(artworks, start=1):
-        aid = _extract_artwork_id(artwork)
-        if not aid:
+    id_check_artworks: list[Mapping[str, object]] = (
+        [cover_artwork, *artworks] if cover_artwork is not None else list(artworks)
+    )
+    for idx, artwork in enumerate(id_check_artworks, start=1):
+        artwork_ids = _extract_artwork_ids(artwork)
+        if not artwork_ids:
             errors.append(f"missing_artwork_id:{idx}")
             continue
-        if aid in normalized_published:
-            errors.append(f"already_published_artwork:{aid}")
-        if aid in seen_ids:
-            errors.append(f"duplicate_artwork_in_carousel:{aid}")
-        seen_ids.add(aid)
+        for aid in artwork_ids:
+            if aid in normalized_published:
+                errors.append(f"already_published_artwork:{aid}")
+            if aid in seen_ids:
+                errors.append(f"duplicate_artwork_in_carousel:{aid}")
+        seen_ids.update(artwork_ids)
 
     # 5. Caption length <= 2200 & complete museum credits in exact slide order
     if not caption_text.strip():

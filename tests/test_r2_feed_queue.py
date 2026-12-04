@@ -189,3 +189,64 @@ def test_sealed_but_unsafe_asset_path_fails_before_upload(tmp_path, relative):
     with pytest.raises(ValueError):
         queue.install(local, now=NOW)
     assert not queue.client.writes
+
+
+def test_claim_approved_or_fallback_skips_filtered_manifest_entries_without_fetching_assets(tmp_path):
+    from src.feed_queue import PreparedFeedQueue
+
+    local = PreparedFeedQueue(tmp_path / 'local-filter')
+    statuses = iter(['draft', None, 'approved'])
+
+    def _prepare(fmt, directory, excluded):
+        item = content(directory, fmt, len(excluded) + 1)
+        status = next(statuses)
+        if status is not None:
+            item.publication_metadata['approval_status'] = status
+        return item
+
+    local.build(
+        target=3,
+        first_format='carousel',
+        prepare=_prepare,
+        now=NOW,
+    )
+    queue = remote(tmp_path)
+    queue.install(local, now=NOW)
+    pkg_ids = [row['id'] for row in queue.status()]
+    draft_pkg_id, approved_pkg_id = pkg_ids[0], pkg_ids[2]
+
+    queue.client.reads.clear()
+    claim = queue.claim_approved_or_fallback(protected_ids=set(), owner='run:1', now=NOW)
+    assert claim is not None
+    assert claim.package_id == approved_pkg_id
+    assert claim.approval_status == 'approved'
+    # Must NOT have downloaded any R2 asset objects belonging to the skipped draft package.
+    assert not any(draft_pkg_id in key for key in queue.client.reads)
+    assert any(approved_pkg_id in key for key in queue.client.reads)
+
+    # When only draft remains, ZERO /packages/ asset reads occur (only manifest reads).
+    queue.finish(claim.package_id, owner='run:1', successful=True)
+    queue.client.reads.clear()
+    assert queue.claim_approved_or_fallback(protected_ids=set(), owner='run:2', now=NOW) is None
+    assert set(queue.client.reads) == {queue.manifest_key}
+    assert not any('/packages/' in key for key in queue.client.reads)
+
+
+def test_r2_enqueue_package_appends_approved_studio_package(tmp_path):
+    from src.feed_queue import PreparedFeedQueue
+
+    local = PreparedFeedQueue(tmp_path / 'local-single')
+    approved_dir = tmp_path / 'approved'
+    approved_dir.mkdir(parents=True, exist_ok=True)
+    approved = content(approved_dir, 'carousel', 10)
+    approved.publication_metadata['approval_status'] = 'approved'
+    approved.publication_metadata['studio_package_id'] = 'pkg-studio-1'
+    pkg_id = local.enqueue_package(approved, now=NOW)
+
+    queue = remote(tmp_path)
+    assert queue.enqueue_package(local, pkg_id, now=NOW) == pkg_id
+    fresh = remote(tmp_path, queue.client, 'fresh-runner')
+    claim = fresh.claim_approved_or_fallback(protected_ids=set(), owner='run:studio', now=NOW)
+    assert claim is not None
+    assert claim.package_id == pkg_id
+    assert claim.approval_status == 'approved'

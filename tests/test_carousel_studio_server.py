@@ -8,6 +8,7 @@ import re
 import threading
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from src.carousel_copy import CarouselCopyBundle
@@ -480,3 +481,173 @@ def test_generate_enforces_explicit_use_gemini_opt_in_and_status_endpoint(tmp_pa
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_mutating_approved_package_unconditionally_demotes_to_draft(tmp_path: Path) -> None:
+    generator, _ = _make_stub_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+    pkg = service.generate_drafts(count=1, use_gemini=False)[0]
+    pkg_id = pkg["id"]
+
+    approved = service.approve_package(pkg_id)
+    assert approved["status"] == "approved"
+    assert approved["sync_ready"] is True
+    assert approved["approved_at"] is not None
+
+    # Style change keeps preflight passing, yet MUST demote back to draft.
+    styled = service.update_style(pkg_id, {"cover_template": "split_duo", "palette": "dark"})
+    assert styled["preflight"]["passed"] is True
+    assert styled["status"] == "draft"
+    assert styled["sync_ready"] is False
+    assert styled["approved_at"] is None
+
+    # Re-approve, then mutate slides (reorder) -> MUST demote back to draft.
+    approved2 = service.approve_package(pkg_id)
+    assert approved2["status"] == "approved"
+    reordered = service.update_slides(pkg_id, {"action": "reorder", "from_index": 0, "to_index": 1})
+    assert reordered["preflight"]["passed"] is True
+    assert reordered["status"] == "draft"
+    assert reordered["sync_ready"] is False
+    assert reordered["approved_at"] is None
+
+
+def test_studio_batch_repeat_guard_post_filter_remove_and_js_error_handling(tmp_path: Path) -> None:
+    generator, calls = _make_stub_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+
+    batch = service.generate_drafts(count=2, use_gemini=False)
+    assert len(batch) == 2
+    assert len(calls) == 2
+    first_ids = {art["id"] for art in batch[0]["artworks"]}
+    assert first_ids.issubset(calls[1]["exclude_ids"])
+
+    # Post-filter remove guard: if duplicate IDs exist in a 4-item list, remove ONLY first match
+    pkg_id = batch[0]["id"]
+    manifest_path = service._manifest_path(pkg_id)
+    raw_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw_manifest["artworks"][1]["id"] = raw_manifest["artworks"][0]["id"]
+    manifest_path.write_text(json.dumps(raw_manifest), encoding="utf-8")
+
+    # Removing duplicated artwork ID removes only 1 occurrence (leaving 3 artworks)
+    updated = service.update_slides(
+        pkg_id, {"action": "remove", "artwork_id": raw_manifest["artworks"][0]["id"]}
+    )
+    assert len(updated["artworks"]) == 3
+
+    # Verify HTML inline JS wraps apiPost calls in try/catch/finally with busy button disabling
+    server, thread = _start_test_server(service)
+    try:
+        status, _, body = _request(server.server_port, "GET", "/")
+        assert status == 200
+        html = body.decode("utf-8")
+        assert "setActionBusy" in html
+        assert "try {" in html
+        assert "catch (err)" in html
+        assert "finally {" in html
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_scripts_studio_real_generator_offline_and_on_approve_queue_wiring(tmp_path: Path) -> None:
+    from scripts.studio import build_studio_draft_generator, build_studio_on_approve
+    from src.feed_queue import PreparedFeedQueue
+
+    pool_dir = tmp_path / "pool"
+    pool_dir.mkdir()
+    artworks_rows = []
+    for idx in range(1, 5):
+        img_path = _make_source_image(pool_dir / f"pool_{idx}.jpg", (40 * idx, 80, 120), size=(1200, 1500))
+        artworks_rows.append(
+            {
+                "canonical_id": f"met_studio_{idx}",
+                "source": "met",
+                "title": f"Studio Light {idx}",
+                "artist": f"Artist {idx}",
+                "date": f"188{idx}",
+                "medium": "Oil on canvas",
+                "institution": "The Metropolitan Museum of Art",
+                "rights_status": "CONFIRMED_PUBLIC_DOMAIN",
+                "image_path": str(img_path),
+                "width": 1200,
+                "height": 1500,
+            }
+        )
+    (pool_dir / "pool_index.json").write_text(json.dumps({"artworks": artworks_rows}), encoding="utf-8")
+
+    queue_dir = tmp_path / "queue"
+    published_ids: set[str] = set()
+    generator = build_studio_draft_generator(
+        pool_dir,
+        published_ids_provider=lambda: set(published_ids),
+        fetcher=lambda *a, **k: pytest.fail("Should not fetch online when local pool suffices"),
+    )
+    on_approve = build_studio_on_approve(queue_dir, use_r2=False)
+
+    service = CarouselStudioService(
+        tmp_path / "studio",
+        draft_generator=generator,
+        published_ids_provider=lambda: set(published_ids),
+        on_approve=on_approve,
+    )
+    draft = service.generate_drafts(count=1, use_gemini=False)[0]
+    assert draft["preflight"]["passed"] is True
+    assert len(draft["slides"]) == len(draft["artworks"]) + 1
+
+    approved = service.approve_package(draft["id"])
+    assert approved["status"] == "approved"
+
+    queue = PreparedFeedQueue(queue_dir)
+    claim = queue.claim_approved_or_fallback(protected_ids=set(), owner="studio-test")
+    assert claim is not None
+    assert claim.approval_status == "approved"
+    assert claim.content.is_composite_cover is True
+    assert len(claim.content.artworks) == len(draft["artworks"])
+    assert len(claim.content.media_paths) == len(draft["artworks"]) + 1
+
+    # Verify --r2 wiring via r2_queue_factory + offline pool/fetcher error resilience
+    from scripts.studio import parse_args
+    from src.carousel_studio_server import StudioError
+    from tests.test_r2_feed_queue import MemoryS3
+    from src.publication_state import StateConfiguration
+    from src.r2_feed_queue import R2PreparedFeedQueue
+
+    parsed = parse_args(["--r2"])
+    assert parsed.r2 is True
+
+    offline_gen = build_studio_draft_generator(
+        tmp_path / "missing-pool",
+        fetcher=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("network offline")),
+    )
+    with pytest.raises(StudioError) as exc_info:
+        offline_gen(use_gemini=False)
+    assert exc_info.value.status == 503
+
+    r2_client = MemoryS3()
+    r2_on_approve = build_studio_on_approve(
+        tmp_path / "queue-r2",
+        use_r2=True,
+        r2_queue_factory=lambda path: R2PreparedFeedQueue(
+            path,
+            client=r2_client,
+            config=StateConfiguration("account", "state-bucket", "k", "s"),
+        ),
+    )
+    service_r2 = CarouselStudioService(
+        tmp_path / "studio-r2",
+        draft_generator=generator,
+        on_approve=r2_on_approve,
+    )
+    draft_r2 = service_r2.generate_drafts(count=1, use_gemini=False)[0]
+    approved_r2 = service_r2.approve_package(draft_r2["id"])
+    assert approved_r2["status"] == "approved"
+    remote_check = R2PreparedFeedQueue(
+        tmp_path / "check-r2",
+        client=r2_client,
+        config=StateConfiguration("account", "state-bucket", "k", "s"),
+    )
+    r2_claim = remote_check.claim_approved_or_fallback(protected_ids=set(), owner="r2-studio-test")
+    assert r2_claim is not None
+    assert r2_claim.approval_status == "approved"
+    assert r2_claim.content.is_composite_cover is True

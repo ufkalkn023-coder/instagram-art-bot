@@ -370,16 +370,28 @@ class CarouselStudioService:
         if type(count) is not int or not (1 <= count <= MAX_GENERATE_COUNT):
             raise StudioError(400, f"count must be an integer between 1 and {MAX_GENERATE_COUNT}.")
         with self._lock:
+            seen_ids: set[str] = {
+                str(art[key]).strip()
+                for pkg in self.list_packages()
+                if pkg.get("status") in {"draft", "approved"}
+                for art in pkg.get("artworks", [])
+                for key in ("id", "canonical_id", "artwork_id")
+                if art.get(key) and str(art[key]).strip()
+            }
             generated: list[dict[str, Any]] = []
             for _ in range(count):
-                generated.append(
-                    self._create_draft_package(
-                        use_gemini=use_gemini,
-                        theme_title=theme_title,
-                        cover_template=cover_template,
-                        palette=palette,
-                    )
+                pkg = self._create_draft_package(
+                    use_gemini=use_gemini,
+                    theme_title=theme_title,
+                    cover_template=cover_template,
+                    palette=palette,
+                    exclude_ids=set(seen_ids),
                 )
+                generated.append(pkg)
+                for art in pkg.get("artworks", []):
+                    for key in ("id", "canonical_id", "artwork_id"):
+                        if art.get(key) and str(art[key]).strip():
+                            seen_ids.add(str(art[key]).strip())
             return generated
 
     def _atomic_rerender_package(
@@ -425,7 +437,7 @@ class CarouselStudioService:
             updated["preflight"] = _preflight_to_dict(preflight)
             updated["updated_at"] = _utc_now_iso()
             updated["revision"] = int(manifest.get("revision", 1)) + 1
-            if updated.get("status") == "approved" and not preflight.passed:
+            if updated.get("status") == "approved":
                 updated["status"] = "draft"
                 updated["sync_ready"] = False
                 updated["approved_at"] = None
@@ -481,9 +493,9 @@ class CarouselStudioService:
             manifest["status"] = "approved"
             manifest["sync_ready"] = True
             manifest["approved_at"] = _utc_now_iso()
-            _atomic_write_json(self._manifest_path(package_id), manifest)
             if self._on_approve is not None:
                 self._on_approve(copy.deepcopy(manifest), self._package_dir(package_id))
+            _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
     def reject_package(self, package_id: str, *, use_gemini: bool = False) -> dict[str, Any]:
@@ -515,16 +527,15 @@ class CarouselStudioService:
             action = str(payload.get("action") or "").strip().lower()
 
             if action == "remove":
-                if len(artworks) - 1 < MIN_CAROUSEL_ARTWORKS:
-                    raise StudioError(
-                        400,
-                        f"At least {MIN_CAROUSEL_ARTWORKS} artworks are required in a carousel.",
-                    )
                 if "artwork_id" in payload:
                     target_id = str(payload["artwork_id"])
-                    new_artworks = [a for a in artworks if str(a.get("id")) != target_id]
-                    if len(new_artworks) == len(artworks):
+                    match_idx = next(
+                        (i for i, a in enumerate(artworks) if str(a.get("id")) == target_id),
+                        None,
+                    )
+                    if match_idx is None:
                         raise StudioError(404, f"Artwork not found in package: {target_id}")
+                    new_artworks = artworks[:match_idx] + artworks[match_idx + 1 :]
                 elif "index" in payload:
                     idx = payload["index"]
                     if type(idx) is not int or not (0 <= idx < len(artworks)):
@@ -532,6 +543,11 @@ class CarouselStudioService:
                     new_artworks = artworks[:idx] + artworks[idx + 1 :]
                 else:
                     raise StudioError(400, "Remove requires artwork_id or index.")
+                if len(new_artworks) < MIN_CAROUSEL_ARTWORKS:
+                    raise StudioError(
+                        400,
+                        f"At least {MIN_CAROUSEL_ARTWORKS} artworks are required in a carousel.",
+                    )
             elif action == "reorder":
                 if "order" in payload:
                     order = payload["order"]
@@ -879,6 +895,7 @@ def render_studio_html() -> str:
   const cfg = JSON.parse(document.getElementById("studio-config").textContent || "{{}}");
   const TOKEN = cfg.token || "";
   let state = {{ packages: [], activeId: null, slideIdx: 0 }};
+  let inFlight = false;
 
   function esc(str) {{
     return String(str || "").replace(/[&<>"']/g, c => ({{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","'":"&#39;"}})[c]);
@@ -891,6 +908,19 @@ def render_studio_html() -> str:
     el.style.display = "block";
   }}
 
+  function setActionBusy(busy) {{
+    inFlight = busy;
+    ["btn-generate", "btn-apply-style", "btn-approve", "btn-reject"].forEach(id => {{
+      const el = document.getElementById(id);
+      if (el) el.disabled = busy;
+    }});
+    if (busy) {{
+      document.querySelectorAll("#artworks-list button").forEach(btn => {{ btn.disabled = true; }});
+    }} else {{
+      render();
+    }}
+  }}
+
   async function apiPost(url, body) {{
     showError("");
     const resp = await fetch(url, {{
@@ -898,11 +928,17 @@ def render_studio_html() -> str:
       headers: {{ "Content-Type": "application/json", "X-Artfolio-Studio": TOKEN }},
       body: JSON.stringify(body || {{}})
     }});
-    const data = await resp.json();
+    let data = {{}};
+    try {{
+      data = await resp.json();
+    }} catch (_) {{
+      data = {{}};
+    }}
     if (!resp.ok) {{
       const detail = data.violations ? " (" + data.violations.join(", ") + ")" : "";
-      showError((data.error || "Request failed") + detail);
-      throw new Error(data.error || "Request failed");
+      const message = (data.error || ("Request failed (HTTP " + resp.status + ")")) + detail;
+      showError(message);
+      throw new Error(message);
     }}
     return data;
   }}
@@ -980,15 +1016,23 @@ def render_studio_html() -> str:
     `).join("");
     artEl.querySelectorAll("button").forEach(btn => {{
       btn.addEventListener("click", async () => {{
+        if (inFlight) return;
         const act = btn.dataset.act;
-        if (act === "remove") {{
-          await apiPost(`/api/packages/${{pkg.id}}/slides`, {{ action: "remove", artwork_id: btn.dataset.aid }});
-        }} else {{
-          const idx = Number(btn.dataset.idx);
-          const to = act === "up" ? idx - 1 : idx + 1;
-          await apiPost(`/api/packages/${{pkg.id}}/slides`, {{ action: "reorder", from_index: idx, to_index: to }});
+        setActionBusy(true);
+        try {{
+          if (act === "remove") {{
+            await apiPost(`/api/packages/${{pkg.id}}/slides`, {{ action: "remove", artwork_id: btn.dataset.aid }});
+          }} else {{
+            const idx = Number(btn.dataset.idx);
+            const to = act === "up" ? idx - 1 : idx + 1;
+            await apiPost(`/api/packages/${{pkg.id}}/slides`, {{ action: "reorder", from_index: idx, to_index: to }});
+          }}
+          await refreshStatus(pkg.id);
+        }} catch (err) {{
+          showError((err && err.message) || "Slide update failed");
+        }} finally {{
+          setActionBusy(false);
         }}
-        await refreshStatus(pkg.id);
       }});
     }});
 
@@ -1036,33 +1080,65 @@ def render_studio_html() -> str:
     if (e.key === "ArrowRight") document.getElementById("btn-next").click();
   }});
   document.getElementById("btn-generate").addEventListener("click", async () => {{
+    if (inFlight) return;
     const count = Number(document.getElementById("gen-count").value || 1);
     const useGemini = document.getElementById("use-gemini").checked;
-    const res = await apiPost("/api/generate", {{ count, use_gemini: useGemini }});
-    const firstId = res.generated && res.generated.length ? res.generated[0].id : null;
-    await refreshStatus(firstId);
+    setActionBusy(true);
+    try {{
+      const res = await apiPost("/api/generate", {{ count, use_gemini: useGemini }});
+      const firstId = res.generated && res.generated.length ? res.generated[0].id : null;
+      await refreshStatus(firstId);
+    }} catch (err) {{
+      showError((err && err.message) || "Draft generation failed");
+    }} finally {{
+      setActionBusy(false);
+    }}
   }});
   document.getElementById("btn-apply-style").addEventListener("click", async () => {{
+    if (inFlight) return;
     const pkg = activePkg();
     if (!pkg) return;
-    await apiPost(`/api/packages/${{pkg.id}}/style`, {{
-      cover_template: document.getElementById("cover-template").value,
-      palette: document.getElementById("palette-mode").value
-    }});
-    await refreshStatus(pkg.id);
+    setActionBusy(true);
+    try {{
+      await apiPost(`/api/packages/${{pkg.id}}/style`, {{
+        cover_template: document.getElementById("cover-template").value,
+        palette: document.getElementById("palette-mode").value
+      }});
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Style update failed");
+    }} finally {{
+      setActionBusy(false);
+    }}
   }});
   document.getElementById("btn-approve").addEventListener("click", async () => {{
+    if (inFlight) return;
     const pkg = activePkg();
     if (!pkg) return;
-    await apiPost(`/api/packages/${{pkg.id}}/approve`, {{}});
-    await refreshStatus(pkg.id);
+    setActionBusy(true);
+    try {{
+      await apiPost(`/api/packages/${{pkg.id}}/approve`, {{}});
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Approval failed");
+    }} finally {{
+      setActionBusy(false);
+    }}
   }});
   document.getElementById("btn-reject").addEventListener("click", async () => {{
+    if (inFlight) return;
     const pkg = activePkg();
     if (!pkg) return;
     const useGemini = document.getElementById("use-gemini").checked;
-    const res = await apiPost(`/api/packages/${{pkg.id}}/reject`, {{ use_gemini: useGemini }});
-    await refreshStatus(res.replacement ? res.replacement.id : pkg.id);
+    setActionBusy(true);
+    try {{
+      const res = await apiPost(`/api/packages/${{pkg.id}}/reject`, {{ use_gemini: useGemini }});
+      await refreshStatus(res.replacement ? res.replacement.id : pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Rejection failed");
+    }} finally {{
+      setActionBusy(false);
+    }}
   }});
 
   refreshStatus();

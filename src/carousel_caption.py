@@ -115,7 +115,7 @@ def format_featured_works(artworks: Sequence[Mapping[str, object]]) -> str:
     entries = []
     for index, artwork in enumerate(artworks, start=1):
         entries.append(
-            f"{index}. {artwork['title']} — {artwork['artist']}, {artwork['date']}\n"
+            f"{index}. {artwork['title']}, {artwork['artist']}, {artwork['date']}\n"
             f"   {artwork['museum']}"
         )
     return "\n".join(entries)
@@ -163,7 +163,7 @@ def format_carousel_caption(
             date = metadata("date", "")
             museum = metadata("museum", metadata("source", "Source unknown"))
             date_credit = f", {date}" if date else ""
-            cover_credit = f"Cover Artwork\n\n{title} — {artist}{date_credit}\n{museum}\n\n"
+            cover_credit = f"Cover Artwork\n\n{title}, {artist}{date_credit}\n{museum}\n\n"
     return (
         f"{theme_title}\n\n"
         f"{editorial_intro}\n\n"

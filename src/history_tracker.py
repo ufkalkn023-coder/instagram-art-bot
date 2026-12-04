@@ -18,7 +18,6 @@ from src.carousel_policy import (
     MAX_FEATURED_WORKS,
     MAX_TOTAL_SLIDES,
     MIN_FEATURED_WORKS,
-    MIN_TOTAL_SLIDES,
 )
 from src.models import (
     CarouselExperimentMetadata,
@@ -1149,7 +1148,10 @@ def _reservation_record(
                     "carousel_format": carousel_format,
                 }
             )
-        if publication_role == "COVER" and publication_metadata is not None:
+        if (
+            publication_role == "COVER"
+            or (cover_artwork_id is None and featured_position == 1)
+        ) and publication_metadata is not None:
             record["publication_metadata"] = dict(publication_metadata)
     return record
 
@@ -2083,7 +2085,7 @@ def _require_production_authorization(
 
 
 def reserve_carousel(
-    cover_artwork: Dict[str, Any], featured_artworks: Sequence[Dict[str, Any]], *,
+    cover_artwork: Dict[str, Any] | None, featured_artworks: Sequence[Dict[str, Any]], *,
     theme_id: str | None = None, theme_family: str | None = None,
     carousel_format: str | None = None, publication_metadata: Mapping[str, Any] | None = None,
     authorization: ProductionAuthorization | None = None,
@@ -2095,6 +2097,7 @@ def reserve_carousel(
 
 MIN_RESERVED_FEATURED_WORKS = min(3, MIN_FEATURED_WORKS)
 MAX_RESERVED_FEATURED_WORKS = MAX_FEATURED_WORKS
+MIN_RESERVED_TOTAL_SLIDES = MIN_RESERVED_FEATURED_WORKS + 1
 
 
 def has_conflicting_publication_state(
@@ -2128,25 +2131,22 @@ def has_conflicting_publication_state(
         raw_status = item.get("status")
         if raw_status is None:
             return True
-        status = str(raw_status).upper()
+        status = str(raw_status).strip().upper()
         if status == PublicationStatus.EXPIRED.value:
             continue
-        if status in {
-            PublicationStatus.PUBLISHED.value,
-            PublicationStatus.PUBLISHING.value,
-            PublicationStatus.AMBIGUOUS.value,
-        }:
-            return True
         if status == PublicationStatus.PENDING.value:
             if item.get("publication_id") == expected_publication_id:
                 continue
             if "_safety_state" in history or not _is_stale_pending(item, reference_time):
                 return True
+            continue
+        # Fail closed on PUBLISHED, PUBLISHING, AMBIGUOUS, empty, or any unrecognized status.
+        return True
     return False
 
 
 def _reserve_carousel_sources(
-    cover_artwork: Dict[str, Any],
+    cover_artwork: Dict[str, Any] | None,
     featured_artworks: Sequence[Dict[str, Any]],
     *,
     theme_id: str | None = None,
@@ -2155,16 +2155,16 @@ def _reserve_carousel_sources(
     publication_metadata: Mapping[str, Any] | None = None,
     authorization: ProductionAuthorization | None = None,
 ) -> str:
-    """Atomically reserve one cover and 3–8 featured works with explicit roles."""
+    """Atomically reserve either (cover + 3–8 featured) or (composite-cover 3–8 featured) works."""
     if not MIN_RESERVED_FEATURED_WORKS <= len(featured_artworks) <= MAX_RESERVED_FEATURED_WORKS:
         raise ValueError(
             "Carousel history reservation requires between "
             f"{MIN_RESERVED_FEATURED_WORKS} and {MAX_RESERVED_FEATURED_WORKS} featured artworks"
         )
 
-    cover_id = normalize_artwork_id(cover_artwork["id"])
+    cover_id = normalize_artwork_id(cover_artwork["id"]) if cover_artwork is not None else None
     featured_ids = [normalize_artwork_id(artwork["id"]) for artwork in featured_artworks]
-    publication_ids = [cover_id, *featured_ids]
+    publication_ids = [cover_id, *featured_ids] if cover_id is not None else list(featured_ids)
     if len(set(publication_ids)) != len(publication_ids):
         raise ValueError(
             "Carousel cover and featured artwork IDs must all be distinct canonical IDs"
@@ -2222,25 +2222,27 @@ def _reserve_carousel_sources(
             "publication_id": publication_id,
             "consumed_at": _utc_timestamp(now),
         })
-    cover_payload = dict(cover_artwork)
-    cover_payload["content_type"] = "CAROUSEL_COVER"
-    history["posted_artworks"].append(
-        _reservation_record(
-            cover_payload,
-            publication_id=publication_id,
-            publication_role="COVER",
-            cover_artwork_id=cover_id,
-            featured_artwork_ids=featured_ids,
-            theme_id=theme_id,
-            theme_family=theme_family,
-            carousel_format=carousel_format,
-            publication_metadata=(
-                validated_publication_metadata.model_dump(exclude_none=True)
-                if validated_publication_metadata
-                else None
-            ),
-        )
+    dumped_metadata = (
+        validated_publication_metadata.model_dump(exclude_none=True)
+        if validated_publication_metadata
+        else None
     )
+    if cover_artwork is not None:
+        cover_payload = dict(cover_artwork)
+        cover_payload["content_type"] = "CAROUSEL_COVER"
+        history["posted_artworks"].append(
+            _reservation_record(
+                cover_payload,
+                publication_id=publication_id,
+                publication_role="COVER",
+                cover_artwork_id=cover_id,
+                featured_artwork_ids=featured_ids,
+                theme_id=theme_id,
+                theme_family=theme_family,
+                carousel_format=carousel_format,
+                publication_metadata=dumped_metadata,
+            )
+        )
     for position, artwork in enumerate(featured_artworks, start=1):
         featured_payload = dict(artwork)
         featured_payload["content_type"] = "CAROUSEL_FEATURED"
@@ -2255,6 +2257,7 @@ def _reserve_carousel_sources(
                 theme_id=theme_id,
                 theme_family=theme_family,
                 carousel_format=carousel_format,
+                publication_metadata=dumped_metadata if cover_artwork is None and position == 1 else None,
             )
         )
 
@@ -2265,7 +2268,7 @@ def _reserve_carousel_sources(
     logger.info(
         "Reserved carousel publication=%s cover=%s featured=%s in one R2 write.",
         publication_id,
-        cover_id,
+        cover_id or "composite",
         ",".join(featured_ids),
     )
     return publication_id
@@ -2630,25 +2633,50 @@ def _finalize_publication_history(
     if role_records:
         if publication_type != "carousel":
             raise RuntimeError("Role-bearing reservation must finalize as carousel")
-        if sum(record.get("publication_role") == "COVER" for record in role_records) != 1:
-            raise RuntimeError("Carousel reservation requires exactly one cover role")
+        cover_records = [
+            record for record in role_records if record.get("publication_role") == "COVER"
+        ]
         featured = [
             record
             for record in role_records
             if record.get("publication_role") == "FEATURED"
         ]
+        is_distinct_cover = (
+            len(cover_records) == 1
+            and len(featured) == len(target_records) - 1
+            and len(role_records) == len(target_records)
+        )
+        is_composite_cover = (
+            len(cover_records) == 0
+            and len(featured) == len(target_records)
+            and all(record.get("cover_artwork_id") is None for record in featured)
+        )
+        if not (is_distinct_cover or is_composite_cover):
+            raise RuntimeError("Carousel reservation requires exactly one cover role or composite-cover featured roles")
         if {record.get("featured_position") for record in featured} != set(
             range(1, len(featured) + 1)
         ):
             raise RuntimeError("Carousel featured role/order mismatch")
-        cover_record = next(
-            record for record in role_records if record.get("publication_role") == "COVER"
+        meta_record = (
+            cover_records[0]
+            if cover_records
+            else next(
+                (record for record in featured if record.get("featured_position") == 1),
+                featured[0],
+            )
         )
-        if theme is None and isinstance(cover_record.get("theme_id"), str):
-            theme = cover_record["theme_id"]
+        if theme is None and isinstance(meta_record.get("theme_id"), str):
+            theme = meta_record["theme_id"]
         if content_type is None:
             content_type = "CAROUSEL"
-        raw_metadata = cover_record.get("publication_metadata")
+        raw_metadata = next(
+            (
+                record.get("publication_metadata")
+                for record in (meta_record, *featured)
+                if record.get("publication_metadata") is not None
+            ),
+            None,
+        )
         if raw_metadata is not None:
             try:
                 validated_metadata = CarouselExperimentMetadata.model_validate(
@@ -2907,7 +2935,7 @@ def confirm_artwork(artwork_id: str, media_id: str):
 
 
 def confirm_carousel_publication(
-    cover_artwork_id: str,
+    cover_artwork_id: str | None,
     featured_artwork_ids: Sequence[str],
     media_id: str,
     *,
@@ -2915,23 +2943,35 @@ def confirm_carousel_publication(
     publication_id: str | None = None,
 ) -> int:
     """Finalize all variable-length role-bearing carousel records atomically."""
-    cover_id = normalize_artwork_id(cover_artwork_id)
     featured_ids = [normalize_artwork_id(artwork_id) for artwork_id in featured_artwork_ids]
-    expected_ids = {cover_id, *featured_ids}
-    if (
-        not MIN_RESERVED_FEATURED_WORKS <= len(featured_ids) <= MAX_RESERVED_FEATURED_WORKS
-        or len(expected_ids) != len(featured_ids) + 1
-    ):
-        raise ValueError(
-            "Carousel finalization requires one cover and between "
-            f"{MIN_RESERVED_FEATURED_WORKS} and {MAX_RESERVED_FEATURED_WORKS} distinct featured artworks"
-        )
+    if cover_artwork_id is not None:
+        cover_id = normalize_artwork_id(cover_artwork_id)
+        expected_ids = {cover_id, *featured_ids}
+        if (
+            not MIN_RESERVED_FEATURED_WORKS <= len(featured_ids) <= MAX_RESERVED_FEATURED_WORKS
+            or len(expected_ids) != len(featured_ids) + 1
+        ):
+            raise ValueError(
+                "Carousel finalization requires one cover and between "
+                f"{MIN_RESERVED_FEATURED_WORKS} and {MAX_RESERVED_FEATURED_WORKS} distinct featured artworks"
+            )
+        all_ids = [cover_id, *featured_ids]
+    else:
+        if (
+            not MIN_RESERVED_FEATURED_WORKS <= len(featured_ids) <= MAX_RESERVED_FEATURED_WORKS
+            or len(set(featured_ids)) != len(featured_ids)
+        ):
+            raise ValueError(
+                "Composite-cover carousel finalization requires between "
+                f"{MIN_RESERVED_FEATURED_WORKS} and {MAX_RESERVED_FEATURED_WORKS} distinct featured artworks"
+            )
+        all_ids = list(featured_ids)
 
     finalization_kwargs = {"permalink": permalink} if permalink is not None else {}
     if publication_id is not None:
         finalization_kwargs["publication_id"] = publication_id
     publication = confirm_artworks_and_record_publication(
-        [cover_id, *featured_ids], media_id, "carousel", **finalization_kwargs
+        all_ids, media_id, "carousel", **finalization_kwargs
     )
     return len(publication["artwork_ids"])
 
@@ -3014,6 +3054,30 @@ def list_unresolved_publication_units(
             if isinstance(record.get("id"), str)
         )
         publication_type = next(iter(publication_types))
+        cover_count = sum(
+            record.get("publication_role") == "COVER" for record in records
+        )
+        featured_count = sum(
+            record.get("publication_role") == "FEATURED" for record in records
+        )
+        featured_positions = {
+            record.get("featured_position")
+            for record in records
+            if record.get("publication_role") == "FEATURED"
+        }
+        distinct_cover_shape = (
+            MIN_RESERVED_TOTAL_SLIDES <= len(records) <= MAX_TOTAL_SLIDES
+            and cover_count == 1
+            and featured_count == len(records) - 1
+            and featured_positions == set(range(1, len(records)))
+        )
+        composite_cover_shape = (
+            MIN_RESERVED_FEATURED_WORKS <= len(records) <= MAX_RESERVED_FEATURED_WORKS
+            and cover_count == 0
+            and featured_count == len(records)
+            and all(record.get("cover_artwork_id") is None for record in records)
+            and featured_positions == set(range(1, len(records) + 1))
+        )
         shape_is_valid = (
             len(artwork_ids) == len(records)
             and len(artwork_ids) == len(set(artwork_ids))
@@ -3021,23 +3085,7 @@ def list_unresolved_publication_units(
                 (publication_type == "SINGLE" and len(records) == 1)
                 or (
                     publication_type == "CAROUSEL"
-                    and MIN_TOTAL_SLIDES <= len(records) <= MAX_TOTAL_SLIDES
-                    and sum(
-                        record.get("publication_role") == "COVER"
-                        for record in records
-                    )
-                    == 1
-                    and sum(
-                        record.get("publication_role") == "FEATURED"
-                        for record in records
-                    )
-                    == len(records) - 1
-                    and {
-                        record.get("featured_position")
-                        for record in records
-                        if record.get("publication_role") == "FEATURED"
-                    }
-                    == set(range(1, len(records)))
+                    and (distinct_cover_shape or composite_cover_shape)
                 )
             )
         )

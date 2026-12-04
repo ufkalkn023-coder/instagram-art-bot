@@ -441,3 +441,96 @@ def test_preflight_blocks_out_of_range_slide_counts(tmp_path):
     assert res_many.passed is False
     assert any("count" in err for err in res_many.errors)
 
+
+def test_preflight_scopes_slop_away_from_credits_while_checking_surface_safety(tmp_path):
+    from src.carousel_preflight import run_carousel_preflight
+
+    artworks = _sample_artworks(3)
+    artworks[0]["medium"] = "Silk and wool tapestry"
+    artworks[1]["title"] = "Masterpiece of Woven Light"
+    slides = [_make_slide_image(tmp_path / f"tap_{i}.jpg") for i in range(4)]
+
+    # Authentic museum medium/title containing 'Tapestry' / 'Masterpiece' in credits passes!
+    clean_caption = _valid_caption(artworks)
+    clean_res = run_carousel_preflight(slides, clean_caption, artworks, published_ids=set())
+    assert clean_res.passed is True, clean_res.errors
+
+    # Slop in prose or hashtags still fails!
+    prose_slop_caption = clean_caption.replace(
+        "close visual study", "a tapestry of quiet light"
+    )
+    prose_res = run_carousel_preflight(slides, prose_slop_caption, artworks, published_ids=set())
+    assert prose_res.passed is False
+    assert any("ai_slop:tapestry" in err for err in prose_res.errors)
+
+    # Em-dash or URL inside credits still fails!
+    credit_emdash_caption = clean_caption.replace(
+        "Oil on canvas, National Gallery", "Oil on canvas \u2014 National Gallery"
+    )
+    credit_emdash_res = run_carousel_preflight(
+        slides, credit_emdash_caption, artworks, published_ids=set()
+    )
+    assert credit_emdash_res.passed is False
+    assert "em_dash_forbidden" in credit_emdash_res.errors
+
+    credit_url_caption = clean_caption.replace(
+        "National Gallery", "National Gallery https://example.org"
+    )
+    credit_url_res = run_carousel_preflight(
+        slides, credit_url_caption, artworks, published_ids=set()
+    )
+    assert credit_url_res.passed is False
+    assert "url_in_copy" in credit_url_res.errors
+
+
+def test_preflight_checks_all_id_keys_and_anchors_credits_block(tmp_path):
+    from src.carousel_preflight import run_carousel_preflight
+
+    slides = [_make_slide_image(tmp_path / f"multi_{i}.jpg") for i in range(4)]
+    artworks = _sample_artworks(3)
+    artworks[0]["canonical_id"] = "met_published_canonical"
+    artworks[0]["id"] = "met_alias_id"
+
+    res_pub = run_carousel_preflight(
+        slides,
+        _valid_caption(artworks),
+        artworks,
+        published_ids={"met_published_canonical"},
+    )
+    assert res_pub.passed is False
+    assert "already_published_artwork:met_published_canonical" in res_pub.errors
+
+    # Duplicate canonical_id on another artwork whose artwork_id differs
+    dup_artworks = _sample_artworks(3)
+    dup_artworks[0]["canonical_id"] = "met_shared_id"
+    dup_artworks[2]["canonical_id"] = "met_shared_id"
+    res_dup = run_carousel_preflight(
+        slides, _valid_caption(dup_artworks), dup_artworks, published_ids=set()
+    )
+    assert res_dup.passed is False
+    assert "duplicate_artwork_in_carousel:met_shared_id" in res_dup.errors
+
+    # Anchored credit scan: prose mentioning artwork 1's title/artist must not satisfy missing credit 1
+    base = _sample_artworks(3)
+    misleading_caption = (
+        "Johannes Vermeer painted The Milkmaid in c. 1660, Oil on canvas, Rijksmuseum.\n\n"
+        "1. Wrong Artist, Missing Work, 1660, Oil on canvas, Rijksmuseum\n"
+        "2. Pieter de Hooch, A Courtyard in Delft, 1658, Oil on canvas, National Gallery\n"
+        "3. Rembrandt van Rijn, The Night Watch, 1642, Oil on canvas, Rijksmuseum\n\n"
+        "#ArtHistory #MuseumArt #OilPainting"
+    )
+    res_anchored = run_carousel_preflight(slides, misleading_caption, base, published_ids=set())
+    assert res_anchored.passed is False
+    assert "missing_or_out_of_order_credit:1:title" in res_anchored.errors
+
+    # Prose-only caption with no numbered 1..N block must fail
+    no_numbers_caption = (
+        "Johannes Vermeer The Milkmaid c. 1660 Oil on canvas Rijksmuseum. "
+        "Pieter de Hooch A Courtyard in Delft 1658 Oil on canvas National Gallery. "
+        "Rembrandt van Rijn The Night Watch 1642 Oil on canvas Rijksmuseum.\n\n"
+        "#ArtHistory #MuseumArt #OilPainting"
+    )
+    res_no_numbers = run_carousel_preflight(slides, no_numbers_caption, base, published_ids=set())
+    assert res_no_numbers.passed is False
+    assert "missing_or_out_of_order_credit:1:title" in res_no_numbers.errors
+

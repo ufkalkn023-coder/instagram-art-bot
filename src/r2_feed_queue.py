@@ -19,10 +19,12 @@ from src.feed_queue import (
     ALLOWED_SCHEDULED_APPROVAL_STATUSES,
     APPROVED_APPROVAL_STATUS,
     MAX_MANIFEST_BYTES,
+    MAX_MANIFEST_PACKAGES,
     MAX_PACKAGE_AGE_HOURS,
     SAFE_FALLBACK_APPROVAL_STATUS,
     PreparedFeedQueue,
     _now,
+    manifest_approval_status,
     package_approval_status,
 )
 from src.models import require_canonical_artwork_id
@@ -42,6 +44,7 @@ __all__ = [
     "QUEUE_PREFIX",
     "R2PreparedFeedQueue",
     "SAFE_FALLBACK_APPROVAL_STATUS",
+    "manifest_approval_status",
     "package_approval_status",
 ]
 
@@ -284,3 +287,96 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
             for key, data in assets:
                 self._put(key, data, etag=None, content_type="image/jpeg")
             self._write({**document, "packages": retained + document["packages"]})
+
+    def enqueue_package(
+        self,
+        local: PreparedFeedQueue,
+        package_id: str,
+        *,
+        now: datetime | None = None,
+    ) -> str:
+        """Upload one validated READY local package and append it under CAS."""
+        timestamp = _now(now)
+        local_doc = local._load()
+        package = next(
+            (item for item in local_doc.get("packages", []) if item.get("id") == package_id),
+            None,
+        )
+        if package is None:
+            raise ValueError(f"Prepared package not found in local queue: {package_id}")
+        created = parse_aware_timestamp(package.get("created_at"))
+        expiry = parse_aware_timestamp(package.get("expires_at"))
+        if (
+            package.get("state") != "READY"
+            or package.get("owner") is not None
+            or created is None
+            or expiry is None
+            or created > timestamp
+            or expiry <= timestamp
+            or expiry <= created
+            or (expiry - created).total_seconds() > 14 * 24 * 3600
+        ):
+            raise ValueError("Prepared package is expired or not fresh and READY")
+        content = local._content(package)
+        assets = [
+            (
+                f"{QUEUE_PREFIX}/packages/{asset['path']}",
+                local._asset_path(package["id"], asset["path"]).read_bytes(),
+            )
+            for asset in package["content"]["assets"]
+        ]
+        studio_id = (content.publication_metadata or {}).get("studio_package_id")
+
+        with self._lock():
+            existing = self._load()
+            retained: list[dict] = []
+            dropped = False
+            for item in existing.get("packages", []):
+                if item.get("id") == package_id:
+                    raise ValueError(f"Prepared R2 package already exists: {package_id}")
+                item_studio_id = (
+                    item.get("content", {})
+                    .get("publication_metadata", {})
+                    .get("studio_package_id")
+                )
+                if studio_id and item.get("state") == "READY" and item_studio_id == studio_id:
+                    dropped = True
+                    continue
+                retained.append(copy.deepcopy(item))
+
+            active_ids = {
+                require_canonical_artwork_id(art["id"])
+                for item in retained
+                if item.get("state") in {"READY", "CLAIMED"}
+                for art in item.get("content", {}).get("artworks", [])
+            }
+            if active_ids.intersection(content.publication_ids):
+                raise ValueError("Prepared R2 queue already contains an active package with this artwork")
+
+            while len(retained) >= MAX_MANIFEST_PACKAGES:
+                terminal_idx = next(
+                    (
+                        idx
+                        for idx, item in enumerate(retained)
+                        if item.get("state") in {"CONSUMED", "QUARANTINED"}
+                    ),
+                    None,
+                )
+                if terminal_idx is None:
+                    raise ValueError("Prepared R2 queue active capacity reached")
+                retained.pop(terminal_idx)
+                dropped = True
+
+            if dropped and existing.get("packages"):
+                archive = canonical_bytes(seal(existing))
+                archive_key = f"{QUEUE_PREFIX}/archives/{hashlib.sha256(archive).hexdigest()}.json"
+                observed, _ = self._read_object(archive_key, MAX_MANIFEST_BYTES, allow_missing=True)
+                if observed is None:
+                    self._put(archive_key, archive, etag=None, content_type="application/json")
+                elif observed != archive:
+                    raise RuntimeError("Prepared R2 archive identity conflict")
+
+            for key, data in assets:
+                self._put(key, data, etag=None, content_type="image/jpeg")
+            self._write({"schema_version": 1, "packages": retained + [copy.deepcopy(package)]})
+        return package_id
