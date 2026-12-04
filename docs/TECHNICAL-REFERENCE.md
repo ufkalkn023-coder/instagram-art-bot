@@ -5,7 +5,7 @@ This repository runs a single-format **Instagram Carousel** pipeline: museum cur
 ## Architecture Overview
 
 ```text
-Museum APIs (Met, AIC, CMA, Rijksmuseum, Smithsonian, Europeana, NGA)
+Museum APIs (Met, AIC, CMA, Rijksmuseum, Smithsonian, Europeana)
   -> Curation & Quality Gates (3-7 works, high-res, strict public domain, zero repeats)
   -> 4:5 Mobile Renderer (src/carousel_design.py: 3 cover templates, light/dark, contain)
   -> Caption-First Copy Engine (src/carousel_copy.py + src/carousel_caption.py)
@@ -38,7 +38,7 @@ Museum APIs (Met, AIC, CMA, Rijksmuseum, Smithsonian, Europeana, NGA)
 - **Artist & repeat bounds:** Zero repeat artwork IDs against durable history (`history_tracker`), and at most 2 appearances per artist per month (`MAX_ARTIST_APPEARANCES_PER_MONTH = 2`).
 - **Balance & quality:** 50/50 recognized vs discovery target (`RECOGNIZED_TARGET_RATIO = 0.50`), unfiltered artwork images, and strict high-resolution minimum (`MIN_CAROUSEL_HIGH_RES_SHORT_EDGE = 1080`).
 - **Rights policy:** Production requires `ARTFOLIO_RIGHTS_POLICY=strict_public_domain`.
-- **Museum adapters (`src/museums/`):** Metropolitan Museum of Art (Met), Art Institute of Chicago (AIC), Cleveland Museum of Art (CMA), Rijksmuseum, Smithsonian, Europeana, and National Gallery of Art (NGA).
+- **Museum adapters (`src/museums/`):** Metropolitan Museum of Art (Met), Art Institute of Chicago (AIC), Cleveland Museum of Art (CMA), Rijksmuseum, Smithsonian, and Europeana.
 
 ## Strict Publish Preflight Gate (`src/carousel_preflight.py`)
 
