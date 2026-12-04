@@ -18,10 +18,12 @@ from src.carousel_set_optimizer import (
     pairwise_redundancy,
 )
 from src.carousel_themes import FORMAT_POLICIES, CarouselFormat, CarouselThemeDefinition
-from src.carousel_policy import MAX_FEATURED_WORKS, MIN_FEATURED_WORKS
+from src.carousel_policy import MAX_FEATURED_WORKS
 
 logger = logging.getLogger(__name__)
 
+MIN_CAROUSEL_WORKS = 3
+MAX_CAROUSEL_WORKS = 7
 SEQUENCE_BEAM_WIDTH = 128
 
 
@@ -232,10 +234,10 @@ def sequence_carousel_artworks(
     cover_visual_features: ArtworkVisualFeatures | None = None,
 ) -> CarouselSequenceResult:
     """Order only the final featured set; the editorial cover remains outside it."""
-    if not MIN_FEATURED_WORKS <= len(artworks) <= MAX_FEATURED_WORKS:
+    if not MIN_CAROUSEL_WORKS <= len(artworks) <= MAX_FEATURED_WORKS:
         raise ValueError(
             "Carousel sequencing requires between "
-            f"{MIN_FEATURED_WORKS} and {MAX_FEATURED_WORKS} featured artworks"
+            f"{MIN_CAROUSEL_WORKS} and {MAX_FEATURED_WORKS} featured artworks"
         )
     features = tuple(build_selection_features(artwork, theme) for artwork in artworks)
     if theme.format is CarouselFormat.CHRONOLOGICAL:

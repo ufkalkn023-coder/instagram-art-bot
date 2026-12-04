@@ -227,3 +227,217 @@ def test_reconciliation_errors_stop_new_carousel_acquisition(monkeypatch):
     )
 
     assert main.main(["--mode", "carousel"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Strict carousel package preflight gate tests (Task 5)
+# ---------------------------------------------------------------------------
+
+
+def _make_slide_image(path: Path, size: tuple[int, int] = (1080, 1350)) -> Path:
+    from PIL import Image
+
+    img = Image.new("RGB", size, color=(240, 236, 228))
+    img.save(path, format="JPEG", quality=92)
+    return path
+
+
+def _sample_artworks(count: int = 3) -> list[dict]:
+    records = [
+        {
+            "artwork_id": "rijks_sk_a_2344",
+            "artist": "Johannes Vermeer",
+            "title": "The Milkmaid",
+            "year": "c. 1660",
+            "medium": "Oil on canvas",
+            "museum": "Rijksmuseum",
+        },
+        {
+            "artwork_id": "ng_835",
+            "artist": "Pieter de Hooch",
+            "title": "A Courtyard in Delft",
+            "year": "1658",
+            "medium": "Oil on canvas",
+            "museum": "National Gallery",
+        },
+        {
+            "artwork_id": "rijks_sk_c_5",
+            "artist": "Rembrandt van Rijn",
+            "title": "The Night Watch",
+            "year": "1642",
+            "medium": "Oil on canvas",
+            "museum": "Rijksmuseum",
+        },
+        {
+            "artwork_id": "met_436524",
+            "artist": "Vincent van Gogh",
+            "title": "Wheat Field with Cypresses",
+            "year": "1889",
+            "medium": "Oil on canvas",
+            "museum": "Metropolitan Museum of Art",
+        },
+        {
+            "artwork_id": "aic_27992",
+            "artist": "Georges Seurat",
+            "title": "A Sunday on La Grande Jatte",
+            "year": "1884",
+            "medium": "Oil on canvas",
+            "museum": "Art Institute of Chicago",
+        },
+        {
+            "artwork_id": "cma_1947_196",
+            "artist": "Claude Monet",
+            "title": "Water Lilies",
+            "year": "1915",
+            "medium": "Oil on canvas",
+            "museum": "Cleveland Museum of Art",
+        },
+        {
+            "artwork_id": "met_437879",
+            "artist": "Edgar Degas",
+            "title": "The Dance Class",
+            "year": "1874",
+            "medium": "Oil on canvas",
+            "museum": "Metropolitan Museum of Art",
+        },
+    ]
+    return records[:count]
+
+
+def _valid_caption(artworks: list[dict]) -> str:
+    credits = "\n".join(
+        f"{idx}. {a['artist']}, {a['title']}, {a['year']}, {a['medium']}, {a['museum']}"
+        for idx, a in enumerate(artworks, start=1)
+    )
+    return (
+        f"{len(artworks)} museum works gathered for close visual study.\n\n"
+        "Each slide shows the full composition so brushwork and framing remain clear.\n\n"
+        f"{credits}\n\n"
+        "Which work holds your attention longest?\n\n"
+        "#ArtHistory #MuseumArt #OilPainting"
+    )
+
+
+def test_preflight_blocks_corrupt_image_and_wrong_aspect_ratio(tmp_path):
+    from src.carousel_preflight import run_carousel_preflight
+
+    artworks = _sample_artworks(3)
+    caption = _valid_caption(artworks)
+
+    corrupt_slide = tmp_path / "slide_02.jpg"
+    corrupt_slide.write_bytes(b"not-a-valid-jpeg-payload")
+    wrong_ratio_slide = _make_slide_image(tmp_path / "slide_03.jpg", size=(1080, 1080))
+    slides = [
+        _make_slide_image(tmp_path / "slide_01.jpg", size=(1080, 1350)),
+        corrupt_slide,
+        wrong_ratio_slide,
+        _make_slide_image(tmp_path / "slide_04.jpg", size=(1080, 1350)),
+    ]
+
+    result = run_carousel_preflight(slides, caption, artworks, published_ids=set())
+
+    assert result.passed is False
+    assert any("corrupt" in err for err in result.errors)
+    assert any("1080x1080" in err or "dimensions" in err for err in result.errors)
+
+
+def test_preflight_blocks_em_dash_duplicate_artwork_missing_credit_and_long_caption(tmp_path):
+    from src.carousel_preflight import run_carousel_preflight
+
+    artworks = _sample_artworks(3)
+    slides = [
+        _make_slide_image(tmp_path / f"slide_{idx:02d}.jpg")
+        for idx in range(1, 5)
+    ]
+
+    # 1. Em-dash & AI slop
+    bad_caption = _valid_caption(artworks).replace("close visual study", "a breathtaking masterpiece \u2014 truly iconic")
+    res_copy = run_carousel_preflight(slides, bad_caption, artworks, published_ids=set())
+    assert res_copy.passed is False
+    assert any("em_dash" in err for err in res_copy.errors)
+    assert any("ai_slop" in err for err in res_copy.errors)
+
+    # 2. Previously published artwork ID
+    res_pub = run_carousel_preflight(
+        slides,
+        _valid_caption(artworks),
+        artworks,
+        published_ids={"rijks_sk_a_2344"},
+    )
+    assert res_pub.passed is False
+    assert any("rijks_sk_a_2344" in err for err in res_pub.errors)
+
+    # 3. Duplicate artwork ID within the same carousel
+    dup_artworks = [artworks[0], artworks[0], artworks[2]]
+    res_dup = run_carousel_preflight(slides, _valid_caption(dup_artworks), dup_artworks, published_ids=set())
+    assert res_dup.passed is False
+    assert any("duplicate" in err for err in res_dup.errors)
+
+    # 4. Missing credit / out-of-order credits
+    swapped_caption = _valid_caption([artworks[1], artworks[0], artworks[2]])
+    res_order = run_carousel_preflight(slides, swapped_caption, artworks, published_ids=set())
+    assert res_order.passed is False
+    assert any("credit" in err for err in res_order.errors)
+
+    missing_museum_caption = _valid_caption(artworks).replace("National Gallery", "")
+    res_missing = run_carousel_preflight(slides, missing_museum_caption, artworks, published_ids=set())
+    assert res_missing.passed is False
+    assert any("credit" in err for err in res_missing.errors)
+
+    # 5. Caption exceeding 2200 chars
+    long_caption = _valid_caption(artworks) + "\n\n" + ("word " * 500)
+    assert len(long_caption) > 2200
+    res_long = run_carousel_preflight(slides, long_caption, artworks, published_ids=set())
+    assert res_long.passed is False
+    assert any("2200" in err or "long" in err for err in res_long.errors)
+
+
+@pytest.mark.parametrize("artwork_count", [3, 5, 7])
+def test_preflight_passes_valid_4_to_8_slide_package(tmp_path, artwork_count):
+    from src.carousel_preflight import run_carousel_preflight
+
+    artworks = _sample_artworks(artwork_count)
+    slides = [
+        _make_slide_image(tmp_path / f"slide_{idx:02d}.jpg", size=(1080, 1350))
+        for idx in range(1, artwork_count + 2)
+    ]
+    caption = _valid_caption(artworks)
+
+    result = run_carousel_preflight(slides, caption, artworks, published_ids={"other_999"})
+
+    assert result.passed is True
+    assert result.errors == ()
+    assert result.slide_count == artwork_count + 1
+    assert result.artwork_count == artwork_count
+
+
+def test_preflight_blocks_out_of_range_slide_counts(tmp_path):
+    from src.carousel_preflight import run_carousel_preflight
+
+    # Too few: 2 artworks (3 slides)
+    too_few_artworks = _sample_artworks(2)
+    too_few_slides = [_make_slide_image(tmp_path / f"few_{i}.jpg") for i in range(3)]
+    res_few = run_carousel_preflight(
+        too_few_slides, _valid_caption(too_few_artworks), too_few_artworks, published_ids=set()
+    )
+    assert res_few.passed is False
+    assert any("count" in err for err in res_few.errors)
+
+    # Too many: 8 artworks (9 slides)
+    eight_artworks = _sample_artworks(7) + [
+        {
+            "artwork_id": "extra_8",
+            "artist": "Paul Cezanne",
+            "title": "Mont Sainte-Victoire",
+            "year": "1902",
+            "medium": "Oil on canvas",
+            "museum": "Philadelphia Museum of Art",
+        }
+    ]
+    nine_slides = [_make_slide_image(tmp_path / f"many_{i}.jpg") for i in range(9)]
+    res_many = run_carousel_preflight(
+        nine_slides, _valid_caption(eight_artworks), eight_artworks, published_ids=set()
+    )
+    assert res_many.passed is False
+    assert any("count" in err for err in res_many.errors)
+

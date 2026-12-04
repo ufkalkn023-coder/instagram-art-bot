@@ -30,6 +30,8 @@ HTTP_TIMEOUT_SECONDS = (5, 20)
 MAX_REDIRECTS = 4
 MAX_IMAGE_DOWNLOAD_BYTES = 30 * 1024 * 1024
 MAX_IMAGE_PIXELS = 40_000_000
+MIN_CAROUSEL_HIGH_RES_SHORT_EDGE = 1080
+ALLOW_UNFILTERED_ARTWORKS = True
 DOWNLOAD_CHUNK_SIZE = 64 * 1024
 ACCEPTED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "TIFF"}
 AIC_PREFERRED_IIIF_WIDTH = AIC_FINAL_RENDER_WIDTH
@@ -522,3 +524,16 @@ def calculate_measurement_coverage(artwork: NormalizedArtwork) -> float:
     """Return the share of the quality denominator backed by measured signals."""
     image_width, image_height = normalize_image_dimensions(artwork.image_width, artwork.image_height)
     return 1.0 if image_width is not None and image_height is not None else 0.4
+
+
+def meets_strict_high_res_minimum(
+    width: int | None,
+    height: int | None,
+    *,
+    min_short_edge: int = MIN_CAROUSEL_HIGH_RES_SHORT_EDGE,
+) -> bool:
+    """Return True iff raster dimensions satisfy the strict high-resolution minimum."""
+    norm_w, norm_h = normalize_image_dimensions(width, height)
+    if norm_w is None or norm_h is None:
+        return False
+    return min(norm_w, norm_h) >= min_short_edge

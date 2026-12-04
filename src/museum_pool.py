@@ -8,14 +8,19 @@ import re
 import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Sequence
 
 import requests
 from PIL import Image
 
 from src.artwork_intelligence import validate_artwork_resolution
+from src.quality_filter import (
+    ALLOW_UNFILTERED_ARTWORKS,
+    MIN_CAROUSEL_HIGH_RES_SHORT_EDGE,
+    meets_strict_high_res_minimum,
+)
 
 
 def parse_year(date_str: str) -> int | None:
@@ -23,6 +28,11 @@ def parse_year(date_str: str) -> int | None:
     return int(match.group(1)) if match else None
 
 REUSE_COOLDOWN_DAYS = 180
+MIN_CAROUSEL_ARTWORKS = 3
+MAX_CAROUSEL_ARTWORKS = 7
+MAX_ARTIST_APPEARANCES_PER_MONTH = 2
+RECOGNIZED_TARGET_RATIO = 0.50
+STRICT_MIN_HIGH_RES_SHORT_EDGE = MIN_CAROUSEL_HIGH_RES_SHORT_EDGE
 VERIFIED_RIGHTS_STATUSES = frozenset({"CONFIRMED_PUBLIC_DOMAIN", "CONFIRMED_OPEN_ACCESS"})
 VALID_LEDGER_STATUSES = frozenset({"preview", "reserved", "published"})
 
@@ -967,3 +977,108 @@ def select_diverse_pool(
         "unique_museums_selected": len(museum_counts),
         "centuries_covered": sorted(century_counts.keys()),
     }
+
+
+def _candidate_artwork_id(item: Mapping[str, object]) -> str:
+    for key in ("canonical_id", "artwork_id", "id", "source_key"):
+        val = item.get(key)
+        if val is not None and str(val).strip():
+            return str(val).strip()
+    return ""
+
+
+def _candidate_dimensions(item: Mapping[str, object]) -> tuple[int | None, int | None]:
+    width = item.get("width") if item.get("width") is not None else item.get("image_width")
+    height = item.get("height") if item.get("height") is not None else item.get("image_height")
+    if width is not None and height is not None:
+        return int(width), int(height)
+    image_path = item.get("image_path")
+    if image_path and Path(str(image_path)).is_file():
+        try:
+            with Image.open(str(image_path)) as im:
+                return im.size
+        except Exception:
+            return None, None
+    return None, None
+
+
+def _is_recognized_candidate(item: Mapping[str, object]) -> bool:
+    if "is_recognized" in item:
+        return bool(item["is_recognized"])
+    tier = str(item.get("tier") or item.get("recognition_tier") or "").strip().casefold()
+    return tier in {"recognized", "canonical", "masterwork"}
+
+
+def select_balanced_carousel_candidates(
+    candidates: Sequence[dict],
+    count: int,
+    *,
+    published_ids: set[str] | None = None,
+    monthly_artist_counts: Mapping[str, int] | None = None,
+    max_artist_per_month: int = MAX_ARTIST_APPEARANCES_PER_MONTH,
+    recognized_ratio: float = RECOGNIZED_TARGET_RATIO,
+    min_short_edge: int = STRICT_MIN_HIGH_RES_SHORT_EDGE,
+) -> list[dict]:
+    """Select 3-7 unfiltered, high-res artworks with zero repeats, monthly artist cap, and 50/50 balance."""
+    if not (MIN_CAROUSEL_ARTWORKS <= count <= MAX_CAROUSEL_ARTWORKS):
+        raise ValueError(
+            f"Carousel artwork count must be between {MIN_CAROUSEL_ARTWORKS} and "
+            f"{MAX_CAROUSEL_ARTWORKS}; got {count}"
+        )
+    if not (1 <= max_artist_per_month <= 2):
+        raise ValueError("max_artist_per_month must be 1 or 2")
+
+    # Explicit curation policy: museum artworks are never filtered for nudity/censorship.
+    assert ALLOW_UNFILTERED_ARTWORKS is True
+
+    blocked_ids = {str(pid).strip() for pid in (published_ids or set()) if str(pid).strip()}
+    artist_month = Counter(
+        {normalize_artist_name(k): int(v) for k, v in (monthly_artist_counts or {}).items()}
+    )
+
+    recognized_pool: list[dict] = []
+    discovery_pool: list[dict] = []
+    seen_candidate_ids: set[str] = set()
+
+    for item in candidates:
+        aid = _candidate_artwork_id(item)
+        if not aid or aid in blocked_ids or aid in seen_candidate_ids:
+            continue
+        width, height = _candidate_dimensions(item)
+        if not meets_strict_high_res_minimum(width, height, min_short_edge=min_short_edge):
+            continue
+        seen_candidate_ids.add(aid)
+        if _is_recognized_candidate(item):
+            recognized_pool.append(item)
+        else:
+            discovery_pool.append(item)
+
+    target_recognized = int(round(count * recognized_ratio))
+    target_discovery = count - target_recognized
+
+    selected: list[dict] = []
+    selected_ids: set[str] = set()
+
+    def _take_from(pool: list[dict], limit: int) -> None:
+        taken = 0
+        for item in pool:
+            if taken >= limit or len(selected) >= count:
+                break
+            aid = _candidate_artwork_id(item)
+            if aid in selected_ids:
+                continue
+            norm_artist = normalize_artist_name(str(item.get("artist") or ""))
+            if norm_artist != "unknown" and artist_month[norm_artist] >= max_artist_per_month:
+                continue
+            selected.append(item)
+            selected_ids.add(aid)
+            if norm_artist != "unknown":
+                artist_month[norm_artist] += 1
+            taken += 1
+
+    _take_from(recognized_pool, target_recognized)
+    _take_from(discovery_pool, target_discovery)
+    if len(selected) < count:
+        _take_from(recognized_pool + discovery_pool, count - len(selected))
+
+    return selected
