@@ -845,7 +845,7 @@ def test_end_to_end_studio_composite_3_work_4_slide_to_queue_publish_and_history
         authorization=None,
         archive_root=tmp_path / "archive-comp",
         status_path=tmp_path / "status-comp.json",
-        now=NOW,
+        now=datetime.now(timezone.utc),
     )
 
     assert outcome.status == "published"

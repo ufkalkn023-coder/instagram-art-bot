@@ -478,6 +478,19 @@ def _qualify_candidates(
 
         reason_en, reason_tr = build_inclusion_reasons(item, topic, matched_keywords)
         enriched = dict(item)
+        enriched.setdefault("id", cid)
+        enriched.setdefault("artwork_id", cid)
+        if not enriched.get("artist"):
+            enriched["artist"] = str(enriched.get("artist_name") or "").strip()
+        if not enriched.get("year"):
+            year_val = enriched.get("date_display") or enriched.get("date") or enriched.get("year_created") or ""
+            enriched["year"] = str(year_val).strip()
+        if not enriched.get("museum"):
+            enriched["museum"] = str(
+                enriched.get("museum_name") or enriched.get("institution") or enriched.get("source") or ""
+            ).strip()
+        if not enriched.get("source_url"):
+            enriched["source_url"] = str(enriched.get("object_url") or enriched.get("url") or "").strip()
         enriched["canonical_id"] = cid
         enriched["matched_keywords"] = matched_keywords
         enriched["inclusion_reason_en"] = reason_en
