@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 import hmac
+import inspect
+import io
 import json
 import logging
 import os
@@ -13,27 +15,37 @@ import shutil
 import tempfile
 import threading
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
 from PIL import Image
 
 from src.carousel_caption import format_carousel_caption
-from src.carousel_copy import CarouselCopyBundle, build_carousel_copy_bundle
+from src.carousel_copy import (
+    CarouselCopyBundle,
+    build_carousel_copy_bundle,
+    build_curatorial_caption_bundle,
+)
 from src.carousel_design import (
     PALETTES,
     VALID_COVER_TEMPLATES,
+    VALID_SLIDE_STYLES,
     CoverTemplate,
     PaletteMode,
+    SlideStyle,
     render_artwork_slide,
     render_cover_slide,
 )
 from src.carousel_preflight import MIN_CAROUSEL_ARTWORKS, PreflightResult, run_carousel_preflight
+from src.curatorial_selector import suggest_replacement_artwork
+from src.curatorial_topics import V2_COVER_FAMILIES, discover_topics
+from src.editorial_quality_gate import evaluate_editorial_quality
+from src.grid_preview import render_instagram_grid
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +61,8 @@ _SLIDE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:jpg|jpeg|png)
 DraftGenerator = Callable[..., dict[str, Any]]
 PublishedIdsProvider = Callable[[], set[str]]
 OnApproveCallback = Callable[[dict[str, Any], Path], None]
+ReplacementProvider = Callable[..., dict[str, Any] | None]
+LocalArtworksProvider = Callable[[], list[dict[str, Any]]]
 
 
 class StudioError(Exception):
@@ -125,6 +139,33 @@ def _atomic_write_json(path: Path, data: dict[str, Any]) -> None:
         raise
 
 
+def _normalize_artwork_metadata(raw: dict[str, Any]) -> dict[str, Any]:
+    art = dict(raw)
+    if not art.get("source_url"):
+        fallback_url = art.get("artwork_url") or art.get("museum_url")
+        if fallback_url:
+            art["source_url"] = str(fallback_url)
+    for key in ("inclusion_reason_en", "inclusion_reason_tr", "source_url", "rights_status"):
+        if key in raw and raw[key] is not None:
+            art[key] = str(raw[key]).strip()
+    return art
+
+
+def _cover_kwargs_from_topic(topic: dict[str, Any] | None) -> dict[str, Any]:
+    if not isinstance(topic, dict) or not topic:
+        return {}
+    kwargs: dict[str, Any] = {}
+    criteria = topic.get("selection_criteria") or {}
+    if isinstance(criteria, dict):
+        exact_year = criteria.get("exact_year")
+        year_range = criteria.get("year_range")
+        if exact_year is not None:
+            kwargs["year_label"] = str(exact_year)
+        elif isinstance(year_range, (list, tuple)) and len(year_range) == 2:
+            kwargs["year_label"] = f"{year_range[0]} - {year_range[1]}"
+    return kwargs
+
+
 def _render_slides_into(
     artworks: list[dict[str, Any]],
     *,
@@ -133,33 +174,76 @@ def _render_slides_into(
     palette: PaletteMode,
     handle: str,
     target_dir: Path,
+    slide_style: SlideStyle = "auto",
+    topic: dict[str, Any] | None = None,
+    existing_slides_dir: Path | None = None,
+    render_cover: bool = True,
+    render_inner_indices: set[int] | None = None,
+    per_slide_styles: dict[int, SlideStyle] | None = None,
 ) -> list[str]:
     target_dir.mkdir(parents=True, exist_ok=True)
     slide_names: list[str] = []
 
-    cover_image = render_cover_slide(
-        artworks,
-        headline,
-        template=cover_template,
-        palette=palette,
-        handle=handle,
-    )
     cover_name = "slide_01_cover.jpg"
-    cover_image.save(target_dir / cover_name, format="JPEG", quality=92, optimize=True)
+    existing_cover = (existing_slides_dir / cover_name) if existing_slides_dir else None
+    if not render_cover and existing_cover is not None and existing_cover.is_file():
+        shutil.copy2(existing_cover, target_dir / cover_name)
+    else:
+        cover_kwargs = _cover_kwargs_from_topic(topic)
+        cover_image = render_cover_slide(
+            artworks,
+            headline,
+            template=cover_template,
+            palette=palette,
+            handle=handle,
+            **cover_kwargs,
+        )
+        cover_image.save(target_dir / cover_name, format="JPEG", quality=92, optimize=True)
     slide_names.append(cover_name)
 
-    for idx, artwork in enumerate(artworks, start=2):
+    total_artworks = len(artworks)
+    for art_idx, artwork in enumerate(artworks, start=1):
+        slide_name = f"slide_{art_idx + 1:02d}.jpg"
+        existing_slide = (existing_slides_dir / slide_name) if existing_slides_dir else None
+        should_render = render_inner_indices is None or art_idx in render_inner_indices
+        if not should_render and existing_slide is not None and existing_slide.is_file():
+            shutil.copy2(existing_slide, target_dir / slide_name)
+            slide_names.append(slide_name)
+            continue
+
         image_path = artwork.get("image_path") or artwork.get("path")
         if not image_path:
-            raise StudioError(400, f"Artwork {idx - 1} is missing image_path.")
+            raise StudioError(400, f"Artwork {art_idx} is missing image_path.")
         with Image.open(image_path) as opened:
             rgb_image = opened.convert("RGB")
-        rendered = render_artwork_slide(artwork, rgb_image, palette=palette)
-        slide_name = f"slide_{idx:02d}.jpg"
+        effective_style: SlideStyle = (
+            per_slide_styles[art_idx]
+            if per_slide_styles and art_idx in per_slide_styles
+            else slide_style
+        )
+        context_note = str(artwork.get("inclusion_reason_en") or "").strip() or None
+        rendered = render_artwork_slide(
+            artwork,
+            rgb_image,
+            palette=palette,
+            slide_style=effective_style,
+            context_note=context_note,
+            slide_number_label=f"{art_idx}/{total_artworks}",
+        )
         rendered.save(target_dir / slide_name, format="JPEG", quality=92, optimize=True)
         slide_names.append(slide_name)
 
     return slide_names
+
+
+def _call_with_supported_kwargs(fn: Callable[..., Any], **kwargs: Any) -> Any:
+    sig = inspect.signature(fn)
+    params = sig.parameters
+    accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+    if accepts_var_kw:
+        return fn(**kwargs)
+    filtered = {k: v for k, v in kwargs.items() if k in params}
+    return fn(**filtered)
 
 
 class CarouselStudioService:
@@ -172,6 +256,8 @@ class CarouselStudioService:
         draft_generator: DraftGenerator | None = None,
         published_ids_provider: PublishedIdsProvider | None = None,
         on_approve: OnApproveCallback | None = None,
+        replacement_provider: ReplacementProvider | None = None,
+        local_artworks_provider: LocalArtworksProvider | None = None,
         next_scheduled_slot: str | None = None,
         last_published: dict[str, Any] | None = None,
         error_state: str | None = None,
@@ -183,6 +269,8 @@ class CarouselStudioService:
         self._draft_generator = draft_generator
         self._published_ids_provider = published_ids_provider or (lambda: set())
         self._on_approve = on_approve
+        self._replacement_provider = replacement_provider
+        self._local_artworks_provider = local_artworks_provider
         self._next_scheduled_slot = next_scheduled_slot
         self._last_published = copy.deepcopy(last_published)
         self._error_state = error_state
@@ -216,7 +304,75 @@ class CarouselStudioService:
             f"/api/packages/{pkg_id}/slides/{name}?v={version}"
             for name in result.get("slides", [])
         ]
+        result.setdefault("slide_style", "auto")
         return result
+
+    def _evaluate_editorial_quality(
+        self,
+        manifest: dict[str, Any],
+        slide_paths: list[Path],
+        *,
+        preflight_passed: bool,
+    ) -> dict[str, Any] | None:
+        topic = manifest.get("topic")
+        if not isinstance(topic, dict) or not topic:
+            return None
+        report = evaluate_editorial_quality(
+            topic=topic,
+            artworks=manifest.get("artworks", []),
+            caption_en=str(manifest.get("caption") or ""),
+            cover_family=str(manifest.get("cover_template") or "hero_triptych"),
+            palette=str(manifest.get("palette") or "light"),
+            slide_paths=slide_paths,
+            technical_preflight_passed=preflight_passed,
+        )
+        return report.to_dict()
+
+    def list_topics(
+        self,
+        *,
+        category: str | None = None,
+        limit: int = 30,
+    ) -> list[dict[str, Any]]:
+        if type(limit) is not int or not (1 <= limit <= 200):
+            raise StudioError(400, "limit must be an integer between 1 and 200.")
+        local_artworks = self._local_artworks_provider() if self._local_artworks_provider else []
+        raw_topics = discover_topics(local_artworks, category=category or None, limit=limit)
+        formatted: list[dict[str, Any]] = []
+        for topic in raw_topics:
+            item = dict(topic)
+            item.setdefault("topic_id", "")
+            item.setdefault("title_en", "")
+            item.setdefault("title_tr", item.get("title_en", ""))
+            item.setdefault("category", "")
+            item.setdefault("description_en", "")
+            item.setdefault("description_tr", "")
+            item.setdefault("editorial_score", 0)
+            item.setdefault("verification_status", "needs_verification")
+            item.setdefault("cover_family", "editorial_split")
+            item.setdefault("palette", "warm_ivory")
+            item.setdefault("estimated_slides", 6)
+            item.setdefault("potential_sources", [])
+            formatted.append(item)
+        return formatted
+
+    def render_grid_preview(self, *, cols: int = 3, rows: int = 3) -> bytes:
+        with self._lock:
+            packages = [p for p in self.list_packages() if p.get("status") != "rejected"]
+            cover_paths: list[Path] = []
+            for pkg in packages:
+                slides = pkg.get("slides") or []
+                if not slides:
+                    continue
+                candidate = self.package_slides_dir(pkg["id"]) / slides[0]
+                if candidate.is_file():
+                    cover_paths.append(candidate)
+                if len(cover_paths) >= cols * rows:
+                    break
+            grid_image = render_instagram_grid(cover_paths, cols=cols, rows=rows)
+            buf = io.BytesIO()
+            grid_image.save(buf, format="JPEG", quality=90, optimize=True)
+            return buf.getvalue()
 
     def list_packages(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -268,8 +424,10 @@ class CarouselStudioService:
         *,
         use_gemini: bool,
         theme_title: str = "",
-        cover_template: CoverTemplate = "hero_triptych",
-        palette: PaletteMode = "light",
+        topic_id: str | None = None,
+        cover_template: CoverTemplate | None = None,
+        palette: PaletteMode | None = None,
+        slide_style: SlideStyle = "auto",
         exclude_ids: set[str] | None = None,
     ) -> dict[str, Any]:
         if self._draft_generator is None:
@@ -277,26 +435,62 @@ class CarouselStudioService:
                 503,
                 "No draft generator is configured. Start the studio with a draft generator.",
             )
-        if cover_template not in VALID_COVER_TEMPLATES:
+        if cover_template is not None and cover_template not in VALID_COVER_TEMPLATES:
             raise StudioError(400, f"Unsupported cover template: {cover_template}")
-        if palette not in PALETTES:
+        if palette is not None and palette not in PALETTES:
             raise StudioError(400, f"Unsupported palette: {palette}")
+        if slide_style not in VALID_SLIDE_STYLES:
+            raise StudioError(400, f"Unsupported slide_style: {slide_style}")
 
-        raw = self._draft_generator(
+        raw = _call_with_supported_kwargs(
+            self._draft_generator,
             use_gemini=use_gemini,
             theme_title=theme_title,
+            topic_id=topic_id,
             exclude_ids=set(exclude_ids or ()),
         )
-        artworks = [dict(a) for a in raw.get("artworks", [])]
+        artworks = [_normalize_artwork_metadata(dict(a)) for a in raw.get("artworks", [])]
         if not artworks:
             raise StudioError(500, "Draft generator returned zero artworks.")
 
-        resolved_theme = str(raw.get("theme_title") or theme_title or "Works from Museum Collections")
+        resolved_cover = str(
+            cover_template or raw.get("cover_template") or raw.get("cover_family") or "hero_triptych"
+        )
+        resolved_palette = str(palette or raw.get("palette") or "light")
+        resolved_slide_style = str(raw.get("slide_style") or slide_style or "auto")
+        if resolved_cover not in VALID_COVER_TEMPLATES:
+            raise StudioError(400, f"Unsupported cover template: {resolved_cover}")
+        if resolved_palette not in PALETTES:
+            raise StudioError(400, f"Unsupported palette: {resolved_palette}")
+        if resolved_slide_style not in VALID_SLIDE_STYLES:
+            raise StudioError(400, f"Unsupported slide_style: {resolved_slide_style}")
+
+        topic = raw.get("topic") if isinstance(raw.get("topic"), dict) else None
+        resolved_theme = str(
+            raw.get("theme_title")
+            or (topic.get("title_en") if topic else "")
+            or theme_title
+            or "Works from Museum Collections"
+        )
+        title_tr = str(raw.get("title_tr") or (topic.get("title_tr") if topic else "") or "")
+        caption_tr = str(raw.get("caption_tr") or "")
+
         raw_bundle = raw.get("copy_bundle")
         if isinstance(raw_bundle, CarouselCopyBundle):
             bundle = raw_bundle
         elif isinstance(raw_bundle, dict):
             bundle = _bundle_from_dict(raw_bundle)
+        elif topic is not None:
+            copy_result = build_curatorial_caption_bundle(
+                topic,
+                artworks,
+                allow_gemini=use_gemini,
+            )
+            bundle = copy_result.bundle
+            if not caption_tr:
+                caption_tr = copy_result.caption_tr
+            if not title_tr:
+                title_tr = copy_result.title_tr
         else:
             bundle = build_carousel_copy_bundle(
                 artworks,
@@ -313,13 +507,15 @@ class CarouselStudioService:
         try:
             slide_names = _render_slides_into(
                 artworks,
-                headline=bundle.cover_headline,
-                cover_template=cover_template,
-                palette=palette,
+                headline=bundle.cover_headline or resolved_theme,
+                cover_template=resolved_cover,  # type: ignore[arg-type]
+                palette=resolved_palette,  # type: ignore[arg-type]
                 handle=handle,
                 target_dir=tmp_slides,
+                slide_style=resolved_slide_style,  # type: ignore[arg-type]
+                topic=topic,
             )
-            caption = format_carousel_caption(bundle, artworks)
+            caption = str(raw.get("caption") or format_carousel_caption(bundle, artworks))
             staged_paths = [tmp_slides / name for name in slide_names]
             preflight = run_carousel_preflight(
                 staged_paths,
@@ -327,18 +523,20 @@ class CarouselStudioService:
                 artworks,
                 self._published_ids(),
             )
-            tmp_slides.rename(slides_dir)
             now = _utc_now_iso()
-            manifest = {
+            manifest: dict[str, Any] = {
                 "id": package_id,
                 "status": "draft",
                 "theme_title": resolved_theme,
-                "cover_template": cover_template,
-                "palette": palette,
+                "title_tr": title_tr,
+                "cover_template": resolved_cover,
+                "palette": resolved_palette,
+                "slide_style": resolved_slide_style,
                 "handle": handle,
                 "artworks": artworks,
                 "copy_bundle": _bundle_to_dict(bundle),
                 "caption": caption,
+                "caption_tr": caption_tr,
                 "slides": slide_names,
                 "preflight": _preflight_to_dict(preflight),
                 "use_gemini": use_gemini,
@@ -349,6 +547,16 @@ class CarouselStudioService:
                 "replaced_by": None,
                 "revision": 1,
             }
+            if topic is not None:
+                manifest["topic"] = copy.deepcopy(topic)
+                editorial = self._evaluate_editorial_quality(
+                    manifest,
+                    staged_paths,
+                    preflight_passed=preflight.passed,
+                )
+                if editorial is not None:
+                    manifest["editorial_quality"] = editorial
+            tmp_slides.rename(slides_dir)
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
         except Exception:
@@ -362,8 +570,10 @@ class CarouselStudioService:
         count: int = 1,
         use_gemini: bool = False,
         theme_title: str = "",
-        cover_template: CoverTemplate = "hero_triptych",
-        palette: PaletteMode = "light",
+        topic_id: str | None = None,
+        cover_template: CoverTemplate | None = None,
+        palette: PaletteMode | None = None,
+        slide_style: SlideStyle = "auto",
     ) -> list[dict[str, Any]]:
         if not isinstance(use_gemini, bool):
             raise StudioError(400, "use_gemini must be a boolean.")
@@ -383,8 +593,10 @@ class CarouselStudioService:
                 pkg = self._create_draft_package(
                     use_gemini=use_gemini,
                     theme_title=theme_title,
+                    topic_id=topic_id,
                     cover_template=cover_template,
                     palette=palette,
+                    slide_style=slide_style,
                     exclude_ids=set(seen_ids),
                 )
                 generated.append(pkg)
@@ -403,22 +615,84 @@ class CarouselStudioService:
         palette: PaletteMode,
         bundle: CarouselCopyBundle,
         manifest: dict[str, Any],
+        slide_style: SlideStyle | None = None,
+        caption_override: str | None = None,
+        caption_tr_override: str | None = None,
+        theme_title_override: str | None = None,
+        render_cover: bool = True,
+        render_inner_indices: set[int] | None = None,
+        skip_slide_render: bool = False,
+        per_slide_styles: dict[int, SlideStyle] | None = None,
     ) -> dict[str, Any]:
         pkg_dir = self._package_dir(package_id)
         slides_dir = pkg_dir / "slides"
+        effective_slide_style: SlideStyle = (
+            slide_style
+            if slide_style is not None
+            else str(manifest.get("slide_style") or "auto")  # type: ignore[assignment]
+        )
+        topic = manifest.get("topic") if isinstance(manifest.get("topic"), dict) else None
+        caption = (
+            caption_override
+            if caption_override is not None
+            else format_carousel_caption(bundle, artworks)
+        )
+
+        if skip_slide_render:
+            slide_names = list(manifest.get("slides", []))
+            staged_paths = [slides_dir / name for name in slide_names]
+            preflight = run_carousel_preflight(
+                staged_paths,
+                caption,
+                artworks,
+                self._published_ids(),
+            )
+            updated = copy.deepcopy(manifest)
+            updated["artworks"] = artworks
+            updated["cover_template"] = cover_template
+            updated["palette"] = palette
+            updated["slide_style"] = effective_slide_style
+            updated["copy_bundle"] = _bundle_to_dict(bundle)
+            updated["caption"] = caption
+            if caption_tr_override is not None:
+                updated["caption_tr"] = caption_tr_override
+            if theme_title_override is not None:
+                updated["theme_title"] = theme_title_override
+            updated["preflight"] = _preflight_to_dict(preflight)
+            editorial = self._evaluate_editorial_quality(
+                updated,
+                staged_paths,
+                preflight_passed=preflight.passed,
+            )
+            if editorial is not None:
+                updated["editorial_quality"] = editorial
+            updated["updated_at"] = _utc_now_iso()
+            updated["revision"] = int(manifest.get("revision", 1)) + 1
+            if updated.get("status") == "approved":
+                updated["status"] = "draft"
+                updated["sync_ready"] = False
+                updated["approved_at"] = None
+            _atomic_write_json(self._manifest_path(package_id), updated)
+            return self._public_package(updated)
+
         tmp_slides = pkg_dir / f".slides_tmp_{uuid4().hex[:8]}"
         backup_slides = pkg_dir / f".slides_bak_{uuid4().hex[:8]}"
 
         try:
             slide_names = _render_slides_into(
                 artworks,
-                headline=bundle.cover_headline,
+                headline=bundle.cover_headline or str(manifest.get("theme_title") or ""),
                 cover_template=cover_template,
                 palette=palette,
                 handle=str(manifest.get("handle") or "@artfolio.db"),
                 target_dir=tmp_slides,
+                slide_style=effective_slide_style,
+                topic=topic,
+                existing_slides_dir=slides_dir if slides_dir.exists() else None,
+                render_cover=render_cover,
+                render_inner_indices=render_inner_indices,
+                per_slide_styles=per_slide_styles,
             )
-            caption = format_carousel_caption(bundle, artworks)
             staged_paths = [tmp_slides / name for name in slide_names]
             preflight = run_carousel_preflight(
                 staged_paths,
@@ -431,10 +705,22 @@ class CarouselStudioService:
             updated["artworks"] = artworks
             updated["cover_template"] = cover_template
             updated["palette"] = palette
+            updated["slide_style"] = effective_slide_style
             updated["copy_bundle"] = _bundle_to_dict(bundle)
             updated["caption"] = caption
+            if caption_tr_override is not None:
+                updated["caption_tr"] = caption_tr_override
+            if theme_title_override is not None:
+                updated["theme_title"] = theme_title_override
             updated["slides"] = slide_names
             updated["preflight"] = _preflight_to_dict(preflight)
+            editorial = self._evaluate_editorial_quality(
+                updated,
+                staged_paths,
+                preflight_passed=preflight.passed,
+            )
+            if editorial is not None:
+                updated["editorial_quality"] = editorial
             updated["updated_at"] = _utc_now_iso()
             updated["revision"] = int(manifest.get("revision", 1)) + 1
             if updated.get("status") == "approved":
@@ -475,18 +761,42 @@ class CarouselStudioService:
             )
             preflight_dict = _preflight_to_dict(preflight)
             manifest["preflight"] = preflight_dict
+            editorial = self._evaluate_editorial_quality(
+                manifest,
+                slide_paths,
+                preflight_passed=preflight.passed,
+            )
+            if editorial is not None:
+                manifest["editorial_quality"] = editorial
             manifest["updated_at"] = _utc_now_iso()
 
             if not preflight.passed:
                 manifest["sync_ready"] = False
                 _atomic_write_json(self._manifest_path(package_id), manifest)
+                err_payload: dict[str, Any] = {
+                    "error": "Preflight validation failed.",
+                    "preflight": preflight_dict,
+                    "violations": list(preflight.errors),
+                }
+                if editorial is not None:
+                    err_payload["editorial_quality"] = editorial
                 raise StudioError(
                     422,
                     "Preflight validation failed.",
+                    payload=err_payload,
+                )
+
+            if editorial is not None and not editorial["passed"]:
+                manifest["sync_ready"] = False
+                _atomic_write_json(self._manifest_path(package_id), manifest)
+                raise StudioError(
+                    422,
+                    "Editorial quality gate failed.",
                     payload={
-                        "error": "Preflight validation failed.",
+                        "error": "Editorial quality gate failed.",
                         "preflight": preflight_dict,
-                        "violations": list(preflight.errors),
+                        "editorial_quality": editorial,
+                        "violations": list(editorial.get("blocking_reasons") or []),
                     },
                 )
 
@@ -508,6 +818,7 @@ class CarouselStudioService:
                 use_gemini=use_gemini,
                 cover_template=manifest.get("cover_template", "hero_triptych"),
                 palette=manifest.get("palette", "light"),
+                slide_style=manifest.get("slide_style", "auto"),
                 exclude_ids=excluded,
             )
             manifest["status"] = "rejected"
@@ -520,6 +831,69 @@ class CarouselStudioService:
                 "replacement": replacement,
             }
 
+    def _resolve_artwork_index(self, artworks: list[dict[str, Any]], payload: dict[str, Any], verb: str) -> int:
+        if "artwork_id" in payload:
+            target_id = str(payload["artwork_id"])
+            match_idx = next(
+                (i for i, a in enumerate(artworks) if str(a.get("id")) == target_id),
+                None,
+            )
+            if match_idx is None:
+                raise StudioError(404, f"Artwork not found in package: {target_id}")
+            return match_idx
+        if "index" in payload:
+            idx = payload["index"]
+            if type(idx) is not int or not (0 <= idx < len(artworks)):
+                raise StudioError(400, "Invalid artwork index.")
+            return idx
+        raise StudioError(400, f"{verb} requires artwork_id or index.")
+
+    def _find_replacement_artwork(
+        self,
+        manifest: dict[str, Any],
+        artworks: list[dict[str, Any]],
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        explicit = payload.get("replacement")
+        if isinstance(explicit, dict) and explicit:
+            return _normalize_artwork_metadata(explicit)
+
+        current_ids = {
+            str(a.get(k)).strip()
+            for a in artworks
+            for k in ("id", "canonical_id", "artwork_id")
+            if a.get(k) and str(a.get(k)).strip()
+        }
+        excluded_ids = set(self._published_ids())
+        topic = manifest.get("topic") if isinstance(manifest.get("topic"), dict) else {
+            "topic_id": manifest.get("id", "studio_topic"),
+            "title_en": manifest.get("theme_title", ""),
+        }
+
+        if self._replacement_provider is not None:
+            candidate = _call_with_supported_kwargs(
+                self._replacement_provider,
+                topic=topic,
+                current_ids=current_ids,
+                excluded_ids=excluded_ids,
+                package=manifest,
+            )
+            if isinstance(candidate, dict) and candidate:
+                return _normalize_artwork_metadata(candidate)
+
+        if self._local_artworks_provider is not None:
+            candidates = self._local_artworks_provider()
+            suggested = suggest_replacement_artwork(
+                topic,
+                current_ids=current_ids,
+                candidates=candidates,
+                excluded_ids=excluded_ids,
+            )
+            if isinstance(suggested, dict) and suggested:
+                return _normalize_artwork_metadata(suggested)
+
+        raise StudioError(404, "No matching replacement artwork available for this topic.")
+
     def update_slides(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             manifest = self._load_manifest(package_id)
@@ -527,22 +901,8 @@ class CarouselStudioService:
             action = str(payload.get("action") or "").strip().lower()
 
             if action == "remove":
-                if "artwork_id" in payload:
-                    target_id = str(payload["artwork_id"])
-                    match_idx = next(
-                        (i for i, a in enumerate(artworks) if str(a.get("id")) == target_id),
-                        None,
-                    )
-                    if match_idx is None:
-                        raise StudioError(404, f"Artwork not found in package: {target_id}")
-                    new_artworks = artworks[:match_idx] + artworks[match_idx + 1 :]
-                elif "index" in payload:
-                    idx = payload["index"]
-                    if type(idx) is not int or not (0 <= idx < len(artworks)):
-                        raise StudioError(400, "Invalid artwork index.")
-                    new_artworks = artworks[:idx] + artworks[idx + 1 :]
-                else:
-                    raise StudioError(400, "Remove requires artwork_id or index.")
+                match_idx = self._resolve_artwork_index(artworks, payload, "Remove")
+                new_artworks = artworks[:match_idx] + artworks[match_idx + 1 :]
                 if len(new_artworks) < MIN_CAROUSEL_ARTWORKS:
                     raise StudioError(
                         400,
@@ -573,8 +933,16 @@ class CarouselStudioService:
                     new_artworks.insert(to_idx, moved)
                 else:
                     raise StudioError(400, "Reorder requires order or from_index/to_index.")
+            elif action == "replace":
+                target_idx = self._resolve_artwork_index(artworks, payload, "Replace")
+                replacement = self._find_replacement_artwork(manifest, artworks, payload)
+                new_artworks = list(artworks)
+                new_artworks[target_idx] = replacement
             else:
-                raise StudioError(400, "Unsupported slide action; expected 'remove' or 'reorder'.")
+                raise StudioError(
+                    400,
+                    "Unsupported slide action; expected 'remove', 'reorder', or 'replace'.",
+                )
 
             bundle = _bundle_from_dict(manifest["copy_bundle"])
             return self._atomic_rerender_package(
@@ -589,34 +957,212 @@ class CarouselStudioService:
     def update_style(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             manifest = self._load_manifest(package_id)
-            has_template = "cover_template" in payload and payload["cover_template"] is not None
+            raw_cover = (
+                payload["cover_template"]
+                if "cover_template" in payload and payload["cover_template"] is not None
+                else payload.get("cover_family")
+            )
+            has_template = raw_cover is not None
             has_palette = "palette" in payload and payload["palette"] is not None
-            if not has_template and not has_palette:
-                raise StudioError(400, "Provide cover_template and/or palette.")
+            has_slide_style = "slide_style" in payload and payload["slide_style"] is not None
+            has_headline = "cover_headline" in payload and payload["cover_headline"] is not None
+            has_caption = "caption" in payload and payload["caption"] is not None
+            has_caption_tr = "caption_tr" in payload and payload["caption_tr"] is not None
 
-            cover_template = (
-                str(payload["cover_template"])
-                if has_template
-                else str(manifest.get("cover_template", "hero_triptych"))
-            )
-            palette = (
-                str(payload["palette"])
-                if has_palette
-                else str(manifest.get("palette", "light"))
-            )
+            if not (has_template or has_palette or has_slide_style or has_headline or has_caption or has_caption_tr):
+                raise StudioError(
+                    400,
+                    "Provide cover_template, palette, slide_style, cover_headline, or caption.",
+                )
+
+            prev_cover = str(manifest.get("cover_template", "hero_triptych"))
+            prev_palette = str(manifest.get("palette", "light"))
+            prev_slide_style = str(manifest.get("slide_style", "auto"))
+
+            cover_template = str(raw_cover) if has_template else prev_cover
+            palette = str(payload["palette"]) if has_palette else prev_palette
+            slide_style = str(payload["slide_style"]) if has_slide_style else prev_slide_style
+
             if cover_template not in VALID_COVER_TEMPLATES:
                 raise StudioError(400, f"Unsupported cover_template: {cover_template}")
             if palette not in PALETTES:
                 raise StudioError(400, f"Unsupported palette: {palette}")
+            if slide_style not in VALID_SLIDE_STYLES:
+                raise StudioError(400, f"Unsupported slide_style: {slide_style}")
 
             bundle = _bundle_from_dict(manifest["copy_bundle"])
+            theme_title_override: str | None = None
+            if has_headline:
+                new_headline = str(payload["cover_headline"]).strip()
+                if not new_headline:
+                    raise StudioError(400, "cover_headline cannot be empty.")
+                bundle = replace(bundle, cover_headline=new_headline)
+                theme_title_override = new_headline
+
+            caption_override: str | None = None
+            if has_caption:
+                caption_override = str(payload["caption"])
+            elif manifest.get("caption") and not has_headline:
+                caption_override = str(manifest["caption"])
+
+            caption_tr_override = str(payload["caption_tr"]) if has_caption_tr else None
+
+            palette_changed = palette != prev_palette
+            cover_changed = palette_changed or cover_template != prev_cover or has_headline
+            inner_changed = palette_changed or slide_style != prev_slide_style
+            skip_slide_render = not cover_changed and not inner_changed
+            render_inner_indices: set[int] | None = None if inner_changed else set()
+
             return self._atomic_rerender_package(
                 package_id,
                 artworks=copy.deepcopy(manifest.get("artworks", [])),
                 cover_template=cover_template,  # type: ignore[arg-type]
                 palette=palette,  # type: ignore[arg-type]
+                slide_style=slide_style,  # type: ignore[arg-type]
                 bundle=bundle,
                 manifest=manifest,
+                caption_override=caption_override,
+                caption_tr_override=caption_tr_override,
+                theme_title_override=theme_title_override,
+                render_cover=cover_changed,
+                render_inner_indices=render_inner_indices,
+                skip_slide_render=skip_slide_render,
+            )
+
+    def regenerate_package(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            mode = str(payload.get("mode") or "").strip().lower()
+            artworks: list[dict[str, Any]] = copy.deepcopy(manifest.get("artworks", []))
+            bundle = _bundle_from_dict(manifest["copy_bundle"])
+            current_cover = str(manifest.get("cover_template", "hero_triptych"))
+            current_palette = str(manifest.get("palette", "light"))
+            current_slide_style = str(manifest.get("slide_style", "auto"))
+
+            if mode == "cover_only":
+                raw_cover = payload.get("cover_template") or payload.get("cover_family")
+                if raw_cover is not None:
+                    next_cover = str(raw_cover)
+                else:
+                    if current_cover in V2_COVER_FAMILIES:
+                        next_idx = (V2_COVER_FAMILIES.index(current_cover) + 1) % len(V2_COVER_FAMILIES)
+                        next_cover = V2_COVER_FAMILIES[next_idx]
+                    else:
+                        next_cover = V2_COVER_FAMILIES[0]
+                if next_cover not in VALID_COVER_TEMPLATES:
+                    raise StudioError(400, f"Unsupported cover_template: {next_cover}")
+                return self._atomic_rerender_package(
+                    package_id,
+                    artworks=artworks,
+                    cover_template=next_cover,  # type: ignore[arg-type]
+                    palette=current_palette,  # type: ignore[arg-type]
+                    slide_style=current_slide_style,  # type: ignore[arg-type]
+                    bundle=bundle,
+                    manifest=manifest,
+                    caption_override=str(manifest.get("caption") or ""),
+                    render_cover=True,
+                    render_inner_indices=set(),
+                )
+
+            if mode == "caption_only":
+                use_gemini = payload.get("use_gemini", False)
+                if not isinstance(use_gemini, bool):
+                    raise StudioError(400, "use_gemini must be a boolean.")
+                topic = manifest.get("topic") if isinstance(manifest.get("topic"), dict) else {
+                    "topic_id": manifest.get("id", "studio_topic"),
+                    "title_en": manifest.get("theme_title", "Works from Museum Collections"),
+                    "title_tr": manifest.get("title_tr") or manifest.get("theme_title", ""),
+                    "category": "visual_collection",
+                    "format_type": "A",
+                    "description_en": manifest.get("theme_title", ""),
+                    "description_tr": manifest.get("title_tr") or "",
+                }
+                caption_result = build_curatorial_caption_bundle(
+                    topic,
+                    artworks,
+                    allow_gemini=use_gemini,
+                )
+                return self._atomic_rerender_package(
+                    package_id,
+                    artworks=artworks,
+                    cover_template=current_cover,  # type: ignore[arg-type]
+                    palette=current_palette,  # type: ignore[arg-type]
+                    slide_style=current_slide_style,  # type: ignore[arg-type]
+                    bundle=caption_result.bundle,
+                    manifest=manifest,
+                    caption_override=caption_result.caption_en,
+                    caption_tr_override=caption_result.caption_tr,
+                    skip_slide_render=True,
+                )
+
+            if mode == "single_slide":
+                slide_index = payload.get("slide_index")
+                if type(slide_index) is not int or not (1 <= slide_index <= len(artworks)):
+                    raise StudioError(
+                        400,
+                        f"slide_index must be an integer between 1 and {len(artworks)}.",
+                    )
+                req_style = str(payload.get("slide_style") or current_slide_style)
+                if req_style not in VALID_SLIDE_STYLES:
+                    raise StudioError(400, f"Unsupported slide_style: {req_style}")
+                return self._atomic_rerender_package(
+                    package_id,
+                    artworks=artworks,
+                    cover_template=current_cover,  # type: ignore[arg-type]
+                    palette=current_palette,  # type: ignore[arg-type]
+                    slide_style=current_slide_style,  # type: ignore[arg-type]
+                    bundle=bundle,
+                    manifest=manifest,
+                    caption_override=str(manifest.get("caption") or ""),
+                    render_cover=False,
+                    render_inner_indices={slide_index},
+                    per_slide_styles={slide_index: req_style},  # type: ignore[dict-item]
+                )
+
+            if mode == "alt_covers":
+                candidates = [fam for fam in V2_COVER_FAMILIES if fam != current_cover]
+                chosen_families = candidates[:3]
+                slides_dir = self.package_slides_dir(package_id)
+                slides_dir.mkdir(parents=True, exist_ok=True)
+                topic = manifest.get("topic") if isinstance(manifest.get("topic"), dict) else None
+                cover_kwargs = _cover_kwargs_from_topic(topic)
+                headline = bundle.cover_headline or str(manifest.get("theme_title") or "")
+                handle = str(manifest.get("handle") or "@artfolio.db")
+                alt_ver = uuid4().hex[:6]
+                alternatives: list[dict[str, str]] = []
+                for idx, fam in enumerate(chosen_families, start=1):
+                    fname = f"alt_cover_{idx}.jpg"
+                    target_path = slides_dir / fname
+                    tmp_path = slides_dir / f".{fname}.{uuid4().hex[:6]}.tmp"
+                    try:
+                        img = render_cover_slide(
+                            artworks,
+                            headline,
+                            template=fam,  # type: ignore[arg-type]
+                            palette=current_palette,  # type: ignore[arg-type]
+                            handle=handle,
+                            **cover_kwargs,
+                        )
+                        img.save(tmp_path, format="JPEG", quality=92, optimize=True)
+                        os.replace(tmp_path, target_path)
+                    finally:
+                        if tmp_path.exists():
+                            tmp_path.unlink(missing_ok=True)
+                    alternatives.append(
+                        {
+                            "cover_template": fam,
+                            "filename": fname,
+                            "url": f"/api/packages/{package_id}/slides/{fname}?v={alt_ver}",
+                        }
+                    )
+                return {
+                    "package_id": package_id,
+                    "alternatives": alternatives,
+                }
+
+            raise StudioError(
+                400,
+                "Unsupported regenerate mode; expected 'cover_only', 'caption_only', 'single_slide', or 'alt_covers'.",
             )
 
 
@@ -1036,9 +1582,218 @@ def render_studio_html() -> str:
   }}
   .style-grid {{
     display: grid;
-    grid-template-columns: 1fr 1fr auto;
+    grid-template-columns: 1fr 1fr;
     gap: 8px;
     align-items: end;
+  }}
+  .style-grid-bottom {{
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    align-items: end;
+    margin-top: 8px;
+  }}
+  .regen-row {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }}
+  .btn-subtle {{
+    background: #f5efe4;
+    border: 1px solid var(--border);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 6px;
+  }}
+  .btn-subtle:hover {{ border-color: var(--gold); background: #efe6d7; }}
+  .alt-covers-strip {{
+    display: none;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }}
+  .alt-covers-strip.visible {{ display: grid; }}
+  .alt-cover-card {{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #faf6ef;
+    cursor: pointer;
+  }}
+  .alt-cover-card:hover {{ border-color: var(--gold-deep); background: #fffdf8; }}
+  .alt-cover-card img {{
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    border-radius: 5px;
+    display: block;
+  }}
+  .alt-cover-card span {{
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ink);
+    text-align: center;
+  }}
+  .badge-group {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }}
+  .tab-bar {{
+    display: inline-flex;
+    gap: 4px;
+    background: #efe7da;
+    padding: 2px;
+    border-radius: 7px;
+  }}
+  .tab-btn {{
+    border: none;
+    background: transparent;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    border-radius: 5px;
+  }}
+  .tab-btn.active {{
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }}
+  .art-reason {{
+    font-size: 11px;
+    color: #5b5145;
+    margin-top: 2px;
+    line-height: 1.3;
+  }}
+  .art-badges {{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    flex-wrap: wrap;
+  }}
+  .art-tag {{
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #eee6d8;
+    color: #5e5346;
+  }}
+  .art-link {{
+    font-size: 10.5px;
+    color: var(--gold-deep);
+    text-decoration: none;
+    font-weight: 600;
+  }}
+  .art-link:hover {{ text-decoration: underline; }}
+
+  /* Full-width alternate views (Konu Keşfi & Grid Önizleme) */
+  .shell.alt-view {{
+    grid-template-columns: 176px 1fr;
+  }}
+  .alt-panel {{
+    display: none;
+    background: var(--bg);
+    padding: 22px 28px;
+    overflow-y: auto;
+    min-height: 0;
+  }}
+  .alt-panel.active {{ display: block; }}
+  .alt-head {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }}
+  .alt-head h2 {{
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 24px;
+    font-weight: 500;
+  }}
+  .topic-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+  }}
+  .topic-card {{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }}
+  .topic-top {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }}
+  .topic-cat {{
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--gold-deep);
+  }}
+  .topic-title-en {{
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+  }}
+  .topic-title-tr {{
+    font-size: 13px;
+    color: var(--muted);
+  }}
+  .topic-desc {{
+    font-size: 12px;
+    color: #5a5248;
+    line-height: 1.4;
+  }}
+  .topic-foot {{
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid #efe7da;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }}
+  .grid-stage {{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }}
+  .grid-frame {{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 12px 32px rgba(28, 22, 16, 0.14);
+    max-width: 680px;
+    width: 100%;
+  }}
+  .grid-frame img {{
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 8px;
   }}
   .field label {{
     display: block;
@@ -1228,26 +1983,71 @@ def render_studio_html() -> str:
 
 <div id="error-banner"></div>
 
-<div class="shell">
+<div class="shell" id="studio-shell">
   <aside class="rail">
     <button class="rail-btn active" data-filter="all">
       <span>Projeler</span>
       <span class="rail-count" id="count-all">0</span>
     </button>
+    <button class="rail-btn" data-filter="topics">
+      <span>Konu Keşfi</span>
+      <span class="rail-count" id="count-topics">-</span>
+    </button>
     <button class="rail-btn" data-filter="approved">
       <span>Onaylı Kuyruk</span>
       <span class="rail-count" id="count-approved">0</span>
+    </button>
+    <button class="rail-btn" data-filter="grid">
+      <span>Grid Önizleme</span>
+      <span class="rail-count">3x3</span>
     </button>
     <button class="rail-btn" data-filter="published">
       <span>Yayınlananlar</span>
       <span class="rail-count" id="count-published">0</span>
     </button>
     <div class="rail-foot">
-      Sade Carousel Modu<br>4:5 · Kırpmasız · Sıfır Em-Dash
+      Carousel Stüdyosu V2<br>4:5 · Kırpmasız · Sıfır Em-Dash
     </div>
   </aside>
 
-  <section class="col-packages">
+  <section class="alt-panel" id="topics-panel">
+    <div class="alt-head">
+      <h2>Konu Keşfi</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="topic-category-filter" style="width:auto;min-width:200px">
+          <option value="">Tüm Kategoriler</option>
+          <option value="artist_focus">Sanatçı Odağı</option>
+          <option value="specific_year">Tek Bir Yıl</option>
+          <option value="date_range_period">Dönem ve Çağ</option>
+          <option value="historical_event">Tarihsel Dönüm Noktası</option>
+          <option value="emotion_human">İnsan Duygusu</option>
+          <option value="atmosphere_aesthetic">Atmosfer ve Işık</option>
+          <option value="shared_motif">Ortak Motif</option>
+          <option value="visual_contrast">Görsel Karşılaştırma</option>
+          <option value="medium_technique">Teknik ve Malzeme</option>
+          <option value="color_palette">Renk ve Pigment</option>
+          <option value="place_city">Mekân ve Şehir</option>
+        </select>
+        <button class="btn-subtle" id="btn-refresh-topics">Yenile</button>
+      </div>
+    </div>
+    <div class="topic-grid" id="topics-grid"></div>
+  </section>
+
+  <section class="alt-panel" id="grid-panel">
+    <div class="alt-head">
+      <h2>Instagram 3x3 Profil Grid Önizleme</h2>
+      <button class="btn-subtle" id="btn-refresh-grid">Grid'i Yenile</button>
+    </div>
+    <div class="grid-stage">
+      <div class="grid-frame">
+        <img id="grid-preview-img" src="/api/grid" alt="Instagram 3x3 profil grid önizleme">
+      </div>
+      <small style="color:var(--muted)">Onaylı ve taslak paketlerin kapak görsellerinden oluşturulan 3:4 profil görünümü.</small>
+    </div>
+  </section>
+
+  <section class="col-packages" id="col-packages">
     <div class="col-head">
       <h2>Paketler</h2>
       <button class="btn-gold" id="btn-new-pkg">+ Yeni Paket</button>
@@ -1255,7 +2055,7 @@ def render_studio_html() -> str:
     <div id="pkg-list" class="pkg-list"></div>
   </section>
 
-  <section class="col-stage">
+  <section class="col-stage" id="col-stage">
     <div class="stage-wrap">
       <button class="nav-circle" id="btn-prev" title="Önceki slayt">&#8249;</button>
       <div class="phone-frame" id="phone-frame">
@@ -1267,38 +2067,78 @@ def render_studio_html() -> str:
     <div class="thumbs" id="thumbs"></div>
   </section>
 
-  <section class="col-inspector">
+  <section class="col-inspector" id="col-inspector">
     <div class="insp-header">
       <h2 id="pkg-title">Paket seçilmedi</h2>
-      <span class="pill" id="preflight-badge">Kontrol: -</span>
+      <div class="badge-group">
+        <span class="pill" id="preflight-badge">Teknik Kontrol: -</span>
+        <span class="pill" id="editorial-badge" style="display:none">Editoryal: -</span>
+      </div>
     </div>
 
     <div class="card">
-      <div class="card-title"><span>Kapak ve Stil</span></div>
+      <div class="card-title"><span>Kapak ve Tasarım Stüdyosu V2</span></div>
       <div class="style-grid">
         <div class="field">
-          <label for="cover-template">Kapak</label>
+          <label for="cover-template">Kapak Ailesi</label>
           <select id="cover-template">
-            <option value="hero_triptych">Üçlü Kapak (Hero)</option>
-            <option value="single_editorial">Editoryal Dergi</option>
-            <option value="split_duo">İkili Bölünmüş</option>
+            <option value="full_bleed">Tam Ekran Görsel</option>
+            <option value="editorial_split">Editoryal Bölünmüş</option>
+            <option value="diptych">İkili Diptik</option>
+            <option value="curated_collage">Küratöryel Kolaj</option>
+            <option value="typography_first">Tipografi Odaklı</option>
+            <option value="horizontal_cover">Yatay Galeri</option>
+            <option value="artist_feature">Sanatçı Vurgusu</option>
+            <option value="timeline_cover">Zaman Çizelgesi</option>
+            <option value="question_cover">Görsel Soru</option>
+            <option value="minimal_gallery">Minimal Galeri</option>
+            <option value="hero_triptych">Üçlü Kapak (Klasik)</option>
+            <option value="single_editorial">Editoryal Dergi (Klasik)</option>
+            <option value="split_duo">İkili Bölünmüş (Klasik)</option>
           </select>
         </div>
         <div class="field">
-          <label for="palette-mode">Palet</label>
+          <label for="palette-mode">Renk Paleti</label>
           <select id="palette-mode">
-            <option value="light">Açık Kağıt</option>
-            <option value="dark">Koyu Galeri</option>
+            <option value="warm_ivory">Sıcak Fildişi</option>
+            <option value="gallery_white">Galeri Beyazı</option>
+            <option value="charcoal">Kömür Grisi</option>
+            <option value="ink_black">Mürekkep Siyahı</option>
+            <option value="deep_burgundy">Derin Bordo</option>
+            <option value="midnight_blue">Gece Mavisi</option>
+            <option value="muted_olive">Mat Zeytin</option>
+            <option value="cool_stone">Soğuk Taş</option>
+            <option value="soft_sand">Yumuşak Kum</option>
+            <option value="light">Açık Kağıt (Klasik)</option>
+            <option value="dark">Koyu Galeri (Klasik)</option>
           </select>
         </div>
-        <button id="btn-apply-style">Uygula</button>
+      </div>
+      <div class="style-grid-bottom">
+        <div class="field">
+          <label for="slide-style">İç Slayt Stili</label>
+          <select id="slide-style">
+            <option value="auto">Otomatik</option>
+            <option value="full_work">Tam Eser</option>
+            <option value="editorial_context">Editoryal Bağlam</option>
+            <option value="chronological">Kronolojik</option>
+            <option value="detail_callout">Detay Vurgulu</option>
+          </select>
+        </div>
+        <button id="btn-apply-style" class="btn-gold">Uygula</button>
       </div>
       <div class="swatch-row" id="palette-swatches"></div>
+      <div class="regen-row">
+        <button class="btn-subtle" id="btn-alt-covers">Alternatif Kapaklar</button>
+        <button class="btn-subtle" id="btn-regen-cover">Sadece Kapağı Yenile</button>
+        <button class="btn-subtle" id="btn-regen-caption">Sadece Caption'ı Yenile</button>
+      </div>
+      <div class="alt-covers-strip" id="alt-covers-strip"></div>
     </div>
 
     <div class="card">
       <div class="card-title">
-        <span>Slaytlar ve Sıra</span>
+        <span>Slaytlar ve Eser Seçkisi</span>
         <small id="slides-count-label" style="color:var(--muted);font-weight:500"></small>
       </div>
       <div id="artworks-list"></div>
@@ -1307,7 +2147,13 @@ def render_studio_html() -> str:
     <div class="card">
       <div class="card-title">
         <span>Açıklama (Caption)</span>
-        <small id="caption-len" style="color:var(--muted);font-weight:500"></small>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="tab-bar">
+            <button class="tab-btn active" id="tab-cap-en" data-lang="en">EN</button>
+            <button class="tab-btn" id="tab-cap-tr" data-lang="tr">TR</button>
+          </div>
+          <small id="caption-len" style="color:var(--muted);font-weight:500"></small>
+        </div>
       </div>
       <div class="caption-box" id="caption-box"></div>
       <ul class="violations" id="violations-list"></ul>
@@ -1344,12 +2190,45 @@ def render_studio_html() -> str:
 (function() {{
   const cfg = JSON.parse(document.getElementById("studio-config").textContent || "{{}}");
   const TOKEN = cfg.token || "";
-  let state = {{ packages: [], activeId: null, slideIdx: 0, filter: "all" }};
+  let state = {{
+    packages: [],
+    topics: [],
+    activeId: null,
+    slideIdx: 0,
+    filter: "all",
+    captionLang: "en",
+    altCovers: []
+  }};
   let inFlight = false;
 
   const PALETTE_SWATCHES = {{
-    light: ["#f6f1e8", "#ded5c8", "#a8803e", "#262420"],
-    dark:  ["#191715", "#2d2823", "#c59b56", "#f2ece1"]
+    warm_ivory:    ["#f6f1e8", "#cec6ba", "#6c665e", "#262420"],
+    gallery_white: ["#fafaf8", "#d6d4ce", "#60605e", "#181818"],
+    charcoal:      ["#1c1916", "#4a443c", "#aca498", "#f4efe6"],
+    ink_black:     ["#0e0e10", "#404046", "#a8a6a0", "#f5f3ee"],
+    deep_burgundy: ["#3a161c", "#8e565c", "#ceb6b2", "#f8f1ea"],
+    midnight_blue: ["#141f30", "#566c8a", "#acb8c8", "#f2f5f8"],
+    muted_olive:   ["#2c3428", "#727c66", "#babeae", "#f4f3eb"],
+    cool_stone:    ["#e4e6e8", "#b0b6be", "#585e66", "#1a1e24"],
+    soft_sand:     ["#ece2d2", "#bcac94", "#685c4e", "#28211a"],
+    light:         ["#f6f1e8", "#ded5c8", "#a8803e", "#262420"],
+    dark:          ["#191715", "#2d2823", "#c59b56", "#f2ece1"]
+  }};
+
+  const COVER_LABELS = {{
+    full_bleed: "Tam Ekran Görsel",
+    editorial_split: "Editoryal Bölünmüş",
+    diptych: "İkili Diptik",
+    curated_collage: "Küratöryel Kolaj",
+    typography_first: "Tipografi Odaklı",
+    horizontal_cover: "Yatay Galeri",
+    artist_feature: "Sanatçı Vurgusu",
+    timeline_cover: "Zaman Çizelgesi",
+    question_cover: "Görsel Soru",
+    minimal_gallery: "Minimal Galeri",
+    hero_triptych: "Üçlü Kapak",
+    single_editorial: "Editoryal Dergi",
+    split_duo: "İkili Bölünmüş"
   }};
 
   function esc(str) {{
@@ -1365,12 +2244,15 @@ def render_studio_html() -> str:
 
   function setActionBusy(busy) {{
     inFlight = busy;
-    ["btn-generate", "btn-new-pkg", "btn-apply-style", "btn-approve", "btn-reject"].forEach(id => {{
+    [
+      "btn-generate", "btn-new-pkg", "btn-apply-style", "btn-approve", "btn-reject",
+      "btn-alt-covers", "btn-regen-cover", "btn-regen-caption", "btn-refresh-topics", "btn-refresh-grid"
+    ].forEach(id => {{
       const el = document.getElementById(id);
       if (el) el.disabled = busy;
     }});
     if (busy) {{
-      document.querySelectorAll("#artworks-list button").forEach(btn => {{ btn.disabled = true; }});
+      document.querySelectorAll("#artworks-list button, #topics-grid button").forEach(btn => {{ btn.disabled = true; }});
     }} else {{
       render();
     }}
@@ -1415,9 +2297,99 @@ def render_studio_html() -> str:
   }}
 
   function renderSwatches(palette) {{
-    const colors = PALETTE_SWATCHES[palette] || PALETTE_SWATCHES.light;
+    const colors = PALETTE_SWATCHES[palette] || PALETTE_SWATCHES.warm_ivory;
     document.getElementById("palette-swatches").innerHTML = colors
       .map(c => `<span class="swatch" style="background:${{c}}"></span>`).join("");
+  }}
+
+  async function loadTopics() {{
+    const cat = document.getElementById("topic-category-filter").value || "";
+    const qs = cat ? `?category=${{encodeURIComponent(cat)}}&limit=40` : "?limit=40";
+    try {{
+      const resp = await fetch(`/api/topics${{qs}}`);
+      const data = await resp.json();
+      state.topics = data.topics || [];
+      document.getElementById("count-topics").textContent = String(state.topics.length);
+      renderTopics();
+    }} catch (err) {{
+      showError((err && err.message) || "Konular yüklenemedi");
+    }}
+  }}
+
+  function renderTopics() {{
+    const grid = document.getElementById("topics-grid");
+    if (!grid) return;
+    grid.innerHTML = state.topics.map(t => {{
+      const verified = t.verification_status === "verified_ready";
+      const verCls = verified ? "mini-badge ok" : "mini-badge";
+      const verTxt = verified ? "Hazır" : "Doğrulama Gerekli";
+      return `<div class="topic-card">
+        <div class="topic-top">
+          <span class="topic-cat">${{esc(t.category)}}</span>
+          <span class="mini-badge ok">${{esc(t.editorial_score)}}/100</span>
+        </div>
+        <div class="topic-title-en">${{esc(t.title_en)}}</div>
+        <div class="topic-title-tr">${{esc(t.title_tr)}}</div>
+        <div class="topic-desc">${{esc(t.description_tr || t.description_en)}}</div>
+        <div class="topic-foot">
+          <span class="${{verCls}}">${{verTxt}} · ${{esc(t.estimated_slides || 6)}} slayt</span>
+          <button class="btn-gold" data-topic-id="${{esc(t.topic_id)}}">Bu Konudan Üret</button>
+        </div>
+      </div>`;
+    }}).join("") || "<small style='color:var(--muted)'>Bu kategoride konu bulunamadı.</small>";
+
+    grid.querySelectorAll("button[data-topic-id]").forEach(btn => {{
+      btn.addEventListener("click", async () => {{
+        if (inFlight) return;
+        const topicId = btn.dataset.topicId;
+        const useGemini = document.getElementById("use-gemini").checked;
+        setActionBusy(true);
+        try {{
+          const res = await apiPost("/api/generate", {{ count: 1, topic_id: topicId, use_gemini: useGemini }});
+          const firstId = res.generated && res.generated.length ? res.generated[0].id : null;
+          state.filter = "all";
+          state.altCovers = [];
+          await refreshStatus(firstId);
+        }} catch (err) {{
+          showError((err && err.message) || "Konudan taslak üretimi başarısız oldu");
+        }} finally {{
+          setActionBusy(false);
+        }}
+      }});
+    }});
+  }}
+
+  function renderAltCovers(pkg) {{
+    const strip = document.getElementById("alt-covers-strip");
+    if (!strip) return;
+    if (!pkg || !state.altCovers.length) {{
+      strip.classList.remove("visible");
+      strip.innerHTML = "";
+      return;
+    }}
+    strip.classList.add("visible");
+    strip.innerHTML = state.altCovers.map(alt => `
+      <div class="alt-cover-card" data-cover="${{esc(alt.cover_template)}}">
+        <img src="${{esc(alt.url)}}" alt="${{esc(alt.cover_template)}}">
+        <span>${{esc(COVER_LABELS[alt.cover_template] || alt.cover_template)}}</span>
+      </div>
+    `).join("");
+    strip.querySelectorAll(".alt-cover-card").forEach(card => {{
+      card.addEventListener("click", async () => {{
+        if (inFlight) return;
+        const fam = card.dataset.cover;
+        setActionBusy(true);
+        try {{
+          await apiPost(`/api/packages/${{pkg.id}}/style`, {{ cover_template: fam }});
+          state.altCovers = [];
+          await refreshStatus(pkg.id);
+        }} catch (err) {{
+          showError((err && err.message) || "Alternatif kapak uygulanamadı");
+        }} finally {{
+          setActionBusy(false);
+        }}
+      }});
+    }});
   }}
 
   function render() {{
@@ -1429,10 +2401,30 @@ def render_studio_html() -> str:
       btn.classList.toggle("active", btn.dataset.filter === state.filter);
     }});
 
+    const shell = document.getElementById("studio-shell");
+    const isTopics = state.filter === "topics";
+    const isGrid = state.filter === "grid";
+    const isAlt = isTopics || isGrid;
+    shell.classList.toggle("alt-view", isAlt);
+    document.getElementById("topics-panel").classList.toggle("active", isTopics);
+    document.getElementById("grid-panel").classList.toggle("active", isGrid);
+    ["col-packages", "col-stage", "col-inspector"].forEach(id => {{
+      document.getElementById(id).style.display = isAlt ? "none" : "";
+    }});
+
+    if (isTopics) {{
+      renderTopics();
+      return;
+    }}
+    if (isGrid) {{
+      document.getElementById("grid-preview-img").src = `/api/grid?t=${{Date.now()}}`;
+      return;
+    }}
+
     const visible = filteredPackages();
     const listEl = document.getElementById("pkg-list");
     listEl.innerHTML = visible.map(p => {{
-      const passed = p.preflight && p.preflight.passed;
+      const passed = p.preflight && p.preflight.passed && (!p.editorial_quality || p.editorial_quality.passed);
       const badgeText = passed ? "GEÇTİ" : "HATA";
       const badgeCls = passed ? "mini-badge ok" : "mini-badge bad";
       const cls = p.id === state.activeId ? "pkg-item active" : "pkg-item";
@@ -1457,6 +2449,7 @@ def render_studio_html() -> str:
       btn.addEventListener("click", () => {{
         state.activeId = btn.dataset.id;
         state.slideIdx = 0;
+        state.altCovers = [];
         render();
       }});
     }});
@@ -1465,13 +2458,15 @@ def render_studio_html() -> str:
     const frame = document.getElementById("phone-frame");
     const thumbs = document.getElementById("thumbs");
     const topBadge = document.getElementById("top-preflight-badge");
+    const edBadge = document.getElementById("editorial-badge");
     if (!pkg) {{
       frame.innerHTML = "<span style='color:#a69c8e;font-size:13px'>Bir taslak seçin veya yeni taslak üretin</span>";
       thumbs.innerHTML = "";
       document.getElementById("slide-counter").textContent = "0 / 0";
       document.getElementById("pkg-title").textContent = "Paket seçilmedi";
-      document.getElementById("preflight-badge").textContent = "Kontrol: -";
+      document.getElementById("preflight-badge").textContent = "Teknik Kontrol: -";
       document.getElementById("preflight-badge").className = "pill";
+      edBadge.style.display = "none";
       topBadge.textContent = "Kontrol: -";
       topBadge.className = "status-badge";
       document.getElementById("slides-count-label").textContent = "";
@@ -1479,7 +2474,8 @@ def render_studio_html() -> str:
       document.getElementById("caption-len").textContent = "";
       document.getElementById("artworks-list").innerHTML = "";
       document.getElementById("violations-list").innerHTML = "";
-      renderSwatches("light");
+      renderAltCovers(null);
+      renderSwatches("warm_ivory");
       return;
     }}
 
@@ -1501,17 +2497,30 @@ def render_studio_html() -> str:
 
     document.getElementById("pkg-title").textContent = `${{pkg.theme_title}} (${{statusLabel(pkg.status)}})`;
     const pf = pkg.preflight || {{ passed: false, errors: [] }};
-    const pfText = pf.passed ? "Kontrol: GEÇTİ" : `Kontrol: HATA (${{(pf.errors || []).length}})`;
+    const pfText = pf.passed ? "Teknik Kontrol: GEÇTİ" : `Teknik Kontrol: HATA (${{(pf.errors || []).length}})`;
     const pfBadge = document.getElementById("preflight-badge");
     pfBadge.textContent = pfText;
     pfBadge.className = "pill " + (pf.passed ? "ok" : "bad");
-    topBadge.textContent = pfText;
-    topBadge.className = "status-badge " + (pf.passed ? "ok" : "bad");
 
-    document.getElementById("cover-template").value = pkg.cover_template || "hero_triptych";
-    const pal = pkg.palette || "light";
+    const eq = pkg.editorial_quality;
+    if (eq && typeof eq.score === "number") {{
+      edBadge.style.display = "inline-block";
+      edBadge.textContent = `Editoryal: ${{eq.score}}/100`;
+      edBadge.className = "pill " + (eq.passed ? "ok" : "bad");
+      topBadge.textContent = `${{pf.passed ? "Teknik GEÇTİ" : "Teknik HATA"}} · Editoryal ${{eq.score}}/100`;
+      topBadge.className = "status-badge " + (pf.passed && eq.passed ? "ok" : "bad");
+    }} else {{
+      edBadge.style.display = "none";
+      topBadge.textContent = pfText;
+      topBadge.className = "status-badge " + (pf.passed ? "ok" : "bad");
+    }}
+
+    document.getElementById("cover-template").value = pkg.cover_template || "full_bleed";
+    const pal = pkg.palette || "warm_ivory";
     document.getElementById("palette-mode").value = pal;
+    document.getElementById("slide-style").value = pkg.slide_style || "auto";
     renderSwatches(pal);
+    renderAltCovers(pkg);
 
     const artworks = pkg.artworks || [];
     document.getElementById("slides-count-label").textContent = `${{artworks.length}} eser`;
@@ -1521,7 +2530,13 @@ def render_studio_html() -> str:
       const miniHtml = slideUrl
         ? `<img class="art-mini" src="${{esc(slideUrl)}}" alt="">`
         : `<div class="art-mini"></div>`;
-      const metaLine = [a.artist, a.year].filter(Boolean).join(" · ");
+      const metaLine = [a.artist, a.year, a.museum].filter(Boolean).join(" · ");
+      const reasonTr = a.inclusion_reason_tr || a.inclusion_reason_en || "";
+      const reasonHtml = reasonTr ? `<div class="art-reason">${{esc(reasonTr)}}</div>` : "";
+      const rightsBadge = a.rights_status ? `<span class="art-tag">${{esc(a.rights_status)}}</span>` : "";
+      const srcUrl = a.source_url || a.artwork_url || "";
+      const srcLink = srcUrl ? `<a class="art-link" href="${{esc(srcUrl)}}" target="_blank" rel="noopener noreferrer">Müze Kaynağı ↗</a>` : "";
+      const badgesHtml = (rightsBadge || srcLink) ? `<div class="art-badges">${{rightsBadge}}${{srcLink}}</div>` : "";
       return `
         <div class="artwork-row">
           <div class="art-left">
@@ -1529,11 +2544,14 @@ def render_studio_html() -> str:
             <div class="art-info">
               <div class="art-title">${{idx + 1}}. ${{esc(a.title)}}</div>
               <div class="art-sub">${{esc(metaLine)}}</div>
+              ${{reasonHtml}}
+              ${{badgesHtml}}
             </div>
           </div>
           <div class="art-actions">
             <button class="icon-btn" data-act="up" data-idx="${{idx}}" ${{idx === 0 ? "disabled" : ""}} title="Yukarı">&#8593;</button>
             <button class="icon-btn" data-act="down" data-idx="${{idx}}" ${{idx === artworks.length - 1 ? "disabled" : ""}} title="Aşağı">&#8595;</button>
+            <button class="icon-btn" data-act="replace" data-aid="${{esc(a.id)}}" title="Değiştir">Değiştir</button>
             <button class="icon-btn del" data-act="remove" data-aid="${{esc(a.id)}}" ${{artworks.length <= 3 ? "disabled" : ""}} title="Çıkar">&#10005;</button>
           </div>
         </div>
@@ -1547,6 +2565,8 @@ def render_studio_html() -> str:
         try {{
           if (act === "remove") {{
             await apiPost(`/api/packages/${{pkg.id}}/slides`, {{ action: "remove", artwork_id: btn.dataset.aid }});
+          }} else if (act === "replace") {{
+            await apiPost(`/api/packages/${{pkg.id}}/slides`, {{ action: "replace", artwork_id: btn.dataset.aid }});
           }} else {{
             const idx = Number(btn.dataset.idx);
             const to = act === "up" ? idx - 1 : idx + 1;
@@ -1561,10 +2581,15 @@ def render_studio_html() -> str:
       }});
     }});
 
-    const cap = pkg.caption || "";
-    document.getElementById("caption-box").textContent = cap;
-    document.getElementById("caption-len").textContent = `${{cap.length}} / 2200 karakter`;
-    document.getElementById("violations-list").innerHTML = (pf.errors || [])
+    document.getElementById("tab-cap-en").classList.toggle("active", state.captionLang === "en");
+    document.getElementById("tab-cap-tr").classList.toggle("active", state.captionLang === "tr");
+    const capEn = pkg.caption || "";
+    const capTr = pkg.caption_tr || "Türkçe önizleme metni henüz üretilmedi. 'Sadece Caption\\'ı Yenile' ile oluşturabilirsiniz.";
+    document.getElementById("caption-box").textContent = state.captionLang === "tr" ? capTr : capEn;
+    document.getElementById("caption-len").textContent = `${{capEn.length}} / 2200 karakter`;
+
+    const allViolations = [...(pf.errors || []), ...((eq && eq.blocking_reasons) || [])];
+    document.getElementById("violations-list").innerHTML = allViolations
       .map(e => `<li>${{esc(e)}}</li>`).join("");
   }}
 
@@ -1597,6 +2622,7 @@ def render_studio_html() -> str:
       const res = await apiPost("/api/generate", {{ count, use_gemini: useGemini }});
       const firstId = res.generated && res.generated.length ? res.generated[0].id : null;
       state.filter = "all";
+      state.altCovers = [];
       await refreshStatus(firstId);
     }} catch (err) {{
       showError((err && err.message) || "Taslak üretimi başarısız oldu");
@@ -1608,14 +2634,25 @@ def render_studio_html() -> str:
   document.querySelectorAll(".rail-btn").forEach(btn => {{
     btn.addEventListener("click", () => {{
       state.filter = btn.dataset.filter || "all";
-      const visible = filteredPackages();
-      if (visible.length && !visible.some(p => p.id === state.activeId)) {{
-        state.activeId = visible[0].id;
-        state.slideIdx = 0;
+      if (state.filter === "topics") {{
+        loadTopics();
+      }} else if (state.filter !== "grid") {{
+        const visible = filteredPackages();
+        if (visible.length && !visible.some(p => p.id === state.activeId)) {{
+          state.activeId = visible[0].id;
+          state.slideIdx = 0;
+        }}
       }}
       render();
     }});
   }});
+  document.getElementById("topic-category-filter").addEventListener("change", () => loadTopics());
+  document.getElementById("btn-refresh-topics").addEventListener("click", () => loadTopics());
+  document.getElementById("btn-refresh-grid").addEventListener("click", () => {{
+    document.getElementById("grid-preview-img").src = `/api/grid?t=${{Date.now()}}`;
+  }});
+  document.getElementById("tab-cap-en").addEventListener("click", () => {{ state.captionLang = "en"; render(); }});
+  document.getElementById("tab-cap-tr").addEventListener("click", () => {{ state.captionLang = "tr"; render(); }});
   document.getElementById("palette-mode").addEventListener("change", e => {{
     renderSwatches(e.target.value);
   }});
@@ -1645,11 +2682,58 @@ def render_studio_html() -> str:
     try {{
       await apiPost(`/api/packages/${{pkg.id}}/style`, {{
         cover_template: document.getElementById("cover-template").value,
-        palette: document.getElementById("palette-mode").value
+        palette: document.getElementById("palette-mode").value,
+        slide_style: document.getElementById("slide-style").value
       }});
+      state.altCovers = [];
       await refreshStatus(pkg.id);
     }} catch (err) {{
       showError((err && err.message) || "Stil güncellenemedi");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }});
+  document.getElementById("btn-alt-covers").addEventListener("click", async () => {{
+    if (inFlight) return;
+    const pkg = activePkg();
+    if (!pkg) return;
+    setActionBusy(true);
+    try {{
+      const res = await apiPost(`/api/packages/${{pkg.id}}/regenerate`, {{ mode: "alt_covers" }});
+      state.altCovers = res.alternatives || [];
+      render();
+    }} catch (err) {{
+      showError((err && err.message) || "Alternatif kapaklar üretilemedi");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }});
+  document.getElementById("btn-regen-cover").addEventListener("click", async () => {{
+    if (inFlight) return;
+    const pkg = activePkg();
+    if (!pkg) return;
+    setActionBusy(true);
+    try {{
+      await apiPost(`/api/packages/${{pkg.id}}/regenerate`, {{ mode: "cover_only" }});
+      state.altCovers = [];
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Kapak yenilenemedi");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }});
+  document.getElementById("btn-regen-caption").addEventListener("click", async () => {{
+    if (inFlight) return;
+    const pkg = activePkg();
+    if (!pkg) return;
+    const useGemini = document.getElementById("use-gemini").checked;
+    setActionBusy(true);
+    try {{
+      await apiPost(`/api/packages/${{pkg.id}}/regenerate`, {{ mode: "caption_only", use_gemini: useGemini }});
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Caption yenilenemedi");
     }} finally {{
       setActionBusy(false);
     }}
@@ -1676,6 +2760,7 @@ def render_studio_html() -> str:
     setActionBusy(true);
     try {{
       const res = await apiPost(`/api/packages/${{pkg.id}}/reject`, {{ use_gemini: useGemini }});
+      state.altCovers = [];
       await refreshStatus(res.replacement ? res.replacement.id : pkg.id);
     }} catch (err) {{
       showError((err && err.message) || "Reddetme başarısız oldu");
@@ -1776,7 +2861,9 @@ def create_studio_server(
             if not self._host_allowed():
                 self._json(403, {"error": "Forbidden: use the local loopback Studio URL."})
                 return
-            path = urlsplit(self.path).path
+            parsed_url = urlsplit(self.path)
+            path = parsed_url.path
+            query = parse_qs(parsed_url.query)
             try:
                 if path in {"/", "/index.html"}:
                     config_tag = (
@@ -1790,6 +2877,25 @@ def create_studio_server(
 
                 if path == "/api/status":
                     self._json(200, service.get_status())
+                    return
+
+                if path == "/api/topics":
+                    category_vals = query.get("category")
+                    category = category_vals[0].strip() if category_vals and category_vals[0].strip() else None
+                    limit_vals = query.get("limit")
+                    limit = 30
+                    if limit_vals and limit_vals[0].strip():
+                        raw_limit = limit_vals[0].strip()
+                        if not raw_limit.isdecimal():
+                            raise StudioError(400, "limit must be a positive integer.")
+                        limit = int(raw_limit)
+                    topics = service.list_topics(category=category, limit=limit)
+                    self._json(200, {"topics": topics, "count": len(topics)})
+                    return
+
+                if path == "/api/grid":
+                    grid_bytes = service.render_grid_preview()
+                    self._send(200, grid_bytes, "image/jpeg")
                     return
 
                 if path == "/api/packages":
@@ -1830,19 +2936,28 @@ def create_studio_server(
                     count = payload.get("count", 1)
                     use_gemini = payload.get("use_gemini", False)
                     theme_title = str(payload.get("theme_title") or "")
-                    cover_template = str(payload.get("cover_template") or "hero_triptych")
-                    palette = str(payload.get("palette") or "light")
+                    raw_topic_id = payload.get("topic_id")
+                    topic_id = str(raw_topic_id).strip() if raw_topic_id is not None and str(raw_topic_id).strip() else None
+                    raw_cover = payload.get("cover_template") or payload.get("cover_family")
+                    cover_template = str(raw_cover) if raw_cover else None
+                    raw_palette = payload.get("palette")
+                    palette = str(raw_palette) if raw_palette else None
+                    slide_style = str(payload.get("slide_style") or "auto")
                     generated = service.generate_drafts(
                         count=count,
                         use_gemini=use_gemini,
                         theme_title=theme_title,
+                        topic_id=topic_id,
                         cover_template=cover_template,  # type: ignore[arg-type]
                         palette=palette,  # type: ignore[arg-type]
+                        slide_style=slide_style,  # type: ignore[arg-type]
                     )
                     self._json(201, {"generated": generated, "count": len(generated)})
                     return
 
-                action_match = re.fullmatch(r"/api/packages/([^/]+)/(approve|reject|slides|style)", path)
+                action_match = re.fullmatch(
+                    r"/api/packages/([^/]+)/(approve|reject|slides|style|regenerate)", path
+                )
                 if action_match:
                     pkg_id = unquote(action_match.group(1))
                     action = action_match.group(2)
@@ -1858,6 +2973,9 @@ def create_studio_server(
                         return
                     if action == "style":
                         self._json(200, service.update_style(pkg_id, payload))
+                        return
+                    if action == "regenerate":
+                        self._json(200, service.regenerate_package(pkg_id, payload))
                         return
 
                 self._json(404, {"error": "Endpoint not found."})

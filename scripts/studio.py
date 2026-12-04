@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import sys
 import webbrowser
@@ -16,8 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.carousel_caption import format_carousel_caption  # noqa: E402
-from src.carousel_copy import build_carousel_copy_bundle  # noqa: E402
+from src.carousel_copy import build_curatorial_caption_bundle  # noqa: E402
+from src.carousel_design import (  # noqa: E402
+    choose_cover_family,
+    choose_palette_for_artworks,
+)
 from src.carousel_preflight import MAX_CAROUSEL_ARTWORKS, MIN_CAROUSEL_ARTWORKS  # noqa: E402
 from src.carousel_studio_server import (  # noqa: E402
     DEFAULT_STUDIO_PORT,
@@ -25,6 +27,13 @@ from src.carousel_studio_server import (  # noqa: E402
     StudioError,
     create_studio_server,
 )
+from src.curatorial_selector import (  # noqa: E402
+    build_inclusion_reasons,
+    parse_year_span,
+    select_artworks_for_topic,
+    suggest_replacement_artwork,
+)
+from src.curatorial_topics import discover_topics, load_topic_pool  # noqa: E402
 from src.feed_content import PreparedFeedContent  # noqa: E402
 from src.feed_queue import APPROVED_APPROVAL_STATUS, PreparedFeedQueue  # noqa: E402
 from src.models import CONFIRMED_RIGHTS_STATUSES, normalize_artwork_id  # noqa: E402
@@ -34,14 +43,6 @@ from src.museum_pool import (  # noqa: E402
     select_balanced_carousel_candidates,
 )
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
-
-_DEFAULT_THEMES = (
-    "Quiet Works from Museum Collections",
-    "Light and Form Across Collections",
-    "Studies in Color and Shadow",
-    "Portraits and Interiors in Daylight",
-    "Landscape Studies in Natural Light",
-)
 
 
 def _load_published_ids(history_path: Path) -> set[str]:
@@ -106,6 +107,10 @@ def _normalize_studio_artwork(raw: dict[str, Any]) -> dict[str, Any]:
         art["museum"] = museum_val
     if not art.get("artwork_url") and art.get("museum_url"):
         art["artwork_url"] = art["museum_url"]
+    if not art.get("source_url"):
+        source_url = art.get("artwork_url") or art.get("museum_url")
+        if source_url:
+            art["source_url"] = str(source_url)
     if art.get("rights_status") in VERIFIED_RIGHTS_STATUSES and art.get("is_public_domain") is None:
         art["is_public_domain"] = True
     return art
@@ -151,6 +156,109 @@ def _load_local_pool_candidates(pool_dir: Path) -> list[dict[str, Any]]:
     return []
 
 
+def _build_local_fallback_topic(
+    selected: list[dict[str, Any]],
+    *,
+    theme_title: str = "",
+) -> dict[str, Any]:
+    """Build a grounded, non-generic topic dict from selected local-pool artworks."""
+    years: list[int] = []
+    for art in selected:
+        span = parse_year_span(art.get("year") or art.get("date") or art.get("creation_date"))
+        if span is not None:
+            years.extend([span[0], span[1]])
+    sources = sorted({str(a.get("source") or "met").strip().lower() for a in selected if a.get("source")}) or ["met"]
+
+    if years:
+        min_y, max_y = min(years), max(years)
+        if min_y == max_y:
+            title_en = theme_title.strip() or f"Paintings Dated to {min_y}"
+            title_tr = f"{min_y} Yilina Tarihlenen Resimler"
+            criteria: dict[str, Any] = {
+                "search_queries": [str(min_y)],
+                "exact_year": min_y,
+                "min_works": MIN_CAROUSEL_ARTWORKS,
+                "target_works": len(selected),
+            }
+            category = "specific_year"
+            desc_en = f"Verified public-domain paintings dated precisely to {min_y}."
+            desc_tr = f"Kesin olarak {min_y} yilina tarihlenen dogrulanmis kamu mali resimler."
+        else:
+            title_en = theme_title.strip() or f"Paintings Created Between {min_y} and {max_y}"
+            title_tr = f"{min_y} ile {max_y} Arasinda Uretilen Resimler"
+            criteria = {
+                "search_queries": [f"{min_y}-{max_y}"],
+                "year_range": [min_y, max_y],
+                "min_works": MIN_CAROUSEL_ARTWORKS,
+                "target_works": len(selected),
+            }
+            category = "date_range_period"
+            desc_en = f"A chronological selection of verified museum paintings made between {min_y} and {max_y}."
+            desc_tr = f"{min_y} ile {max_y} yillari arasinda uretilen dogrulanmis muze resimlerinden kronolojik secki."
+        topic_id = f"local_span_{min_y}_{max_y}"
+        format_type = "C"
+    else:
+        title_en = theme_title.strip() or "Surface and Brushwork in Historic Oil Painting"
+        title_tr = "Tarihi Yagliboya Resimde Yuzey ve Firca Izi"
+        criteria = {
+            "search_queries": ["oil on canvas"],
+            "min_works": MIN_CAROUSEL_ARTWORKS,
+            "target_works": len(selected),
+        }
+        category = "medium_technique"
+        format_type = "A"
+        desc_en = "Close visual studies of brushwork, light, and surface across verified public-domain paintings."
+        desc_tr = "Dogrulanmis kamu mali resimlerde firca izi, isik ve yuzey incelemeleri."
+        topic_id = "local_surface_brushwork"
+
+    breakdown = {
+        "curiosity": 13,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 8,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 14,
+        "completeness": 5,
+    }
+    return {
+        "topic_id": topic_id,
+        "title_en": title_en,
+        "title_tr": title_tr,
+        "category": category,
+        "format_type": format_type,
+        "description_en": desc_en,
+        "description_tr": desc_tr,
+        "selection_criteria": criteria,
+        "potential_sources": sources,
+        "cover_family": "editorial_split",
+        "palette": "warm_ivory",
+        "estimated_slides": len(selected) + 1,
+        "score_breakdown": breakdown,
+        "editorial_score": sum(breakdown.values()),
+        "verification_status": "verified_ready",
+    }
+
+
+def _enrich_selected_artworks(
+    selected: list[dict[str, Any]],
+    topic: dict[str, Any],
+) -> list[dict[str, Any]]:
+    enriched: list[dict[str, Any]] = []
+    for item in selected:
+        art = _normalize_studio_artwork(item)
+        if not art.get("inclusion_reason_en") or not art.get("inclusion_reason_tr"):
+            reason_en, reason_tr = build_inclusion_reasons(
+                art,
+                topic,
+                list(art.get("matched_keywords") or ()),
+            )
+            art.setdefault("inclusion_reason_en", reason_en)
+            art.setdefault("inclusion_reason_tr", reason_tr)
+        enriched.append(art)
+    return enriched
+
+
 def build_studio_draft_generator(
     pool_dir: Path,
     *,
@@ -158,13 +266,15 @@ def build_studio_draft_generator(
     fetcher: Callable[..., dict[str, Any]] = fetch_verified_museum_pool,
     default_count: int = 4,
 ):
-    """Build a Studio draft_generator using local pool/fetcher + balanced selection + copy bundle."""
-    theme_cycle = itertools.cycle(_DEFAULT_THEMES)
+    """Build a V2 Topic-First Studio draft_generator with graceful offline local-pool fallback."""
+    recent_covers: list[str] = []
+    recent_palettes: list[str] = []
 
     def _generator(
         *,
         use_gemini: bool = False,
         theme_title: str = "",
+        topic_id: str | None = None,
         exclude_ids: set[str] | None = None,
     ) -> dict[str, Any]:
         blocked_ids = set(exclude_ids or ())
@@ -200,16 +310,55 @@ def build_studio_draft_generator(
         selection_pool = complete_candidates if len(complete_candidates) >= MIN_CAROUSEL_ARTWORKS else eligible
 
         target = min(max(MIN_CAROUSEL_ARTWORKS, default_count), MAX_CAROUSEL_ARTWORKS)
+        discovered = discover_topics(selection_pool, limit=50)
+
+        chosen_topic: dict[str, Any] | None = None
         selected: list[dict[str, Any]] = []
-        for candidate_count in range(target, MIN_CAROUSEL_ARTWORKS - 1, -1):
-            picked = select_balanced_carousel_candidates(
-                selection_pool,
-                count=candidate_count,
-                published_ids=blocked_ids,
+
+        if topic_id:
+            all_topics = [*discovered, *load_topic_pool()]
+            matched_topic = next(
+                (t for t in all_topics if str(t.get("topic_id") or "").strip().lower() == topic_id.strip().lower()),
+                None,
             )
-            if len(picked) >= MIN_CAROUSEL_ARTWORKS:
-                selected = [dict(item) for item in picked]
-                break
+            if matched_topic is not None:
+                res = select_artworks_for_topic(
+                    matched_topic,
+                    candidates=selection_pool,
+                    fetch_live=False,
+                    excluded_ids=blocked_ids,
+                    min_works=MIN_CAROUSEL_ARTWORKS,
+                    target_works=target,
+                )
+                if res.sufficient:
+                    chosen_topic = dict(matched_topic)
+                    selected = [dict(item) for item in res.selected]
+
+        if not selected:
+            for candidate_topic in discovered:
+                res = select_artworks_for_topic(
+                    candidate_topic,
+                    candidates=selection_pool,
+                    fetch_live=False,
+                    excluded_ids=blocked_ids,
+                    min_works=MIN_CAROUSEL_ARTWORKS,
+                    target_works=target,
+                )
+                if res.sufficient:
+                    chosen_topic = dict(candidate_topic)
+                    selected = [dict(item) for item in res.selected]
+                    break
+
+        if len(selected) < MIN_CAROUSEL_ARTWORKS:
+            for candidate_count in range(target, MIN_CAROUSEL_ARTWORKS - 1, -1):
+                picked = select_balanced_carousel_candidates(
+                    selection_pool,
+                    count=candidate_count,
+                    published_ids=blocked_ids,
+                )
+                if len(picked) >= MIN_CAROUSEL_ARTWORKS:
+                    selected = [dict(item) for item in picked]
+                    break
 
         if len(selected) < MIN_CAROUSEL_ARTWORKS:
             raise StudioError(
@@ -217,21 +366,66 @@ def build_studio_draft_generator(
                 "Not enough eligible high-resolution museum artworks to form a carousel.",
             )
 
-        resolved_theme = theme_title.strip() or next(theme_cycle)
-        bundle = build_carousel_copy_bundle(
-            selected,
-            theme_title=resolved_theme,
+        if chosen_topic is None:
+            chosen_topic = _build_local_fallback_topic(selected, theme_title=theme_title)
+        elif theme_title.strip():
+            chosen_topic = dict(chosen_topic)
+            chosen_topic["title_en"] = theme_title.strip()
+
+        enriched_selected = _enrich_selected_artworks(selected, chosen_topic)
+        copy_result = build_curatorial_caption_bundle(
+            chosen_topic,
+            enriched_selected,
             allow_gemini=use_gemini,
         )
-        caption = format_carousel_caption(bundle, selected)
+        cover_family = choose_cover_family(
+            chosen_topic,
+            enriched_selected,
+            recent_covers=recent_covers,
+        )
+        palette = choose_palette_for_artworks(
+            enriched_selected,
+            recent_palettes=recent_palettes,
+        )
+        recent_covers.append(cover_family)
+        recent_palettes.append(palette)
+
         return {
-            "theme_title": bundle.cover_headline or resolved_theme,
-            "artworks": selected,
-            "copy_bundle": bundle,
-            "caption": caption,
+            "theme_title": copy_result.title_en or chosen_topic.get("title_en") or "Historic Paintings",
+            "title_tr": copy_result.title_tr or chosen_topic.get("title_tr") or "",
+            "topic": chosen_topic,
+            "artworks": enriched_selected,
+            "copy_bundle": copy_result.bundle,
+            "caption": copy_result.caption_en,
+            "caption_tr": copy_result.caption_tr,
+            "cover_template": cover_family,
+            "palette": palette,
         }
 
     return _generator
+
+
+def build_studio_replacement_provider(pool_dir: Path):
+    """Build a Studio single-artwork replacement provider backed by the local pool."""
+
+    def _replace(
+        *,
+        topic: dict[str, Any],
+        current_ids: set[str],
+        excluded_ids: set[str],
+    ) -> dict[str, Any] | None:
+        candidates = _load_local_pool_candidates(pool_dir)
+        suggested = suggest_replacement_artwork(
+            topic,
+            current_ids=current_ids,
+            candidates=candidates,
+            excluded_ids=excluded_ids,
+        )
+        if suggested is None:
+            return None
+        return _normalize_studio_artwork(suggested)
+
+    return _replace
 
 
 def build_studio_on_approve(
@@ -337,6 +531,8 @@ def run(argv: list[str] | None = None) -> int:
         ),
         published_ids_provider=_published_provider,
         on_approve=build_studio_on_approve(args.queue_dir, use_r2=args.r2),
+        replacement_provider=build_studio_replacement_provider(args.pool_dir),
+        local_artworks_provider=lambda: _load_local_pool_candidates(args.pool_dir),
         last_published=_load_last_published(args.history_path),
     )
     try:
