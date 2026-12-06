@@ -10,17 +10,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from src.editorial_memory import normalize_text
 from src.models import NormalizedArtwork
 from src.museum_pool import (
     VERIFIED_RIGHTS_STATUSES,
     _download_verified_image,
+    download_verified_image_with_reason,
     normalize_artist_name,
 )
+
+_DEFAULT_DOWNLOAD_VERIFIED_IMAGE = _download_verified_image
 
 logger = logging.getLogger(__name__)
 
 MIN_HIGH_RES_SHORT_EDGE = 600
+DEFAULT_FALLBACK_COUNT = 3
 
 _APPROXIMATE_DATE_RE = re.compile(
     r"(?:\bca\.?\b|\bc\.?\s*\d|\bcirca\b|\babout\b|\bapprox\.?\b|\bprobably\b|"
@@ -45,6 +51,180 @@ _PUBLIC_DOMAIN_LICENSE_RE = re.compile(
     re.IGNORECASE,
 )
 
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\r?\n+")
+
+_HONORIFIC_PREFIXES: frozenset[str] = frozenset(
+    {
+        "mr",
+        "mrs",
+        "ms",
+        "miss",
+        "madame",
+        "mme",
+        "monsieur",
+        "lady",
+        "lord",
+        "sir",
+        "dr",
+        "prof",
+        "professor",
+        "baron",
+        "baroness",
+        "count",
+        "countess",
+        "duke",
+        "duchess",
+        "prince",
+        "princess",
+        "king",
+        "queen",
+        "general",
+        "captain",
+        "admiral",
+        "colonel",
+    }
+)
+
+_NON_GIVEN_NAME_PREFIXES: frozenset[str] = frozenset(
+    {
+        "the", "a", "an", "in", "on", "of", "at", "by", "for", "from", "with",
+        "near", "under", "over", "during", "after", "before", "into", "through",
+        "across", "amid", "between", "around", "about", "and", "or", "as", "to",
+        "cold", "deep", "early", "late", "mid", "first", "last", "silent", "pale",
+        "quiet", "still", "bleak", "harsh", "mild", "heavy", "light", "fresh",
+        "falling", "white", "blue", "red", "black", "green", "gold", "golden",
+        "silver", "dark", "bright", "clear", "dutch", "french", "english",
+        "japanese", "chinese", "german", "italian", "spanish", "russian", "danish",
+        "american", "turkish", "persian", "ottoman", "ming", "qing", "delft",
+        "greek", "roman", "terracotta", "alabaster", "marble", "wooden", "stone",
+        "iron", "copper", "bronze", "silk", "velvet", "old", "new", "great",
+        "little", "small", "large", "high", "low", "north", "south", "east",
+        "west", "mount", "mt", "saint", "st", "our", "holy", "frozen", "snowy",
+        "icy", "winter", "summer", "spring", "autumn", "fall", "life", "portrait",
+        "view", "study", "sketch", "scene", "interior", "exterior", "landscape",
+        "seascape", "cityscape", "moonlit", "candlelit", "sunlit", "rainy",
+        "imitation", "painted", "glazed",
+    }
+)
+
+_SCENE_OR_OBJECT_FOLLOWERS: frozenset[str] = frozenset(
+    {
+        "landscape", "landscapes", "scene", "scenes", "morning", "evening",
+        "afternoon", "night", "day", "sky", "skies", "sun", "light", "air",
+        "wind", "storm", "frost", "ice", "snow", "canal", "canals", "river",
+        "road", "street", "village", "town", "forest", "woods", "trees", "garden",
+        "park", "field", "meadow", "mountain", "hills", "valley", "view", "views",
+        "horizon", "season", "stillness", "silence", "pastime", "pleasures",
+        "skating", "sport", "sports", "festival", "solstice", "bowl", "vase",
+        "dish", "cup", "jar", "plate", "tile", "tiles", "pot", "teapot", "vessel",
+        "factory", "ware", "glaze", "enamel", "enamels", "gilding", "caddy",
+    }
+)
+
+_PERSON_CONTEXT_RE = re.compile(
+    r"\b(?:portrait\s+of|bust\s+of|head\s+of|likeness\s+of|wife\s+of|husband\s+of|"
+    r"daughter\s+of|son\s+of|widow\s+of|mother\s+of|father\s+of|family\s+of)\b|"
+    r"\(\s*\d{4}\s*[-–—]\s*\d{4}\s*\)",
+    re.IGNORECASE,
+)
+
+_SURNAME_FOLLOW_RE = re.compile(
+    r"^\s*(?:,\s*(?:wife|husband|daughter|son|widow|mother|father|born|died|nee|née)\b|\(\s*\d{4})",
+    re.IGNORECASE,
+)
+
+_COMPANION_REFERENCE_RE = re.compile(
+    r"\b(?:elsewhere\s+in\s+this\s+gallery|also\s+on\s+view(?:\s+in\s+this\s+gallery)?|"
+    r"accompanies\s+a\s+(?:painting|work|piece)\s+of|pendant\s+to|"
+    r"companion\s+(?:piece|painting|work)\s+to|"
+    r"like\s+(?:winter|summer|spring|autumn)\s+and\s+(?:winter|summer|spring|autumn))\b",
+    re.IGNORECASE,
+)
+
+_BIOGRAPHICAL_MENTION_RE = re.compile(
+    r"\b(?:spent\s+(?:his|her|their)\s+career|training\s+was\s+limited\s+to|"
+    r"trained\s+(?:as|in)|worked\s+(?:at|for)\s+the\b[^.]{0,60}\bfactory|"
+    r"for\s+the\s+famous\b[^.]{0,40}\bfactory|painted\s+porcelain\s+for|"
+    r"decorating\s+porcelain|studied\s+under|apprentice(?:d|ship)?\s+(?:as|in|to))\b",
+    re.IGNORECASE,
+)
+
+_OTHER_SEASON_TITLE_RE = re.compile(r"\b(?:autumn|summer|spring)\b", re.IGNORECASE)
+_WINTER_KEYWORDS: frozenset[str] = frozenset({"winter", "snow", "snowy", "ice", "icy", "frost", "frozen"})
+
+_OBJECT_MATERIAL_FAMILIES: dict[str, dict[str, tuple[str, ...]]] = {
+    "porcelain": {
+        "triggers": ("porcelain", "delftware", "kraak"),
+        "core": ("porcelain", "delftware", "delft blue", "kraak", "celadon", "blue and white"),
+        "broad_material": ("ceramic", "ceramics", "stonepaste", "faience", "majolica", "stoneware", "earthenware", "pottery"),
+    },
+    "ceramic": {
+        "triggers": ("ceramic", "ceramics", "pottery", "stoneware", "earthenware", "terracotta"),
+        "core": ("ceramic", "ceramics", "porcelain", "stoneware", "earthenware", "stonepaste", "terracotta", "pottery", "delftware", "faience", "majolica", "celadon"),
+        "broad_material": (),
+    },
+    "carpet_textile": {
+        "triggers": ("carpet", "rug", "tapestry", "textile", "kilim"),
+        "core": ("carpet", "rug", "tapestry", "textile", "kilim", "brocade", "embroidery"),
+        "broad_material": ("woven", "wool", "silk"),
+    },
+    "metalwork": {
+        "triggers": ("bronze", "silverware", "metalwork", "cloisonne", "enamel"),
+        "core": ("bronze", "silverware", "metalwork", "cloisonne", "enamel", "brass", "pewter"),
+        "broad_material": ("metal", "gilt"),
+    },
+    "stone_jade_ivory": {
+        "triggers": ("jade", "ivory", "lacquer", "glassware"),
+        "core": ("jade", "ivory", "lacquer", "glassware"),
+        "broad_material": (),
+    },
+}
+
+_WEAK_OBJECT_CONTEXT_WORDS: frozenset[str] = frozenset(
+    {
+        "dutch", "chinese", "japanese", "french", "italian", "english", "german",
+        "spanish", "persian", "ottoman", "turkish", "european", "american", "indian",
+        "bowl", "vase", "cup", "dish", "plate", "jar", "pot", "table", "interior",
+        "still life", "portrait", "blue", "white", "red", "gold",
+    }
+)
+
+_PAINTING_CLASS_RE = re.compile(r"\b(?:painting|paintings|drawing|drawings|print|prints|watercolor|pastel)\b", re.IGNORECASE)
+_PAINTING_MEDIUM_RE = re.compile(
+    r"\b(?:oil\s+on|olieverf|tempera|acrylic|gouache|watercolor|watercolour|pastel|"
+    r"ink\s+on\s+paper|ink\s+and\s+color|miniatuur\s+op\s+ivoor|canvas|panel|oak|karton)\b",
+    re.IGNORECASE,
+)
+_COMPARATIVE_PAINTING_CUE_RE = re.compile(
+    r"\b(?:still\s+lif(?:e|es)|painting|paintings|painted|tables|interiors|inside\s+\w+\s+paintings)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class TopicEvidence:
+    qualified: bool
+    matched_keywords: tuple[str, ...] = ()
+    supporting_keywords: tuple[str, ...] = ()
+    evidence_sources: tuple[str, ...] = ()
+    match_kind: str = "motif"
+    rejection_reason: str | None = None
+    justification_en: str = ""
+    justification_tr: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "qualified": self.qualified,
+            "matched_keywords": list(self.matched_keywords),
+            "supporting_keywords": list(self.supporting_keywords),
+            "evidence_sources": list(self.evidence_sources),
+            "match_kind": self.match_kind,
+            "rejection_reason": self.rejection_reason,
+            "justification_en": self.justification_en,
+            "justification_tr": self.justification_tr,
+        }
+
 
 @dataclass(frozen=True)
 class SelectionResult:
@@ -55,6 +235,10 @@ class SelectionResult:
     min_works: int = 4
     target_works: int = 6
     notes: tuple[str, ...] = ()
+    fallbacks: tuple[dict[str, Any], ...] = ()
+    replacements: tuple[dict[str, Any], ...] = ()
+    failed_candidates: tuple[dict[str, Any], ...] = ()
+    fallbacks_exhausted: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -65,6 +249,10 @@ class SelectionResult:
             "min_works": self.min_works,
             "target_works": self.target_works,
             "notes": list(self.notes),
+            "fallbacks": [dict(item) for item in self.fallbacks],
+            "replacements": [dict(item) for item in self.replacements],
+            "failed_candidates": [dict(item) for item in self.failed_candidates],
+            "fallbacks_exhausted": self.fallbacks_exhausted,
         }
 
 
@@ -236,19 +424,399 @@ def _metadata_search_blob(item: Mapping[str, Any]) -> str:
     return normalize_text(" ".join(parts))
 
 
-def find_matched_keywords(item: Mapping[str, Any], required_keywords: Sequence[str]) -> list[str]:
-    """Return all required keywords present in the artwork's verified metadata text."""
-    blob = _metadata_search_blob(item)
-    if not blob:
-        return []
-    matched: list[str] = []
-    for kw in required_keywords:
-        norm_kw = normalize_text(kw)
-        if not norm_kw:
+def _keyword_pattern(keyword: str) -> re.Pattern[str] | None:
+    norm_kw = normalize_text(keyword)
+    if not norm_kw:
+        return None
+    parts = [re.escape(part) for part in norm_kw.split()]
+    if not parts:
+        return None
+    body = r"[\s\-]+".join(parts)
+    return re.compile(rf"\b{body}(?:s|es|ed|ing)?\b", re.IGNORECASE)
+
+
+def _strip_html(text: str) -> str:
+    return _HTML_TAG_RE.sub(" ", text or "").strip()
+
+
+def _is_person_name_hit(raw_text: str, start: int, end: int) -> bool:
+    """Return True when a keyword hit in raw text is a person's surname/name rather than a motif."""
+    matched_raw = raw_text[start:end].strip()
+    if not matched_raw or " " in matched_raw:
+        return False
+    if not matched_raw[0].isupper():
+        return False
+
+    after = raw_text[end:]
+    after_word_match = re.match(r"^\s+([A-Za-z]+)", after)
+    if after_word_match and after_word_match.group(1).lower() in _SCENE_OR_OBJECT_FOLLOWERS:
+        return False
+
+    before = raw_text[:start]
+    prev_word_match = re.search(r"([A-Za-z][A-Za-z.'-]*)\s+$", before)
+    if not prev_word_match:
+        return False
+    prev_raw = prev_word_match.group(1)
+    prev_clean = prev_raw.rstrip(".").lower()
+    if prev_clean in _HONORIFIC_PREFIXES:
+        return True
+    if not prev_raw[0].isupper() or prev_clean in _NON_GIVEN_NAME_PREFIXES:
+        return False
+
+    # Look at the local sentence/clause surrounding the match.
+    clause_start = max(before.rfind("."), before.rfind(";"), before.rfind("\n")) + 1
+    clause_end_candidates = [pos for pos in (raw_text.find(".", end), raw_text.find(";", end), raw_text.find("\n", end)) if pos != -1]
+    clause_end = min(clause_end_candidates) if clause_end_candidates else len(raw_text)
+    clause = raw_text[clause_start:clause_end]
+    if _PERSON_CONTEXT_RE.search(clause) or _SURNAME_FOLLOW_RE.search(after):
+        return True
+    return False
+
+
+def _match_keyword_in_raw_text(
+    raw_text: str,
+    keyword: str,
+    *,
+    filter_person_names: bool = True,
+    prose_mode: bool = False,
+) -> tuple[bool, str | None]:
+    """Check whether keyword appears as genuine evidence in raw_text, returning (matched, weak_reason)."""
+    cleaned = _strip_html(raw_text)
+    if not cleaned:
+        return False, None
+    pattern = _keyword_pattern(keyword)
+    if pattern is None:
+        return False, None
+
+    weak_reason: str | None = None
+    segments = _SENTENCE_SPLIT_RE.split(cleaned) if prose_mode else [cleaned]
+    for segment in segments:
+        seg = segment.strip()
+        if not seg:
             continue
-        if re.search(rf"\b{re.escape(norm_kw)}(?:s|es|ed|ing)?\b", blob):
-            matched.append(str(kw))
-    return matched
+        matches = list(pattern.finditer(seg))
+        if not matches:
+            continue
+        if prose_mode and _COMPANION_REFERENCE_RE.search(seg):
+            weak_reason = weak_reason or "companion_reference_only"
+            continue
+        if prose_mode and _BIOGRAPHICAL_MENTION_RE.search(seg):
+            weak_reason = weak_reason or "biographical_mention_only"
+            continue
+        for m in matches:
+            if filter_person_names and _is_person_name_hit(seg, m.start(), m.end()):
+                weak_reason = weak_reason or "weak_name_only_match"
+                continue
+            return True, None
+    return False, weak_reason
+
+
+def _split_structured_and_prose_fields(item: Mapping[str, Any]) -> dict[str, list[str]]:
+    """Separate raw metadata into field-typed text buckets for grounded topic evidence."""
+    title = str(item.get("title") or "").strip()
+    medium_parts = [str(item.get("medium") or "").strip()]
+    class_parts = [
+        str(item.get(k) or "").strip()
+        for k in ("classification", "primary_type", "secondary_type", "department")
+        if str(item.get(k) or "").strip()
+    ]
+    context_parts = [
+        str(item.get(k) or "").strip()
+        for k in ("style_or_period", "culture", "geographic_origin", "cultural_origin", "origin_place", "artist_nationality")
+        if str(item.get(k) or "").strip()
+    ]
+
+    structured_subjects: list[str] = []
+    prose_entries: list[str] = []
+    seen_prose: set[str] = set()
+
+    for list_key in ("tags", "subjects", "keywords"):
+        val = item.get(list_key)
+        entries: list[str] = []
+        if isinstance(val, str) and val.strip():
+            entries = [val.strip()]
+        elif isinstance(val, Sequence):
+            entries = [str(x).strip() for x in val if str(x).strip()]
+        for entry in entries:
+            stripped = _strip_html(entry)
+            if not stripped:
+                continue
+            is_prose = len(stripped.split()) > 8 or ". " in stripped or "<p" in entry.lower()
+            if is_prose:
+                if stripped not in seen_prose:
+                    seen_prose.add(stripped)
+                    prose_entries.append(stripped)
+            else:
+                structured_subjects.append(stripped)
+
+    desc = _strip_html(str(item.get("description") or "").strip())
+    if desc and desc not in seen_prose:
+        # Avoid duplicating prose already extracted from subjects_json
+        if not any(desc == p for p in prose_entries):
+            prose_entries.append(desc)
+
+    return {
+        "title": [title] if title else [],
+        "medium": [p for p in medium_parts if p],
+        "classification": class_parts,
+        "subjects": structured_subjects,
+        "context": context_parts,
+        "description": prose_entries,
+    }
+
+
+def _detect_object_material_family(topic: Mapping[str, Any]) -> tuple[str | None, tuple[str, ...], tuple[str, ...]]:
+    """Detect if topic centers on a physical object/material family and return (family, core_terms, broad_terms)."""
+    title_norm = normalize_text(str(topic.get("title_en") or ""))
+    criteria = topic.get("selection_criteria") or {}
+    queries_norm = normalize_text(" ".join(str(q) for q in (criteria.get("search_queries") or ())))
+    req_kw_norm = [normalize_text(str(k)) for k in (criteria.get("required_keywords") or ()) if normalize_text(str(k))]
+    title_and_queries = f"{title_norm} {queries_norm}".strip()
+
+    # Prefer specific porcelain family before generic ceramic family when porcelain/delftware is named.
+    for family_name in ("porcelain", "ceramic", "carpet_textile", "metalwork", "stone_jade_ivory"):
+        spec = _OBJECT_MATERIAL_FAMILIES[family_name]
+        if any(
+            re.search(rf"\b{re.escape(trig)}(?:s|es)?\b", title_and_queries)
+            for trig in spec["triggers"]
+        ):
+            core_terms = list(spec["core"])
+            broad_terms = list(spec["broad_material"])
+            for kw in req_kw_norm:
+                if kw in core_terms or kw in broad_terms or kw in _WEAK_OBJECT_CONTEXT_WORDS:
+                    continue
+                # Preserve any explicit domain-specific object keyword not in weak context words
+                if kw not in core_terms:
+                    core_terms.append(kw)
+            return family_name, tuple(dict.fromkeys(core_terms)), tuple(dict.fromkeys(broad_terms))
+    return None, (), ()
+
+
+def _topic_supports_comparative_paintings(topic: Mapping[str, Any]) -> bool:
+    """Return True when an object/material topic explicitly aims to compare or include related paintings."""
+    category = str(topic.get("category") or "").strip().lower()
+    format_type = str(topic.get("format_type") or "").strip().upper()
+    criteria = topic.get("selection_criteria") or {}
+    text = " ".join(
+        [
+            str(topic.get("title_en") or ""),
+            str(topic.get("description_en") or ""),
+            " ".join(str(q) for q in (criteria.get("search_queries") or ())),
+        ]
+    )
+    if category in {"comparative_art", "cross_cultural_dialogue"} or format_type == "D":
+        return True
+    return _COMPARATIVE_PAINTING_CUE_RE.search(text) is not None
+
+
+def _evaluate_field_matches(
+    fields: Mapping[str, list[str]],
+    keywords: Sequence[str],
+    *,
+    filter_person_names: bool = True,
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Match keywords across typed metadata fields and collect weak rejection reasons."""
+    hits_by_field: dict[str, list[str]] = {
+        "title": [],
+        "medium": [],
+        "classification": [],
+        "subjects": [],
+        "context": [],
+        "description": [],
+    }
+    weak_reasons: list[str] = []
+
+    for kw in keywords:
+        kw_str = str(kw).strip()
+        if not kw_str:
+            continue
+        for field_name in ("title", "medium", "classification", "subjects", "context", "description"):
+            prose_mode = field_name == "description"
+            field_filter_names = filter_person_names and field_name in {"title", "subjects", "description"}
+            for raw_val in fields.get(field_name, ()):
+                ok, weak = _match_keyword_in_raw_text(
+                    raw_val,
+                    kw_str,
+                    filter_person_names=field_filter_names,
+                    prose_mode=prose_mode,
+                )
+                if ok:
+                    if kw_str not in hits_by_field[field_name]:
+                        hits_by_field[field_name].append(kw_str)
+                    break
+                if weak and weak not in weak_reasons:
+                    weak_reasons.append(weak)
+    return hits_by_field, weak_reasons
+
+
+def evaluate_topic_evidence(
+    item: Mapping[str, Any],
+    topic: Mapping[str, Any],
+) -> TopicEvidence:
+    """Evaluate concrete topic evidence separately from weak keyword or name-only matches."""
+    criteria = topic.get("selection_criteria") or {}
+    req_keywords = [str(k).strip() for k in (criteria.get("required_keywords") or ()) if str(k).strip()]
+    is_artist_topic = bool(criteria.get("artist")) or str(topic.get("category") or "").strip().lower() in {
+        "artist_focus",
+        "artist_biography",
+    }
+    fields = _split_structured_and_prose_fields(item)
+    obj_family, core_terms, broad_terms = _detect_object_material_family(topic)
+
+    if obj_family is not None:
+        all_core = list(core_terms)
+        broad_set = set(broad_terms)
+        supporting_pool = [
+            kw for kw in req_keywords
+            if normalize_text(kw) not in set(all_core) and normalize_text(kw) not in broad_set
+        ]
+
+        core_hits, weak_reasons = _evaluate_field_matches(fields, all_core, filter_person_names=True)
+        broad_hits, _ = _evaluate_field_matches(fields, broad_terms, filter_person_names=True)
+        support_hits, _ = _evaluate_field_matches(fields, supporting_pool, filter_person_names=True)
+
+        medium_text = " ".join(fields["medium"])
+        class_text = " ".join(fields["classification"])
+        has_object_material = bool(core_hits["medium"] or broad_hits["medium"])
+        has_object_class = bool(core_hits["classification"] or broad_hits["classification"])
+        is_physical_object = has_object_material or has_object_class
+        is_painting = (not is_physical_object) and bool(
+            _PAINTING_CLASS_RE.search(class_text) or _PAINTING_MEDIUM_RE.search(medium_text)
+        )
+
+        # Concrete object/material path
+        if is_physical_object:
+            direct_core_material = bool(core_hits["medium"])
+            direct_core_class_or_text = bool(
+                core_hits["classification"]
+                or core_hits["title"]
+                or core_hits["subjects"]
+                or core_hits["description"]
+            )
+            # Broad ceramic family accepts broad ceramic medium/class directly;
+            # specific porcelain family requires concrete porcelain/delftware/blue-and-white evidence
+            # in medium, classification, title, subjects, or depiction.
+            broad_accepted = obj_family != "porcelain" and (bool(broad_hits["medium"]) or bool(broad_hits["classification"]))
+            if direct_core_material or direct_core_class_or_text or broad_accepted:
+                matched_core = list(
+                    dict.fromkeys(
+                        core_hits["medium"]
+                        + core_hits["classification"]
+                        + core_hits["title"]
+                        + core_hits["subjects"]
+                        + core_hits["description"]
+                        + (broad_hits["medium"] + broad_hits["classification"] if broad_accepted else [])
+                    )
+                )
+                sources = tuple(
+                    f for f in ("medium", "classification", "title", "subjects", "description")
+                    if core_hits[f] or (broad_accepted and broad_hits[f])
+                )
+                supporting = list(dict.fromkeys(kw for kws in support_hits.values() for kw in kws))
+                core_label = ", ".join(matched_core[:3])
+                return TopicEvidence(
+                    qualified=True,
+                    matched_keywords=tuple(matched_core),
+                    supporting_keywords=tuple(supporting),
+                    evidence_sources=sources,
+                    match_kind="direct_object",
+                    justification_en=f"Verified object material/classification evidence: {core_label}",
+                    justification_tr=f"Dogrulanmis nesne malzeme/siniflandirma kaniti: {core_label}",
+                )
+
+        # Comparative / cross-cultural painting path: require concrete core evidence in title or structured museum subjects
+        depicted_core = list(dict.fromkeys(core_hits["title"] + core_hits["subjects"]))
+        if is_painting:
+            if not depicted_core:
+                reason = (
+                    "prose_background_only_for_painting"
+                    if core_hits["description"]
+                    else (weak_reasons[0] if weak_reasons else "weak_keyword_only_match")
+                )
+                return TopicEvidence(qualified=False, match_kind="rejected", rejection_reason=reason)
+            if not _topic_supports_comparative_paintings(topic):
+                return TopicEvidence(
+                    qualified=False,
+                    match_kind="rejected",
+                    rejection_reason="object_topic_painting_not_supported",
+                )
+            sources = tuple(f for f in ("title", "subjects") if core_hits[f])
+            supporting = list(dict.fromkeys(kw for kws in support_hits.values() for kw in kws))
+            core_label = ", ".join(depicted_core[:3])
+            src_label = "/".join(sources)
+            return TopicEvidence(
+                qualified=True,
+                matched_keywords=tuple(depicted_core),
+                supporting_keywords=tuple(supporting),
+                evidence_sources=sources,
+                match_kind="comparative_painting",
+                justification_en=f"Comparative painting depicting {core_label} ({src_label}), supporting the cross-cultural topic",
+                justification_tr=f"Karsilastirmali konu kapsaminda {core_label} betimleyen resim ({src_label})",
+            )
+
+        reason = weak_reasons[0] if weak_reasons else "weak_keyword_only_match"
+        return TopicEvidence(qualified=False, match_kind="rejected", rejection_reason=reason)
+
+    # Standard motif / period / geography / atmosphere / artist topics
+    if not req_keywords:
+        return TopicEvidence(qualified=True, match_kind="criteria_only")
+
+    hits_by_field, weak_reasons = _evaluate_field_matches(
+        fields,
+        req_keywords,
+        filter_person_names=not is_artist_topic,
+    )
+
+    # Guard against opposite-season titles matching only a tangential prose mention in winter topics.
+    req_norm_set = {normalize_text(k) for k in req_keywords}
+    is_winter_topic = bool(req_norm_set & _WINTER_KEYWORDS) and req_norm_set.issubset(_WINTER_KEYWORDS)
+    if is_winter_topic:
+        title_text = " ".join(fields["title"])
+        if title_text and _OTHER_SEASON_TITLE_RE.search(title_text) and not hits_by_field["title"]:
+            hits_by_field["description"] = []
+            if "season_title_contradiction" not in weak_reasons:
+                weak_reasons.append("season_title_contradiction")
+
+    matched = list(
+        dict.fromkeys(
+            hits_by_field["title"]
+            + hits_by_field["subjects"]
+            + hits_by_field["medium"]
+            + hits_by_field["classification"]
+            + hits_by_field["context"]
+            + hits_by_field["description"]
+        )
+    )
+    if not matched:
+        reason = weak_reasons[0] if weak_reasons else "motif_keyword_mismatch"
+        return TopicEvidence(qualified=False, match_kind="rejected", rejection_reason=reason)
+
+    sources = tuple(
+        f for f in ("title", "subjects", "medium", "classification", "context", "description")
+        if hits_by_field[f]
+    )
+    return TopicEvidence(
+        qualified=True,
+        matched_keywords=tuple(matched),
+        evidence_sources=sources,
+        match_kind="motif",
+    )
+
+
+def find_matched_keywords(item: Mapping[str, Any], required_keywords: Sequence[str]) -> list[str]:
+    """Return required keywords backed by genuine metadata evidence (excluding surname/companion false positives)."""
+    fields = _split_structured_and_prose_fields(item)
+    hits_by_field, _ = _evaluate_field_matches(fields, required_keywords, filter_person_names=True)
+    return list(
+        dict.fromkeys(
+            hits_by_field["title"]
+            + hits_by_field["subjects"]
+            + hits_by_field["medium"]
+            + hits_by_field["classification"]
+            + hits_by_field["context"]
+            + hits_by_field["description"]
+        )
+    )
 
 
 def _has_valid_image_spec(item: Mapping[str, Any]) -> bool:
@@ -273,6 +841,193 @@ def _has_valid_image_spec(item: Mapping[str, Any]) -> bool:
     return True
 
 
+def _normalize_failure_reason(raw_reason: str | None) -> tuple[str, str]:
+    text = str(raw_reason or "").strip()
+    if not text:
+        return "download_failed", "Image download failed"
+    lowered = text.lower()
+    http_match = re.match(r"^http\s+(\d{3})\b", lowered)
+    if http_match:
+        code = http_match.group(1)
+        return f"http_{code}", f"HTTP {code}"
+    if "invalid_image" in lowered or "corrupt" in lowered or "resolution" in lowered or "aspect_ratio" in lowered:
+        return "invalid_image", text
+    if "missing_image" in lowered:
+        return "missing_image", text
+    if "request_error" in lowered or "timeout" in lowered:
+        return "download_error", text
+    return "download_failed", text
+
+
+def _artwork_audit_summary(item: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "canonical_id": _artwork_id(item),
+        "title": str(item.get("title") or "").strip(),
+        "artist": str(item.get("artist") or item.get("artist_name") or "").strip(),
+        "year": str(item.get("year") or item.get("creation_date") or item.get("date") or "").strip(),
+        "museum": str(item.get("museum") or item.get("museum_name") or item.get("source") or "").strip(),
+        "source": str(item.get("source") or "").strip(),
+        "source_url": str(item.get("source_url") or item.get("artwork_url") or "").strip(),
+        "image_url": str(item.get("image_url") or "").strip(),
+        "license": str(item.get("license") or item.get("image_license") or "").strip(),
+        "rights_status": str(item.get("rights_status") or "").strip(),
+        "library_origin": str(item.get("library_origin") or "").strip() or None,
+    }
+
+
+def _has_eligible_fallback_source(item: Mapping[str, Any]) -> bool:
+    if not is_public_domain_candidate(item):
+        return False
+    if not _has_valid_image_spec(item):
+        return False
+    local_path = item.get("local_path") or item.get("image_path")
+    image_url = str(item.get("image_url") or "").strip()
+    return bool((local_path and Path(str(local_path)).is_file()) or image_url.startswith(("https://", "http://")))
+
+
+def _validate_local_image_file(path: Path) -> tuple[bool, int, int, str | None]:
+    if not path.is_file() or path.stat().st_size < 1024:
+        return False, 0, 0, "invalid_image_too_small"
+    try:
+        with Image.open(path) as im:
+            im.load()
+            w, h = im.size
+        if min(w, h) < MIN_HIGH_RES_SHORT_EDGE:
+            return False, 0, 0, f"invalid_image_resolution_{w}x{h}"
+        ratio = w / max(1, h)
+        if ratio < 0.35 or ratio > 2.85:
+            return False, 0, 0, f"invalid_image_aspect_ratio_{w}x{h}"
+        return True, w, h, None
+    except Exception:
+        return False, 0, 0, "invalid_image"
+
+
+def _find_cached_image_path(canonical_id: str, cache_dirs: Sequence[Path]) -> Path | None:
+    if not canonical_id or not cache_dirs:
+        return None
+    safe_cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", canonical_id)
+    for directory in cache_dirs:
+        if not directory:
+            continue
+        base = Path(directory)
+        for ext in (".jpg", ".jpeg", ".png"):
+            candidate = base / f"{safe_cid}{ext}"
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def _ensure_cached_image_with_reason(
+    item: dict[str, Any],
+    *,
+    cache_dir: Path | None,
+    allow_download: bool,
+    cache_dirs: Sequence[Path] = (),
+    require_valid_local: bool = False,
+) -> tuple[bool, str | None]:
+    """Reuse cached local image when valid; optionally download via official museum URL and report failure reason."""
+    if cache_dir is None and not cache_dirs and not require_valid_local:
+        return True, None
+
+    invalid_local_reason: str | None = None
+    existing = item.get("local_path") or item.get("image_path")
+    if existing and Path(str(existing)).is_file():
+        existing_path = Path(str(existing))
+        if not allow_download and not require_valid_local:
+            item["local_path"] = str(existing_path)
+            return True, None
+        valid, w, h, reason = _validate_local_image_file(existing_path)
+        if valid:
+            item["local_path"] = str(existing_path)
+            item["image_path"] = str(existing_path)
+            item["image_width"] = w
+            item["image_height"] = h
+            item["image_cache_hit"] = True
+            return True, None
+        invalid_local_reason = reason or "invalid_image"
+        image_url = str(item.get("image_url") or "").strip()
+        if not allow_download and not cache_dirs and cache_dir is None:
+            return False, invalid_local_reason
+        if allow_download and not image_url and not cache_dirs and cache_dir is None:
+            return False, invalid_local_reason
+
+    cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", _artwork_id(item))
+    candidate_paths: list[tuple[Path, bool]] = []
+    seen_paths: set[Path] = set()
+    if existing:
+        try:
+            seen_paths.add(Path(str(existing)).resolve())
+        except OSError:
+            pass
+    for extra_dir in cache_dirs:
+        if not extra_dir:
+            continue
+        found = _find_cached_image_path(cid, (Path(extra_dir),))
+        if found is not None:
+            resolved = found.resolve()
+            if resolved not in seen_paths:
+                seen_paths.add(resolved)
+                candidate_paths.append((found, False))
+    dest = (Path(cache_dir) / f"{cid}.jpg") if cache_dir is not None else None
+    if dest is not None and dest.is_file() and dest.stat().st_size > 0:
+        resolved_dest = dest.resolve()
+        if resolved_dest not in seen_paths:
+            seen_paths.add(resolved_dest)
+            candidate_paths.append((dest, True))
+
+    for local_candidate, unlink_if_invalid in candidate_paths:
+        if not allow_download and not require_valid_local:
+            item["local_path"] = str(local_candidate)
+            return True, None
+        valid, w, h, reason = _validate_local_image_file(local_candidate)
+        if valid:
+            item["local_path"] = str(local_candidate)
+            item["image_path"] = str(local_candidate)
+            item["image_width"] = w
+            item["image_height"] = h
+            item["image_cache_hit"] = True
+            return True, None
+        invalid_local_reason = reason or "invalid_image"
+        if unlink_if_invalid and allow_download:
+            local_candidate.unlink(missing_ok=True)
+
+    image_url = str(item.get("image_url") or "").strip()
+    if not allow_download:
+        if require_valid_local:
+            return False, invalid_local_reason or "missing_cached_image"
+        return True, None
+    if not image_url:
+        return False, invalid_local_reason or "missing_image_url"
+    if dest is None:
+        return False, invalid_local_reason or "missing_cache_dir"
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if _download_verified_image is _DEFAULT_DOWNLOAD_VERIFIED_IMAGE:
+        ok, w, h, reason = download_verified_image_with_reason(image_url, dest)
+    else:
+        raw_result = _download_verified_image(image_url, dest)
+        if isinstance(raw_result, tuple) and len(raw_result) == 4:
+            ok, w, h, reason = raw_result
+        else:
+            ok, w, h = raw_result
+            reason = None if ok else "download_failed"
+    if not ok:
+        return False, reason or "download_failed"
+    if dest.is_file():
+        valid, vw, vh, invalid_reason = _validate_local_image_file(dest)
+        if not valid:
+            dest.unlink(missing_ok=True)
+            return False, invalid_reason or "invalid_image"
+        w = w or vw
+        h = h or vh
+    item["local_path"] = str(dest)
+    item["image_path"] = str(dest)
+    item["image_width"] = w
+    item["image_height"] = h
+    item["image_cache_hit"] = False
+    return True, None
+
+
 def _ensure_cached_image(
     item: dict[str, Any],
     *,
@@ -280,38 +1035,20 @@ def _ensure_cached_image(
     allow_download: bool,
 ) -> bool:
     """Reuse cached local image when present; optionally download via museum_pool helper."""
-    if cache_dir is None:
-        return True
-
-    existing = item.get("local_path") or item.get("image_path")
-    if existing and Path(str(existing)).is_file():
-        item["local_path"] = str(Path(str(existing)))
-        return True
-
-    cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", _artwork_id(item))
-    dest = Path(cache_dir) / f"{cid}.jpg"
-    if dest.is_file() and dest.stat().st_size > 0:
-        item["local_path"] = str(dest)
-        return True
-
-    image_url = str(item.get("image_url") or "").strip()
-    if not allow_download or not image_url:
-        return True
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    ok, w, h = _download_verified_image(image_url, dest)
-    if not ok:
-        return False
-    item["local_path"] = str(dest)
-    item["image_width"] = w
-    item["image_height"] = h
-    return True
+    ok, _ = _ensure_cached_image_with_reason(
+        item,
+        cache_dir=cache_dir,
+        allow_download=allow_download,
+    )
+    return ok
 
 
 def build_inclusion_reasons(
     item: Mapping[str, Any],
     topic: Mapping[str, Any],
     matched_keywords: Sequence[str],
+    *,
+    evidence: TopicEvidence | None = None,
 ) -> tuple[str, str]:
     """Generate grounded, non-speculative EN and TR inclusion reasons from verified metadata only."""
     criteria = topic.get("selection_criteria") or {}
@@ -342,7 +1079,10 @@ def build_inclusion_reasons(
         en_parts.append(f"Dated {date_display}")
         tr_parts.append(f"{date_display} tarihli")
 
-    if matched_keywords:
+    if evidence is not None and evidence.justification_en:
+        en_parts.append(evidence.justification_en)
+        tr_parts.append(evidence.justification_tr or evidence.justification_en)
+    elif matched_keywords:
         kw_str = ", ".join(matched_keywords[:3])
         en_parts.append(f"Metadata documents the motif: {kw_str}")
         tr_parts.append(f"Eser kaydinda gecen motifler: {kw_str}")
@@ -359,15 +1099,371 @@ def build_inclusion_reasons(
     return reason_en, reason_tr
 
 
-def _fetch_live_candidates_for_topic(topic: Mapping[str, Any], *, per_query_limit: int = 20) -> list[dict[str, Any]]:
-    """Fetch public-domain candidates via existing museum adapters without duplicating HTTP logic."""
+def _inventory_candidates(
+    path: Path, tokens: list[str], artist: str, limit: int
+) -> list[dict[str, Any]]:
+    import csv
+    import io
+    import json
+    from contextlib import ExitStack
+    from urllib.parse import quote
+    from zipfile import ZipFile
+
+    ranked: list[tuple[int, str, dict[str, Any]]] = []
+    with ExitStack() as stack:
+        if path.suffix.lower() == ".zip":
+            archive = stack.enter_context(ZipFile(path))
+            binary = stack.enter_context(archive.open("COLLECTION-INVENTORY.csv"))
+            stream = stack.enter_context(io.TextIOWrapper(binary, encoding="utf-8-sig", newline=""))
+        else:
+            stream = stack.enter_context(path.open(encoding="utf-8-sig", newline=""))
+        for row in csv.DictReader(stream):
+            if row.get("rights_state") != "verified_open_usable" or row.get("work_copyright_status") != "public_domain":
+                continue
+            if row.get("image_license") not in {"CC0-1.0", "PDM-1.0", "OPEN_ACCESS"}:
+                continue
+            artist_name = row.get("artist_name", "")
+            if artist and not matches_artist_criteria(artist_name, artist):
+                continue
+            title_artist = normalize_text(f"{row['title']} {artist_name}")
+            classification = normalize_text(" ".join(row.get(key, "") for key in (
+                "primary_type", "secondary_type", "artistic_technique_json", "cultural_origin", "collection",
+            )))
+            score = sum(3 if token in title_artist else int(token in classification) for token in tokens)
+            if not score:
+                continue
+
+            museum = row["museum_code"]
+            object_id = quote(row["source_object_id"], safe="")
+            source_urls = {
+                "aic": f"https://www.artic.edu/artworks/{object_id}",
+                "cma": f"https://www.clevelandart.org/art/{quote(row['accession_number'] or object_id, safe='')}",
+                "nga": f"https://www.nga.gov/collection/art-object-page.{object_id}.html",
+            }
+            source_url = source_urls.get(museum)
+            if not source_url or not row.get("image_url"):
+                continue
+            row.update(
+                source={"cma": "cleveland"}.get(museum, museum),
+                source_id=row["source_object_id"],
+                source_url=source_url,
+                year=row["creation_date"],
+                medium=", ".join(json.loads(row["artistic_technique_json"])),
+                license=row["image_license"],
+                is_public_domain=True,
+                rights_status="CONFIRMED_PUBLIC_DOMAIN",
+                library_origin="inventory_csv",
+            )
+            ranked.append((-score, row["canonical_id"], row))
+
+    ranked.sort(key=lambda item: item[:2])
+    return [row for _, _, row in ranked[:limit]]
+
+
+def _normalize_sqlite_artwork_row(
+    row: Mapping[str, Any],
+    *,
+    cache_dirs: Sequence[Path] = (),
+) -> dict[str, Any]:
+    import json
+
+    rec = _to_artwork_dict(dict(row))
+    raw_tech = rec.get("artistic_technique_json")
+    medium = ""
+    if raw_tech:
+        try:
+            parsed_tech = json.loads(str(raw_tech))
+            if isinstance(parsed_tech, list):
+                medium = ", ".join(str(x).strip() for x in parsed_tech if str(x).strip())
+        except Exception:
+            medium = str(raw_tech).strip()
+    raw_subjects = rec.get("subjects_json")
+    subjects: list[str] = []
+    if raw_subjects:
+        try:
+            parsed_subjects = json.loads(str(raw_subjects))
+            if isinstance(parsed_subjects, list):
+                subjects = [str(x).strip() for x in parsed_subjects if str(x).strip()]
+        except Exception:
+            subjects = [str(raw_subjects).strip()] if str(raw_subjects).strip() else []
+
+    cid = _artwork_id(rec)
+    rec.update(
+        id=cid,
+        canonical_id=cid,
+        source=rec.get("museum_code") or rec.get("source") or "",
+        source_id=rec.get("source_object_id") or rec.get("source_id") or "",
+        artist=rec.get("artist_name") or rec.get("artist") or "",
+        artist_name=rec.get("artist_name") or rec.get("artist") or "",
+        museum=rec.get("museum_name") or rec.get("museum") or rec.get("museum_code") or "",
+        museum_name=rec.get("museum_name") or rec.get("museum") or rec.get("museum_code") or "",
+        source_url=rec.get("museum_record_url") or rec.get("source_url") or "",
+        artwork_url=rec.get("museum_record_url") or rec.get("artwork_url") or "",
+        year=rec.get("creation_date") or rec.get("year") or "",
+        date=rec.get("creation_date") or rec.get("date") or "",
+        medium=medium or str(rec.get("medium") or ""),
+        subjects=subjects,
+        description=" ".join(subjects) if subjects else str(rec.get("description") or ""),
+        license=rec.get("image_license") or rec.get("license") or "",
+        is_public_domain=True,
+        rights_status="CONFIRMED_PUBLIC_DOMAIN",
+        quality_score=float(rec.get("curator_score") or rec.get("quality_score") or 70.0),
+        library_origin="sqlite",
+    )
+    if cache_dirs and not rec.get("local_path") and not rec.get("image_path"):
+        cached_path = _find_cached_image_path(cid, cache_dirs)
+        if cached_path is not None:
+            rec["local_path"] = str(cached_path)
+            rec["image_path"] = str(cached_path)
+    return rec
+
+
+def load_archive_publish_ready_artworks(
+    library_db: Path,
+    *,
+    cache_dirs: Sequence[Path] = (),
+    limit: int | None = None,
+) -> list[dict[str, Any]]:
+    """Load rights-verified publish_ready artworks from the local SQLite archive."""
+    import sqlite3
+
+    db_path = Path(library_db)
+    if not db_path.is_file():
+        return []
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+    try:
+        conn.row_factory = sqlite3.Row
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "normalized_artworks" not in tables:
+            return []
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(normalized_artworks)")}
+        tier_guard = "AND archive_tier = 'publish_ready' " if "archive_tier" in cols else ""
+        order_expr = (
+            "COALESCE(curator_score, 0) DESC, canonical_id ASC"
+            if "curator_score" in cols
+            else "canonical_id ASC"
+        )
+        sql = (
+            "SELECT * FROM normalized_artworks "
+            "WHERE rights_state = 'verified_open_usable' "
+            "AND work_copyright_status = 'public_domain' "
+            "AND image_license IN ('CC0-1.0', 'PDM-1.0', 'OPEN_ACCESS') "
+            f"{tier_guard}"
+            f"ORDER BY {order_expr}"
+        )
+        params: list[Any] = []
+        if limit is not None and limit > 0:
+            sql += " LIMIT ?"
+            params.append(int(limit))
+        rows = conn.execute(sql, params).fetchall()
+    finally:
+        conn.close()
+
+    # Build fast lookup map for cache directories to avoid repeated per-row stat calls.
+    cache_index: dict[str, Path] = {}
+    for directory in cache_dirs:
+        if not directory:
+            continue
+        base = Path(directory)
+        if not base.is_dir():
+            continue
+        for entry in base.iterdir():
+            if entry.is_file() and entry.suffix.lower() in {".jpg", ".jpeg", ".png"}:
+                cache_index.setdefault(entry.stem, entry)
+
+    results: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for row in rows:
+        rec = _normalize_sqlite_artwork_row(dict(row))
+        cid = _artwork_id(rec)
+        if not cid or cid in seen_ids:
+            continue
+        seen_ids.add(cid)
+        safe_cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", cid)
+        cached = cache_index.get(safe_cid)
+        if cached is not None:
+            rec["local_path"] = str(cached)
+            rec["image_path"] = str(cached)
+        results.append(rec)
+    return results
+
+
+def load_library_candidates_for_topic(
+    topic: Mapping[str, Any],
+    *,
+    library_db: Path | None = None,
+    library_inventory: Path | None = None,
+    pool_index_path: Path | None = None,
+    limit: int = 80,
+    publish_ready_only: bool = False,
+    include_pool_index: bool = True,
+    cache_dirs: Sequence[Path] = (),
+) -> list[dict[str, Any]]:
+    """Query an explicit inventory export, or the existing SQLite and local pools."""
+    import json
+    import os
+    import sqlite3
+
+    criteria = topic.get("selection_criteria") or {}
+    queries = [str(q).strip() for q in (criteria.get("search_queries") or ()) if str(q).strip()]
+    if criteria.get("artist"):
+        queries.insert(0, str(criteria["artist"]).strip())
+    if not queries:
+        queries = [str(topic.get("title_en") or "").strip()]
+    obj_family, core_terms, broad_terms = _detect_object_material_family(topic)
+    if obj_family is not None and not criteria.get("artist"):
+        core_tokens = [
+            tok.lower()
+            for term in (*core_terms, *broad_terms[:2])
+            for tok in re.findall(r"[a-zA-Z0-9]{3,}", term)
+            if tok.lower() not in {"and", "the", "blue", "white"}
+        ]
+        tokens = list(dict.fromkeys(core_tokens))[:8]
+    else:
+        tokens = [tok.lower() for q in queries[:4] for tok in re.findall(r"[a-zA-Z0-9]{3,}", q)]
+        tokens = list(dict.fromkeys(tokens))[:8]
+    if library_inventory is not None:
+        return _inventory_candidates(library_inventory, tokens, str(criteria.get("artist") or ""), limit)
+
+    results: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    # 1) Optional 10,000-artwork SQLite library (Knowledge Engine V1.4.1 schema or compatible)
+    db_candidates = [
+        library_db,
+        Path(os.environ["ARTFOLIO_ARTWORK_LIBRARY_DB"]) if os.environ.get("ARTFOLIO_ARTWORK_LIBRARY_DB") else None,
+        Path(__file__).resolve().parents[1] / "data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3",
+    ]
+    db_path = next((p for p in db_candidates if p is not None and p.is_file()), None)
+    if db_path is not None and tokens:
+        try:
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+            conn.row_factory = sqlite3.Row
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            target_table = next((name for name in ("normalized_artworks", "artworks") if name in tables), None)
+            if target_table:
+                rows_fetched = []
+                # Prefer FTS5 + BM25 when indexed (20-50x faster & relevance-ranked)
+                if target_table == "normalized_artworks" and "artworks_fts" in tables:
+                    fts_terms = [re.sub(r"[^a-zA-Z0-9]", "", tok) for tok in tokens[:6]]
+                    fts_terms = [t for t in fts_terms if len(t) >= 3]
+                    if fts_terms:
+                        fts_query = " OR ".join(f'"{t}"*' for t in fts_terms)
+                        cols_n = {row[1] for row in conn.execute("PRAGMA table_info(normalized_artworks)")}
+                        order_expr = (
+                            "(bm25(artworks_fts) - COALESCE(n.curator_score, 0) * 0.04)"
+                            if "curator_score" in cols_n
+                            else "bm25(artworks_fts)"
+                        )
+                        tier_guard = (
+                            (
+                                "AND n.archive_tier = 'publish_ready' "
+                                if publish_ready_only
+                                else "AND COALESCE(n.archive_tier, 'research_only') NOT IN ('broken_image', 'low_quality_excluded', 'duplicate_shadow') "
+                            )
+                            if "archive_tier" in cols_n
+                            else ""
+                        )
+                        fts_sql = (
+                            "SELECT n.* FROM artworks_fts f "
+                            "JOIN normalized_artworks n ON n.canonical_id = f.canonical_id "
+                            "WHERE artworks_fts MATCH ? "
+                            "AND n.rights_state = 'verified_open_usable' "
+                            "AND n.work_copyright_status = 'public_domain' "
+                            "AND n.image_license IN ('CC0-1.0', 'PDM-1.0', 'OPEN_ACCESS') "
+                            f"{tier_guard}"
+                            f"ORDER BY {order_expr} LIMIT ?"
+                        )
+                        try:
+                            rows_fetched = list(conn.execute(fts_sql, [fts_query, limit]))
+                        except Exception:
+                            rows_fetched = []
+
+                if not rows_fetched:
+                    cols = {row[1] for row in conn.execute(f"PRAGMA table_info({target_table})")}
+                    text_cols = [c for c in ("title", "artist", "artist_name", "culture", "medium", "description", "style_or_period", "classification", "subjects_json", "movement_style", "cultural_origin", "origin_place") if c in cols]
+                    if text_cols:
+                        where_parts: list[str] = []
+                        params: list[str] = []
+                        for tok in tokens[:5]:
+                            sub = " OR ".join(f"LOWER(COALESCE({c}, '')) LIKE ?" for c in text_cols)
+                            where_parts.append(f"({sub})")
+                            params.extend([f"%{tok}%"] * len(text_cols))
+                        sql = f"SELECT * FROM {target_table} WHERE (" + " OR ".join(where_parts) + ")"
+                        if target_table == "normalized_artworks":
+                            sql += " AND rights_state = 'verified_open_usable'"
+                            sql += " AND work_copyright_status = 'public_domain'"
+                            sql += " AND image_license IN ('CC0-1.0', 'PDM-1.0', 'OPEN_ACCESS')"
+                            if "archive_tier" in cols:
+                                if publish_ready_only:
+                                    sql += " AND archive_tier = 'publish_ready'"
+                                else:
+                                    sql += " AND COALESCE(archive_tier, 'research_only') NOT IN ('broken_image', 'low_quality_excluded', 'duplicate_shadow')"
+                        sql += " ORDER BY (" + " + ".join(f"CASE WHEN {part} THEN 1 ELSE 0 END" for part in where_parts)
+                        sql += ") DESC, canonical_id LIMIT ?" if "canonical_id" in cols else ") DESC LIMIT ?"
+                        params = params + params
+                        params.append(limit)  # type: ignore[arg-type]
+                        rows_fetched = list(conn.execute(sql, params))
+
+                for row in rows_fetched:
+                    if target_table == "normalized_artworks":
+                        rec = _normalize_sqlite_artwork_row(dict(row), cache_dirs=cache_dirs)
+                    else:
+                        rec = _to_artwork_dict(dict(row))
+                        rec["library_origin"] = "sqlite"
+                    cid = _artwork_id(rec)
+                    if cid and cid not in seen_ids:
+                        seen_ids.add(cid)
+                        results.append(rec)
+            conn.close()
+        except Exception as exc:
+            logger.warning("Local SQLite library query skipped (%s): %s", db_path, exc)
+
+    # 2) Local pool_index.json (only rows matching topic query tokens)
+    p_idx = pool_index_path or Path("data/pool/pool_index.json")
+    if include_pool_index and p_idx.is_file() and tokens:
+        try:
+            payload = json.loads(p_idx.read_text(encoding="utf-8"))
+            rows = payload.get("artworks", []) if isinstance(payload, dict) else []
+            for raw in rows:
+                if not isinstance(raw, dict):
+                    continue
+                rec = _to_artwork_dict(raw)
+                artist = normalize_text(str(rec.get("artist_name") or rec.get("artist") or ""))
+                blob = f"{_metadata_search_blob(rec)} {artist}"
+                if not any(tok in blob for tok in tokens):
+                    continue
+                cid = _artwork_id(rec)
+                if cid and cid not in seen_ids:
+                    seen_ids.add(cid)
+                    results.append(rec)
+        except Exception as exc:
+            logger.warning("Local pool_index.json read skipped: %s", exc)
+
+    return results
+
+
+def _fetch_live_candidates_for_topic(
+    topic: Mapping[str, Any],
+    *,
+    per_query_limit: int = 10,
+    deadline_monotonic: float | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch public-domain candidates via existing museum adapters concurrently."""
+    import time
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
     from src.museums import (
         AICAdapter,
         ClevelandAdapter,
         EuropeanaAdapter,
         MetAdapter,
+        MiaAdapter,
         RijksmuseumAdapter,
+        SMKAdapter,
         SmithsonianAdapter,
+        VAMAdapter,
+        WellcomeAdapter,
     )
 
     adapter_map = {
@@ -375,6 +1471,10 @@ def _fetch_live_candidates_for_topic(topic: Mapping[str, Any], *, per_query_limi
         "aic": AICAdapter,
         "cleveland": ClevelandAdapter,
         "rijksmuseum": RijksmuseumAdapter,
+        "smk": SMKAdapter,
+        "mia": MiaAdapter,
+        "vam": VAMAdapter,
+        "wellcome": WellcomeAdapter,
         "smithsonian": SmithsonianAdapter,
         "europeana": EuropeanaAdapter,
     }
@@ -389,10 +1489,8 @@ def _fetch_live_candidates_for_topic(topic: Mapping[str, Any], *, per_query_limi
         else:
             queries = [str(topic.get("title_en") or "painting")]
 
-    sources = list(topic.get("potential_sources") or ("met", "aic", "cleveland"))
-    fetched: list[dict[str, Any]] = []
-    seen_ids: set[str] = set()
-
+    sources = list(topic.get("potential_sources") or ("aic", "cleveland", "met", "rijksmuseum"))
+    tasks: list[tuple[str, Any, str]] = []
     for source_id in sources:
         adapter_cls = adapter_map.get(str(source_id).strip().lower())
         if adapter_cls is None:
@@ -400,18 +1498,52 @@ def _fetch_live_candidates_for_topic(topic: Mapping[str, Any], *, per_query_limi
         adapter = adapter_cls()
         if adapter.unavailable_reason():
             continue
-        for query in queries[:3]:
-            try:
-                items = adapter.fetch_candidates(limit=per_query_limit, query=str(query))
-            except Exception as exc:
-                logger.warning("Adapter %s failed for query %r: %s", source_id, query, exc)
-                continue
-            for aw in items:
-                record = _to_artwork_dict(aw)
-                cid = _artwork_id(record)
-                if cid and cid not in seen_ids:
-                    seen_ids.add(cid)
-                    fetched.append(record)
+        for query in queries[:2]:
+            tasks.append((str(source_id), adapter, str(query)))
+
+    if not tasks:
+        return []
+
+    fetch_deadline = time.monotonic() + 28.0
+    if deadline_monotonic is not None:
+        fetch_deadline = min(fetch_deadline, deadline_monotonic)
+
+    def _run_one(item: tuple[str, Any, str]) -> list[dict[str, Any]]:
+        source_id, adapter, query = item
+        if time.monotonic() >= fetch_deadline:
+            return []
+        try:
+            rows = adapter.fetch_candidates(limit=per_query_limit, query=query)
+            return [_to_artwork_dict(aw) for aw in rows]
+        except Exception as exc:
+            logger.warning("Adapter %s failed for query %r: %s", source_id, query, exc)
+            return []
+
+    fetched: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    max_workers = min(6, len(tasks))
+    pool = ThreadPoolExecutor(max_workers=max_workers)
+    try:
+        pending = {pool.submit(_run_one, task) for task in tasks}
+        while pending:
+            remaining = fetch_deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            done, pending = wait(pending, timeout=min(5.0, remaining), return_when=FIRST_COMPLETED)
+            for fut in done:
+                try:
+                    batch = fut.result(timeout=0)
+                except Exception:
+                    continue
+                for record in batch:
+                    cid = _artwork_id(record)
+                    if cid and cid not in seen_ids:
+                        seen_ids.add(cid)
+                        fetched.append(record)
+            if len(fetched) >= 24:
+                break
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     return fetched
 
@@ -428,7 +1560,6 @@ def _qualify_candidates(
     req_artist = criteria.get("artist")
     req_exact_year = criteria.get("exact_year")
     req_year_range = criteria.get("year_range")
-    req_keywords = list(criteria.get("required_keywords") or ())
     medium_hints = [normalize_text(m) for m in (criteria.get("medium_hints") or ()) if normalize_text(m)]
 
     rejected: Counter[str] = Counter()
@@ -461,12 +1592,13 @@ def _qualify_candidates(
             rejected["year_range_mismatch"] += 1
             continue
 
-        matched_keywords: list[str] = []
-        if req_keywords:
-            matched_keywords = find_matched_keywords(item, req_keywords)
-            if not matched_keywords:
-                rejected["motif_keyword_mismatch"] += 1
-                continue
+        evidence = evaluate_topic_evidence(item, topic)
+        if not evidence.qualified:
+            rejected["motif_keyword_mismatch"] += 1
+            if evidence.rejection_reason and evidence.rejection_reason != "motif_keyword_mismatch":
+                rejected[evidence.rejection_reason] += 1
+            continue
+        matched_keywords = list(evidence.matched_keywords)
 
         if not _has_valid_image_spec(item):
             rejected["image_resolution_or_missing"] += 1
@@ -476,7 +1608,7 @@ def _qualify_candidates(
             rejected["image_download_failed"] += 1
             continue
 
-        reason_en, reason_tr = build_inclusion_reasons(item, topic, matched_keywords)
+        reason_en, reason_tr = build_inclusion_reasons(item, topic, matched_keywords, evidence=evidence)
         enriched = dict(item)
         enriched.setdefault("id", cid)
         enriched.setdefault("artwork_id", cid)
@@ -485,6 +1617,7 @@ def _qualify_candidates(
         if not enriched.get("year"):
             year_val = (
                 enriched.get("date_text")
+                or enriched.get("creation_date_display")
                 or enriched.get("date_display")
                 or enriched.get("date")
                 or enriched.get("year_created")
@@ -496,15 +1629,22 @@ def _qualify_candidates(
                 enriched.get("museum_name") or enriched.get("institution") or enriched.get("source") or ""
             ).strip()
         if not enriched.get("source_url"):
-            enriched["source_url"] = str(enriched.get("object_url") or enriched.get("url") or "").strip()
+            enriched["source_url"] = str(enriched.get("artwork_url") or enriched.get("object_url") or enriched.get("url") or "").strip()
         enriched["canonical_id"] = cid
         enriched["matched_keywords"] = matched_keywords
+        enriched["topic_evidence"] = evidence.to_dict()
         enriched["inclusion_reason_en"] = reason_en
         enriched["inclusion_reason_tr"] = reason_tr
 
-        # Deterministic ranking score (quality + keyword depth + medium hint + resolution)
+        # Deterministic ranking score (quality + keyword depth + concrete evidence tier + medium hint + resolution)
         score = float(enriched.get("quality_score") or 70.0)
         score += min(15.0, len(matched_keywords) * 5.0)
+        if evidence.match_kind == "direct_object":
+            score += 12.0
+        elif evidence.match_kind == "comparative_painting" and "title" in evidence.evidence_sources:
+            score += 8.0
+        elif "title" in evidence.evidence_sources:
+            score += 4.0
         med_blob = normalize_text(str(enriched.get("medium") or ""))
         if medium_hints and any(hint in med_blob for hint in medium_hints):
             score += 4.0
@@ -526,12 +1666,18 @@ def select_artworks_for_topic(
     *,
     candidates: Sequence[Mapping[str, Any] | NormalizedArtwork] | None = None,
     fetch_live: bool = False,
+    download_images: bool = False,
     excluded_ids: set[str] | None = None,
     min_works: int = 4,
     target_works: int = 6,
     cache_dir: Path | None = None,
+    fallback_count: int = DEFAULT_FALLBACK_COUNT,
+    pinned_ids: Sequence[str] | None = None,
+    prefer_cached: bool = False,
+    validate_local_images: bool = False,
+    cache_dirs: Sequence[Path] = (),
 ) -> SelectionResult:
-    """Select verified artworks strictly matching a topic without padding weak filler."""
+    """Select verified artworks strictly matching a topic with pre-selected fallbacks in automatic mode."""
     topic_id = str(topic.get("topic_id") or "untitled_topic").strip()
     criteria = topic.get("selection_criteria") or {}
     effective_min = max(1, int(criteria.get("min_works", min_works)))
@@ -540,6 +1686,8 @@ def select_artworks_for_topic(
         effective_min = max(1, int(min_works))
     if target_works != 6:
         effective_target = max(effective_min, int(target_works))
+    effective_target = max(effective_min, effective_target)
+    effective_fallback_count = max(0, int(fallback_count))
 
     pool: list[Mapping[str, Any] | NormalizedArtwork] = list(candidates or ())
     if fetch_live:
@@ -550,40 +1698,241 @@ def select_artworks_for_topic(
         pool,
         excluded_ids=set(excluded_ids or ()),
         cache_dir=cache_dir,
-        allow_download=fetch_live,
+        allow_download=False,
     )
 
-    # Prefer source/artist diversity when not a single-artist focus
-    is_artist_focus = bool(criteria.get("artist"))
-    selected: list[dict[str, Any]] = []
-    artist_counts: Counter[str] = Counter()
-    source_counts: Counter[str] = Counter()
+    should_download = (fetch_live or download_images) and cache_dir is not None
+    should_validate = should_download or validate_local_images
 
-    # Pass 1: maximize artist diversity (max 1 per artist unless artist_focus)
+    if prefer_cached:
+        ranked_with_cache: list[tuple[int, float, str, dict[str, Any]]] = []
+        for score, item in qualified:
+            ok_local, _ = _ensure_cached_image_with_reason(
+                item,
+                cache_dir=cache_dir,
+                allow_download=False,
+                cache_dirs=cache_dirs,
+                require_valid_local=True,
+            )
+            ranked_with_cache.append((0 if ok_local else 1, -score, _artwork_id(item), item))
+        ranked_with_cache.sort(key=lambda entry: (entry[0], entry[1], entry[2]))
+        qualified = [(-entry[1], entry[3]) for entry in ranked_with_cache]
+
+    # Explicitly pinned/manual selections are never silently replaced with fallbacks.
+    if pinned_ids is not None:
+        ordered_pinned = [str(aid).strip() for aid in pinned_ids if str(aid).strip()]
+        by_id = {_artwork_id(item): item for _, item in qualified}
+        selected: list[dict[str, Any]] = []
+        failed_candidates: list[dict[str, Any]] = []
+        notes: list[str] = []
+        seen_pinned: set[str] = set()
+        for slot_idx, aid in enumerate(ordered_pinned):
+            if aid in seen_pinned:
+                notes.append(f"Duplicate pinned artwork ID: {aid}")
+                continue
+            seen_pinned.add(aid)
+            item = by_id.get(aid)
+            if item is None:
+                failed_candidates.append({
+                    "canonical_id": aid,
+                    "role": "pinned",
+                    "slot_index": slot_idx,
+                    "reason_code": "ineligible_or_missing",
+                    "reason": "Pinned artwork is missing or failed topic/rights eligibility",
+                })
+                continue
+            if should_download:
+                ok, reason = _ensure_cached_image_with_reason(item, cache_dir=cache_dir, allow_download=True)
+                if not ok:
+                    rejected["image_download_failed"] += 1
+                    reason_code, reason_text = _normalize_failure_reason(reason)
+                    failed_candidates.append({
+                        **_artwork_audit_summary(item),
+                        "role": "pinned",
+                        "slot_index": slot_idx,
+                        "reason_code": reason_code,
+                        "reason": reason_text,
+                    })
+                    continue
+            selected.append(item)
+        if failed_candidates:
+            failed_summary = ", ".join(f"{f['canonical_id']} ({f['reason']})" for f in failed_candidates)
+            notes.append(
+                f"Explicitly pinned manual selection cannot be silently replaced; failed artworks: {failed_summary}."
+            )
+        sufficient = not failed_candidates and len(selected) == len(ordered_pinned) and len(selected) >= effective_min
+        return SelectionResult(
+            topic_id=topic_id,
+            sufficient=sufficient,
+            selected=tuple(selected),
+            rejected_counts=dict(rejected),
+            min_works=effective_min,
+            target_works=effective_target,
+            notes=tuple(notes),
+            fallbacks=(),
+            replacements=(),
+            failed_candidates=tuple(failed_candidates),
+            fallbacks_exhausted=False,
+        )
+
+    # Order qualified candidates: prefer artist diversity first (unless single-artist focus)
+    is_artist_focus = bool(criteria.get("artist"))
+    ordered_candidates: list[dict[str, Any]] = []
     deferred: list[dict[str, Any]] = []
+    artist_counts: Counter[str] = Counter()
+    seen_ordered_ids: set[str] = set()
+    seen_ordered_urls: set[str] = set()
+
     for _, item in qualified:
-        if len(selected) >= effective_target:
-            break
+        cid = _artwork_id(item)
+        img_url = str(item.get("image_url") or "").strip()
+        if not cid or cid in seen_ordered_ids or (img_url and img_url in seen_ordered_urls):
+            rejected["excluded_or_duplicate"] += 1
+            continue
+        seen_ordered_ids.add(cid)
+        if img_url:
+            seen_ordered_urls.add(img_url)
         norm_artist = normalize_artist_name(str(item.get("artist_name") or item.get("artist") or ""))
         if not is_artist_focus and artist_counts[norm_artist] >= 1:
             deferred.append(item)
             continue
-        selected.append(item)
+        ordered_candidates.append(item)
         artist_counts[norm_artist] += 1
-        source_counts[str(item.get("source") or "")] += 1
 
-    # Pass 2: fill up to target_works from remaining qualified works (never unverified filler)
-    for item in deferred:
-        if len(selected) >= effective_target:
+    ordered_candidates.extend(deferred)
+
+    # Pre-select primary targets and 2-3 eligible fallback candidates for automatic mode.
+    planned_primary = ordered_candidates[:effective_target]
+    primary_ids = {_artwork_id(item) for item in planned_primary}
+    primary_urls = {str(item.get("image_url") or "").strip() for item in planned_primary if item.get("image_url")}
+    planned_fallbacks: list[dict[str, Any]] = []
+    for cand in ordered_candidates[effective_target:]:
+        if len(planned_fallbacks) >= effective_fallback_count:
             break
-        selected.append(item)
+        cid = _artwork_id(cand)
+        img_url = str(cand.get("image_url") or "").strip()
+        if cid in primary_ids or (img_url and img_url in primary_urls):
+            continue
+        if not _has_eligible_fallback_source(cand):
+            continue
+        planned_fallbacks.append(cand)
+        primary_ids.add(cid)
+        if img_url:
+            primary_urls.add(img_url)
+
+    if not should_validate:
+        sufficient = len(planned_primary) >= effective_min
+        notes: list[str] = []
+        if not sufficient:
+            notes.append(
+                f"Insufficient verified artworks: found {len(planned_primary)}, required at least {effective_min}. No filler added."
+            )
+        return SelectionResult(
+            topic_id=topic_id,
+            sufficient=sufficient,
+            selected=tuple(planned_primary),
+            rejected_counts=dict(rejected),
+            min_works=effective_min,
+            target_works=effective_target,
+            notes=tuple(notes),
+            fallbacks=tuple(planned_fallbacks),
+            replacements=(),
+            failed_candidates=(),
+            fallbacks_exhausted=False,
+        )
+
+    # Active download/validation mode: replace failed/invalid primaries ONLY from pre-selected fallbacks.
+    fallback_queue = list(planned_fallbacks)
+    selected = []
+    replacements: list[dict[str, Any]] = []
+    failed_candidates = []
+    used_ids: set[str] = set()
+    used_urls: set[str] = set()
+    fallbacks_exhausted = False
+
+    for slot_idx, primary_item in enumerate(planned_primary):
+        ok, reason = _ensure_cached_image_with_reason(
+            primary_item,
+            cache_dir=cache_dir,
+            allow_download=should_download,
+            cache_dirs=cache_dirs,
+            require_valid_local=validate_local_images,
+        )
+        if ok:
+            cid = _artwork_id(primary_item)
+            img_url = str(primary_item.get("image_url") or "").strip()
+            used_ids.add(cid)
+            if img_url:
+                used_urls.add(img_url)
+            selected.append(primary_item)
+            continue
+
+        rejected["image_download_failed"] += 1
+        reason_code, reason_text = _normalize_failure_reason(reason)
+        failed_candidates.append({
+            **_artwork_audit_summary(primary_item),
+            "role": "primary",
+            "slot_index": slot_idx,
+            "reason_code": reason_code,
+            "reason": reason_text,
+        })
+
+        replaced = False
+        while fallback_queue:
+            fb_item = fallback_queue.pop(0)
+            fb_id = _artwork_id(fb_item)
+            fb_url = str(fb_item.get("image_url") or "").strip()
+            if fb_id in used_ids or (fb_url and fb_url in used_urls):
+                continue
+            fb_ok, fb_reason = _ensure_cached_image_with_reason(
+                fb_item,
+                cache_dir=cache_dir,
+                allow_download=should_download,
+                cache_dirs=cache_dirs,
+                require_valid_local=validate_local_images,
+            )
+            if fb_ok:
+                replacement_record = {
+                    "slot_index": slot_idx,
+                    "replaced_artwork": _artwork_audit_summary(primary_item),
+                    "selected_artwork": _artwork_audit_summary(fb_item),
+                    "reason_code": reason_code,
+                    "reason": reason_text,
+                }
+                fb_item["fallback_replacement"] = replacement_record
+                used_ids.add(fb_id)
+                if fb_url:
+                    used_urls.add(fb_url)
+                selected.append(fb_item)
+                replacements.append(replacement_record)
+                replaced = True
+                break
+            rejected["image_download_failed"] += 1
+            fb_code, fb_text = _normalize_failure_reason(fb_reason)
+            failed_candidates.append({
+                **_artwork_audit_summary(fb_item),
+                "role": "fallback",
+                "slot_index": slot_idx,
+                "reason_code": fb_code,
+                "reason": fb_text,
+            })
+
+        if not replaced:
+            fallbacks_exhausted = True
 
     sufficient = len(selected) >= effective_min
-    notes: list[str] = []
+    notes = []
     if not sufficient:
-        notes.append(
-            f"Insufficient verified artworks: found {len(selected)}, required at least {effective_min}. No filler added."
-        )
+        if fallbacks_exhausted:
+            failed_list = ", ".join(f"{f['canonical_id']} ({f['reason']})" for f in failed_candidates)
+            notes.append(
+                f"Pre-selected fallback artworks exhausted ({len(planned_fallbacks)} available) for topic '{topic_id}': "
+                f"obtained {len(selected)} of {effective_min} required usable works. Failed: {failed_list}."
+            )
+        else:
+            notes.append(
+                f"Insufficient verified artworks: found {len(selected)}, required at least {effective_min}. No filler added."
+            )
 
     return SelectionResult(
         topic_id=topic_id,
@@ -593,6 +1942,10 @@ def select_artworks_for_topic(
         min_works=effective_min,
         target_works=effective_target,
         notes=tuple(notes),
+        fallbacks=tuple(planned_fallbacks),
+        replacements=tuple(replacements),
+        failed_candidates=tuple(failed_candidates),
+        fallbacks_exhausted=fallbacks_exhausted,
     )
 
 

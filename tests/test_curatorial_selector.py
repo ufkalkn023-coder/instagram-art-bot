@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from zipfile import ZipFile
 
 from src.curatorial_selector import (
+    load_library_candidates_for_topic,
     matches_artist_criteria,
     parse_exact_year,
     select_artworks_for_topic,
@@ -44,6 +47,42 @@ def _artwork(
         "image_height": height,
         "tags": tags or [],
     }
+
+
+def test_local_library_can_find_an_artist_even_when_the_title_does_not_name_them(tmp_path: Path) -> None:
+    pool = tmp_path / "pool_index.json"
+    pool.write_text(json.dumps({"artworks": [
+        _artwork("met_1", artist="Claude Monet"),
+        _artwork("met_2", artist="Mary Cassatt"),
+    ]}))
+    topic = {"selection_criteria": {"artist": "Claude Monet"}}
+    assert {
+        work["canonical_id"]
+        for work in load_library_candidates_for_topic(topic, pool_index_path=pool)
+        if work.get("library_origin") != "sqlite"
+    } == {"met_1"}
+
+
+def test_reads_open_artwork_candidates_directly_from_inventory_zip(tmp_path: Path) -> None:
+    archive = tmp_path / "inventory.zip"
+    columns = (
+        "canonical_id,museum_code,source_object_id,accession_number,title,artist_name,"
+        "creation_date,artistic_technique_json,image_url,rights_state,work_copyright_status,image_license"
+    )
+    rows = [
+        'cma_1,cma,1,1919.876,The Ford,Claude Monet,1880,"[""oil""]",https://example.org/a.jpg,verified_open_usable,public_domain,CC0-1.0',
+        'aic_2,aic,2,,Study,Claude Monet,1880,"[""oil""]",https://example.org/b.jpg,requires_review,public_domain,CC0-1.0',
+    ]
+    with ZipFile(archive, "w") as zipped:
+        zipped.writestr("COLLECTION-INVENTORY.csv", "\n".join([columns, *rows]))
+
+    result = load_library_candidates_for_topic(
+        {"selection_criteria": {"artist": "Claude Monet"}}, library_inventory=archive
+    )
+    work, = result
+    assert work["canonical_id"] == "cma_1"
+    assert work["source_url"] == "https://www.clevelandart.org/art/1919.876"
+    assert work["library_origin"] == "inventory_csv"
 
 
 def test_parse_exact_year_rejects_approximate_dates_and_ranges():
@@ -196,3 +235,190 @@ def test_local_cache_reuse_and_replacement_suggestion(tmp_path: Path):
     assert replacement["canonical_id"] == "met_1"
     assert replacement["inclusion_reason_en"]
     assert replacement["inclusion_reason_tr"]
+
+
+def test_preselects_two_to_three_eligible_fallbacks_with_rights_and_source():
+    topic = {
+        "topic_id": "motif_venice_canals",
+        "title_en": "Venice Canals in Paint",
+        "selection_criteria": {
+            "required_keywords": ["venice"],
+            "min_works": 4,
+            "target_works": 4,
+        },
+    }
+    candidates = [
+        _artwork(f"cma_{i}", title=f"Venice Canal Study {i}", artist=f"Artist {i}", date="1885")
+        for i in range(1, 10)
+    ]
+    # Add an ineligible restricted candidate that must never enter fallbacks
+    candidates.append(
+        _artwork(
+            "aic_restricted",
+            title="Venice Dusk",
+            artist="Artist Restricted",
+            date="1885",
+            is_public_domain=False,
+            rights_status="RESTRICTED",
+        )
+    )
+
+    result = select_artworks_for_topic(topic, candidates=candidates, min_works=4, target_works=4, fallback_count=3)
+    assert result.sufficient is True
+    assert len(result.selected) == 4
+    assert len(result.fallbacks) == 3
+    selected_ids = {item["canonical_id"] for item in result.selected}
+    fallback_ids = {item["canonical_id"] for item in result.fallbacks}
+    assert selected_ids.isdisjoint(fallback_ids)
+    assert "aic_restricted" not in fallback_ids
+    assert all(item["is_public_domain"] is True and item["image_url"].startswith("https://") for item in result.fallbacks)
+
+
+def test_controlled_http_403_replaces_only_from_preselected_fallbacks_and_keeps_uniqueness(tmp_path: Path, monkeypatch):
+    from PIL import Image
+    from src import curatorial_selector
+
+    topic = {
+        "topic_id": "motif_venice_light",
+        "title_en": "Venice Light",
+        "selection_criteria": {
+            "required_keywords": ["venice"],
+            "min_works": 6,
+            "target_works": 6,
+        },
+    }
+    # 11 candidates: 6 primary + 3 pre-selected fallbacks + 2 extra outside fallback pool
+    candidates = [
+        _artwork(
+            f"{'aic' if i in (2, 5) else 'cma'}_{100 + i}",
+            title=f"Venice Study {i}",
+            artist=f"Artist {i}",
+            date=str(1870 + i),
+            source="aic" if i in (2, 5) else "cleveland",
+        )
+        for i in range(1, 12)
+    ]
+
+    # Pre-check which 3 fallbacks are pre-selected
+    planned = select_artworks_for_topic(topic, candidates=candidates, min_works=6, target_works=6, fallback_count=3)
+    planned_fallback_ids = {item["canonical_id"] for item in planned.fallbacks}
+    assert len(planned_fallback_ids) == 3
+
+    def fake_download(url: str, dest: Path):
+        if "aic_102" in url or "aic_105" in url:
+            return False, 0, 0, "HTTP 403"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (900, 1100), (120, 140, 160)).save(dest, format="JPEG", quality=90)
+        return True, 900, 1100, None
+
+    monkeypatch.setattr(curatorial_selector, "_download_verified_image", fake_download)
+
+    result = select_artworks_for_topic(
+        topic,
+        candidates=candidates,
+        min_works=6,
+        target_works=6,
+        cache_dir=tmp_path / "cache",
+        download_images=True,
+        fallback_count=3,
+    )
+    assert result.sufficient is True
+    assert result.fallbacks_exhausted is False
+    assert len(result.selected) == 6
+    final_ids = [item["canonical_id"] for item in result.selected]
+    assert len(set(final_ids)) == 6
+    assert "aic_102" not in final_ids
+    assert "aic_105" not in final_ids
+    assert len(result.replacements) == 2
+    for rep in result.replacements:
+        assert rep["reason"] == "HTTP 403"
+        assert rep["reason_code"] == "http_403"
+        assert rep["replaced_artwork"]["canonical_id"] in {"aic_102", "aic_105"}
+        assert rep["selected_artwork"]["canonical_id"] in planned_fallback_ids
+
+
+def test_exhausted_fallbacks_reports_clear_error_without_exceeding_preselected_pool(tmp_path: Path, monkeypatch):
+    from PIL import Image
+    from src import curatorial_selector
+
+    topic = {
+        "topic_id": "motif_venice_exhausted",
+        "title_en": "Venice Canals",
+        "selection_criteria": {
+            "required_keywords": ["venice"],
+            "min_works": 6,
+            "target_works": 6,
+        },
+    }
+    # 12 candidates: 6 primary + 3 fallbacks + 3 extras that must NOT be used once fallbacks run out
+    candidates = [
+        _artwork(f"aic_{200 + i}", title=f"Venice View {i}", artist=f"Artist {i}", date=str(1870 + i), source="aic")
+        for i in range(1, 13)
+    ]
+
+    failing_ids = {"aic_201", "aic_202", "aic_203", "aic_204"}
+
+    def fake_download(url: str, dest: Path):
+        if any(fid in url for fid in failing_ids):
+            return False, 0, 0, "HTTP 403"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (900, 1100), (110, 130, 150)).save(dest, format="JPEG", quality=90)
+        return True, 900, 1100, None
+
+    monkeypatch.setattr(curatorial_selector, "_download_verified_image", fake_download)
+
+    result = select_artworks_for_topic(
+        topic,
+        candidates=candidates,
+        min_works=6,
+        target_works=6,
+        cache_dir=tmp_path / "cache",
+        download_images=True,
+        fallback_count=3,
+    )
+    assert result.sufficient is False
+    assert result.fallbacks_exhausted is True
+    assert len(result.selected) == 5  # 2 primaries + 3 fallbacks, stopped at fallback boundary
+    assert any("exhausted" in note.lower() for note in result.notes)
+
+
+def test_pinned_selection_is_never_silently_replaced_on_download_error(tmp_path: Path, monkeypatch):
+    from PIL import Image
+    from src import curatorial_selector
+
+    topic = {
+        "topic_id": "motif_venice_pinned",
+        "title_en": "Venice Pinned",
+        "selection_criteria": {
+            "required_keywords": ["venice"],
+            "min_works": 3,
+            "target_works": 3,
+        },
+    }
+    candidates = [
+        _artwork(f"cma_{300 + i}", title=f"Venice Pinned {i}", artist=f"Artist {i}", date=str(1870 + i))
+        for i in range(1, 7)
+    ]
+
+    def fake_download(url: str, dest: Path):
+        if "cma_302" in url:
+            return False, 0, 0, "HTTP 403"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (900, 1100), (100, 120, 140)).save(dest, format="JPEG", quality=90)
+        return True, 900, 1100, None
+
+    monkeypatch.setattr(curatorial_selector, "_download_verified_image", fake_download)
+
+    result = select_artworks_for_topic(
+        topic,
+        candidates=candidates,
+        min_works=3,
+        target_works=3,
+        cache_dir=tmp_path / "cache",
+        download_images=True,
+        pinned_ids=["cma_301", "cma_302", "cma_303"],
+    )
+    assert result.sufficient is False
+    assert result.replacements == ()
+    assert [item["canonical_id"] for item in result.selected] == ["cma_301", "cma_303"]
+    assert any("cannot be silently replaced" in note for note in result.notes)

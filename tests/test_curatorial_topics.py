@@ -205,8 +205,8 @@ def test_curatorial_topic_pool_contract_and_balance():
         category_counts[topic["category"]] += 1
         statuses[topic["verification_status"]] += 1
 
-    # All 14 editorial families must be balanced
-    assert len(category_counts) == 14
+    # Every registered editorial family must be represented.
+    assert set(category_counts) == set(EDITORIAL_FAMILIES)
     assert min(category_counts.values()) >= 6
     # Verified-ready and needs_research must both be represented and separated
     assert statuses["verified_ready"] >= 80
