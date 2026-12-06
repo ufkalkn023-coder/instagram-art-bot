@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import random
 import re
 import unicodedata
@@ -22,6 +23,9 @@ from src.quality_filter import (
     MIN_CAROUSEL_HIGH_RES_SHORT_EDGE,
     meets_strict_high_res_minimum,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def parse_year(date_str: str) -> int | None:
@@ -322,7 +326,11 @@ def ensure_carousel_pool_supply(
                 p = Path(item.get("image_path", ""))
                 if p.is_file() and item.get("rights_status") in VERIFIED_RIGHTS_STATUSES:
                     cached_by_id[item["canonical_id"]] = item
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                "museum_pool_index_unreadable path=%s error=%s; rebuilding from museum APIs",
+                index_path, type(error).__name__,
+            )
             cached_by_id = {}
 
     def _count_eligible(items_by_id: dict[str, dict]) -> int:
@@ -614,7 +622,11 @@ def fetch_verified_museum_pool(
                 p = Path(item.get("image_path", ""))
                 if p.is_file() and item.get("rights_status") in VERIFIED_RIGHTS_STATUSES:
                     cached_by_id[item["canonical_id"]] = item
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                "museum_pool_index_unreadable path=%s error=%s; rebuilding from museum APIs",
+                index_path, type(error).__name__,
+            )
             cached_by_id = {}
 
     if len(cached_by_id) >= target_count:
@@ -628,8 +640,8 @@ def fetch_verified_museum_pool(
         }
 
     adapters = [
-        (adapter, per_query_limit, max_q)
-        for _name, adapter, per_query_limit, max_q in _default_pool_adapter_specs(len(queries))
+        (name, adapter, per_query_limit, max_q)
+        for name, adapter, per_query_limit, max_q in _default_pool_adapter_specs(len(queries))
     ]
     rng = random.Random(20261124)
     artist_counts = Counter(normalize_artist_name(a.get("artist", "")) for a in cached_by_id.values())
@@ -640,12 +652,16 @@ def fetch_verified_museum_pool(
     for q_idx, q in enumerate(queries):
         if len(cached_by_id) + len(pending_candidates) >= int(target_count * 1.40):
             break
-        for adapter, per_query_limit, max_q in adapters:
+        for adapter_name, adapter, per_query_limit, max_q in adapters:
             if q_idx >= max_q:
                 continue
             try:
                 batch = adapter.fetch_candidates(limit=per_query_limit, query=q, rng=rng)
-            except Exception:
+            except Exception as error:
+                logger.warning(
+                    "museum_pool_adapter_failed adapter=%s query=%r error=%s",
+                    adapter_name, q, type(error).__name__,
+                )
                 continue
             for aw in batch:
                 if aw.canonical_id in seen_ids:
@@ -921,8 +937,11 @@ def enrich_pool_metadata(
             for aw in res:
                 if aw.canonical_id == cid or aw.source_id == obj_num:
                     return cid, aw
-        except Exception:
-            pass
+        except Exception as error:
+            logger.warning(
+                "museum_pool_verification_failed canonical_id=%s error=%s",
+                cid, type(error).__name__,
+            )
         return cid, None
 
     updates: dict[str, object] = {}
