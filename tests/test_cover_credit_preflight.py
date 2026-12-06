@@ -21,7 +21,7 @@ def _rijksmuseum_sk_a_3931() -> dict[str, object]:
     """Return raw metadata matching data/pool/pool_index.json for rijksmuseum_SK-A-3931."""
     return {
         "canonical_id": "rijksmuseum_SK-A-3931",
-        "source_key": "rijksmuseum_SK-A-3931",  # gitleaks:allow (museum object number)
+        "source_key": "rijksmuseum_SK-A-3931",
         "source": "rijksmuseum",
         "artist": "François André Vincent (mentioned on object)",
         "title": "Portrait of a Man",
