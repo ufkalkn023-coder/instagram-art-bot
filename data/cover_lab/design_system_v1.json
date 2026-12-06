@@ -1,0 +1,3043 @@
+{
+  "version": "1.0.0",
+  "name": "Artfolio Cover Design System V1",
+  "canvas": {
+    "width": 1080,
+    "height": 1350,
+    "aspect_ratio": "4:5",
+    "format": "PNG",
+    "color_space": "sRGB",
+    "safe_zone_3x4": {
+      "x": 34,
+      "y": 0,
+      "width": 1012,
+      "height": 1350
+    },
+    "safe_zone_1x1_center": {
+      "x": 0,
+      "y": 135,
+      "width": 1080,
+      "height": 1080
+    },
+    "outer_margin_px": 56
+  },
+  "typography_rules": {
+    "language": "English",
+    "zero_em_dashes": true,
+    "forbidden_punctuation": [
+      "—",
+      "–"
+    ],
+    "headline_preferred_words": [
+      2,
+      8
+    ],
+    "headline_max_words": 9,
+    "headline_max_chars": 64,
+    "min_meta_font_px": 17,
+    "min_headline_font_px": 54,
+    "brand_mark_text": "ARTFOLIO",
+    "commercial_license_policy": "All bundled fonts verified SIL OFL 1.1; zero OS-only font dependencies."
+  },
+  "qa_rules": {
+    "apca_min_headline_lc": 55.0,
+    "apca_min_meta_lc": 38.0,
+    "max_dom_overflow_px": 2,
+    "min_luminance_std": 0.045,
+    "max_dhash_similarity_recent": 0.86,
+    "max_auto_repair_attempts": 2,
+    "separate_technical_and_aesthetic_scores": true
+  },
+  "ai_assisted_generation_policy": {
+    "enabled_by_default": false,
+    "requires_explicit_user_approval_for_paid_apis": true,
+    "never_present_ai_images_as_historical_artworks": true,
+    "required_metadata_fields": [
+      "generation_method",
+      "is_ai_generated",
+      "source_provenance"
+    ]
+  },
+  "families": [
+    {
+      "id": "layered_typography",
+      "name": "Layered Typography",
+      "tagline": "Intersecting planes where monumental type weaves behind, through, and over artwork",
+      "editorial_spirit": "Contemporary graphic design studio meets museum poster architecture; directly inspired by prototype_b_layered_type.png.",
+      "pinterest_lineage": "Prototype B dual-plane knockout, split-seam letter bleed, giant glyph aperture masks (Z/D/P), figure-depth layering.",
+      "visual_generation_methods": [
+        "original_artwork",
+        "graphic_led"
+      ],
+      "preferred_moods": [
+        "architectural",
+        "kinetic",
+        "intellectual",
+        "modern",
+        "reflective",
+        "bold"
+      ],
+      "preferred_word_range": [
+        2,
+        5
+      ],
+      "signature_traits": [
+        "Multi-plane z-depth ordering between display type and painting",
+        "Exact-boundary dual-plane ink knockout or foreground subject cutout",
+        "Scale contrast between condensed poster capitals and delicate italic serif connectors"
+      ]
+    },
+    {
+      "id": "cinematic_editorial",
+      "name": "Cinematic Editorial",
+      "tagline": "Auteur cinema poster energy shaped by light, framing, and emotional atmosphere",
+      "editorial_spirit": "Film-poster tension and atmospheric storytelling across daylight, dusk, and chiaroscuro moods, never locked to dark presets.",
+      "pinterest_lineage": "A24 / Criterion poster typography, widescreen letterbox stills, dramatic portrait illumination, sunlit Nordic/Mediterranean stillness.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "cinematic",
+        "dramatic",
+        "luminous",
+        "melancholic",
+        "nostalgic",
+        "intimate"
+      ],
+      "preferred_word_range": [
+        2,
+        7
+      ],
+      "signature_traits": [
+        "Story-driven crop ratios (2.39:1 letterbox, daylight tall frame, or natural shadow pocket)",
+        "Auteur billing-style metadata discipline without noisy gradients",
+        "Supports both sunlit high-key and dramatic chiaroscuro stories"
+      ]
+    },
+    {
+      "id": "color_block",
+      "name": "Color Block",
+      "tagline": "Bold chromatic surfaces and geometric apertures turning artworks into curated specimens",
+      "editorial_spirit": "High-confidence gallery poster design using sweeping saturated color fields and crisp rectangular artwork windows.",
+      "pinterest_lineage": "Dominant Pinterest cluster: vermilion, Klein cobalt, pine green, cadmium ochre, oxblood, and sky-blue fields with surgical insets and horizon curtains.",
+      "visual_generation_methods": [
+        "graphic_led",
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "vivid",
+        "curatorial",
+        "editorial",
+        "warm",
+        "energetic",
+        "contemplative"
+      ],
+      "preferred_word_range": [
+        2,
+        6
+      ],
+      "signature_traits": [
+        "55-75% active chromatic negative space",
+        "Surgical rectangular artwork aperture or sweeping bottom color curtain",
+        "Zero muddy photo overlays with razor-sharp edge separation"
+      ]
+    },
+    {
+      "id": "quiet_editorial",
+      "name": "Quiet Editorial",
+      "tagline": "Independent art book and museum monograph restraint on tactile paper",
+      "editorial_spirit": "Deliberate stillness, fine cotton-paper margins, refined literary serif pairings, and museum plate dignity.",
+      "pinterest_lineage": "Monograph plates, Cool Jazz framed cream cards, Swiss offset book jackets, Frieze / Apartamento calm pacing.",
+      "visual_generation_methods": [
+        "original_artwork",
+        "graphic_led"
+      ],
+      "preferred_moods": [
+        "quiet",
+        "stillness",
+        "intimate",
+        "scholarly",
+        "melancholic",
+        "poetic"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "Generous archival cotton-paper margins and balanced asymmetry",
+        "Restrained literary serifs paired with micro catalogue typography",
+        "Ideal for subtle, contemplative paintings that resist loud graphics"
+      ]
+    },
+    {
+      "id": "fragment_detail",
+      "name": "Fragment & Detail",
+      "tagline": "Curatorial intrigue built from eyes, hands, brushwork, folds, and light fragments",
+      "editorial_spirit": "Withholds the whole painting on Slide 1 to reward close looking and trigger immediate swipe curiosity.",
+      "pinterest_lineage": "Extreme Renaissance eye close-ups, narrow horizontal gaze slits, prototype_c multi-scale collages, 3-strip vertical specimens.",
+      "visual_generation_methods": [
+        "original_artwork",
+        "graphic_led"
+      ],
+      "preferred_moods": [
+        "mysterious",
+        "intimate",
+        "forensic",
+        "sensual",
+        "observational",
+        "psychological"
+      ],
+      "preferred_word_range": [
+        2,
+        6
+      ],
+      "signature_traits": [
+        "Resolution-guarded safe zoom (never upscales blurry details)",
+        "Isolates gaze, hand gesture, fabric texture, or light edge",
+        "Multi-fragment or narrow-slit visual mystery"
+      ]
+    },
+    {
+      "id": "bold_statement",
+      "name": "Bold Statement",
+      "tagline": "Monumental exhibition typography and graphic interventions that command the feed",
+      "editorial_spirit": "Contemporary museum poster impact with concise, unforgettable verbal hooks and fearless visual tension.",
+      "pinterest_lineage": "Stacked grotesque poster walls (BANG BANG, Nice, SELF, 1970, LYNCH), electric gaze-bar portrait interventions, Swiss diagonal posters.",
+      "visual_generation_methods": [
+        "graphic_led",
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "provocative",
+        "urgent",
+        "bold",
+        "rebellious",
+        "modern",
+        "critical"
+      ],
+      "preferred_word_range": [
+        2,
+        5
+      ],
+      "signature_traits": [
+        "High-impact condensed or heavy grotesque headlines",
+        "Electric accent bands or surgical typographic cutouts",
+        "Instant 180px mobile thumbnail legibility"
+      ]
+    },
+    {
+      "id": "conceptual_editorial",
+      "name": "Conceptual Editorial",
+      "tagline": "Visual metaphors, architectural apertures, and optical diagrams that interpret the thesis",
+      "editorial_spirit": "Instead of merely showing a painting, visually dramatizes the central question through form, light, and symbolic framing.",
+      "pinterest_lineage": "Architectural silhouettes, dual monochrome/color thesis splits, geometric color-theory plates, museum annotation callouts.",
+      "visual_generation_methods": [
+        "conceptual",
+        "graphic_led"
+      ],
+      "preferred_moods": [
+        "conceptual",
+        "philosophical",
+        "analytical",
+        "poetic",
+        "symbolic",
+        "minimal"
+      ],
+      "preferred_word_range": [
+        2,
+        7
+      ],
+      "signature_traits": [
+        "Custom generative SVG visual metaphors (oculus, prism, shadow plane, arch)",
+        "Artwork functions as curatorial evidence inside a conceptual frame",
+        "Ideal for thematic essays on silence, color meaning, light, beauty, or solitude"
+      ]
+    },
+    {
+      "id": "experimental_graphic",
+      "name": "Experimental Graphic Design",
+      "tagline": "Tactile print processes, risograph inks, halftone optics, and avant-garde compositions",
+      "editorial_spirit": "Breaks predictable Instagram expectations with printmaking materiality, optical screens, and rhythmic typographic structure.",
+      "pinterest_lineage": "Woven eye halftone screens, duotone risograph posters, frosted peripheral blur vignettes, shifted architectural slices.",
+      "visual_generation_methods": [
+        "graphic_led",
+        "conceptual",
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "experimental",
+        "avant_garde",
+        "tactile",
+        "psychological",
+        "kinetic",
+        "uncanny"
+      ],
+      "preferred_word_range": [
+        2,
+        5
+      ],
+      "signature_traits": [
+        "Authentic Pillow/NumPy risograph, halftone, or optical screen transforms",
+        "Controlled chromatic tension without distorting artwork illegibly",
+        "Distinctive contemporary print-studio aura"
+      ]
+    },
+    {
+      "id": "archival_spine",
+      "name": "Archival Spine & Specimen",
+      "tagline": "Criterion book spines, exhibition passes, and museum contact-sheet grids",
+      "editorial_spirit": "Treats every Artfolio story like a collectible print issue, retrospective screening, or museum archival dossier.",
+      "pinterest_lineage": "Vertical 90-degree cinema spines (Dogville, Barry Lyndon, Persona, 2001), arched specimen diptychs, 3x3 archival contact sheets, gallery pass cards.",
+      "visual_generation_methods": [
+        "graphic_led",
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "archival",
+        "scholarly",
+        "curatorial",
+        "cinematic",
+        "structured",
+        "timeless"
+      ],
+      "preferred_word_range": [
+        2,
+        6
+      ],
+      "signature_traits": [
+        "Monumental 90-degree rotated spine titles or structured archival specimen grids",
+        "Monospace museum accession indices paired with classical artwork plates",
+        "Strong collectible series recognition across an Instagram profile grid"
+      ]
+    }
+  ],
+  "compositions": [
+    {
+      "id": "lt_dual_knockout_bridge",
+      "family_id": "layered_typography",
+      "name": "Dual-Plane Knockout Bridge",
+      "layout_engine": "lt_dual_knockout_bridge",
+      "description": "Direct evolution of prototype_b_layered_type.png: monumental top word behind floating artwork, italic accent connector in left negative column, and exact-box chalk-white knockout bottom word bridging artwork and paper.",
+      "generation_method": "original_artwork",
+      "crop_mode": "balanced_plate",
+      "layering_mode": "dual_plane_knockout",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.42,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "architectural",
+        "reflective",
+        "modern",
+        "luminous",
+        "bold"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "bone_cobalt",
+        "newsprint_ink",
+        "gallery_chalk",
+        "cool_plaster"
+      ],
+      "default_typography_ids": [
+        "condensed_bodoni_bridge",
+        "oswald_playfair_seam"
+      ]
+    },
+    {
+      "id": "lt_subject_depth_sandwich",
+      "family_id": "layered_typography",
+      "name": "Subject Foreground Depth Sandwich",
+      "layout_engine": "lt_subject_depth_sandwich",
+      "description": "True figure-background separation: Pillow saliency/edge segmentation lifts the primary figure above giant display letters so the headline physically passes behind the subject while a foreground subtitle locks the plane.",
+      "generation_method": "original_artwork",
+      "crop_mode": "portrait_focus",
+      "layering_mode": "subject_depth_sandwich",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "editorial_footnote_block"
+      ],
+      "negative_space_ratio": 0.25,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        4
+      ],
+      "emotional_affinities": [
+        "dramatic",
+        "psychological",
+        "bold",
+        "intimate",
+        "cinematic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "obsidian_matte",
+        "bone_cobalt",
+        "prussian_night",
+        "parchment_umber"
+      ],
+      "default_typography_ids": [
+        "anton_instrument_poster",
+        "condensed_bodoni_bridge",
+        "barlow_extra_kinetic"
+      ]
+    },
+    {
+      "id": "lt_split_seam_bleed",
+      "family_id": "layered_typography",
+      "name": "Vertical Split Seam Bleed",
+      "layout_engine": "lt_split_seam_bleed",
+      "description": "Pinterest Slice 4 NEW ART FEST lineage: vertical 54/46 split pairing a moody painting on the left with a vibrant chromatic block on the right while giant condensed display lines bleed across the seam in dual-tone knockout.",
+      "generation_method": "graphic_led",
+      "crop_mode": "vertical_half",
+      "layering_mode": "seam_split_bleed",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "registration_crosshairs",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.45,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "energetic",
+        "modern",
+        "editorial",
+        "bold",
+        "warm"
+      ],
+      "brand_placement": "top_right",
+      "default_palette_ids": [
+        "raw_ochre_ink",
+        "vermilion_chalk",
+        "klein_cobalt",
+        "cadmium_ochre"
+      ],
+      "default_typography_ids": [
+        "oswald_playfair_seam",
+        "anton_instrument_poster",
+        "condensed_bodoni_bridge"
+      ]
+    },
+    {
+      "id": "lt_glyph_aperture_mask",
+      "family_id": "layered_typography",
+      "name": "Monumental Glyph Aperture Mask",
+      "layout_engine": "lt_glyph_aperture_mask",
+      "description": "Pinterest Slice 5 Z/D lineage: a monumental SVG initial glyph acts as a crisp aperture window revealing the painting inside its sculptural strokes, paired with balanced editorial title & archival credit.",
+      "generation_method": "graphic_led",
+      "crop_mode": "focal_center",
+      "layering_mode": "glyph_aperture_mask",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "accession_index"
+      ],
+      "negative_space_ratio": 0.55,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "conceptual",
+        "modern",
+        "architectural",
+        "playful",
+        "bold"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "bone_cobalt",
+        "obsidian_matte",
+        "newsprint_ink"
+      ],
+      "default_typography_ids": [
+        "syne_grotesk_avantgarde",
+        "archivo_space_mono",
+        "condensed_bodoni_bridge"
+      ]
+    },
+    {
+      "id": "ce_widescreen_letterbox",
+      "family_id": "cinematic_editorial",
+      "name": "Widescreen 2.39:1 Letterbox Still",
+      "layout_engine": "ce_widescreen_letterbox",
+      "description": "Cinema-scope horizontal artwork still suspended inside a vast moody or warm editorial field, paired with restrained auteur billing typography and wide-tracked serif title.",
+      "generation_method": "original_artwork",
+      "crop_mode": "widescreen_239",
+      "layering_mode": "clean_plane",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "editorial_footnote_block"
+      ],
+      "negative_space_ratio": 0.58,
+      "preferred_aspect": "landscape",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "melancholic",
+        "nostalgic",
+        "reflective",
+        "stillness"
+      ],
+      "brand_placement": "top_center",
+      "default_palette_ids": [
+        "obsidian_matte",
+        "prussian_night",
+        "espresso_linen",
+        "bone_cobalt"
+      ],
+      "default_typography_ids": [
+        "instrument_space_mono",
+        "cormorant_ibm_mono",
+        "playfair_source_sans"
+      ]
+    },
+    {
+      "id": "ce_daylight_poster",
+      "family_id": "cinematic_editorial",
+      "name": "Sunlit Daylight Cinema Poster",
+      "layout_engine": "ce_daylight_poster",
+      "description": "Bright, sunlit European art-house poster composition: tall airy painting plate inside warm ivory or pale sky frame with luminous tall serif title anchored cleanly in negative air.",
+      "generation_method": "original_artwork",
+      "crop_mode": "tall_editorial",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.36,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "luminous",
+        "warm",
+        "poetic",
+        "nostalgic",
+        "stillness"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "parchment_umber",
+        "cerulean_sky",
+        "cotton_oxblood",
+        "blush_archival"
+      ],
+      "default_typography_ids": [
+        "instrument_space_mono",
+        "playfair_source_sans",
+        "bodoni_inter_classic"
+      ]
+    },
+    {
+      "id": "ce_chiaroscuro_stage",
+      "family_id": "cinematic_editorial",
+      "name": "Chiaroscuro Natural Shadow Stage",
+      "layout_engine": "ce_chiaroscuro_stage",
+      "description": "Analyzes the painting's darkest calm quadrant via luminance mapping and nests refined luminous serif type directly into natural shadow space without cheap black gradient banners.",
+      "generation_method": "original_artwork",
+      "crop_mode": "full_bleed_smart",
+      "layering_mode": "clean_plane",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line",
+        "corner_crop_ticks"
+      ],
+      "negative_space_ratio": 0.28,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "dramatic",
+        "chiaroscuro",
+        "mysterious",
+        "intimate",
+        "cinematic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "obsidian_matte",
+        "espresso_linen",
+        "crimson_velvet",
+        "prussian_night"
+      ],
+      "default_typography_ids": [
+        "cormorant_ibm_mono",
+        "instrument_italic_whisper",
+        "playfair_source_sans"
+      ]
+    },
+    {
+      "id": "ce_vertical_credits_strip",
+      "family_id": "cinematic_editorial",
+      "name": "Auteur Frame & Billing Strip",
+      "layout_engine": "ce_vertical_credits_strip",
+      "description": "Atmospheric upper 74% cinema frame bordered by crisp archival margin and a disciplined museum-cinema billing footer separating title, curatorial subtitle, and provenance.",
+      "generation_method": "original_artwork",
+      "crop_mode": "upper_stage",
+      "layering_mode": "clean_plane",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "editorial_footnote_block"
+      ],
+      "negative_space_ratio": 0.32,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "dramatic",
+        "timeless",
+        "nostalgic",
+        "melancholic"
+      ],
+      "brand_placement": "bottom_right",
+      "default_palette_ids": [
+        "prussian_night",
+        "pine_forest",
+        "slate_blue_paper",
+        "warm_umber_gold"
+      ],
+      "default_typography_ids": [
+        "bebas_cormorant_cinema",
+        "instrument_space_mono",
+        "playfair_source_sans"
+      ]
+    },
+    {
+      "id": "cb_vermilion_aperture",
+      "family_id": "color_block",
+      "name": "Chromatic Field & Asymmetric Aperture",
+      "layout_engine": "cb_vermilion_aperture",
+      "description": "Sweeping saturated color field (vermilion, cobalt, pine, ochre, or terracotta) holding an offset surgical artwork window upper-right and poised high-contrast serif headline lower-left.",
+      "generation_method": "graphic_led",
+      "crop_mode": "focal_window",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.64,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "vivid",
+        "curatorial",
+        "editorial",
+        "warm",
+        "energetic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "vermilion_chalk",
+        "klein_cobalt",
+        "pine_forest",
+        "terracotta_bone",
+        "cadmium_ochre"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic",
+        "playfair_source_sans",
+        "fraunces_space_grotesk"
+      ]
+    },
+    {
+      "id": "cb_horizon_curtain",
+      "family_id": "color_block",
+      "name": "Horizon Curtain Color Sweep",
+      "layout_engine": "cb_horizon_curtain",
+      "description": "Pinterest Slice 3 col 5 & 8 lineage: artwork occupies only the upper 38% (eyes, skyline, figure crest) while an assertive solid color curtain rises cleanly across the bottom 62% carrying bold asymmetric typography.",
+      "generation_method": "graphic_led",
+      "crop_mode": "upper_peek",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "accession_index",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.6,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "modern",
+        "psychological",
+        "vivid",
+        "mysterious",
+        "bold"
+      ],
+      "brand_placement": "bottom_left",
+      "default_palette_ids": [
+        "vermilion_chalk",
+        "cerulean_sky",
+        "cadmium_ochre",
+        "crimson_velvet",
+        "tangerine_chalk"
+      ],
+      "default_typography_ids": [
+        "space_grotesk_swiss",
+        "archivo_space_mono",
+        "bodoni_inter_classic"
+      ]
+    },
+    {
+      "id": "cb_swiss_duotone_blocks",
+      "family_id": "color_block",
+      "name": "Swiss Three-Zone Chromatic Grid",
+      "layout_engine": "cb_swiss_duotone_blocks",
+      "description": "Geometric Bauhaus/Swiss three-block color field partitioning canvas into warm paper, vivid accent block, and tight painting plate with razor-sharp grid alignment.",
+      "generation_method": "graphic_led",
+      "crop_mode": "square_focal",
+      "layering_mode": "clean_plane",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "accession_index"
+      ],
+      "negative_space_ratio": 0.56,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "architectural",
+        "modern",
+        "vivid",
+        "analytical",
+        "energetic"
+      ],
+      "brand_placement": "top_right",
+      "default_palette_ids": [
+        "bone_cobalt",
+        "gallery_chalk",
+        "sulfur_slate",
+        "raw_ochre_ink"
+      ],
+      "default_typography_ids": [
+        "space_grotesk_swiss",
+        "syne_grotesk_avantgarde",
+        "oswald_playfair_seam"
+      ]
+    },
+    {
+      "id": "cb_checker_gallery_strip",
+      "family_id": "color_block",
+      "name": "Multi-Chromatic Specimen Strips",
+      "layout_engine": "cb_checker_gallery_strip",
+      "description": "Pinterest Slice 2 col 6 lineage: 2x2 harmonic color blocks each cradling a crisp horizontal macro slice of the painting, unified under a clean gallery headline band.",
+      "generation_method": "graphic_led",
+      "crop_mode": "multi_slit_4",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "plate_badge",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.52,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "vivid",
+        "playful",
+        "curatorial",
+        "experimental",
+        "conceptual"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "bone_cobalt",
+        "newsprint_ink",
+        "gallery_chalk",
+        "cool_plaster"
+      ],
+      "default_typography_ids": [
+        "space_grotesk_swiss",
+        "bodoni_inter_classic",
+        "fraunces_space_grotesk"
+      ]
+    },
+    {
+      "id": "qe_monograph_plate",
+      "family_id": "quiet_editorial",
+      "name": "Museum Monograph Centered Plate",
+      "layout_engine": "qe_monograph_plate",
+      "description": "Independent art-book jacket: tactile cotton paper, floating golden-ratio artwork plate with generous unhurried margins, delicate mixed roman/italic serif title, and quiet plate numbering.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "plate_badge",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.56,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "quiet",
+        "stillness",
+        "scholarly",
+        "poetic",
+        "timeless"
+      ],
+      "brand_placement": "top_center",
+      "default_palette_ids": [
+        "cotton_oxblood",
+        "parchment_umber",
+        "cool_plaster",
+        "sage_stone"
+      ],
+      "default_typography_ids": [
+        "cormorant_ibm_mono",
+        "source_serif_monograph",
+        "instrument_space_mono"
+      ]
+    },
+    {
+      "id": "qe_asym_margin_essay",
+      "family_id": "quiet_editorial",
+      "name": "Asymmetric Margin Monograph",
+      "layout_engine": "qe_asym_margin_essay",
+      "description": "Offset editorial page: painting anchored softly to the right column leaving a quiet 32% left reading margin for whisper-sharp serif headline, essay kicker, and archival metadata.",
+      "generation_method": "original_artwork",
+      "crop_mode": "vertical_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "accession_index"
+      ],
+      "negative_space_ratio": 0.54,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "quiet",
+        "intimate",
+        "reflective",
+        "melancholic",
+        "scholarly"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "newsprint_ink",
+        "blush_archival",
+        "cool_plaster",
+        "cotton_oxblood"
+      ],
+      "default_typography_ids": [
+        "instrument_space_mono",
+        "cormorant_ibm_mono",
+        "source_serif_monograph"
+      ]
+    },
+    {
+      "id": "qe_framed_index_card",
+      "family_id": "quiet_editorial",
+      "name": "Bordered Gallery Specimen Card",
+      "layout_engine": "qe_framed_index_card",
+      "description": "Pinterest Slice 3 col 1 Cool Jazz lineage: crisp dark outer exhibition frame enclosing warm archival card stock, small centered painting specimen, and disciplined Swiss catalogue typography.",
+      "generation_method": "graphic_led",
+      "crop_mode": "square_focal",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "accession_index"
+      ],
+      "negative_space_ratio": 0.66,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "archival",
+        "quiet",
+        "curatorial",
+        "nostalgic",
+        "minimal"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "newsprint_ink",
+        "gallery_chalk",
+        "silver_gelatin",
+        "parchment_umber"
+      ],
+      "default_typography_ids": [
+        "space_mono_forensic",
+        "cormorant_ibm_mono",
+        "source_serif_monograph"
+      ]
+    },
+    {
+      "id": "qe_double_rule_folio",
+      "family_id": "quiet_editorial",
+      "name": "Literary Journal Double-Rule Folio",
+      "layout_engine": "qe_double_rule_folio",
+      "description": "Frieze / Paris Review magazine cover architecture: thin double top hairlines with issue masthead, spacious literary serif headline, and calm horizontal painting plate anchored below.",
+      "generation_method": "original_artwork",
+      "crop_mode": "landscape_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "editorial_footnote_block"
+      ],
+      "negative_space_ratio": 0.48,
+      "preferred_aspect": "landscape",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        3,
+        8
+      ],
+      "emotional_affinities": [
+        "scholarly",
+        "editorial",
+        "quiet",
+        "poetic",
+        "timeless"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "cotton_oxblood",
+        "bone_cobalt",
+        "sage_stone",
+        "blush_archival"
+      ],
+      "default_typography_ids": [
+        "source_serif_monograph",
+        "playfair_source_sans",
+        "bodoni_inter_classic"
+      ]
+    },
+    {
+      "id": "fd_macro_gaze_slit",
+      "family_id": "fragment_detail",
+      "name": "Macro Gaze Horizontal Slit",
+      "layout_engine": "fd_macro_gaze_slit",
+      "description": "Pinterest Slice 3 col 2 & Slice 6 col 6 lineage: razor-narrow horizontal detail slit revealing only eyes, hands, or a luminous edge set inside an austere gallery field.",
+      "generation_method": "graphic_led",
+      "crop_mode": "macro_gaze_slit",
+      "layering_mode": "gaze_slit_mask",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "corner_crop_ticks",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.72,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "mysterious",
+        "psychological",
+        "intimate",
+        "forensic",
+        "observational"
+      ],
+      "brand_placement": "top_center",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "obsidian_matte",
+        "crimson_velvet",
+        "newsprint_ink"
+      ],
+      "default_typography_ids": [
+        "instrument_italic_whisper",
+        "bodoni_inter_classic",
+        "space_mono_forensic"
+      ]
+    },
+    {
+      "id": "fd_multi_scale_collage",
+      "family_id": "fragment_detail",
+      "name": "Asymmetric Multi-Scale Detail Collage",
+      "layout_engine": "fd_multi_scale_collage",
+      "description": "Refined evolution of prototype_c_detail_collage.png: 4 distinct non-overlapping high-resolution ROI crops from one masterwork arranged asymmetrically around a calm editorial headline pocket.",
+      "generation_method": "graphic_led",
+      "crop_mode": "multi_roi_4",
+      "layering_mode": "clean_plane",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.4,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "forensic",
+        "observational",
+        "curatorial",
+        "rich",
+        "architectural"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "pine_forest",
+        "prussian_night",
+        "espresso_linen",
+        "bone_cobalt"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic",
+        "cormorant_ibm_mono",
+        "fraunces_space_grotesk"
+      ]
+    },
+    {
+      "id": "fd_specimen_triptych_strips",
+      "family_id": "fragment_detail",
+      "name": "Three-Strip Vertical Specimen",
+      "layout_engine": "fd_specimen_triptych_strips",
+      "description": "Pinterest Slice 1 col 2 lineage: three slender vertical macro strips sliced from left, center, and right focal zones of a painting mounted on warm archival card with plate numerals.",
+      "generation_method": "graphic_led",
+      "crop_mode": "vertical_strips_3",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "plate_badge",
+        "accession_index"
+      ],
+      "negative_space_ratio": 0.48,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "observational",
+        "quiet",
+        "tactile",
+        "curatorial",
+        "poetic"
+      ],
+      "brand_placement": "top_center",
+      "default_palette_ids": [
+        "newsprint_ink",
+        "sage_stone",
+        "cotton_oxblood",
+        "parchment_umber"
+      ],
+      "default_typography_ids": [
+        "cormorant_ibm_mono",
+        "space_mono_forensic",
+        "source_serif_monograph"
+      ]
+    },
+    {
+      "id": "fd_extreme_closeup_overlay",
+      "family_id": "fragment_detail",
+      "name": "Extreme Macro Canvas Intimacy",
+      "layout_engine": "fd_extreme_closeup_overlay",
+      "description": "Pinterest Slice 5 col 4 lineage: full-bleed razor-sharp macro zoom into a face, brushstroke, or textile fold with whisper-delicate typographic focus placed over the calmest low-entropy area.",
+      "generation_method": "original_artwork",
+      "crop_mode": "macro_zoom_2x",
+      "layering_mode": "clean_plane",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.22,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "intimate",
+        "sensual",
+        "mysterious",
+        "tactile",
+        "poetic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "obsidian_matte",
+        "espresso_linen",
+        "parchment_umber",
+        "blush_archival"
+      ],
+      "default_typography_ids": [
+        "instrument_italic_whisper",
+        "cormorant_ibm_mono",
+        "bodoni_inter_classic"
+      ]
+    },
+    {
+      "id": "bs_brutalist_stack",
+      "family_id": "bold_statement",
+      "name": "Brutalist Stacked Poster Wall",
+      "layout_engine": "bs_brutalist_stack",
+      "description": "Pinterest Slice 2 BANG BANG / Slice 3 Nice & SELF lineage: massive tightly-leaded poster headline spanning full width above or around a crisp rectangular artwork plate on electric color or matte ink.",
+      "generation_method": "graphic_led",
+      "crop_mode": "tight_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.34,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        4
+      ],
+      "emotional_affinities": [
+        "bold",
+        "provocative",
+        "urgent",
+        "rebellious",
+        "energetic"
+      ],
+      "brand_placement": "top_right",
+      "default_palette_ids": [
+        "vermilion_chalk",
+        "cadmium_ochre",
+        "tangerine_chalk",
+        "charcoal_chartreuse"
+      ],
+      "default_typography_ids": [
+        "archivo_space_mono",
+        "anton_instrument_poster",
+        "barlow_extra_kinetic"
+      ]
+    },
+    {
+      "id": "bs_censor_bar_portrait",
+      "family_id": "bold_statement",
+      "name": "Electric Signal Bar Intervention",
+      "layout_engine": "bs_censor_bar_portrait",
+      "description": "Pinterest Slice 2 col 4 & Slice 5 col 6 lineage: high-contrast monochrome silver-gelatin portrait or scene sliced across the focal band by an electric signal bar carrying razor-sharp typography.",
+      "generation_method": "graphic_led",
+      "crop_mode": "portrait_focus",
+      "layering_mode": "clean_plane",
+      "texture_default": "archival_sepia_tint",
+      "graphic_components": [
+        "brand_corner_mark",
+        "accession_index",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.26,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "provocative",
+        "psychological",
+        "critical",
+        "modern",
+        "rebellious"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "charcoal_chartreuse",
+        "silver_gelatin",
+        "obsidian_matte",
+        "klein_cobalt"
+      ],
+      "default_typography_ids": [
+        "archivo_space_mono",
+        "space_grotesk_swiss",
+        "anton_instrument_poster"
+      ]
+    },
+    {
+      "id": "bs_diagonal_poster_cut",
+      "family_id": "bold_statement",
+      "name": "Swiss Stepped Poster Cut",
+      "layout_engine": "bs_diagonal_poster_cut",
+      "description": "Contemporary museum exhibition poster with dramatic typographic scale shifts, stepped asymmetric artwork cut, and bold ink-on-color graphic tension.",
+      "generation_method": "graphic_led",
+      "crop_mode": "stepped_cut",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "registration_crosshairs"
+      ],
+      "negative_space_ratio": 0.44,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "bold",
+        "modern",
+        "kinetic",
+        "architectural",
+        "energetic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "klein_cobalt",
+        "cadmium_ochre",
+        "viridian_signal",
+        "bone_cobalt"
+      ],
+      "default_typography_ids": [
+        "syne_grotesk_avantgarde",
+        "barlow_extra_kinetic",
+        "oswald_playfair_seam"
+      ]
+    },
+    {
+      "id": "bs_typographic_wall_window",
+      "family_id": "bold_statement",
+      "name": "Monumental Type Wall & Window",
+      "layout_engine": "bs_typographic_wall_window",
+      "description": "Rhythmic oversized display typography filling the canvas edges while a crisp rectangular painting window floats decisively in an engineered optical pocket.",
+      "generation_method": "graphic_led",
+      "crop_mode": "focal_window",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "urgent",
+        "bold",
+        "modern",
+        "critical",
+        "vivid"
+      ],
+      "brand_placement": "bottom_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "obsidian_matte",
+        "vermilion_chalk",
+        "sulfur_slate"
+      ],
+      "default_typography_ids": [
+        "anton_instrument_poster",
+        "archivo_space_mono",
+        "syne_grotesk_avantgarde"
+      ]
+    },
+    {
+      "id": "co_color_metaphor_diagram",
+      "family_id": "conceptual_editorial",
+      "name": "Chromatic Optical Diagram & Specimen",
+      "layout_engine": "co_color_metaphor_diagram",
+      "description": "Generative SVG optical color-theory diagram (concentric luminance rings, extracted pigment swatches from the painting, and geometric axis) paired with a compact curatorial artwork proof.",
+      "generation_method": "conceptual",
+      "crop_mode": "micro_specimen",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "concentric_light_rings",
+        "prism_spectrum_bar",
+        "accession_index"
+      ],
+      "negative_space_ratio": 0.62,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "conceptual",
+        "analytical",
+        "philosophical",
+        "minimal",
+        "luminous"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "bone_cobalt",
+        "gallery_chalk",
+        "sulfur_slate",
+        "indigo_archival"
+      ],
+      "default_typography_ids": [
+        "space_grotesk_swiss",
+        "space_mono_forensic",
+        "fraunces_space_grotesk"
+      ]
+    },
+    {
+      "id": "co_silhouette_aperture",
+      "family_id": "conceptual_editorial",
+      "name": "Architectural Arch / Oculus Aperture",
+      "layout_engine": "co_silhouette_aperture",
+      "description": "Architectural doorway, vaulted arch, or circular oculus SVG mask framing the artwork as a visual metaphor for looking, solitude, thresholds, or light entering a room.",
+      "generation_method": "conceptual",
+      "crop_mode": "focal_center",
+      "layering_mode": "architectural_arch_mask",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "arch_window_frame",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.56,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "poetic",
+        "stillness",
+        "symbolic",
+        "quiet",
+        "mysterious"
+      ],
+      "brand_placement": "top_center",
+      "default_palette_ids": [
+        "cool_plaster",
+        "prussian_night",
+        "parchment_umber",
+        "terracotta_bone",
+        "plum_nocturne"
+      ],
+      "default_typography_ids": [
+        "cormorant_ibm_mono",
+        "instrument_space_mono",
+        "fraunces_space_grotesk"
+      ]
+    },
+    {
+      "id": "co_dual_contrast_metaphor",
+      "family_id": "conceptual_editorial",
+      "name": "Light vs Shadow / Mono vs Color Split",
+      "layout_engine": "co_dual_contrast_metaphor",
+      "description": "Splits a single painting along a surgical conceptual axis where one side is silver-gelatin monochrome and the other full pigment, directly visualizing contrast, memory, or perception.",
+      "generation_method": "conceptual",
+      "crop_mode": "balanced_plate",
+      "layering_mode": "seam_split_bleed",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "registration_crosshairs"
+      ],
+      "negative_space_ratio": 0.4,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "philosophical",
+        "analytical",
+        "dramatic",
+        "conceptual",
+        "reflective"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "obsidian_matte",
+        "silver_gelatin",
+        "graphite_cobalt",
+        "cotton_oxblood"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic",
+        "space_grotesk_swiss",
+        "instrument_space_mono"
+      ]
+    },
+    {
+      "id": "co_symbolic_collage_plate",
+      "family_id": "conceptual_editorial",
+      "name": "Curatorial Thesis Plate & Callouts",
+      "layout_engine": "co_symbolic_collage_plate",
+      "description": "Independent cultural journal conceptual composition combining geometric color planes, an uncropped focal detail, clean museum hairline indices, and an analytical headline.",
+      "generation_method": "conceptual",
+      "crop_mode": "focal_window",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "prism_spectrum_bar",
+        "corner_crop_ticks",
+        "editorial_footnote_block"
+      ],
+      "negative_space_ratio": 0.54,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "conceptual",
+        "scholarly",
+        "symbolic",
+        "curatorial",
+        "modern"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "newsprint_ink",
+        "indigo_archival",
+        "sage_stone",
+        "blush_archival"
+      ],
+      "default_typography_ids": [
+        "fraunces_space_grotesk",
+        "syne_grotesk_avantgarde",
+        "source_serif_monograph"
+      ]
+    },
+    {
+      "id": "ex_risograph_duotone",
+      "family_id": "experimental_graphic",
+      "name": "Two-Ink Risograph Print Plate",
+      "layout_engine": "ex_risograph_duotone",
+      "description": "Pillow/NumPy two-ink risograph overprint transform with subtle channel misregistration and uncoated tooth, turning the artwork into a contemporary independent print-studio cover.",
+      "generation_method": "graphic_led",
+      "crop_mode": "balanced_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "risograph_duotone",
+      "graphic_components": [
+        "brand_corner_mark",
+        "registration_crosshairs",
+        "accession_index"
+      ],
+      "negative_space_ratio": 0.38,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "experimental",
+        "avant_garde",
+        "tactile",
+        "rebellious",
+        "energetic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "bone_cobalt",
+        "tangerine_chalk",
+        "sulfur_slate",
+        "viridian_signal"
+      ],
+      "default_typography_ids": [
+        "syne_grotesk_avantgarde",
+        "archivo_space_mono",
+        "barlow_extra_kinetic"
+      ]
+    },
+    {
+      "id": "ex_halftone_optical_screen",
+      "family_id": "experimental_graphic",
+      "name": "Optical Halftone Screen Macro",
+      "layout_engine": "ex_halftone_optical_screen",
+      "description": "Pinterest Slice 1 col 7 & 9 lineage: algorithmic cross-screen halftone optical pattern applied across a dramatic macro detail, contrasted with a razor-sharp Swiss editorial label strip.",
+      "generation_method": "graphic_led",
+      "crop_mode": "macro_zoom_2x",
+      "layering_mode": "clean_plane",
+      "texture_default": "halftone_screen",
+      "graphic_components": [
+        "brand_corner_mark",
+        "corner_crop_ticks",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "experimental",
+        "uncanny",
+        "psychological",
+        "forensic",
+        "modern"
+      ],
+      "brand_placement": "top_right",
+      "default_palette_ids": [
+        "warm_umber_gold",
+        "obsidian_matte",
+        "newsprint_ink",
+        "crimson_velvet"
+      ],
+      "default_typography_ids": [
+        "space_mono_forensic",
+        "syne_grotesk_avantgarde",
+        "condensed_bodoni_bridge"
+      ]
+    },
+    {
+      "id": "ex_kinetic_echo_type",
+      "family_id": "experimental_graphic",
+      "name": "Frosted Periphery & Crystalline Focus",
+      "layout_engine": "ex_kinetic_echo_type",
+      "description": "Pinterest Slice 6 col 1 lineage: atmospheric Gaussian frosted-glass periphery surrounds a razor-sharp crystalline focal aperture while staggered experimental display typography anchors the rhythm.",
+      "generation_method": "graphic_led",
+      "crop_mode": "focal_window",
+      "layering_mode": "clean_plane",
+      "texture_default": "frosted_vignette",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.35,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "psychological",
+        "uncanny",
+        "mysterious",
+        "melancholic",
+        "experimental"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "plum_nocturne",
+        "slate_blue_paper",
+        "obsidian_matte",
+        "cool_plaster"
+      ],
+      "default_typography_ids": [
+        "syne_grotesk_avantgarde",
+        "instrument_italic_whisper",
+        "barlow_extra_kinetic"
+      ]
+    },
+    {
+      "id": "ex_split_slice_displacement",
+      "family_id": "experimental_graphic",
+      "name": "Architectural Ribbon Displacement",
+      "layout_engine": "ex_split_slice_displacement",
+      "description": "Five vertical architectural slices of the artwork subtly stepped along a mathematical Swiss cadence, creating kinetic rhythm without distorting faces or proportions.",
+      "generation_method": "graphic_led",
+      "crop_mode": "ribbon_5",
+      "layering_mode": "ribbon_slice_offset",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "accession_index",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.42,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "kinetic",
+        "architectural",
+        "experimental",
+        "modern",
+        "avant_garde"
+      ],
+      "brand_placement": "bottom_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "graphite_cobalt",
+        "bone_cobalt",
+        "charcoal_chartreuse"
+      ],
+      "default_typography_ids": [
+        "barlow_extra_kinetic",
+        "space_grotesk_swiss",
+        "anton_instrument_poster"
+      ]
+    },
+    {
+      "id": "as_criterion_vertical_spine",
+      "family_id": "archival_spine",
+      "name": "Criterion Vertical Spine Poster",
+      "layout_engine": "as_criterion_vertical_spine",
+      "description": "Directly inspired by Pinterest Slices 4 & 5 cinema spines (Dogville, Rosemary's Baby, Barry Lyndon, Persona): 90-degree monumental vertical title rail beside a crisp artwork plate and archival micro-dossier.",
+      "generation_method": "graphic_led",
+      "crop_mode": "balanced_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "vertical_spine_rail",
+        "editorial_footnote_block"
+      ],
+      "negative_space_ratio": 0.48,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "archival",
+        "structured",
+        "timeless",
+        "scholarly"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "pine_forest",
+        "crimson_velvet",
+        "obsidian_matte",
+        "newsprint_ink",
+        "indigo_archival"
+      ],
+      "default_typography_ids": [
+        "bebas_cormorant_cinema",
+        "condensed_bodoni_bridge",
+        "playfair_source_sans"
+      ]
+    },
+    {
+      "id": "as_exhibition_pass_card",
+      "family_id": "archival_spine",
+      "name": "Museum Exhibition Dossier Card",
+      "layout_engine": "as_exhibition_pass_card",
+      "description": "Pinterest Slice 6 col 2 lineage: structured Swiss museum catalogue/pass card with crisp hairline table cells, accession metadata, inset painting plate, and bold title band.",
+      "generation_method": "graphic_led",
+      "crop_mode": "square_focal",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "accession_index",
+        "plate_badge"
+      ],
+      "negative_space_ratio": 0.5,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "archival",
+        "curatorial",
+        "scholarly",
+        "modern",
+        "structured"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "newsprint_ink",
+        "bone_cobalt",
+        "cool_plaster"
+      ],
+      "default_typography_ids": [
+        "space_mono_forensic",
+        "space_grotesk_swiss",
+        "source_serif_monograph"
+      ]
+    },
+    {
+      "id": "as_contact_sheet_index",
+      "family_id": "archival_spine",
+      "name": "Archival 2x2 Contact Sheet Index",
+      "layout_engine": "as_contact_sheet_index",
+      "description": "Pinterest Slice 4 col 5 & 9 lineage: museum contact sheet showcasing 4 distinct tonal/detail crops numbered 01-04 over stark obsidian or warm archival stock with a bold gallery header.",
+      "generation_method": "graphic_led",
+      "crop_mode": "multi_roi_4",
+      "layering_mode": "clean_plane",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "plate_badge",
+        "accession_index"
+      ],
+      "negative_space_ratio": 0.36,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "archival",
+        "forensic",
+        "curatorial",
+        "structured",
+        "cinematic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "obsidian_matte",
+        "newsprint_ink",
+        "espresso_linen",
+        "graphite_cobalt"
+      ],
+      "default_typography_ids": [
+        "space_mono_forensic",
+        "bebas_cormorant_cinema",
+        "condensed_bodoni_bridge"
+      ]
+    },
+    {
+      "id": "as_arched_specimen_diptych",
+      "family_id": "archival_spine",
+      "name": "Twin Arched Specimen Diptych",
+      "layout_engine": "as_arched_specimen_diptych",
+      "description": "Pinterest Slice 4 col 9 lineage: paired arched specimen cards contrasting two curated crops of the painting with bright editorial ground badges and concise exhibition typography.",
+      "generation_method": "graphic_led",
+      "crop_mode": "diptych_details_2",
+      "layering_mode": "architectural_arch_mask",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "arch_window_frame",
+        "plate_badge",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.44,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "curatorial",
+        "poetic",
+        "vivid",
+        "timeless",
+        "structured"
+      ],
+      "brand_placement": "top_center",
+      "default_palette_ids": [
+        "obsidian_matte",
+        "moss_editorial",
+        "indigo_archival",
+        "terracotta_bone"
+      ],
+      "default_typography_ids": [
+        "fraunces_space_grotesk",
+        "instrument_space_mono",
+        "playfair_source_sans"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "id": "bone_cobalt",
+      "name": "Museum Bone & Klein Cobalt",
+      "ground": "#F2EDE2",
+      "surface": "#E6DFD0",
+      "ink": "#111317",
+      "muted_ink": "#484640",
+      "accent": "#1438E0",
+      "knockout_ink": "#F7F3EA",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "architectural",
+        "modern",
+        "reflective",
+        "curatorial"
+      ],
+      "apca_ink_on_ground": 94.67,
+      "apca_muted_on_ground": 81.34
+    },
+    {
+      "id": "cotton_oxblood",
+      "name": "Cotton Paper & Oxblood",
+      "ground": "#F5F1E8",
+      "surface": "#EAE3D4",
+      "ink": "#181514",
+      "muted_ink": "#4D4640",
+      "accent": "#7B1926",
+      "knockout_ink": "#F7F3EA",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "quiet",
+        "scholarly",
+        "poetic",
+        "timeless"
+      ],
+      "apca_ink_on_ground": 96.67,
+      "apca_muted_on_ground": 83.21
+    },
+    {
+      "id": "gallery_chalk",
+      "name": "Gallery White & Obsidian",
+      "ground": "#F7F6F2",
+      "surface": "#EBE9E2",
+      "ink": "#101114",
+      "muted_ink": "#4A4B52",
+      "accent": "#C4251C",
+      "knockout_ink": "#FFFFFF",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "minimal",
+        "modern",
+        "analytical",
+        "bold"
+      ],
+      "apca_ink_on_ground": 99.94,
+      "apca_muted_on_ground": 84.38
+    },
+    {
+      "id": "newsprint_ink",
+      "name": "Warm Newsprint & Carbon",
+      "ground": "#EAE4D7",
+      "surface": "#DDD6C5",
+      "ink": "#151515",
+      "muted_ink": "#48443E",
+      "accent": "#C93B16",
+      "knockout_ink": "#F6F2E9",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "archival",
+        "tactile",
+        "editorial",
+        "scholarly"
+      ],
+      "apca_ink_on_ground": 89.25,
+      "apca_muted_on_ground": 76.74
+    },
+    {
+      "id": "cool_plaster",
+      "name": "Nordic Plaster & Charcoal",
+      "ground": "#E4E6E3",
+      "surface": "#D4D8D3",
+      "ink": "#161A1D",
+      "muted_ink": "#444B52",
+      "accent": "#1E4C7A",
+      "knockout_ink": "#F5F7F6",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "slate",
+      "moods": [
+        "quiet",
+        "stillness",
+        "melancholic",
+        "minimal"
+      ],
+      "apca_ink_on_ground": 89.22,
+      "apca_muted_on_ground": 75.13
+    },
+    {
+      "id": "parchment_umber",
+      "name": "Antique Parchment & Umber",
+      "ground": "#EFE5D2",
+      "surface": "#E2D4BA",
+      "ink": "#221A13",
+      "muted_ink": "#504336",
+      "accent": "#8E3B1E",
+      "knockout_ink": "#F8F2E6",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "nostalgic",
+        "warm",
+        "poetic",
+        "timeless"
+      ],
+      "apca_ink_on_ground": 89.2,
+      "apca_muted_on_ground": 77.3
+    },
+    {
+      "id": "vermilion_chalk",
+      "name": "Editorial Vermilion & Chalk",
+      "ground": "#C4251C",
+      "surface": "#A81E16",
+      "ink": "#F7F2E8",
+      "muted_ink": "#F1D4CE",
+      "accent": "#111317",
+      "knockout_ink": "#F7F2E8",
+      "temperature": "warm",
+      "luminance_mode": "vivid",
+      "color_family": "red",
+      "moods": [
+        "vivid",
+        "bold",
+        "energetic",
+        "dramatic"
+      ],
+      "apca_ink_on_ground": -74.21,
+      "apca_muted_on_ground": -58.92
+    },
+    {
+      "id": "crimson_velvet",
+      "name": "Deep Oxblood & Ivory",
+      "ground": "#5D1219",
+      "surface": "#460D13",
+      "ink": "#F6EFE4",
+      "muted_ink": "#DFC3BC",
+      "accent": "#E8B931",
+      "knockout_ink": "#F6EFE4",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "red",
+      "moods": [
+        "dramatic",
+        "cinematic",
+        "sensual",
+        "timeless"
+      ],
+      "apca_ink_on_ground": -92.19,
+      "apca_muted_on_ground": -68.16
+    },
+    {
+      "id": "terracotta_bone",
+      "name": "Roman Terracotta & Bone",
+      "ground": "#A93F23",
+      "surface": "#8E3219",
+      "ink": "#FAF4E8",
+      "muted_ink": "#F2D9CC",
+      "accent": "#171A21",
+      "knockout_ink": "#FAF4E8",
+      "temperature": "warm",
+      "luminance_mode": "vivid",
+      "color_family": "earth",
+      "moods": [
+        "warm",
+        "luminous",
+        "editorial",
+        "tactile"
+      ],
+      "apca_ink_on_ground": -78.05,
+      "apca_muted_on_ground": -63.61
+    },
+    {
+      "id": "tangerine_chalk",
+      "name": "Burnt Tangerine & Chalk",
+      "ground": "#CF3E14",
+      "surface": "#B2320E",
+      "ink": "#FAF5EC",
+      "muted_ink": "#F6D9CC",
+      "accent": "#121110",
+      "knockout_ink": "#FAF5EC",
+      "temperature": "warm",
+      "luminance_mode": "vivid",
+      "color_family": "red",
+      "moods": [
+        "urgent",
+        "provocative",
+        "kinetic",
+        "avant_garde"
+      ],
+      "apca_ink_on_ground": -71.34,
+      "apca_muted_on_ground": -56.86
+    },
+    {
+      "id": "klein_cobalt",
+      "name": "Klein Cobalt & Paper White",
+      "ground": "#1943D6",
+      "surface": "#1335AF",
+      "ink": "#F6F4EE",
+      "muted_ink": "#D7E0FC",
+      "accent": "#F2C724",
+      "knockout_ink": "#FFFFFF",
+      "temperature": "cool",
+      "luminance_mode": "vivid",
+      "color_family": "blue",
+      "moods": [
+        "vivid",
+        "modern",
+        "conceptual",
+        "bold"
+      ],
+      "apca_ink_on_ground": -82.51,
+      "apca_muted_on_ground": -69.96
+    },
+    {
+      "id": "prussian_night",
+      "name": "Prussian Midnight & Cream",
+      "ground": "#12233B",
+      "surface": "#0C1829",
+      "ink": "#F2EFE7",
+      "muted_ink": "#BCCADC",
+      "accent": "#D95D39",
+      "knockout_ink": "#F5F2EA",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "blue",
+      "moods": [
+        "cinematic",
+        "melancholic",
+        "mysterious",
+        "reflective"
+      ],
+      "apca_ink_on_ground": -94.85,
+      "apca_muted_on_ground": -71.01
+    },
+    {
+      "id": "cerulean_sky",
+      "name": "Powder Sky & Deep Ink",
+      "ground": "#8BC0EC",
+      "surface": "#74AFDF",
+      "ink": "#0E1520",
+      "muted_ink": "#1E3046",
+      "accent": "#C4251C",
+      "knockout_ink": "#F8F7F2",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "blue",
+      "moods": [
+        "luminous",
+        "poetic",
+        "modern",
+        "stillness"
+      ],
+      "apca_ink_on_ground": 65.77,
+      "apca_muted_on_ground": 60.59
+    },
+    {
+      "id": "indigo_archival",
+      "name": "Archival Indigo & Chalk",
+      "ground": "#1F2A56",
+      "surface": "#161E40",
+      "ink": "#F4F1E8",
+      "muted_ink": "#C4CBE3",
+      "accent": "#E4A82B",
+      "knockout_ink": "#F8F6F0",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "blue",
+      "moods": [
+        "archival",
+        "scholarly",
+        "conceptual",
+        "timeless"
+      ],
+      "apca_ink_on_ground": -94.11,
+      "apca_muted_on_ground": -70.74
+    },
+    {
+      "id": "pine_forest",
+      "name": "British Pine & Warm Ivory",
+      "ground": "#123226",
+      "surface": "#0C241B",
+      "ink": "#F4EFE5",
+      "muted_ink": "#BCD0C5",
+      "accent": "#D65A31",
+      "knockout_ink": "#F4EFE5",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "green",
+      "moods": [
+        "curatorial",
+        "archival",
+        "cinematic",
+        "forensic"
+      ],
+      "apca_ink_on_ground": -93.23,
+      "apca_muted_on_ground": -70.77
+    },
+    {
+      "id": "moss_editorial",
+      "name": "Botanical Moss & Bone",
+      "ground": "#26402B",
+      "surface": "#1B301F",
+      "ink": "#F5F1E6",
+      "muted_ink": "#CBD8C9",
+      "accent": "#E5B93A",
+      "knockout_ink": "#F5F1E6",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "green",
+      "moods": [
+        "observational",
+        "tactile",
+        "editorial",
+        "warm"
+      ],
+      "apca_ink_on_ground": -90.73,
+      "apca_muted_on_ground": -72.63
+    },
+    {
+      "id": "sage_stone",
+      "name": "Muted Sage & Espresso",
+      "ground": "#C4CEC0",
+      "surface": "#B2BEB0",
+      "ink": "#141A15",
+      "muted_ink": "#313C33",
+      "accent": "#8F221C",
+      "knockout_ink": "#F6F4EE",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "green",
+      "moods": [
+        "quiet",
+        "stillness",
+        "intimate",
+        "poetic"
+      ],
+      "apca_ink_on_ground": 74.36,
+      "apca_muted_on_ground": 66.4
+    },
+    {
+      "id": "viridian_signal",
+      "name": "Exhibition Green & Chalk",
+      "ground": "#2E6A22",
+      "surface": "#225318",
+      "ink": "#F8F5EC",
+      "muted_ink": "#DCEFD4",
+      "accent": "#E8BA1D",
+      "knockout_ink": "#F8F5EC",
+      "temperature": "cool",
+      "luminance_mode": "vivid",
+      "color_family": "green",
+      "moods": [
+        "experimental",
+        "avant_garde",
+        "energetic",
+        "modern"
+      ],
+      "apca_ink_on_ground": -80.71,
+      "apca_muted_on_ground": -73.15
+    },
+    {
+      "id": "cadmium_ochre",
+      "name": "Cadmium Yellow & Carbon",
+      "ground": "#E8BA1D",
+      "surface": "#D1A412",
+      "ink": "#121210",
+      "muted_ink": "#30280D",
+      "accent": "#C4251C",
+      "knockout_ink": "#FAF6EB",
+      "temperature": "warm",
+      "luminance_mode": "vivid",
+      "color_family": "yellow",
+      "moods": [
+        "vivid",
+        "bold",
+        "energetic",
+        "provocative"
+      ],
+      "apca_ink_on_ground": 69.06,
+      "apca_muted_on_ground": 65.19
+    },
+    {
+      "id": "raw_ochre_ink",
+      "name": "Sienna Ochre & Ink Black",
+      "ground": "#D9AC5B",
+      "surface": "#C39543",
+      "ink": "#14110D",
+      "muted_ink": "#362B19",
+      "accent": "#18389C",
+      "knockout_ink": "#FAF5EB",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "yellow",
+      "moods": [
+        "warm",
+        "editorial",
+        "architectural",
+        "luminous"
+      ],
+      "apca_ink_on_ground": 62.24,
+      "apca_muted_on_ground": 57.34
+    },
+    {
+      "id": "sulfur_slate",
+      "name": "Pale Sulfur & Obsidian",
+      "ground": "#ECE6A8",
+      "surface": "#DFD892",
+      "ink": "#141412",
+      "muted_ink": "#3E3D2E",
+      "accent": "#1438E0",
+      "knockout_ink": "#FAF8EE",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "yellow",
+      "moods": [
+        "experimental",
+        "conceptual",
+        "modern",
+        "analytical"
+      ],
+      "apca_ink_on_ground": 88.93,
+      "apca_muted_on_ground": 79.3
+    },
+    {
+      "id": "obsidian_matte",
+      "name": "Obsidian Matte & Bone",
+      "ground": "#0E0E10",
+      "surface": "#191A1E",
+      "ink": "#F4F0E8",
+      "muted_ink": "#B4B1A9",
+      "accent": "#C8281E",
+      "knockout_ink": "#F7F4EC",
+      "temperature": "neutral",
+      "luminance_mode": "dark",
+      "color_family": "dark",
+      "moods": [
+        "dramatic",
+        "cinematic",
+        "mysterious",
+        "psychological"
+      ],
+      "apca_ink_on_ground": -97.91,
+      "apca_muted_on_ground": -59.82
+    },
+    {
+      "id": "charcoal_chartreuse",
+      "name": "Carbon & Acid Chartreuse",
+      "ground": "#141517",
+      "surface": "#202226",
+      "ink": "#F4F4EF",
+      "muted_ink": "#B2B4AE",
+      "accent": "#C9E82B",
+      "knockout_ink": "#FFFFFF",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "dark",
+      "moods": [
+        "provocative",
+        "experimental",
+        "avant_garde",
+        "urgent"
+      ],
+      "apca_ink_on_ground": -99.59,
+      "apca_muted_on_ground": -60.48
+    },
+    {
+      "id": "espresso_linen",
+      "name": "Dark Espresso & Linen",
+      "ground": "#221A16",
+      "surface": "#312620",
+      "ink": "#F5EFE4",
+      "muted_ink": "#C9BBAE",
+      "accent": "#D87A35",
+      "knockout_ink": "#F7F2E9",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "dark",
+      "moods": [
+        "intimate",
+        "dramatic",
+        "warm",
+        "timeless"
+      ],
+      "apca_ink_on_ground": -96.2,
+      "apca_muted_on_ground": -65.47
+    },
+    {
+      "id": "graphite_cobalt",
+      "name": "Graphite & Electric Blue",
+      "ground": "#23262E",
+      "surface": "#2F333E",
+      "ink": "#F3F4F6",
+      "muted_ink": "#BDC2CD",
+      "accent": "#2D64FF",
+      "knockout_ink": "#FFFFFF",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "slate",
+      "moods": [
+        "analytical",
+        "modern",
+        "architectural",
+        "kinetic"
+      ],
+      "apca_ink_on_ground": -97.5,
+      "apca_muted_on_ground": -66.55
+    },
+    {
+      "id": "slate_blue_paper",
+      "name": "Dusty Slate & Chalk",
+      "ground": "#3B4D5F",
+      "surface": "#2D3C4B",
+      "ink": "#F5F3EE",
+      "muted_ink": "#D0DAE4",
+      "accent": "#E5B43C",
+      "knockout_ink": "#F8F6F2",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "slate",
+      "moods": [
+        "melancholic",
+        "reflective",
+        "cinematic",
+        "quiet"
+      ],
+      "apca_ink_on_ground": -86.47,
+      "apca_muted_on_ground": -69.78
+    },
+    {
+      "id": "blush_archival",
+      "name": "Dusty Plaster Rose & Ink",
+      "ground": "#EBD8D2",
+      "surface": "#DEC5BD",
+      "ink": "#1A1413",
+      "muted_ink": "#4A3B37",
+      "accent": "#8F1D24",
+      "knockout_ink": "#FAF6F3",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "rose",
+      "moods": [
+        "intimate",
+        "sensual",
+        "poetic",
+        "nostalgic"
+      ],
+      "apca_ink_on_ground": 84.27,
+      "apca_muted_on_ground": 74.07
+    },
+    {
+      "id": "plum_nocturne",
+      "name": "Nocturne Plum & Ivory",
+      "ground": "#311C2E",
+      "surface": "#241322",
+      "ink": "#F6F0EA",
+      "muted_ink": "#D0BFCB",
+      "accent": "#E6A93B",
+      "knockout_ink": "#F9F4EE",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "rose",
+      "moods": [
+        "mysterious",
+        "psychological",
+        "uncanny",
+        "cinematic"
+      ],
+      "apca_ink_on_ground": -95.95,
+      "apca_muted_on_ground": -68.09
+    },
+    {
+      "id": "silver_gelatin",
+      "name": "Silver Gelatin & Signal Red",
+      "ground": "#D8D7D2",
+      "surface": "#C7C6C0",
+      "ink": "#111112",
+      "muted_ink": "#3D3D40",
+      "accent": "#C8231A",
+      "knockout_ink": "#F7F6F2",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "slate",
+      "moods": [
+        "forensic",
+        "archival",
+        "brutalist",
+        "critical"
+      ],
+      "apca_ink_on_ground": 81.91,
+      "apca_muted_on_ground": 71.67
+    },
+    {
+      "id": "warm_umber_gold",
+      "name": "Burnt Umber & Pale Cream",
+      "ground": "#4A2E20",
+      "surface": "#382217",
+      "ink": "#F7F1E5",
+      "muted_ink": "#D6C4B2",
+      "accent": "#E5B946",
+      "knockout_ink": "#FAF5EB",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "earth",
+      "moods": [
+        "warm",
+        "scholarly",
+        "dramatic",
+        "nostalgic"
+      ],
+      "apca_ink_on_ground": -92.55,
+      "apca_muted_on_ground": -66.17
+    }
+  ],
+  "typography_pairings": [
+    {
+      "id": "condensed_bodoni_bridge",
+      "name": "Condensed Poster & Italic Bodoni (Prototype B)",
+      "display_family": "Barlow Condensed",
+      "display_weight": 700,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.015,
+      "accent_family": "Bodoni Moda",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Inter",
+      "meta_weight": 500,
+      "moods": [
+        "architectural",
+        "modern",
+        "reflective",
+        "bold"
+      ],
+      "recommended_families": [
+        "layered_typography",
+        "bold_statement",
+        "archival_spine"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "bodoni_inter_classic",
+      "name": "High-Contrast Bodoni & Quiet Inter",
+      "display_family": "Bodoni Moda",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.024,
+      "accent_family": "Bodoni Moda",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Inter",
+      "meta_weight": 400,
+      "moods": [
+        "editorial",
+        "vivid",
+        "curatorial",
+        "sensual"
+      ],
+      "recommended_families": [
+        "color_block",
+        "quiet_editorial",
+        "fragment_detail"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "instrument_space_mono",
+      "name": "Instrument Serif & Archival Mono",
+      "display_family": "Instrument Serif",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.015,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "cinematic",
+        "luminous",
+        "poetic",
+        "archival"
+      ],
+      "recommended_families": [
+        "cinematic_editorial",
+        "quiet_editorial",
+        "archival_spine"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "cormorant_ibm_mono",
+      "name": "Literary Cormorant & IBM Plex Mono",
+      "display_family": "Cormorant Garamond",
+      "display_weight": 500,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.018,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 500,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Mono",
+      "meta_weight": 400,
+      "moods": [
+        "quiet",
+        "stillness",
+        "melancholic",
+        "scholarly",
+        "intimate"
+      ],
+      "recommended_families": [
+        "quiet_editorial",
+        "fragment_detail",
+        "cinematic_editorial"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "anton_instrument_poster",
+      "name": "Monumental Anton & Sharp Italic",
+      "display_family": "Anton",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": 0.005,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Grotesk",
+      "meta_weight": 500,
+      "moods": [
+        "bold",
+        "provocative",
+        "urgent",
+        "kinetic"
+      ],
+      "recommended_families": [
+        "bold_statement",
+        "layered_typography",
+        "archival_spine"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "archivo_space_mono",
+      "name": "Brutalist Archivo Black & Specimen Mono",
+      "display_family": "Archivo Black",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.03,
+      "accent_family": "Space Mono",
+      "accent_weight": 700,
+      "accent_style": "normal",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "provocative",
+        "rebellious",
+        "critical",
+        "experimental"
+      ],
+      "recommended_families": [
+        "bold_statement",
+        "experimental_graphic",
+        "color_block"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "syne_grotesk_avantgarde",
+      "name": "Parisian Avant-Garde Syne & Space Grotesk",
+      "display_family": "Syne",
+      "display_weight": 800,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.025,
+      "accent_family": "Fraunces",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Grotesk",
+      "meta_weight": 500,
+      "moods": [
+        "avant_garde",
+        "experimental",
+        "conceptual",
+        "modern"
+      ],
+      "recommended_families": [
+        "experimental_graphic",
+        "conceptual_editorial",
+        "bold_statement"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "playfair_source_sans",
+      "name": "Exhibition Playfair & Source Sans 3",
+      "display_family": "Playfair Display",
+      "display_weight": 500,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.02,
+      "accent_family": "Playfair Display",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Source Sans 3",
+      "meta_weight": 400,
+      "moods": [
+        "dramatic",
+        "warm",
+        "timeless",
+        "cinematic"
+      ],
+      "recommended_families": [
+        "cinematic_editorial",
+        "color_block",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "bebas_cormorant_cinema",
+      "name": "Criterion Bebas Spine & Cormorant",
+      "display_family": "Bebas Neue",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": 0.03,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 600,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Mono",
+      "meta_weight": 400,
+      "moods": [
+        "cinematic",
+        "archival",
+        "structured",
+        "dramatic"
+      ],
+      "recommended_families": [
+        "archival_spine",
+        "cinematic_editorial",
+        "layered_typography"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "oswald_playfair_seam",
+      "name": "Swiss Oswald Condensed & Playfair Italic",
+      "display_family": "Oswald",
+      "display_weight": 700,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.01,
+      "accent_family": "Playfair Display",
+      "accent_weight": 500,
+      "accent_style": "italic",
+      "meta_family": "Inter",
+      "meta_weight": 500,
+      "moods": [
+        "architectural",
+        "energetic",
+        "editorial",
+        "bold"
+      ],
+      "recommended_families": [
+        "layered_typography",
+        "color_block",
+        "bold_statement"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "fraunces_space_grotesk",
+      "name": "Sculptural Fraunces & Space Grotesk",
+      "display_family": "Fraunces",
+      "display_weight": 600,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.025,
+      "accent_family": "Fraunces",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Grotesk",
+      "meta_weight": 400,
+      "moods": [
+        "tactile",
+        "warm",
+        "poetic",
+        "curatorial",
+        "symbolic"
+      ],
+      "recommended_families": [
+        "conceptual_editorial",
+        "color_block",
+        "archival_spine"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "space_grotesk_swiss",
+      "name": "Swiss Grotesk Pure & IBM Mono",
+      "display_family": "Space Grotesk",
+      "display_weight": 700,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.035,
+      "accent_family": "Space Grotesk",
+      "accent_weight": 400,
+      "accent_style": "normal",
+      "meta_family": "IBM Plex Mono",
+      "meta_weight": 500,
+      "moods": [
+        "analytical",
+        "minimal",
+        "conceptual",
+        "modern"
+      ],
+      "recommended_families": [
+        "conceptual_editorial",
+        "color_block",
+        "experimental_graphic"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "source_serif_monograph",
+      "name": "Museum Monograph Source Serif 4",
+      "display_family": "Source Serif 4",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.015,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 500,
+      "accent_style": "italic",
+      "meta_family": "Source Sans 3",
+      "meta_weight": 400,
+      "moods": [
+        "scholarly",
+        "quiet",
+        "timeless",
+        "observational"
+      ],
+      "recommended_families": [
+        "quiet_editorial",
+        "archival_spine",
+        "fragment_detail"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "space_mono_forensic",
+      "name": "Forensic Specimen Space Mono",
+      "display_family": "Space Mono",
+      "display_weight": 700,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.02,
+      "accent_family": "Space Mono",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Inter",
+      "meta_weight": 500,
+      "moods": [
+        "forensic",
+        "analytical",
+        "archival",
+        "uncanny"
+      ],
+      "recommended_families": [
+        "fragment_detail",
+        "archival_spine",
+        "conceptual_editorial"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "barlow_extra_kinetic",
+      "name": "Barlow ExtraBold Kinetic & Space Mono",
+      "display_family": "Barlow Condensed",
+      "display_weight": 800,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.02,
+      "accent_family": "Space Grotesk",
+      "accent_weight": 500,
+      "accent_style": "normal",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "kinetic",
+        "urgent",
+        "experimental",
+        "bold"
+      ],
+      "recommended_families": [
+        "experimental_graphic",
+        "layered_typography",
+        "bold_statement"
+      ],
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "instrument_italic_whisper",
+      "name": "Whisper Italic Instrument & Inter",
+      "display_family": "Instrument Serif",
+      "display_weight": 400,
+      "display_style": "italic",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "normal",
+      "meta_family": "Inter",
+      "meta_weight": 400,
+      "moods": [
+        "intimate",
+        "mysterious",
+        "poetic",
+        "psychological",
+        "stillness"
+      ],
+      "recommended_families": [
+        "fragment_detail",
+        "cinematic_editorial",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1"
+    }
+  ],
+  "graphic_components": [
+    {
+      "id": "brand_corner_mark",
+      "name": "Artfolio Editorial Mark",
+      "description": "Restrained wide-tracked ARTFOLIO signature with adaptive placement and contrast."
+    },
+    {
+      "id": "micro_credit_line",
+      "name": "Museum Provenance Line",
+      "description": "Minimalist artist, date, and institution citation set at 18-22px with verified contrast."
+    },
+    {
+      "id": "swiss_hairline_rule",
+      "name": "Swiss Hairline Divider",
+      "description": "1px architectural ink rule structuring typographic hierarchy without decorative clutter."
+    },
+    {
+      "id": "plate_badge",
+      "name": "Monograph Plate Index",
+      "description": "Compact archival plate tag (e.g. PLATE 04 / ARCHIVE) in monospace."
+    },
+    {
+      "id": "accession_index",
+      "name": "Catalogue Accession Stamp",
+      "description": "Minimalist curatorial issue/museum code for archival dossiers."
+    },
+    {
+      "id": "vertical_spine_rail",
+      "name": "90-Degree Criterion Spine Rail",
+      "description": "Rotated vertical display typography rail anchored along left or right edge."
+    },
+    {
+      "id": "corner_crop_ticks",
+      "name": "Photographic Crop Registration Ticks",
+      "description": "Subtle 10px printmaker crop marks framing focal details."
+    },
+    {
+      "id": "registration_crosshairs",
+      "name": "Printmaker Registration Marks",
+      "description": "Fine minimalist crosshairs recalling offset and risograph press plates."
+    },
+    {
+      "id": "concentric_light_rings",
+      "name": "SVG Concentric Light Geometry",
+      "description": "Parametric hairline SVG arcs visualizing light, perception, and focus."
+    },
+    {
+      "id": "prism_spectrum_bar",
+      "name": "Artwork Pigment Swatch Bar",
+      "description": "Extracted 5-swatch pigment strip derived directly from the artwork's real pixels."
+    },
+    {
+      "id": "arch_window_frame",
+      "name": "Architectural Arch / Oculus Mask",
+      "description": "Clean SVG clip path forming an architectural doorway, arch, or oculus."
+    },
+    {
+      "id": "editorial_footnote_block",
+      "name": "Auteur Billing / Curatorial Footnote",
+      "description": "Structured two-column archival footer listing artist, year, museum, and curatorial angle."
+    }
+  ],
+  "textures": [
+    {
+      "id": "cotton_paper",
+      "name": "Uncoated Cotton Paper Tooth",
+      "opacity": 0.042,
+      "method": "svg_fractal_noise",
+      "description": "Subtle museum monograph paper tooth that removes flat digital sheen."
+    },
+    {
+      "id": "film_grain_35mm",
+      "name": "Fine 35mm Cinema Grain",
+      "opacity": 0.055,
+      "method": "svg_fine_grain",
+      "description": "Restrained photographic emulsion texture for cinematic and monochrome covers."
+    },
+    {
+      "id": "risograph_duotone",
+      "name": "Two-Ink Risograph Overprint",
+      "opacity": 0.06,
+      "method": "pillow_risograph",
+      "description": "Two-channel ink remapping with subtle 3px plate registration offset and paper tooth."
+    },
+    {
+      "id": "halftone_screen",
+      "name": "Optical Halftone Dot Screen",
+      "opacity": 0.04,
+      "method": "pillow_halftone",
+      "description": "Algorithmic cross-dot halftone print screen preserving recognizable tonal structure."
+    },
+    {
+      "id": "optical_weave",
+      "name": "Diagonal Checker Optical Weave",
+      "opacity": 0.04,
+      "method": "pillow_weave",
+      "description": "Subtle woven optical screen inspired by Pinterest Slice 1 eye prints."
+    },
+    {
+      "id": "frosted_vignette",
+      "name": "Frosted Glass Peripheral Soft Focus",
+      "opacity": 0.04,
+      "method": "pillow_frosted",
+      "description": "Soft optical periphery contrasting with a crisp unblurred focal window."
+    },
+    {
+      "id": "matte_clean",
+      "name": "Gallery Matte Clean",
+      "opacity": 0.018,
+      "method": "svg_micro_grain",
+      "description": "Nearly imperceptible matte finish for ultra-crisp Swiss grids and macro canvases."
+    },
+    {
+      "id": "archival_sepia_tint",
+      "name": "Warm Silver-Gelatin Monochrome",
+      "opacity": 0.048,
+      "method": "pillow_silver_gelatin",
+      "description": "Rich selenium/silver-gelatin tonal conversion for signal-bar and brutalist posters."
+    }
+  ],
+  "masking_modes": [
+    {
+      "id": "clean_plane",
+      "name": "Razor-Sharp Geometric Plane",
+      "description": "Crisp zero-feather architectural bounds."
+    },
+    {
+      "id": "dual_plane_knockout",
+      "name": "Dual-Plane Boundary Knockout",
+      "description": "Text splits seamlessly into dark ink on ground and chalk-white clipped strictly to the artwork plane."
+    },
+    {
+      "id": "subject_depth_sandwich",
+      "name": "Foreground Subject Depth Cutout",
+      "description": "Pillow saliency/grab foreground mask lifts figure silhouette in front of display typography."
+    },
+    {
+      "id": "seam_split_bleed",
+      "name": "Vertical Seam Split Bleed",
+      "description": "Oversized display typography crosses a hard vertical seam with synchronized inverse ink colors."
+    },
+    {
+      "id": "glyph_aperture_mask",
+      "name": "Oversized Glyph Aperture Mask",
+      "description": "SVG letterform mask reveals artwork strictly within typographic counterforms."
+    },
+    {
+      "id": "architectural_arch_mask",
+      "name": "Architectural Arch / Oculus Clip",
+      "description": "CSS/SVG arch or circular oculus framing the painting as a metaphorical portal."
+    },
+    {
+      "id": "gaze_slit_mask",
+      "name": "Horizontal Gaze Slit Aperture",
+      "description": "Narrow horizontal focal slit isolating eyes, hands, or a luminous edge."
+    },
+    {
+      "id": "ribbon_slice_offset",
+      "name": "Stepped Vertical Ribbon Slices",
+      "description": "5 aligned vertical painting ribbons offset gently along a Swiss modular grid."
+    }
+  ]
+}
