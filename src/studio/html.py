@@ -587,6 +587,26 @@ def render_studio_html() -> str:
     width: 100%;
   }}
   .review-covers .selected {{ cursor: default; }}
+  .cover-design-grid {{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+    font-size: 12px;
+    margin-bottom: 8px;
+  }}
+  .cover-design-grid b {{ font-weight: 600; }}
+  .cover-design-note {{ font-size: 12px; color: var(--muted); margin: 0 0 8px; }}
+  .cover-design-warn {{ font-size: 12px; color: #8a3b12; margin: 0 0 8px; }}
+  .cover-design-row {{ display: flex; gap: 6px; margin-bottom: 6px; }}
+  .cover-design-row select {{ flex: 1; min-width: 0; }}
+  .cover-design-row button {{ flex: 1; }}
+  .cover-options-grid {{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }}
+  .cover-options-grid .alt-cover-card {{ color: var(--ink); min-width: 0; width: 100%; }}
   .cover-history-actions {{
     margin-top: 8px;
     display: flex;
@@ -1114,6 +1134,28 @@ def render_studio_html() -> str:
       <div class="review-covers" id="review-covers"></div>
     </div>
 
+    <div class="card" id="cover-design-card" hidden>
+      <div class="card-title">
+        <span>Kapak Tasarımı · Cover Lab</span>
+        <span class="mini-badge" id="cover-design-badge"></span>
+      </div>
+      <p class="cover-design-warn" id="cover-design-warn" hidden></p>
+      <div class="cover-design-grid" id="cover-design-info"></div>
+      <p class="cover-design-note" id="cover-design-note"></p>
+      <div class="cover-design-row">
+        <select id="cover-family-select" aria-label="Tasarım ailesi"></select>
+        <button type="button" class="btn-subtle" id="btn-cover-family">Bu aileyle çiz</button>
+      </div>
+      <div class="cover-design-row">
+        <button type="button" class="btn-subtle" id="btn-cover-options">4 alternatif üret</button>
+        <button type="button" class="btn-subtle" id="btn-cover-auto">Otomatik seçim</button>
+      </div>
+      <div class="cover-design-row">
+        <button type="button" class="btn-subtle" id="btn-cover-legacy">Klasik kapağa geç</button>
+      </div>
+      <div class="cover-options-grid" id="cover-options-grid"></div>
+    </div>
+
     <div class="card" id="cover-history-card" hidden>
       <div class="card-title">
         <span>Kapak Geçmişi</span>
@@ -1283,6 +1325,7 @@ def render_studio_html() -> str:
     filter: "all",
     captionLang: "en",
     altCovers: [],
+    coverDesign: {{ status: null, catalog: null, options: {{}} }},
     preferenceSuggestions: null
   }};
   let inFlight = false;
@@ -1356,13 +1399,14 @@ def render_studio_html() -> str:
     [
       "btn-generate", "btn-new-pkg", "btn-apply-style", "btn-approve", "btn-reject",
       "btn-alt-covers", "btn-regen-cover", "btn-regen-caption", "btn-refresh-topics",
-      "btn-refresh-grid", "btn-undo-cover", "btn-cover-alignment"
+      "btn-refresh-grid", "btn-undo-cover", "btn-cover-alignment",
+      "btn-cover-family", "btn-cover-options", "btn-cover-auto", "btn-cover-legacy"
     ].forEach(id => {{
       const el = document.getElementById(id);
       if (el) el.disabled = busy;
     }});
     if (busy) {{
-      document.querySelectorAll("#artworks-list button, #topics-grid button, #review-covers button").forEach(btn => {{ btn.disabled = true; }});
+      document.querySelectorAll("#artworks-list button, #topics-grid button, #review-covers button, #cover-options-grid button").forEach(btn => {{ btn.disabled = true; }});
     }} else {{
       document.querySelectorAll("#review-covers button").forEach(btn => {{ btn.disabled = false; }});
       render();
@@ -1664,6 +1708,102 @@ def render_studio_html() -> str:
     return pal ? `${{tpl}} · ${{pal}}` : tpl;
   }}
 
+  function coverFamilyName(id) {{
+    const fam = (state.coverDesign.catalog?.families || []).find(f => f.id === id);
+    return fam ? fam.name : (id || "");
+  }}
+
+  function coverCatalogName(kind, id) {{
+    const items = state.coverDesign.catalog?.[kind] || [];
+    const item = items.find(x => x.id === id);
+    return item ? item.name : (id || "");
+  }}
+
+  function renderCoverDesign(pkg) {{
+    const card = document.getElementById("cover-design-card");
+    const cfg = state.coverDesign.status;
+    const eligible = Boolean(cfg && cfg.configured && pkg && pkg.cover_artwork);
+    card.hidden = !eligible;
+    if (!eligible) return;
+    const design = pkg.cover_design || {{}};
+    const isLab = design.engine === "cover_lab";
+    const badge = document.getElementById("cover-design-badge");
+    badge.textContent = isLab ? (design.selection_mode === "manual" ? "Manuel" : "Otomatik") : "Klasik";
+    const warn = document.getElementById("cover-design-warn");
+    warn.hidden = !design.fallback_reason && cfg.enabled;
+    warn.textContent = !cfg.enabled
+      ? "Cover Lab devre dışı: eksik modüller " + (cfg.missing_dependencies || []).join(", ")
+      : (design.fallback_reason ? "Cover Lab kapağı üretilemedi, klasik kapak korundu: " + design.fallback_reason : "");
+    const info = document.getElementById("cover-design-info");
+    info.innerHTML = isLab ? `
+      <span>Aile</span><b>${{esc(coverFamilyName(design.family_id))}}</b>
+      <span>Kompozisyon</span><b>${{esc(design.composition_id)}}</b>
+      <span>Palet</span><b>${{esc(coverCatalogName("palettes", design.palette_id))}}</b>
+      <span>Tipografi</span><b>${{esc(coverCatalogName("typography_pairings", design.typography_id))}}</b>
+      <span>Teknik QA</span><b>${{design.qa_passed ? "Geçti" : "Kontrol et"}}</b>
+      <span>Render</span><b>${{esc(String(design.render_ms || "-"))}} ms</b>
+    ` : "<span>Motor</span><b>Klasik Pillow kapağı</b>";
+    document.getElementById("cover-design-note").textContent = isLab ? (design.differentiation_note || "") : "";
+    const select = document.getElementById("cover-family-select");
+    const families = state.coverDesign.catalog?.families || [];
+    const optKey = families.map(f => f.id).join(",");
+    if (select.dataset.key !== optKey) {{
+      select.dataset.key = optKey;
+      select.innerHTML = families.map(f => `<option value="${{esc(f.id)}}">${{esc(f.name)}}</option>`).join("");
+    }}
+    if (isLab && design.family_id) select.value = design.family_id;
+    const isDraft = pkg.status === "draft";
+    ["btn-cover-family", "btn-cover-options", "btn-cover-auto", "btn-cover-legacy"].forEach(id => {{
+      document.getElementById(id).disabled = inFlight || !isDraft || !cfg.enabled;
+    }});
+    const grid = document.getElementById("cover-options-grid");
+    const opts = state.coverDesign.options[pkg.id];
+    if (!opts || !opts.length || !isDraft) {{
+      grid.replaceChildren();
+      return;
+    }}
+    grid.innerHTML = opts.map(o => `
+      <button type="button" class="alt-cover-card" data-option="${{esc(o.option_id)}}">
+        <img src="${{esc(o.url)}}" alt="Cover Lab alternatifi">
+        <span>${{esc(coverFamilyName(o.family_id))}} · Seç</span>
+      </button>
+    `).join("");
+    grid.querySelectorAll("button").forEach(btn => {{
+      btn.disabled = inFlight;
+      btn.addEventListener("click", () => coverDesignAction(pkg, `/api/packages/${{pkg.id}}/cover-option-select`,
+        {{ option_id: btn.dataset.option, revision: pkg.revision || 1 }}, true));
+    }});
+  }}
+
+  async function coverDesignAction(pkg, url, body, clearOptions) {{
+    if (inFlight || !pkg) return;
+    setActionBusy(true);
+    try {{
+      await apiPost(url, body);
+      if (clearOptions) delete state.coverDesign.options[pkg.id];
+      state.slideIdx = 0;
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Kapak tasarımı güncellenemedi");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }}
+
+  async function loadCoverCatalog() {{
+    const cfg = state.coverDesign.status;
+    if (!cfg || !cfg.configured || state.coverDesign.catalog) return;
+    try {{
+      const resp = await fetch("/api/cover-design/catalog");
+      if (resp.ok) {{
+        state.coverDesign.catalog = await resp.json();
+        render();
+      }}
+    }} catch (_) {{
+      /* catalog is optional for rendering the card */
+    }}
+  }}
+
   function renderCoverHistory(pkg) {{
     const card = document.getElementById("cover-history-card");
     const compare = document.getElementById("cover-history-compare");
@@ -1681,8 +1821,13 @@ def render_studio_html() -> str:
     const key = JSON.stringify([pkg.id, pkg.revision || 1, currentUrl, prev.url]);
     if (card.dataset.historyKey === key) return;
     card.dataset.historyKey = key;
-    const currentMeta = formatCoverMeta(pkg.cover_template, currentPalette);
-    const prevMeta = formatCoverMeta(prev.cover_template, prev.cover_palette);
+    const curDesign = pkg.cover_design || {{}};
+    const currentMeta = curDesign.engine === "cover_lab"
+      ? "Cover Lab · " + coverFamilyName(curDesign.family_id)
+      : formatCoverMeta(pkg.cover_template, currentPalette);
+    const prevMeta = prev.cover_design_family
+      ? "Cover Lab · " + coverFamilyName(prev.cover_design_family)
+      : formatCoverMeta(prev.cover_template, prev.cover_palette);
     compare.innerHTML = `
       <div class="alt-cover-card selected">
         <img src="${{esc(currentUrl)}}" alt="Mevcut kapak">
@@ -1979,6 +2124,7 @@ def render_studio_html() -> str:
     renderHeadlineEditorial(pkg);
     renderCoverAlignment(pkg);
     renderReviewCovers(pkg);
+    renderCoverDesign(pkg);
     renderCoverHistory(pkg);
     renderStorySimilarity(pkg);
     renderReviewNote(pkg);
@@ -2073,6 +2219,8 @@ def render_studio_html() -> str:
     if (data.error) showError(data.error);
     state.packages = data.packages || [];
     state.preferenceSuggestions = data.preference_suggestions || null;
+    state.coverDesign.status = data.cover_design || null;
+    loadCoverCatalog();
     if (preferId && state.packages.some(p => p.id === preferId)) {{
       state.activeId = preferId;
     }} else if (!state.activeId || !state.packages.some(p => p.id === state.activeId)) {{
@@ -2164,6 +2312,38 @@ def render_studio_html() -> str:
       await refreshStatus(pkg.id);
     }} catch (err) {{
       showError((err && err.message) || "Stil güncellenemedi");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }});
+  document.getElementById("btn-cover-family").addEventListener("click", () => {{
+    const pkg = activePkg();
+    const fam = document.getElementById("cover-family-select").value;
+    if (!pkg || !fam) return;
+    coverDesignAction(pkg, `/api/packages/${{pkg.id}}/style`,
+      {{ cover_design: {{ engine: "cover_lab", family_id: fam }}, revision: pkg.revision || 1 }}, true);
+  }});
+  document.getElementById("btn-cover-auto").addEventListener("click", () => {{
+    const pkg = activePkg();
+    if (!pkg) return;
+    coverDesignAction(pkg, `/api/packages/${{pkg.id}}/style`,
+      {{ cover_design: {{ engine: "cover_lab" }}, revision: pkg.revision || 1 }}, true);
+  }});
+  document.getElementById("btn-cover-legacy").addEventListener("click", () => {{
+    const pkg = activePkg();
+    if (!pkg) return;
+    coverDesignAction(pkg, `/api/packages/${{pkg.id}}/style`,
+      {{ cover_design: {{ engine: "legacy" }}, revision: pkg.revision || 1 }}, true);
+  }});
+  document.getElementById("btn-cover-options").addEventListener("click", async () => {{
+    const pkg = activePkg();
+    if (inFlight || !pkg || pkg.status !== "draft") return;
+    setActionBusy(true);
+    try {{
+      const data = await apiPost(`/api/packages/${{pkg.id}}/cover-options`, {{ count: 4 }});
+      state.coverDesign.options[pkg.id] = data.options || [];
+    }} catch (err) {{
+      showError((err && err.message) || "Kapak alternatifleri üretilemedi");
     }} finally {{
       setActionBusy(false);
     }}

@@ -53,6 +53,10 @@ from src.museum_pool import (  # noqa: E402
     select_balanced_carousel_candidates,
 )
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
+from src.studio.cover_lab_adapter import (  # noqa: E402
+    StudioCoverDesigner,
+    cover_lab_dependencies_missing,
+)
 
 DEFAULT_ARCHIVE_DB = ROOT / "data" / "knowledge_engine_v1_4_1" / "artfolio_knowledge_v1_4_1.sqlite3"
 DEFAULT_CACHE_DIR = ROOT / "output" / "image_cache"
@@ -998,7 +1002,32 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Open the local Studio URL in the default browser on startup",
     )
+    parser.add_argument(
+        "--cover-engine",
+        choices=("cover_lab", "legacy"),
+        default="cover_lab",
+        help="Cover renderer for drafts: Cover Lab design system (default) or the legacy Pillow cover",
+    )
+    parser.add_argument(
+        "--no-design-library",
+        action="store_true",
+        help="Render Cover Lab covers without Design Library textures, fonts, and marks",
+    )
     return parser.parse_args(argv)
+
+
+def build_cover_designer(args: argparse.Namespace) -> StudioCoverDesigner | None:
+    """Return the Cover Lab designer, or None (legacy covers) when disabled or unavailable."""
+    if getattr(args, "cover_engine", "cover_lab") != "cover_lab":
+        return None
+    missing = cover_lab_dependencies_missing()
+    if missing:
+        print(
+            "Cover Lab disabled, legacy covers in use. Missing modules: " + ", ".join(missing),
+            file=sys.stderr,
+        )
+        return None
+    return StudioCoverDesigner(use_design_library=not getattr(args, "no_design_library", False))
 
 
 def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
@@ -1034,6 +1063,7 @@ def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
         ),
         local_artworks_provider=_local_artworks_provider,
         last_published=_load_last_published(args.history_path),
+        cover_designer=build_cover_designer(args),
     )
 
 

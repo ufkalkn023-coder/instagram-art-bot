@@ -8,6 +8,7 @@ import io
 import json
 import os
 import shutil
+import logging
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
@@ -45,6 +46,12 @@ from src.editorial_preference_suggestions import suggest_editorial_preferences
 from src.editorial_quality_gate import evaluate_editorial_quality
 from src.editorial_story_similarity import detect_story_similarity
 from src.grid_preview import render_instagram_grid
+from src.studio.cover_lab_adapter import (
+    COVER_ENGINE_COVER_LAB,
+    COVER_ENGINE_LEGACY,
+    SELECTION_KEYS,
+    cover_lab_dependencies_missing,
+)
 from src.studio.common import (
     BUFFER_TARGET_DAYS,
     MAX_GENERATE_COUNT,
@@ -77,6 +84,10 @@ from src.studio.storage import (
     _stage_file_copy,
 )
 
+logger = logging.getLogger(__name__)
+COVER_OPTIONS_DIRNAME = "cover_options"
+COVER_OPTIONS_INDEX = "options.json"
+
 
 class CarouselStudioService:
     """File-backed state and atomic operations for the local Carousel Studio."""
@@ -94,6 +105,7 @@ class CarouselStudioService:
         last_published: dict[str, Any] | None = None,
         error_state: str | None = None,
         buffer_target: int = BUFFER_TARGET_DAYS,
+        cover_designer: Any | None = None,
     ):
         self.studio_dir = Path(studio_dir).resolve()
         self.packages_dir = self.studio_dir / "packages"
@@ -107,7 +119,153 @@ class CarouselStudioService:
         self._last_published = copy.deepcopy(last_published)
         self._error_state = error_state
         self.buffer_target = buffer_target
+        self._cover_designer = cover_designer
         self._lock = threading.RLock()
+
+    # ------------------------------------------------------------------ Cover Lab
+    def _apply_cover_design(
+        self,
+        cover_path: Path,
+        *,
+        cover_artwork: dict[str, Any] | None,
+        headline: str,
+        topic: dict[str, Any] | None,
+        artworks: list[dict[str, Any]],
+        request: dict[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        """Overwrite the legacy cover at ``cover_path`` with a Cover Lab cover when requested.
+
+        Returns the ``cover_design`` manifest record, or ``None`` when no designer is wired
+        (old behaviour). The legacy Pillow cover already on disk is the safe fallback: it is
+        only replaced after Cover Lab has fully rendered and passed technical QA.
+        """
+        if self._cover_designer is None:
+            return None
+        engine = str((request or {}).get("engine") or COVER_ENGINE_COVER_LAB)
+        if engine == COVER_ENGINE_LEGACY:
+            return {"engine": COVER_ENGINE_LEGACY, "selection_mode": "manual"}
+        if cover_artwork is None:
+            return {
+                "engine": COVER_ENGINE_LEGACY,
+                "fallback_reason": "Cover Lab needs a separate cover artwork; legacy cover kept.",
+            }
+        selection = {k: (request or {}).get(k) for k in SELECTION_KEYS if (request or {}).get(k)}
+        staged = cover_path.with_name(f".cover_lab_{uuid4().hex[:8]}.jpg")
+        try:
+            design = self._cover_designer.render(
+                cover_artwork=cover_artwork,
+                headline=headline,
+                topic=topic,
+                inner_artworks=artworks,
+                output_jpg=staged,
+                selection=selection,
+            )
+            if not design.get("qa_passed"):
+                failed = sorted(k for k, ok in (design.get("qa_checks") or {}).items() if not ok)
+                raise RuntimeError("Cover Lab technical QA failed: " + ", ".join(failed))
+            staged.replace(cover_path)
+            return design
+        except Exception as error:
+            logger.warning("cover_lab_render_fallback error_type=%s", type(error).__name__)
+            fallback: dict[str, Any] = {
+                "engine": COVER_ENGINE_LEGACY,
+                "fallback_reason": f"{type(error).__name__}: {str(error)[:240]}",
+            }
+            if selection:
+                fallback["requested_selection"] = selection
+            return fallback
+        finally:
+            staged.unlink(missing_ok=True)
+
+    def cover_design_status(self) -> dict[str, Any]:
+        missing = cover_lab_dependencies_missing()
+        return {
+            "enabled": self._cover_designer is not None and not missing,
+            "configured": self._cover_designer is not None,
+            "missing_dependencies": missing,
+        }
+
+    def cover_design_catalog(self) -> dict[str, Any]:
+        if self._cover_designer is None:
+            raise StudioError(503, "Cover Lab is not enabled for this Studio.")
+        return self._cover_designer.catalog()
+
+    def _cover_options_dir(self, package_id: str) -> Path:
+        return self._package_dir(package_id) / COVER_OPTIONS_DIRNAME
+
+    def generate_cover_options(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if self._cover_designer is None:
+            raise StudioError(503, "Cover Lab is not enabled for this Studio.")
+        raw_count = payload.get("count", 4)
+        if type(raw_count) is not int or not (1 <= raw_count <= 6):
+            raise StudioError(400, "count must be an integer between 1 and 6.")
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            if manifest.get("status") != "draft":
+                raise StudioError(409, "Kapak alternatifleri yalnızca taslaklar için üretilebilir.")
+            cover_artwork = manifest.get("cover_artwork")
+            if not isinstance(cover_artwork, dict):
+                raise StudioError(409, "Bu taslakta ayrı bir kapak eseri yok; Cover Lab kullanılamaz.")
+            bundle = manifest.get("copy_bundle") or {}
+            headline = str(bundle.get("cover_headline") or manifest.get("theme_title") or "")
+            current = manifest.get("cover_design") or {}
+            options_dir = self._cover_options_dir(package_id)
+            tmp_dir = options_dir.with_name(f".{COVER_OPTIONS_DIRNAME}_tmp_{uuid4().hex[:8]}")
+            try:
+                options = self._cover_designer.render_options(
+                    cover_artwork=cover_artwork,
+                    headline=headline,
+                    topic=manifest.get("topic") if isinstance(manifest.get("topic"), dict) else None,
+                    inner_artworks=list(manifest.get("artworks", [])),
+                    target_dir=tmp_dir,
+                    count=raw_count,
+                    current_family=str(current.get("family_id") or "") or None,
+                )
+                index = {"revision": manifest.get("revision", 1), "options": options}
+                _atomic_write_json(tmp_dir / COVER_OPTIONS_INDEX, index)
+                if options_dir.exists():
+                    shutil.rmtree(options_dir)
+                tmp_dir.rename(options_dir)
+            finally:
+                if tmp_dir.exists():
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
+            return self._public_cover_options(package_id, index)
+
+    def _public_cover_options(self, package_id: str, index: dict[str, Any]) -> dict[str, Any]:
+        stamp = uuid4().hex[:6]
+        options = []
+        for opt in index.get("options", []):
+            item = dict(opt)
+            item["url"] = f"/api/packages/{package_id}/cover-options/{opt['filename']}?v={stamp}"
+            options.append(item)
+        return {"revision": index.get("revision"), "options": options}
+
+    def _load_cover_options(self, package_id: str) -> dict[str, Any]:
+        index_path = self._cover_options_dir(package_id) / COVER_OPTIONS_INDEX
+        if not index_path.is_file():
+            raise StudioError(404, "Bu taslak için kapak alternatifi yok.")
+        return json.loads(index_path.read_text(encoding="utf-8"))
+
+    def get_cover_option_path(self, package_id: str, filename: str) -> Path:
+        _validate_slide_filename(filename)
+        path = self._cover_options_dir(package_id) / filename
+        if not path.is_file():
+            raise StudioError(404, "Kapak alternatifi bulunamadı.")
+        return path
+
+    def select_cover_option(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        option_id = str(payload.get("option_id") or "").strip()
+        with self._lock:
+            index = self._load_cover_options(package_id)
+            option = next((o for o in index.get("options", []) if o.get("option_id") == option_id), None)
+            if option is None:
+                raise StudioError(404, "Kapak alternatifi bulunamadı.")
+            request = {"engine": COVER_ENGINE_COVER_LAB}
+            request.update({k: option.get(k) for k in SELECTION_KEYS if option.get(k)})
+            return self.update_style(
+                package_id,
+                {"cover_design": request, **({"revision": payload["revision"]} if "revision" in payload else {})},
+            )
 
     def _package_dir(self, package_id: str) -> Path:
         safe_id = _validate_package_id(package_id)
@@ -191,7 +349,8 @@ class CarouselStudioService:
             for name in result.get("slides", [])
         ]
         result.setdefault("slide_style", "auto")
-        if alternative := _review_cover_style(pkg):
+        cover_lab_active = (pkg.get("cover_design") or {}).get("engine") == COVER_ENGINE_COVER_LAB
+        if not cover_lab_active and (alternative := _review_cover_style(pkg)):
             template, palette = alternative
             result["review_cover"] = {
                 "template": template,
@@ -216,6 +375,9 @@ class CarouselStudioService:
                     "saved_at": prev.get("saved_at"),
                     "url": f"/api/packages/{pkg_id}/previous-cover?v={version}",
                 }
+                prev_design = prev.get("cover_design")
+                if isinstance(prev_design, dict) and prev_design.get("engine") == COVER_ENGINE_COVER_LAB:
+                    result["previous_cover"]["cover_design_family"] = prev_design.get("family_id")
         result["story_similarity"] = self._evaluate_story_similarity(
             pkg,
             past_manifests=all_manifests,
@@ -430,6 +592,7 @@ class CarouselStudioService:
                 "error": self._error_state,
                 "packages": packages,
                 "preference_suggestions": self.get_preference_suggestions(),
+                "cover_design": self.cover_design_status(),
             }
 
     def _create_draft_package(
@@ -558,6 +721,14 @@ class CarouselStudioService:
                 topic=topic,
                 cover_artwork=cover_artwork,
             )
+            cover_design = self._apply_cover_design(
+                tmp_slides / slide_names[0],
+                cover_artwork=cover_artwork,
+                headline=bundle.cover_headline or resolved_theme,
+                topic=topic,
+                artworks=artworks,
+                request=raw.get("cover_design") if isinstance(raw.get("cover_design"), dict) else None,
+            )
             caption = str(raw.get("caption") or format_carousel_caption(bundle, artworks))
             staged_paths = [tmp_slides / name for name in slide_names]
             preflight = run_carousel_preflight(
@@ -593,6 +764,8 @@ class CarouselStudioService:
             }
             if cover_artwork is not None:
                 manifest["cover_artwork"] = cover_artwork
+            if cover_design is not None:
+                manifest["cover_design"] = cover_design
             if headline_editor is not None:
                 manifest["cover_headline_editor"] = headline_editor
             if isinstance(raw.get("selection_audit"), dict):
@@ -746,6 +919,7 @@ class CarouselStudioService:
         per_slide_styles: dict[int, SlideStyle] | None = None,
         cover_palette_override: PaletteMode | None = None,
         record_previous_cover: bool = False,
+        cover_design_request: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         pkg_dir = self._package_dir(package_id)
         slides_dir = pkg_dir / "slides"
@@ -842,6 +1016,28 @@ class CarouselStudioService:
                 render_inner_indices=render_inner_indices,
                 per_slide_styles=per_slide_styles,
             )
+            cover_design: dict[str, Any] | None = None
+            if render_cover:
+                request = cover_design_request
+                current_design = manifest.get("cover_design")
+                if request is None and isinstance(current_design, dict):
+                    # Keep the chosen look stable across headline/slide edits: pin its ids.
+                    request = {"engine": current_design.get("engine")}
+                    if current_design.get("engine") == COVER_ENGINE_COVER_LAB:
+                        request.update({k: current_design.get(k) for k in SELECTION_KEYS})
+                    elif isinstance(current_design.get("requested_selection"), dict):
+                        request = {"engine": COVER_ENGINE_COVER_LAB, **current_design["requested_selection"]}
+                    elif current_design.get("fallback_reason"):
+                        request = {"engine": COVER_ENGINE_COVER_LAB}
+                if request is not None or "cover_design" in manifest:
+                    cover_design = self._apply_cover_design(
+                        tmp_slides / slide_names[0],
+                        cover_artwork=manifest.get("cover_artwork"),
+                        headline=bundle.cover_headline or str(manifest.get("theme_title") or ""),
+                        topic=topic,
+                        artworks=artworks,
+                        request=request,
+                    )
             staged_paths = [tmp_slides / name for name in slide_names]
             preflight = run_carousel_preflight(
                 staged_paths,
@@ -868,6 +1064,8 @@ class CarouselStudioService:
                 updated["cover_palette"] = cover_palette
             else:
                 updated.pop("cover_palette", None)
+            if cover_design is not None:
+                updated["cover_design"] = cover_design
             updated["slide_style"] = effective_slide_style
             updated["copy_bundle"] = _bundle_to_dict(bundle)
             updated["caption"] = caption
@@ -992,6 +1190,11 @@ class CarouselStudioService:
                         restored_theme_title = str(prev.get("theme_title") or "").strip()
                         if restored_theme_title:
                             updated["theme_title"] = restored_theme_title
+
+                if isinstance(prev.get("cover_design"), dict):
+                    updated["cover_design"] = copy.deepcopy(prev["cover_design"])
+                elif "cover_design" in updated:
+                    updated["cover_design"] = {"engine": COVER_ENGINE_LEGACY, "selection_mode": "manual"}
 
                 if "has_cover_artwork" in prev:
                     if prev.get("has_cover_artwork") and isinstance(prev.get("cover_artwork"), dict):
@@ -1302,8 +1505,15 @@ class CarouselStudioService:
             has_headline = "cover_headline" in payload and payload["cover_headline"] is not None
             has_caption = "caption" in payload and payload["caption"] is not None
             has_caption_tr = "caption_tr" in payload and payload["caption_tr"] is not None
+            cover_design_request: dict[str, Any] | None = None
+            if payload.get("cover_design") is not None:
+                cover_design_request = self._validate_cover_design_request(payload["cover_design"])
+            has_cover_design = cover_design_request is not None
 
-            if not (has_template or has_palette or has_slide_style or has_headline or has_caption or has_caption_tr):
+            if not (
+                has_template or has_palette or has_slide_style or has_headline
+                or has_caption or has_caption_tr or has_cover_design
+            ):
                 raise StudioError(
                     400,
                     "Provide cover_template, palette, slide_style, cover_headline, or caption.",
@@ -1342,7 +1552,7 @@ class CarouselStudioService:
             caption_tr_override = str(payload["caption_tr"]) if has_caption_tr else None
 
             palette_changed = palette != prev_palette
-            cover_changed = palette_changed or cover_template != prev_cover or has_headline
+            cover_changed = palette_changed or cover_template != prev_cover or has_headline or has_cover_design
             inner_changed = palette_changed or slide_style != prev_slide_style
             skip_slide_render = not cover_changed and not inner_changed
             render_inner_indices: set[int] | None = None if inner_changed else set()
@@ -1363,7 +1573,24 @@ class CarouselStudioService:
                 skip_slide_render=skip_slide_render,
                 cover_palette_override=palette if palette_changed else None,
                 record_previous_cover=cover_changed,
+                cover_design_request=cover_design_request,
             )
+
+    def _validate_cover_design_request(self, raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise StudioError(400, "cover_design must be an object.")
+        engine = str(raw.get("engine") or COVER_ENGINE_COVER_LAB)
+        if engine not in (COVER_ENGINE_COVER_LAB, COVER_ENGINE_LEGACY):
+            raise StudioError(400, f"Unsupported cover engine: {engine}")
+        if engine == COVER_ENGINE_LEGACY:
+            return {"engine": engine}
+        if self._cover_designer is None:
+            raise StudioError(503, "Cover Lab is not enabled for this Studio.")
+        try:
+            selection = self._cover_designer.validate_selection(raw)
+        except ValueError as error:
+            raise StudioError(400, str(error)) from error
+        return {"engine": engine, **selection}
 
     def regenerate_package(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:

@@ -140,6 +140,18 @@ def create_studio_server(
                     self._json(200, {"packages": service.list_packages()})
                     return
 
+                if path == "/api/cover-design/catalog":
+                    self._json(200, service.cover_design_catalog())
+                    return
+
+                option_match = re.fullmatch(r"/api/packages/([^/]+)/cover-options/([^/]+)", path)
+                if option_match:
+                    option_path = service.get_cover_option_path(
+                        unquote(option_match.group(1)), unquote(option_match.group(2))
+                    )
+                    self._send(200, option_path.read_bytes(), "image/jpeg")
+                    return
+
                 review_match = re.fullmatch(r"/api/packages/([^/]+)/review-cover", path)
                 if review_match:
                     cover_bytes = service.render_review_cover(unquote(review_match.group(1)))
@@ -206,11 +218,19 @@ def create_studio_server(
                     return
 
                 action_match = re.fullmatch(
-                    r"/api/packages/([^/]+)/(approve|reject|slides|style|regenerate|review-note|undo-cover|cover-alignment)", path
+                    r"/api/packages/([^/]+)/(approve|reject|slides|style|regenerate|review-note|undo-cover"
+                    r"|cover-alignment|cover-options|cover-option-select)",
+                    path,
                 )
                 if action_match:
                     pkg_id = unquote(action_match.group(1))
                     action = action_match.group(2)
+                    if action == "cover-options":
+                        self._json(200, service.generate_cover_options(pkg_id, payload))
+                        return
+                    if action == "cover-option-select":
+                        self._json(200, service.select_cover_option(pkg_id, payload))
+                        return
                     if action == "cover-alignment":
                         self._json(200, service.assess_cover_alignment(pkg_id, payload))
                         return

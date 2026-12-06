@@ -117,6 +117,8 @@ def _cover_snapshot_from_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
         snapshot["has_cover_artwork"] = False
     if isinstance(manifest.get("cover_headline_editor"), dict):
         snapshot["cover_headline_editor"] = copy.deepcopy(manifest["cover_headline_editor"])
+    if isinstance(manifest.get("cover_design"), dict):
+        snapshot["cover_design"] = copy.deepcopy(manifest["cover_design"])
         snapshot["has_cover_headline_editor"] = True
     else:
         snapshot["has_cover_headline_editor"] = False

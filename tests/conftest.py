@@ -38,3 +38,9 @@ def _isolated_aic_image_policy():
     reset_aic_image_request_policy_for_tests(AICImageRequestPolicy(interval_seconds=0))
     yield
     reset_aic_image_request_policy_for_tests(AICImageRequestPolicy(interval_seconds=0))
+
+
+@pytest.fixture(autouse=True)
+def _isolated_cover_lab_home(monkeypatch, tmp_path_factory):
+    """Never let tests read or write the real Cover Lab Second Brain or Design Library."""
+    monkeypatch.setenv("ARTFOLIO_COVER_LAB_HOME", str(tmp_path_factory.mktemp("cover_lab_home")))
