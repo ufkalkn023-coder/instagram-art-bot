@@ -37,6 +37,10 @@ def _install_candidates(monkeypatch, candidates):
     monkeypatch.setattr(art_fetcher, "ClevelandAdapter", lambda: StaticAdapter())
     monkeypatch.setattr(art_fetcher, "MetAdapter", lambda: StaticAdapter())
     monkeypatch.setattr(art_fetcher, "RijksmuseumAdapter", lambda: StaticAdapter())
+    monkeypatch.setattr(art_fetcher, "SMKAdapter", lambda: StaticAdapter())
+    monkeypatch.setattr(art_fetcher, "MiaAdapter", lambda: StaticAdapter())
+    monkeypatch.setattr(art_fetcher, "VAMAdapter", lambda: StaticAdapter())
+    monkeypatch.setattr(art_fetcher, "WellcomeAdapter", lambda: StaticAdapter())
 
 
 def _install_downloads(monkeypatch, tmp_path, invalid_ids=()):

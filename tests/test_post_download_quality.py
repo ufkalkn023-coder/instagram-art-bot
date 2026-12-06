@@ -30,11 +30,15 @@ def _install_adapters(monkeypatch, candidates):
         def fetch_candidates(self, **kwargs):
             return self.values
 
-    adapters = iter([StaticAdapter(candidates), StaticAdapter([]), StaticAdapter([]), StaticAdapter([])])
+    adapters = iter([StaticAdapter(candidates)] + [StaticAdapter([]) for _ in range(7)])
     monkeypatch.setattr(art_fetcher, "AICAdapter", lambda: next(adapters))
     monkeypatch.setattr(art_fetcher, "ClevelandAdapter", lambda: next(adapters))
     monkeypatch.setattr(art_fetcher, "MetAdapter", lambda: next(adapters))
     monkeypatch.setattr(art_fetcher, "RijksmuseumAdapter", lambda: next(adapters))
+    monkeypatch.setattr(art_fetcher, "SMKAdapter", lambda: next(adapters))
+    monkeypatch.setattr(art_fetcher, "MiaAdapter", lambda: next(adapters))
+    monkeypatch.setattr(art_fetcher, "VAMAdapter", lambda: next(adapters))
+    monkeypatch.setattr(art_fetcher, "WellcomeAdapter", lambda: next(adapters))
 
 
 def _install_download_results(monkeypatch, dimensions):

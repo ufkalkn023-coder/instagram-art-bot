@@ -130,7 +130,21 @@ def normalize_artwork_id(artwork_id: str) -> str:
 
 
 CANONICAL_ARTWORK_SOURCES = (
-    "aic", "cleveland", "met", "rijksmuseum", "smithsonian", "europeana"
+    "aic",
+    "cleveland",
+    "met",
+    "rijksmuseum",
+    "smithsonian",
+    "europeana",
+    "smk",
+    "nga",
+    "mia",
+    "vam",
+    "wellcome",
+    "walters",
+    "wikidata",
+    "stadel",
+    "jpsearch",
 )
 
 

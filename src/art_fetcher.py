@@ -12,8 +12,12 @@ from src.museums import (
     ClevelandAdapter,
     EuropeanaAdapter,
     MetAdapter,
+    MiaAdapter,
     RijksmuseumAdapter,
+    SMKAdapter,
     SmithsonianAdapter,
+    VAMAdapter,
+    WellcomeAdapter,
 )
 from src.quality_filter import (
     ImageValidationResult,
@@ -62,6 +66,10 @@ DEFAULT_WEIGHTS = {
     "cleveland": 15,
     "smithsonian": 15,
     "europeana": 15,
+    "smk": 15,
+    "mia": 15,
+    "vam": 15,
+    "wellcome": 12,
 }
 
 # Legacy query-only selection remains a general helper. The structured editorial
@@ -111,6 +119,10 @@ def get_museum_adapters():
         ClevelandAdapter(),
         MetAdapter(),
         RijksmuseumAdapter(),
+        SMKAdapter(),
+        MiaAdapter(),
+        VAMAdapter(),
+        WellcomeAdapter(),
         SmithsonianAdapter(),
         EuropeanaAdapter(),
     ]

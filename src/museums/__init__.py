@@ -1,18 +1,26 @@
-from .base import AdapterHTTPError, MuseumAdapter
 from .aic import AICAdapter
+from .base import AdapterHTTPError, MuseumAdapter
 from .cleveland import ClevelandAdapter
-from .met import MetAdapter
-from .rijksmuseum import RijksmuseumAdapter
-from .smithsonian import SmithsonianAdapter
 from .europeana import EuropeanaAdapter
+from .met import MetAdapter
+from .mia import MiaAdapter
+from .rijksmuseum import RijksmuseumAdapter
+from .smk import SMKAdapter
+from .smithsonian import SmithsonianAdapter
+from .vam import VAMAdapter
+from .wellcome import WellcomeAdapter
 
 __all__ = [
-    "MuseumAdapter",
-    "AdapterHTTPError",
     "AICAdapter",
+    "AdapterHTTPError",
     "ClevelandAdapter",
-    "MetAdapter",
-    "RijksmuseumAdapter",
-    "SmithsonianAdapter",
     "EuropeanaAdapter",
+    "MetAdapter",
+    "MiaAdapter",
+    "MuseumAdapter",
+    "RijksmuseumAdapter",
+    "SMKAdapter",
+    "SmithsonianAdapter",
+    "VAMAdapter",
+    "WellcomeAdapter",
 ]

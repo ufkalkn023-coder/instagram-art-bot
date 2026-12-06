@@ -15,6 +15,7 @@ from pathlib import Path
 import requests
 from PIL import Image
 
+from src.aic_image_policy import aic_request_headers
 from src.artwork_intelligence import validate_artwork_resolution
 from src.quality_filter import (
     ALLOW_UNFILTERED_ARTWORKS,
@@ -76,7 +77,64 @@ AUTO_SUPPLY_MUSEUM_QUERIES: tuple[str, ...] = DEFAULT_MUSEUM_QUERIES + (
     "meadow",
     "canal",
     "farm",
+    "venice",
+    "paris",
+    "japan",
+    "nocturne",
+    "cathedral",
+    "angel",
+    "allegory",
+    "ship",
+    "battle",
+    "banquet",
+    "courtyard",
+    "orchard",
+    "shepherd",
+    "fountain",
+    "castle",
+    "monastery",
+    "self-portrait",
+    "mother and child",
+    "botanical",
+    "dance",
+    "renaissance",
+    "baroque",
+    "impressionism",
+    "ukiyo-e",
 )
+
+
+def _default_pool_adapter_specs(query_count: int) -> list[tuple[str, object, int, int]]:
+    """Return available museum adapters with balanced per-query limits for pool supply."""
+    from src.museums import (
+        AICAdapter,
+        ClevelandAdapter,
+        EuropeanaAdapter,
+        MetAdapter,
+        MiaAdapter,
+        RijksmuseumAdapter,
+        SMKAdapter,
+        SmithsonianAdapter,
+        VAMAdapter,
+        WellcomeAdapter,
+    )
+
+    candidates = [
+        ("cleveland", ClevelandAdapter(), 35, query_count),
+        ("smk", SMKAdapter(), 20, min(14, query_count)),
+        ("mia", MiaAdapter(), 20, min(14, query_count)),
+        ("vam", VAMAdapter(), 15, min(12, query_count)),
+        ("wellcome", WellcomeAdapter(), 12, min(8, query_count)),
+        ("rijksmuseum", RijksmuseumAdapter(), 15, min(14, query_count)),
+        ("met", MetAdapter(), 8, min(8, query_count)),
+        ("aic", AICAdapter(), 12, min(8, query_count)),
+        ("smithsonian", SmithsonianAdapter(), 15, min(10, query_count)),
+        ("europeana", EuropeanaAdapter(), 15, min(10, query_count)),
+    ]
+    return [
+        spec for spec in candidates
+        if spec[1].unavailable_reason() is None
+    ]
 
 
 def normalize_artist_name(name: str) -> str:
@@ -295,15 +353,7 @@ def ensure_carousel_pool_supply(
         }
 
     if adapters is None:
-        from src.museums.cleveland import ClevelandAdapter
-        from src.museums.met import MetAdapter
-        from src.museums.rijksmuseum import RijksmuseumAdapter
-
-        adapter_specs = [
-            ("cleveland", ClevelandAdapter(), 35, len(AUTO_SUPPLY_MUSEUM_QUERIES)),
-            ("rijksmuseum", RijksmuseumAdapter(), 15, len(AUTO_SUPPLY_MUSEUM_QUERIES)),
-            ("met", MetAdapter(), 6, 4),
-        ]
+        adapter_specs = _default_pool_adapter_specs(len(AUTO_SUPPLY_MUSEUM_QUERIES))
     else:
         adapter_specs = [
             (spec[0], spec[1], spec[2], spec[3] if len(spec) > 3 else len(AUTO_SUPPLY_MUSEUM_QUERIES))
@@ -480,38 +530,62 @@ def ensure_carousel_pool_supply(
     }
 
 
-def _download_verified_image(url: str, dest: Path, timeout: int = 20) -> tuple[bool, int, int]:
-    """Download a museum image to cache and verify Pillow readability + minimum short edge."""
+def download_verified_image_with_reason(
+    url: str,
+    dest: Path,
+    timeout: int = 20,
+) -> tuple[bool, int, int, str | None]:
+    """Download a museum image from its official URL and report exact failure reasons without bypassing blocks."""
     if dest.is_file() and dest.stat().st_size > 12_000:
         try:
             with Image.open(dest) as im:
+                im.load()
                 w, h = im.size
-                if min(w, h) >= 600:
-                    return True, w, h
+                if min(w, h) >= 600 and 0.35 <= (w / max(1, h)) <= 2.85:
+                    return True, w, h, None
         except Exception:
             dest.unlink(missing_ok=True)
 
-    headers = {"User-Agent": "ArtfolioLocalRehearsal/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"}
+    headers = aic_request_headers(
+        url,
+        {"User-Agent": "ArtfolioLocalRehearsal/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"},
+    )
+    tmp = dest.with_suffix(".tmp.jpg")
     try:
         resp = requests.get(url, headers=headers, timeout=timeout)
-        if resp.status_code != 200 or len(resp.content) < 12_000:
-            return False, 0, 0
-        tmp = dest.with_suffix(".tmp.jpg")
+        if resp.status_code != 200:
+            return False, 0, 0, f"HTTP {resp.status_code}"
+        if len(resp.content) < 12_000:
+            return False, 0, 0, "invalid_image_too_small"
         tmp.write_bytes(resp.content)
         with Image.open(tmp) as im:
             im.load()
             w, h = im.size
-            if min(w, h) < 600 or (w / max(1, h)) < 0.35 or (w / max(1, h)) > 2.85:
+            if min(w, h) < 600:
                 tmp.unlink(missing_ok=True)
-                return False, 0, 0
+                return False, 0, 0, f"invalid_image_resolution_{w}x{h}"
+            ratio = w / max(1, h)
+            if ratio < 0.35 or ratio > 2.85:
+                tmp.unlink(missing_ok=True)
+                return False, 0, 0, f"invalid_image_aspect_ratio_{w}x{h}"
             if im.mode != "RGB":
                 im.convert("RGB").save(dest, format="JPEG", quality=92)
                 tmp.unlink(missing_ok=True)
             else:
                 tmp.replace(dest)
-        return True, w, h
+        return True, w, h, None
+    except requests.RequestException as exc:
+        tmp.unlink(missing_ok=True)
+        return False, 0, 0, f"request_error: {type(exc).__name__}"
     except Exception:
-        return False, 0, 0
+        tmp.unlink(missing_ok=True)
+        return False, 0, 0, "invalid_image"
+
+
+def _download_verified_image(url: str, dest: Path, timeout: int = 20) -> tuple[bool, int, int]:
+    """Download a museum image to cache and verify Pillow readability + minimum short edge."""
+    ok, w, h, _ = download_verified_image_with_reason(url, dest, timeout=timeout)
+    return ok, w, h
 
 
 def fetch_verified_museum_pool(
@@ -527,10 +601,6 @@ def fetch_verified_museum_pool(
     Reuses already-cached verified records/images first so re-runs never re-download unnecessarily.
     Never pads with synthetic or demo images.
     """
-    from src.museums.cleveland import ClevelandAdapter
-    from src.museums.met import MetAdapter
-    from src.museums.rijksmuseum import RijksmuseumAdapter
-
     root = Path(cache_dir).resolve()
     img_dir = root / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -558,9 +628,8 @@ def fetch_verified_museum_pool(
         }
 
     adapters = [
-        (ClevelandAdapter(), 28, len(queries)),
-        (RijksmuseumAdapter(), 14, min(10, len(queries))),
-        (MetAdapter(), 6, min(4, len(queries))),
+        (adapter, per_query_limit, max_q)
+        for _name, adapter, per_query_limit, max_q in _default_pool_adapter_specs(len(queries))
     ]
     rng = random.Random(20261124)
     artist_counts = Counter(normalize_artist_name(a.get("artist", "")) for a in cached_by_id.values())
