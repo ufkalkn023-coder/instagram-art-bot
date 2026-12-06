@@ -16,6 +16,8 @@ from src.carousel_copy import (
     find_surface_safety_violations,
     is_mechanical_catalogue_caption,
 )
+from src.carousel_design import ARTFOLIO_COVER_PALETTES
+from src.cover_headline_editor import is_portable_generic_headline
 from src.carousel_preflight import (
     EXPECTED_SLIDE_HEIGHT,
     EXPECTED_SLIDE_WIDTH,
@@ -46,6 +48,7 @@ TOPIC_SCORE_THRESHOLD = 80
 KNOWN_COVER_FAMILIES: frozenset[str] = frozenset(
     {
         *V2_COVER_FAMILIES,
+        *ARTFOLIO_COVER_PALETTES,
         "hero_triptych",
         "single_editorial",
         "split_duo",
@@ -220,6 +223,8 @@ def evaluate_editorial_quality(
     *,
     cover_family: str,
     palette: str,
+    cover_headline: str | None = None,
+    cover_artwork: Mapping[str, Any] | None = None,
     memory_entries: Sequence[Mapping[str, Any]] = (),
     slide_paths: Sequence[Path] = (),
     technical_preflight_passed: bool = True,
@@ -266,22 +271,27 @@ def evaluate_editorial_quality(
                 "Konu editoryal puani esik degerinin altinda."
             )
 
-    # 2. headline_specificity
-    headline_words = re.findall(r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*", title_en)
-    headline_violations = find_em_dash_or_slop_violations(title_en) if title_en else ["empty"]
+    # 2. headline_specificity (evaluates the actual text printed on the cover)
+    rendered_headline = str(cover_headline or "").strip() or title_en
+    headline_words = re.findall(r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*", rendered_headline)
+    headline_violations = (
+        find_em_dash_or_slop_violations(rendered_headline) if rendered_headline else ["empty"]
+    )
+    headline_portable_generic = is_portable_generic_headline(rendered_headline)
     headline_specificity = bool(
-        title_en
+        rendered_headline
         and 1 <= len(headline_words) <= MAX_HEADLINE_WORDS
-        and len(title_en) <= MAX_HEADLINE_CHARS
-        and not generic_title
-        and "\u2014" not in title_en
+        and len(rendered_headline) <= MAX_HEADLINE_CHARS
+        and not headline_portable_generic
+        and "\u2014" not in rendered_headline
+        and "\u2013" not in rendered_headline
         and not headline_violations
     )
     if not headline_specificity:
         blocking_reasons.append(
-            f"headline_specificity: Headline must be specific, <= {MAX_HEADLINE_WORDS} words, "
+            f"headline_specificity: Cover headline must be work-specific, <= {MAX_HEADLINE_WORDS} words, "
             f"<= {MAX_HEADLINE_CHARS} chars, non-generic, and em-dash free / "
-            "Baslik ozgun, kisa ve em-dash icermeyen yapida olmali."
+            "Kapak basligi esere ozgu, kisa ve em-dash icermeyen yapida olmali."
         )
 
     # 3. artwork_topic_relevance
@@ -341,13 +351,16 @@ def evaluate_editorial_quality(
     cover_slide_ok = True
     if slide_paths:
         cover_slide_ok = _validate_rendered_slide(Path(slide_paths[0]))
+    mobile_headline = rendered_headline
     mobile_legibility = bool(
         cover_norm in KNOWN_COVER_FAMILIES
         and palette_norm in KNOWN_PALETTES
-        and bool(title_en)
-        and len(headline_words) <= MAX_HEADLINE_WORDS
-        and len(title_en) <= MAX_HEADLINE_CHARS
         and cover_slide_ok
+        and (
+            palette_norm in ARTFOLIO_COVER_PALETTES[cover_norm] and 4 <= len(mobile_headline.split()) <= 8
+            if cover_norm in ARTFOLIO_COVER_PALETTES
+            else bool(mobile_headline) and len(headline_words) <= MAX_HEADLINE_WORDS and len(mobile_headline) <= MAX_HEADLINE_CHARS
+        )
     )
     if not mobile_legibility:
         warnings.append(
@@ -398,7 +411,30 @@ def evaluate_editorial_quality(
         )
 
     # 9. caption_originality
-    non_credit_prose = _extract_non_credit_caption(caption_text, len(artworks))
+    non_credit_prose = _extract_non_credit_caption(
+        caption_text, len(artworks), cover_artwork=cover_artwork
+    )
+    if cover_artwork is None:
+        filtered_lines: list[str] = []
+        removed_cover = False
+        for line in non_credit_prose.splitlines():
+            if not removed_cover:
+                cover_match = re.match(r"^\s*Cover:\s*(.+)$", line, re.IGNORECASE)
+                if cover_match:
+                    body = cover_match.group(1).strip()
+                    parts = [p.strip() for p in body.split(",") if p.strip()]
+                    has_year_field = len(parts) >= 3 and any(
+                        re.search(r"\b(?:1[0-9]{3}|20[0-2][0-9])\b", p) for p in parts[1:-1]
+                    )
+                    if (
+                        has_year_field
+                        and find_em_dash_or_slop_violations(body)
+                        == ["ai_slop:mentioned on object"]
+                    ):
+                        removed_cover = True
+                        continue
+            filtered_lines.append(line)
+        non_credit_prose = "\n".join(filtered_lines)
     caption_surface_violations = find_surface_safety_violations(caption_text)
     caption_prose_violations = find_em_dash_or_slop_violations(non_credit_prose)
     mechanical_caption = is_mechanical_catalogue_caption(caption_text)

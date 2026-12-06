@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import builtins
+import json
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -465,3 +467,54 @@ def test_curatorial_caption_bundle_never_calls_gemini_when_disabled(
     assert not is_mechanical_catalogue_caption(res.caption_en)
     assert "\u2014" not in res.caption_en
     assert res.caption_tr.strip()
+
+
+def test_curatorial_caption_uses_grounded_cover_story_with_existing_api_key(monkeypatch):
+    from src import gemini_ai
+
+    story = {
+        "status": "grounded",
+        "headline_en": "Sunlight Across an Empty Room",
+        "grounding": {
+            "evidence_summary": "A bright patch of sunlight falls across Hammershoi's empty room.",
+            "payoff_artworks": [{"artwork_id": "art_1", "slide_number": 2}],
+        },
+    }
+
+    class CaptionClient:
+        def __enter__(self):
+            return SimpleNamespace(models=self)
+
+        def __exit__(self, *args):
+            pass
+
+        def generate_content(self, *, model, contents):
+            assert model == "gemini-2.5-flash"
+            payload = json.loads(contents.split("\nInput: ", 1)[1])
+            assert payload["cover_story"] == {
+                "headline": story["headline_en"],
+                "evidence": story["grounding"],
+            }
+            return SimpleNamespace(text=json.dumps({
+                "cover_headline": story["headline_en"],
+                "opening_hook": "Follow the patch of sunlight across the empty room.",
+                "narrative_paragraph": "Hammershoi leaves the room empty and lets daylight pick out the bare wall.",
+                "hashtags": ["#hammershoi", "#arthistory", "#interiorpaintings"],
+                "caption_tr": "Hammershoi, boş odanın duvarını gün ışığıyla aydınlatıyor.",
+            }))
+
+    def create_client(key):
+        assert key == "test-key"
+        return CaptionClient()
+
+    monkeypatch.setenv("GOOGLE_GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(gemini_ai, "_create_client", create_client)
+    result = build_curatorial_caption_bundle(
+        {"title_en": story["headline_en"]},
+        _sample_artworks(),
+        allow_gemini=True,
+        headline_editor=story,
+    )
+
+    assert result.used_gemini
+    assert result.caption_en.startswith("Follow the patch of sunlight")

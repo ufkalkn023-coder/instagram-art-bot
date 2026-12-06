@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.carousel_caption import MAX_CAPTION_CHARS
+from src.carousel_caption import MAX_CAPTION_CHARS, format_ordered_museum_credits
 from src.carousel_copy import find_em_dash_or_slop_violations, find_surface_safety_violations
 
 EXPECTED_SLIDE_WIDTH = 1080
@@ -19,6 +19,7 @@ MAX_CAROUSEL_ARTWORKS = 7
 MIN_CAROUSEL_SLIDES = MIN_CAROUSEL_ARTWORKS + 1
 MAX_CAROUSEL_SLIDES = MAX_CAROUSEL_ARTWORKS + 1
 _CREDIT_LINE_RE = re.compile(r"^\s*(\d+)\.\s+")
+_COVER_CREDIT_LINE_RE = re.compile(r"^\s*Cover:\s*(.+)$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -141,13 +142,51 @@ def _locate_credits_lines(
     return best_span
 
 
-def _extract_non_credit_caption(caption: str, artwork_count: int) -> str:
+def _expected_cover_credit_norms(cover_artwork: Mapping[str, object]) -> set[str]:
+    candidates: set[str] = set()
+    primary = format_ordered_museum_credits([cover_artwork]).removeprefix("1. ").strip()
+    if primary:
+        candidates.add(_norm(primary))
+    institution = str(cover_artwork.get("institution") or "").strip()
+    if institution and not str(cover_artwork.get("museum") or "").strip():
+        with_institution = (
+            format_ordered_museum_credits([{**cover_artwork, "museum": institution}])
+            .removeprefix("1. ")
+            .strip()
+        )
+        if with_institution:
+            candidates.add(_norm(with_institution))
+    return candidates
+
+
+def _extract_non_credit_caption(
+    caption: str,
+    artwork_count: int,
+    *,
+    cover_artwork: Mapping[str, object] | None = None,
+) -> str:
     raw_lines = caption.splitlines()
     span = _locate_credits_lines(raw_lines, artwork_count)
     if span is None:
-        return caption
-    start_idx, end_idx = span
-    remaining = [*raw_lines[:start_idx], *raw_lines[end_idx:]]
+        remaining = list(raw_lines)
+    else:
+        start_idx, end_idx = span
+        remaining = [*raw_lines[:start_idx], *raw_lines[end_idx:]]
+
+    if cover_artwork is not None:
+        expected_cover = _expected_cover_credit_norms(cover_artwork)
+        if expected_cover:
+            filtered: list[str] = []
+            removed_cover = False
+            for line in remaining:
+                if not removed_cover:
+                    match = _COVER_CREDIT_LINE_RE.match(line)
+                    if match and _norm(match.group(1)) in expected_cover:
+                        removed_cover = True
+                        continue
+                filtered.append(line)
+            remaining = filtered
+
     return "\n".join(remaining)
 
 
@@ -262,7 +301,9 @@ def run_carousel_preflight(
         errors.extend(_validate_slide_image(Path(slide_path), idx))
 
     # 3. Full-caption surface checks (em-dash/watermarks/URLs) + scoped editorial AI-slop check
-    editorial_caption_text = _extract_non_credit_caption(caption_text, artwork_count)
+    editorial_caption_text = _extract_non_credit_caption(
+        caption_text, artwork_count, cover_artwork=cover_artwork
+    )
     for violation in (
         *find_surface_safety_violations(caption_text),
         *find_em_dash_or_slop_violations(editorial_caption_text),

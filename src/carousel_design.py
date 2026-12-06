@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 WIDTH, HEIGHT, MARGIN = 1080, 1350, 64
 PAPER = (246, 241, 232)
@@ -77,6 +77,10 @@ CoverTemplate = Literal[
     "timeline_cover",
     "question_cover",
     "minimal_gallery",
+    "hopper_editorial",
+    "classic_dark",
+    "warm_editorial",
+    "bold_accent",
 ]
 
 SlideStyle = Literal[
@@ -86,6 +90,8 @@ SlideStyle = Literal[
     "chronological",
     "detail_callout",
     "diptych_compare",
+    "hopper_gallery",
+    "artfolio_gallery",
 ]
 
 FONT_DIRECTORY = Path(__file__).resolve().parents[1] / "assets/fonts"
@@ -164,6 +170,12 @@ PALETTES: dict[PaletteMode, Palette] = {
     **PALETTES_V2,
 }
 
+ARTFOLIO_COVER_PALETTES = {
+    "classic_dark": ("charcoal", "midnight_blue"),
+    "warm_editorial": ("warm_ivory", "soft_sand"),
+    "bold_accent": ("deep_burgundy", "muted_olive"),
+}
+
 COVER_FAMILIES_V2: tuple[CoverFamilyV2, ...] = (
     "full_bleed",
     "editorial_split",
@@ -186,6 +198,8 @@ LEGACY_COVER_TEMPLATES: tuple[CoverTemplate, ...] = (
 VALID_COVER_TEMPLATES: tuple[CoverTemplate, ...] = (
     *LEGACY_COVER_TEMPLATES,
     *COVER_FAMILIES_V2,
+    "hopper_editorial",
+    *ARTFOLIO_COVER_PALETTES,
 )
 
 VALID_SLIDE_STYLES: tuple[SlideStyle, ...] = (
@@ -195,6 +209,8 @@ VALID_SLIDE_STYLES: tuple[SlideStyle, ...] = (
     "chronological",
     "detail_callout",
     "diptych_compare",
+    "hopper_gallery",
+    "artfolio_gallery",
 )
 
 MULTI_WORK_COVERS: frozenset[str] = frozenset({"hero_triptych", "split_duo", "diptych", "curated_collage"})
@@ -255,8 +271,15 @@ def validate_cover_safe_zone(
 
 
 @lru_cache(maxsize=128)
-def load_font(size: int, *, serif: bool = False) -> ImageFont.FreeTypeFont:
-    relative = "source-serif/SourceSerif4-Regular.otf" if serif else "source-sans/SourceSans3-Regular.otf"
+def load_font(size: int, *, serif: bool = False, italic: bool = False, bold: bool = False) -> ImageFont.FreeTypeFont:
+    if serif and italic:
+        relative = "dejavu/DejaVuSerif-Italic.ttf"
+    elif serif:
+        relative = "source-serif/SourceSerif4-Regular.otf"
+    elif bold:
+        relative = "dejavu/DejaVuSans-Bold.ttf"
+    else:
+        relative = "source-sans/SourceSans3-Regular.otf"
     return ImageFont.truetype(str(FONT_DIRECTORY / relative), size)
 
 
@@ -380,8 +403,16 @@ def _clean_viewer_text(text: str) -> str:
 
 
 def _format_short_credit(artwork: dict) -> str:
-    artist = _clean_viewer_text(str(artwork.get("artist") or ""))
-    year = _clean_viewer_text(str(artwork.get("year") or ""))
+    artist = _clean_viewer_text(str(artwork.get("artist") or artwork.get("artist_name") or ""))
+    year = _clean_viewer_text(
+        str(
+            artwork.get("year")
+            or artwork.get("date")
+            or artwork.get("creation_date")
+            or artwork.get("date_text")
+            or ""
+        )
+    )
     if artist and year:
         return f"{artist}, {year}"
     return artist or year
@@ -429,6 +460,7 @@ def choose_palette_for_artworks(
     artworks: Sequence[dict],
     *,
     recent_palettes: Sequence[str] = (),
+    allowed_palettes: Sequence[str] = tuple(PALETTES_V2),
 ) -> str:
     """Choose a V2 palette harmonizing with the artworks' dominant tone while avoiding consecutive repeats."""
     r, g, b, lum = _sample_artwork_tone(artworks)
@@ -491,7 +523,10 @@ def choose_palette_for_artworks(
             polarity_penalty = 1
         return (is_last, polarity_penalty, in_window, rank_idx)
 
-    return min(ranked, key=lambda name: _score(name, ranked.index(name)))
+    return min(
+        (name for name in ranked if name in allowed_palettes),
+        key=lambda name: _score(name, ranked.index(name)),
+    )
 
 
 def _artwork_aspect_ratio(artwork: dict) -> float | None:
@@ -805,6 +840,52 @@ def _draw_left_lines(
         draw.text((left_x, top_y + index * line_height), line, font=font, fill=fill, anchor="lt")
 
 
+def _render_artfolio_cover(artwork: dict, headline: str, template: str, palette: str) -> Image.Image:
+    if palette not in ARTFOLIO_COVER_PALETTES[template]:
+        raise ValueError(f"Unsupported palette {palette!r} for {template!r}")
+    if not 4 <= len(headline.split()) <= 8:
+        raise ValueError("Artfolio cover headlines require 4 to 8 words")
+
+    hero = _resolve_artwork_image(artwork)
+    canvas = ImageOps.fit(hero, (WIDTH, HEIGHT), Image.Resampling.LANCZOS, centering=(0.5, 0.42))
+    pal = _get_palette(palette)
+    tint = {
+        "classic_dark": pal.background,
+        "warm_editorial": tuple(round(channel * 0.17) for channel in pal.background),
+        "bold_accent": pal.background,
+    }[template]
+    # Keep the central artwork clear and give each text block its own dark field.
+    opacity = np.interp(np.arange(HEIGHT), [0, 328, 490, 635, 760, 1350], [188, 172, 58, 95, 176, 219])
+    mask = Image.fromarray(opacity.astype(np.uint8).reshape(HEIGHT, 1)).resize((WIDTH, HEIGHT))
+    canvas = Image.composite(Image.new("RGB", canvas.size, tint), canvas, mask)
+    draw = ImageDraw.Draw(canvas)
+    left, _, right, bottom = PROFILE_GRID_SAFE_BOX
+    left += 12
+    white = (255, 255, 255)
+
+    max_width = right - left - 12
+    words = headline.split()
+    pairs = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+    for size in range(106, 81, -2):
+        font = load_font(size, serif=True)
+        lines = min(pairs, key=lambda pair: max(draw.textlength(line, font=font) for line in pair))
+        if all(draw.textbbox((0, 0), line, font=font)[2] <= max_width for line in lines):
+            break
+    else:
+        size = 82
+        font = load_font(size, serif=True)
+        lines = wrap_text(draw, headline, font, max_width)
+        if len(lines) > 3:
+            raise ValueError("Artfolio headline cannot fit in three readable lines")
+    line_height = round(size * 1.05)
+    title_y = 1060 - (len(lines) - 1) * line_height - size
+    _draw_left_lines(draw, lines, font=font, left_x=left, top_y=title_y, line_height=line_height, fill=white)
+    if template == "bold_accent":
+        draw.rectangle((left, bottom - 48, left + 44, bottom - 44), fill=pal.accent)
+    draw.text((left, bottom - 30), "ARTFOLIO", font=load_font(30, bold=True), fill=white, anchor="lt")
+    return canvas
+
+
 def render_cover_slide(
     artworks: Sequence[dict],
     headline: str,
@@ -829,6 +910,8 @@ def render_cover_slide(
         raise ValueError("Cover slide requires at least one artwork")
     if not clean_headline:
         raise ValueError("Cover slide requires a non-empty headline")
+    if template in ARTFOLIO_COVER_PALETTES:
+        return _render_artfolio_cover(artworks[0], clean_headline, template, palette)
 
     canvas = Image.new("RGB", (WIDTH, HEIGHT), pal.background)
     draw = ImageDraw.Draw(canvas)
@@ -837,6 +920,80 @@ def render_cover_slide(
     sub_font = load_font(26, serif=False)
     usable_width = WIDTH - 2 * MARGIN
     safe_left, safe_top, safe_right, safe_bottom = PROFILE_GRID_SAFE_BOX
+
+    # ── Hopper editorial dark-field cover (reference: ARTFOLIO-TRIAL-002-HOPPER) ──
+    if template == "hopper_editorial":
+        bg_rgb = (12, 13, 15) if dark else pal.background
+        ink_rgb = (244, 239, 230) if dark else pal.ink
+        muted_rgb = (165, 158, 148) if dark else pal.muted
+        rule_rgb = (56, 54, 52) if dark else pal.accent
+        accent_warm = (218, 166, 98) if dark else (164, 96, 48)
+        brand_red = (182, 58, 46)
+
+        canvas = Image.new("RGB", (WIDTH, HEIGHT), bg_rgb)
+        hero = trim_scanner_borders(_resolve_artwork_image(artworks[0]))
+        # Place hero uncropped in upper-middle band, safe inside 1:1 & 3:4 profile crops
+        art_bounds = (40, 108, WIDTH - 40, HEIGHT - 375)
+        art_box = contain_box(hero.size, art_bounds)
+        aw, ah = art_box[2] - art_box[0], art_box[3] - art_box[1]
+        resized_hero = hero.resize((aw, ah), Image.Resampling.LANCZOS)
+        canvas.paste(resized_hero, (art_box[0], art_box[1]))
+
+        # Subtle bottom atmospheric gradient so typography breathes seamlessly
+        canvas = _apply_bottom_scrim(canvas, scrim_top=HEIGHT - 490, base_rgb=bg_rgb, max_alpha=246)
+        draw = ImageDraw.Draw(canvas)
+
+        # Top whisper bar: ■ ARTFOLIO | era/year | @artfolio.db
+        top_y = 44
+        brand_font = load_font(17, serif=False, bold=True)
+        meta_font = load_font(17, serif=False)
+        draw.rectangle((MARGIN, top_y + 4, MARGIN + 10, top_y + 14), fill=brand_red)
+        draw.text((MARGIN + 20, top_y), "ARTFOLIO", font=brand_font, fill=ink_rgb, anchor="lt")
+        center_meta = _clean_viewer_text(year_label or "").upper()
+        if center_meta:
+            draw.text((WIDTH // 2, top_y), center_meta, font=meta_font, fill=muted_rgb, anchor="mt")
+        if clean_handle:
+            draw.text((WIDTH - MARGIN, top_y), clean_handle, font=meta_font, fill=muted_rgb, anchor="rt")
+
+        # Bottom editorial typography block (inside PROFILE_GRID_SAFE_BOX horizontal bounds)
+        footer_y = HEIGHT - 76
+        rule_y = footer_y - 30
+        draw.line((MARGIN, rule_y, WIDTH - MARGIN, rule_y), fill=rule_rgb, width=1)
+
+        sub_text = clean_subtitle or f"{len(artworks)} museum-verified works"
+        sub_small = load_font(20, serif=False)
+        draw.text((MARGIN, footer_y - 4), sub_text, font=sub_small, fill=muted_rgb, anchor="lt")
+        works_badge = f"{len(artworks):02d} WORKS ->"
+        draw.text((WIDTH - MARGIN, footer_y - 4), works_badge, font=load_font(18, serif=False, bold=True), fill=muted_rgb, anchor="rt")
+
+        h_font, h_lines, h_lh = fit_copy(
+            draw, clean_headline, size=72, minimum_size=40, max_width=usable_width - 20, max_height=210, serif=True
+        )
+        headline_h = len(h_lines) * h_lh
+        headline_y = rule_y - 26 - headline_h
+
+        if clean_kicker:
+            draw.text(
+                (MARGIN, headline_y - 34),
+                clean_kicker.upper(),
+                font=load_font(18, serif=False, bold=True),
+                fill=muted_rgb,
+                anchor="lt",
+            )
+
+        # Render headline lines; accent last word of final line in warm italic like Hopper
+        for idx, line in enumerate(h_lines):
+            ly = headline_y + idx * h_lh
+            if idx == len(h_lines) - 1 and " " in line:
+                prefix, last_word = line.rsplit(" ", 1)
+                prefix_with_space = prefix + " "
+                draw.text((MARGIN, ly), prefix_with_space, font=h_font, fill=ink_rgb, anchor="lt")
+                px_w = draw.textlength(prefix_with_space, font=h_font)
+                it_font = load_font(max(28, round(h_font.size * 0.92)), serif=True, italic=True)
+                draw.text((MARGIN + px_w, ly + 2), last_word, font=it_font, fill=accent_warm, anchor="lt")
+            else:
+                draw.text((MARGIN, ly), line, font=h_font, fill=ink_rgb, anchor="lt")
+        return canvas
 
     # ── Legacy templates (exact backward-compatible behavior) ──────────────────
     if template == "hero_triptych":
@@ -1284,6 +1441,35 @@ def render_artwork_slide(
     credit = _format_short_credit(artwork)
     if not title and not credit:
         raise ValueError("Inner artwork slide requires at least a title or short credit")
+    if slide_style == "artfolio_gallery":
+        canvas = Image.new("RGB", (WIDTH, HEIGHT), pal.background)
+        draw = ImageDraw.Draw(canvas)
+        inset = 36
+        font, lines, line_height = fit_copy(
+            draw, title, size=60, minimum_size=46,
+            max_width=WIDTH - 2 * inset, max_height=222, serif=True,
+        )
+        credit_font, credit_lines, credit_height = fit_copy(
+            draw, credit, size=42, minimum_size=36,
+            max_width=WIDTH - 2 * inset, max_height=102,
+        )
+        copy_height = len(lines) * line_height + 6 + len(credit_lines) * credit_height
+        image_width = WIDTH - 2 * inset
+        image_height = min(round(image_width * cleaned_image.height / cleaned_image.width),
+                           HEIGHT - 2 * inset - copy_height - 30)
+        top = (HEIGHT - image_height - copy_height - 30) // 2
+        box = _paste_contained(canvas, cleaned_image, (inset, top, WIDTH - inset, top + image_height))
+        copy_y = box[3] + 30
+        copy_left = min(box[0], WIDTH - inset - max(
+            draw.textbbox((0, 0), line, font=face)[2]
+            for face, text_lines in ((font, lines), (credit_font, credit_lines))
+            for line in text_lines
+        ))
+        _draw_left_lines(draw, lines, font=font, left_x=copy_left, top_y=copy_y,
+                         line_height=line_height, fill=pal.ink)
+        _draw_left_lines(draw, credit_lines, font=credit_font, left_x=copy_left,
+                         top_y=copy_y + len(lines) * line_height + 6, line_height=credit_height, fill=pal.ink)
+        return canvas
 
     clean_context = _clean_viewer_text(context_note) if context_note else ""
     clean_slide_num = _clean_viewer_text(slide_number_label) if slide_number_label else ""
@@ -1307,6 +1493,101 @@ def render_artwork_slide(
 
     if clean_slide_num:
         draw.text((WIDTH - MARGIN, 38), clean_slide_num, font=load_font(22, serif=False), fill=pal.muted, anchor="rt")
+
+    if resolved_style == "hopper_gallery":
+        from PIL import ImageFilter
+
+        dark = is_dark_palette(palette)
+        bg_rgb = (16, 18, 21) if dark else (244, 239, 230)
+        ink_rgb = (242, 237, 228) if dark else (30, 28, 25)
+        muted_rgb = (156, 150, 140) if dark else (112, 106, 98)
+        rule_rgb = (52, 54, 58) if dark else (214, 207, 196)
+        brand_red = (182, 58, 46)
+
+        canvas = Image.new("RGB", (WIDTH, HEIGHT), bg_rgb)
+        draw = ImageDraw.Draw(canvas)
+        side_margin = 48
+
+        # Whisper top gallery bar: ■ ARTFOLIO | 01 / 06
+        top_bar_y = 38
+        draw.rectangle((side_margin, top_bar_y + 4, side_margin + 9, top_bar_y + 13), fill=brand_red)
+        draw.text(
+            (side_margin + 18, top_bar_y),
+            "ARTFOLIO",
+            font=load_font(16, serif=False, bold=True),
+            fill=muted_rgb,
+            anchor="lt",
+        )
+        if clean_slide_num:
+            draw.text(
+                (WIDTH - side_margin, top_bar_y),
+                clean_slide_num,
+                font=load_font(16, serif=False),
+                fill=muted_rgb,
+                anchor="rt",
+            )
+
+        # Footer reserved at bottom: hairline + ONLY title (left, italic serif), artist (right, bold sans), date (right, muted)
+        rule_y = HEIGHT - 128
+        draw.line((side_margin, rule_y, WIDTH - side_margin, rule_y), fill=rule_rgb, width=1)
+
+        artist_text = _clean_viewer_text(str(artwork.get("artist") or artwork.get("artist_name") or ""))
+        year_text = _clean_viewer_text(
+            str(
+                artwork.get("year")
+                or artwork.get("date")
+                or artwork.get("creation_date")
+                or artwork.get("date_text")
+                or ""
+            )
+        )
+        artist_font = load_font(22, serif=False, bold=True)
+        year_font = load_font(19, serif=False)
+        right_col_w = max(
+            int(draw.textlength(artist_text, font=artist_font)) if artist_text else 0,
+            int(draw.textlength(year_text, font=year_font)) if year_text else 0,
+            180,
+        )
+        right_col_w = min(right_col_w + 16, 360)
+        title_max_w = WIDTH - 2 * side_margin - right_col_w - 28
+
+        # Fit title cleanly on up to 2 lines in italic serif
+        title_font = load_font(26, serif=True, italic=True)
+        title_lines = wrap_text(draw, title or artist_text, title_font, title_max_w)
+        if len(title_lines) > 2:
+            title_font = load_font(21, serif=True, italic=True)
+            title_lines = wrap_text(draw, title or artist_text, title_font, title_max_w)[:2]
+
+        text_top = rule_y + 20
+        title_lh = round(title_font.size * 1.25)
+        for idx, line in enumerate(title_lines):
+            draw.text((side_margin, text_top + idx * title_lh), line, font=title_font, fill=ink_rgb, anchor="lt")
+
+        if artist_text:
+            draw.text((WIDTH - side_margin, text_top + 2), artist_text, font=artist_font, fill=ink_rgb, anchor="rt")
+        if year_text:
+            draw.text((WIDTH - side_margin, text_top + 32), year_text, font=year_font, fill=muted_rgb, anchor="rt")
+
+        # Artwork stage: uncropped, large (~91% canvas width) with subtle drop shadow
+        art_bounds = (side_margin, 88, WIDTH - side_margin, rule_y - 34)
+        art_box = contain_box(cleaned_image.size, art_bounds)
+        aw, ah = art_box[2] - art_box[0], art_box[3] - art_box[1]
+        resized = cleaned_image.resize((aw, ah), Image.Resampling.LANCZOS)
+
+        shadow_pad = 22
+        shadow = Image.new("RGBA", (aw + shadow_pad * 2, ah + shadow_pad * 2), (0, 0, 0, 0))
+        shadow_draw = ImageDraw.Draw(shadow)
+        shadow_alpha = 110 if dark else 48
+        shadow_draw.rectangle(
+            (shadow_pad, shadow_pad + 6, shadow_pad + aw, shadow_pad + ah + 6),
+            fill=(0, 0, 0, shadow_alpha),
+        )
+        shadow = shadow.filter(ImageFilter.GaussianBlur(radius=12))
+        canvas_rgba = canvas.convert("RGBA")
+        canvas_rgba.alpha_composite(shadow, (art_box[0] - shadow_pad, art_box[1] - shadow_pad))
+        canvas = canvas_rgba.convert("RGB")
+        canvas.paste(resized, (art_box[0], art_box[1]))
+        return canvas
 
     if resolved_style == "diptych_compare" and companion_artwork is not None and companion_image is not None:
         cleaned_companion = trim_scanner_borders(companion_image)

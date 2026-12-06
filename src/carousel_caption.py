@@ -39,6 +39,12 @@ def format_ordered_museum_credits(artworks: Sequence[Mapping[str, object]]) -> s
     return "\n".join(entries)
 
 
+def format_cover_credit(cover_artwork: Mapping[str, object]) -> str:
+    """Format the structured single-line cover credit preserving museum attribution."""
+    credit = format_ordered_museum_credits([cover_artwork]).removeprefix("1. ").strip()
+    return f"Cover: {credit}" if credit else ""
+
+
 def format_carousel_caption_raw(
     bundle: CarouselCopyBundle,
     artworks: Sequence[Mapping[str, object]],

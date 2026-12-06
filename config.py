@@ -29,6 +29,7 @@ MET_SEARCH_API_BASE = "https://collectionapi.metmuseum.org/public/collection/v1.
 # Gemini AI Settings
 GEMINI_MODEL = "gemini-3.8-flash"
 GEMINI_ENABLED = True
+COVER_HEADLINE_GEMINI_MODEL = "gemini-4-hydrogen"
 
 # Instagram Graph API Version & Endpoints. Keep one version source for publish
 # and read-only analytics; deployments can pin a newer tested version.
