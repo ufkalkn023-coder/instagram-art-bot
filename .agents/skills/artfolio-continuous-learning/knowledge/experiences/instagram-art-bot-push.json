@@ -214,6 +214,58 @@
       "preventive_control": "When adding a new credential env var to production_config, also add it to _AMBIENT_CREDENTIAL_VARIABLES in tests/conftest.py. pip is absent in uv venvs; use 'uv pip install --python .venv/bin/python'. If the gitleaks pre-commit hook blocks a commit, stop and show the finding to the user; never add '# gitleaks:allow', edit gitleaks config, or use --no-verify without explicit human approval after confirming the value is not a credential.",
       "regression_test": "tests/test_carousel_preflight.py",
       "occurrences": 1
+    },
+    {
+      "id": "EXP-BOT-021",
+      "title": "Split a large module into a package while keeping monkeypatch-compatible facade (carousel_studio_server -> src/studio)",
+      "recorded_at": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "component": "carousel_studio_server",
+      "file_paths": [
+        "src/carousel_studio_server.py",
+        "src/studio/",
+        "tests/test_carousel_studio_server.py"
+      ],
+      "task_type": "refactor",
+      "category": "proven-workflow",
+      "symptoms": [
+        "Tests monkeypatch.setattr(src.carousel_studio_server, 'render_cover_slide' / '_atomic_write_json', ...) and expect service code to see the patch",
+        "A plain re-export shim would silently stop those patches from reaching the moved code",
+        "Worktree-only test failures in tests/test_editorial_research_packet.py: data/pool/pool_index.json missing"
+      ],
+      "error_signature": "AssertionError: ... data/pool/pool_index.json').exists",
+      "root_cause": "Re-exported names in a facade are separate bindings; patching the facade does not rebind names inside the implementation modules. data/pool is gitignored and exists only in the main checkout.",
+      "failed_approaches": [],
+      "verified_solution": "Facade module re-exports every former top-level name (explicit public imports plus a loop over submodule vars) and swaps its own __class__ to a ModuleType subclass whose __setattr__ forwards assignments to each src.studio submodule that has the name. When moving a file one directory deeper, fix Path(__file__).parents[N] constants (DEFAULT_STUDIO_DIR parents[1] -> parents[2]). Verify zero-diff by checking each original top-level block appears verbatim in the new package and comparing render_studio_html() output.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q",
+        "ln -s <main-checkout>/data/pool data/pool  # temporary, worktree only, remove after"
+      ],
+      "verification_method": "Full pytest on Python 3.10 venv before/after (identical: 1531 passed, 14 skipped, 4 env-only fails that pass with data/pool symlinked); scripts/studio.py --offline smoke test on 127.0.0.1:38145 for GET pages, Host 403, Origin/CSRF 403, valid-token POST, CSP headers.",
+      "test_results": "1535 passed, 14 skipped (with data/pool available).",
+      "confidence": 0.95,
+      "last_verified": "2026-12-07",
+      "status": "VERIFIED",
+      "tags": [
+        "refactor",
+        "monkeypatch",
+        "facade",
+        "worktree",
+        "studio"
+      ],
+      "preconditions": [
+        "Run in an instagram-art-bot-push checkout with a Python 3.10 venv"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "source_refs": [
+        "src/carousel_studio_server.py",
+        "src/studio/__init__.py"
+      ],
+      "preventive_control": "New code should import from src.studio.* directly; patch the module where the name is looked up. Keep the facade only for legacy callers.",
+      "regression_test": "tests/test_carousel_studio_server.py::test_failed_cover_change_and_failed_undo_preserve_active_cover",
+      "occurrences": 1
     }
   ]
 }
