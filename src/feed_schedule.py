@@ -56,6 +56,7 @@ def stamp(value: datetime) -> str:
 
 
 PUBLICATION_STALL_ALERT = timedelta(hours=24)
+PUBLICATION_CLOCK_SKEW = timedelta(minutes=5)
 
 
 def publication_stall(
@@ -77,7 +78,11 @@ def publication_stall(
             raise ValueError
     except ValueError:
         return f"FEED_PUBLICATION_STALLED: last_successful_feed_at unavailable ({context})"
-    quiet = utc(now) - last.astimezone(timezone.utc)
+    last = last.astimezone(timezone.utc)
+    if last > utc(now) + PUBLICATION_CLOCK_SKEW:
+        # A future success time is untrusted evidence; never let it read as healthy.
+        return f"FEED_PUBLICATION_STALLED: last_successful_feed_at {raw} is in the future ({context})"
+    quiet = max(timedelta(0), utc(now) - last)
     if quiet <= max_quiet:
         return None
     hours = int(quiet.total_seconds() // 3600)

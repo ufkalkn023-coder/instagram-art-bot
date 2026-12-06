@@ -95,3 +95,16 @@ def test_cli_rejects_invalid_quiet_hours(hours):
         manage_feed_schedule.main(
             ["status", "--fail-if-quiet-hours", hours], manager=FakeManager(snapshot(None)), now=NOW
         )
+
+
+@pytest.mark.parametrize("ahead", [timedelta(minutes=6), timedelta(days=365)])
+def test_future_last_success_fails_closed(ahead):
+    future = (NOW + ahead).isoformat().replace("+00:00", "Z")
+    alert = publication_stall(snapshot(future), now=NOW, max_quiet=timedelta(hours=24))
+    assert alert is not None
+    assert "in the future" in alert
+
+
+def test_small_clock_skew_is_tolerated():
+    skewed = (NOW + timedelta(minutes=4)).isoformat().replace("+00:00", "Z")
+    assert publication_stall(snapshot(skewed), now=NOW, max_quiet=timedelta(hours=24)) is None
