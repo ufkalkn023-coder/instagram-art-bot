@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import re
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -59,6 +60,12 @@ PUBLICATION_STALL_ALERT = timedelta(hours=24)
 PUBLICATION_CLOCK_SKEW = timedelta(minutes=5)
 
 
+def _alert_token(value: Any) -> str:
+    """Reduce a state value to a safe single token for CI logs and annotations."""
+    token = re.sub(r"[^A-Za-z0-9_.-]", "_", str(value))[:64]
+    return token or "_"
+
+
 def publication_stall(
     status: dict[str, Any], *, now: datetime, max_quiet: timedelta = PUBLICATION_STALL_ALERT
 ) -> str | None:
@@ -68,7 +75,7 @@ def publication_stall(
     example on APPROVED_SHA_MISMATCH) still reports success, so silence itself is
     the signal. Missing or malformed evidence fails closed.
     """
-    context = f"status={status.get('status')}, reason={status.get('reason')}"
+    context = f"status={_alert_token(status.get('status'))}, reason={_alert_token(status.get('reason'))}"
     raw = status.get("last_successful_feed_at")
     try:
         if not isinstance(raw, str) or not raw:
@@ -81,14 +88,14 @@ def publication_stall(
     last = last.astimezone(timezone.utc)
     if last > utc(now) + PUBLICATION_CLOCK_SKEW:
         # A future success time is untrusted evidence; never let it read as healthy.
-        return f"FEED_PUBLICATION_STALLED: last_successful_feed_at {raw} is in the future ({context})"
+        return f"FEED_PUBLICATION_STALLED: last_successful_feed_at {stamp(last)} is in the future ({context})"
     quiet = max(timedelta(0), utc(now) - last)
     if quiet <= max_quiet:
         return None
     hours = int(quiet.total_seconds() // 3600)
     return (
         f"FEED_PUBLICATION_STALLED: no confirmed Feed publication for {hours}h "
-        f"since {raw} ({context})"
+        f"since {stamp(last)} ({context})"
     )
 
 

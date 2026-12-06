@@ -108,3 +108,19 @@ def test_future_last_success_fails_closed(ahead):
 def test_small_clock_skew_is_tolerated():
     skewed = (NOW + timedelta(minutes=4)).isoformat().replace("+00:00", "Z")
     assert publication_stall(snapshot(skewed), now=NOW, max_quiet=timedelta(hours=24)) is None
+
+
+def test_alert_never_echoes_control_sequences_from_state():
+    alert = publication_stall(
+        snapshot(
+            "2026-11-04T22:03:08+00:00",
+            status="SHA_MISMATCH\n::error::forged",
+            reason="X\r\n::add-mask::secret",
+        ),
+        now=NOW,
+        max_quiet=timedelta(hours=24),
+    )
+    assert alert is not None
+    assert "\n" not in alert and "\r" not in alert
+    assert "::" not in alert
+    assert "since 2026-11-04T22:03:08Z" in alert
