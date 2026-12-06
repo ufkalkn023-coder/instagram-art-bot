@@ -568,3 +568,22 @@ def test_gemini_curatorial_caption_failure_falls_back_but_leaves_a_warning(
         "curatorial_caption_gemini_fallback" in r.getMessage() and "TimeoutError" in r.getMessage()
         for r in caplog.records
     )
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("How Claude Monet Painted Moving Water and Light", "How Claude Monet Painted Moving Water"),
+        ("Chiaroscuro: How Artists Sculpted Form Out of Darkness", "How Artists Sculpted Form"),
+        ("Song Dynasty Quiet Ink Landscapes (960-1279)", "Song Dynasty Quiet Ink Landscapes"),
+        ("Blue Shadows on Snow: Finding Color Inside White", "Finding Color Inside White"),
+        # No natural cut: a safe generic headline beats a dangling fragment ("...Painted the").
+        ("How Different Cultures Painted the Same Subject: Flowers", "Works from Museum Collections"),
+        # "the Brevity | of Life" would orphan the noun phrase, so no cut is taken there.
+        ("Skulls, Blooms, and the Brevity of Life", "Works from Museum Collections"),
+    ],
+)
+def test_long_topic_titles_are_shortened_at_phrase_boundaries(title: str, expected: str) -> None:
+    from src.carousel_copy import _sanitize_headline_words
+
+    assert _sanitize_headline_words(title) == expected

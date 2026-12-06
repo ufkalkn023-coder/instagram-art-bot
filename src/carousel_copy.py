@@ -421,10 +421,59 @@ def _sanitize_headline_words(theme_title: str) -> str:
         if not find_em_dash_or_slop_violations(candidate):
             return candidate
     if len(tokens) > MAX_COVER_HEADLINE_WORDS:
-        candidate = " ".join(tokens[:5])
-        if not find_em_dash_or_slop_violations(candidate):
+        candidate = _shorten_headline_at_phrase_boundary(cleaned)
+        if candidate and not find_em_dash_or_slop_violations(candidate):
             return candidate
     return "Works from Museum Collections"
+
+
+# Words that open a trailing modifier phrase; cutting right before one keeps the head phrase
+# intact ("Moving Water | and Light", "Sunlight | of the Danish Golden Age").
+_HEADLINE_PHRASE_BREAKS = frozenset(
+    {"and", "of", "in", "by", "across", "from", "with", "through", "during", "at", "on", "for",
+     "into", "under", "between", "beyond", "after", "before", "as", "to", "out", "over", "against",
+     "toward", "towards", "without", "within", "around", "among", "versus", "vs"}
+)
+# A headline must never end on a word that announces something still to come.
+_HEADLINE_DANGLING_END = _HEADLINE_PHRASE_BREAKS | {"the", "a", "an", "how", "why", "what", "when", "where", "their", "its", "his", "her"}
+
+
+# Artfolio cover renderers accept 4 to 8 headline words, so a shortened title keeps >= 4.
+_SHORTENED_HEADLINE_MIN_WORDS = max(MIN_COVER_HEADLINE_WORDS, 4)
+
+
+def _headline_fits(words: list[str]) -> bool:
+    return (
+        _SHORTENED_HEADLINE_MIN_WORDS <= len(words) <= MAX_COVER_HEADLINE_WORDS
+        and words[-1].casefold() not in _HEADLINE_DANGLING_END
+    )
+
+
+def _shorten_headline_at_phrase_boundary(title: str) -> str:
+    """Shorten an over-long topic title without cutting it mid-phrase.
+
+    Tries, in order: the title without a parenthetical, each side of a colon, then the
+    longest head phrase that ends right before a modifier phrase. Returns "" when no
+    natural cut exists, so the caller falls back to a safe generic headline instead of
+    publishing a dangling fragment such as "How Different Cultures Painted the".
+    """
+    no_parens = re.sub(r"\([^)]*\)", " ", title)
+    clauses = [no_parens]
+    if ":" in no_parens:
+        head, _, tail = no_parens.partition(":")
+        clauses = [tail, head]
+    for clause in clauses:
+        words = _word_tokens(clause)
+        if _headline_fits(words):
+            return " ".join(words)
+    for clause in clauses:
+        words = _word_tokens(clause)
+        for end in range(min(len(words) - 1, MAX_COVER_HEADLINE_WORDS), _SHORTENED_HEADLINE_MIN_WORDS - 1, -1):
+            # "the Brevity | of Life": a definite noun phrase needs its "of" complement.
+            article_bound = words[end].casefold() == "of" and end >= 2 and words[end - 2].casefold() in {"the", "a", "an"}
+            if words[end].casefold() in _HEADLINE_PHRASE_BREAKS and not article_bound and _headline_fits(words[:end]):
+                return " ".join(words[:end])
+    return ""
 
 
 def _derive_hashtags(artworks: Sequence[Mapping[str, object]], theme_title: str) -> list[str]:
