@@ -12,6 +12,13 @@ data/raw_*
 data/temp_*
 data/theme_feasibility.json
 data/qc_carousels/
+# Large local caches and generated artifacts (kept on disk, never in git)
+output/
+data/pool/
+data/studio/
+data/knowledge_engine_*/
+*.zip
+
 output/reel-handoffs/
 output/reel-selection/
 output/reel-batches/

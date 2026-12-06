@@ -6,6 +6,32 @@ from src.aic_image_policy import (
 )
 
 
+# Credentials that may exist in a developer shell but must never leak into tests.
+# Tests that need one set it explicitly with monkeypatch.setenv.
+_AMBIENT_CREDENTIAL_VARIABLES = (
+    "GOOGLE_GEMINI_API_KEY",
+    "INSTAGRAM_ACCOUNT_ID",
+    "INSTAGRAM_ACCESS_TOKEN",
+    "CLOUDFLARE_R2_ACCOUNT_ID",
+    "CLOUDFLARE_R2_ACCESS_KEY_ID",
+    "CLOUDFLARE_R2_SECRET_ACCESS_KEY",
+    "CLOUDFLARE_R2_BUCKET_NAME",
+    "CLOUDFLARE_R2_PUBLIC_URL",
+    "CLOUDFLARE_STATE_R2_ACCESS_KEY_ID",
+    "CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY",
+    "CLOUDFLARE_STATE_R2_BUCKET_NAME",
+    "SMITHSONIAN_API_KEY",
+    "EUROPEANA_API_KEY",
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_credentials(monkeypatch):
+    """Make test results independent of credentials in the developer's shell."""
+    for name in _AMBIENT_CREDENTIAL_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture(autouse=True)
 def _isolated_aic_image_policy():
     """Keep process-local AIC health state isolated and test runs instantaneous."""
