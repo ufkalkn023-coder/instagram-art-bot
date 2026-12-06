@@ -80,7 +80,7 @@ def analyse(text, cut=TRUNCATE, keywords=None):
     text = text.rstrip()
     stripped = text.strip()
     chars = len(stripped)
-    lines = [l for l in stripped.split("\n")]
+    lines = stripped.split("\n")
     first_line = lines[0].strip() if lines else ""
     tags = HASHTAG_RE.findall(stripped)
     mentions = MENTION_RE.findall(stripped)

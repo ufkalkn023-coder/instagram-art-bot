@@ -1,12 +1,296 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-11-25",
+  "updated_at": "2026-12-06",
   "shards": {
-    "remotion-and-rendering": "knowledge/experiences/remotion-and-rendering.json",
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
+    "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
+    "remotion-and-rendering": "knowledge/experiences/remotion-and-rendering.json",
     "workflow-and-agents": "knowledge/experiences/workflow-and-agents.json"
   },
   "entries": [
+    {
+      "id": "EXP-AGT-001",
+      "shard": "workflow-and-agents",
+      "title": "Enforce 5-repo/worktree topology to prevent wrong-directory and concurrent-edit collisions",
+      "project": "artfolio-workspace",
+      "category": "parallel-execution-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "worktree",
+        "topology",
+        "parallel-agents",
+        "workspace"
+      ],
+      "file_paths": [
+        "knowledge/project-map.json"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-002",
+      "shard": "workflow-and-agents",
+      "title": "Pin Remotion 4.0.515 exactly and avoid unnecessary dependency installs",
+      "project": "artfolio-reels-v3",
+      "category": "dependency-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "version-pinning",
+        "4.0.515",
+        "dependencies"
+      ],
+      "file_paths": [
+        "package.json",
+        "docs/v3/DEPENDENCY_REGISTRY.md"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-003",
+      "shard": "workflow-and-agents",
+      "title": "Use progressive disclosure, compacting checkpoints, and subagent proposal isolation",
+      "project": "artfolio-workspace",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "progressive-disclosure",
+        "checkpoints",
+        "proposals",
+        "context-engineering"
+      ],
+      "file_paths": [
+        "knowledge/index.json",
+        "knowledge/preferences.json",
+        "knowledge/checkpoints/.gitkeep",
+        "knowledge/proposals/.gitkeep",
+        "references/schema.md"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-004",
+      "shard": "workflow-and-agents",
+      "title": "Prevent .agents/skills/ drift across Artfolio repos and worktrees via centralized symlinks",
+      "project": "artfolio-workspace",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "skills",
+        "symlinks",
+        "drift-prevention",
+        "multi-repo"
+      ],
+      "file_paths": [
+        "knowledge/project-map.json"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-001",
+      "shard": "artbot-and-publishing",
+      "title": "Use stable museum searches for prepared Feed public-domain rights",
+      "project": "instagram-art-bot-push",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "museum-api",
+        "rights",
+        "prepared-feed",
+        "public-domain"
+      ],
+      "file_paths": [
+        "src/museum_api.py",
+        "src/feed_queue.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-002",
+      "shard": "artbot-and-publishing",
+      "title": "Enforce explicit Gemini opt-in, strict JSON Schema, and redacted rejection diagnostics",
+      "project": "instagram-art-bot-push",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "json-schema",
+        "opt-in",
+        "redaction",
+        "editorial"
+      ],
+      "file_paths": [
+        "src/automatic_editorial_copy.py",
+        "tests/test_automatic_editorial.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-003",
+      "shard": "artbot-and-publishing",
+      "title": "Enforce carousel fact provenance, uncropped mobile layout, and full-description documented pairing",
+      "project": "instagram-art-bot-push",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "carousel",
+        "fact-provenance",
+        "mobile-layout",
+        "documented-pairs"
+      ],
+      "file_paths": [
+        "src/carousel_design.py",
+        "src/carousel_delivery.py",
+        "tests/test_carousel_delivery.py",
+        "docs/CAROUSEL-REFINEMENT.md",
+        "scripts/preview_carousel_cached.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-004",
+      "shard": "artbot-and-publishing",
+      "title": "Monthly calendar scheduling, zero-repeat cross-month reuse ledger, and delayed Feed schedule fix",
+      "project": "instagram-art-bot-push",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "scheduling",
+        "reuse-ledger",
+        "calendar",
+        "feed-cadence"
+      ],
+      "file_paths": [
+        "src/monthly_planner.py",
+        "src/carousel_delivery.py",
+        "src/feed_cadence.py",
+        "src/feed_calendar.py",
+        "src/feed_schedule.py",
+        "tests/test_feed_schedule_delay.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-005",
+      "shard": "artbot-and-publishing",
+      "title": "Production publishing safety: read-only dry-run, authorization fence, Insights isolation, and Python 3.10 timestamps",
+      "project": "instagram-art-bot-push",
+      "category": "regression-rule",
+      "status": "VERIFIED",
+      "tags": [
+        "safety",
+        "dry-run",
+        "insights",
+        "authorization",
+        "python-3.10"
+      ],
+      "file_paths": [
+        ".github/workflows/instagram_bot.yml",
+        "src/feed_schedule.py",
+        "src/carousel_delivery.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-006",
+      "shard": "artbot-and-publishing",
+      "title": "Deliver reviewed Artfolio stories in prepared Feed with fail-closed carousel adapter boundary",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "adapter",
+        "fail-closed",
+        "prepared-feed",
+        "stories"
+      ],
+      "file_paths": [
+        "src/carousel_production_adapter.py",
+        "src/carousel_delivery.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-010",
+      "shard": "instagram-art-bot-push",
+      "title": "Expand Artfolio archive with SMK keyless adapter, 6-adapter pool supply, and 9.6k+ local SQLite library",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "museum-api",
+        "sqlite",
+        "smk",
+        "archive"
+      ],
+      "file_paths": [
+        "src/museums/smk.py",
+        "src/museum_pool.py",
+        "scripts/build_artwork_library.py",
+        "tests/test_carousel_selection.py",
+        "tests/test_post_download_quality.py"
+      ],
+      "last_verified": "2026-12-06",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-011",
+      "shard": "instagram-art-bot-push",
+      "title": "Scale Artfolio SQLite library to 42.6k+ verified PD artworks with FTS5 BM25 search and 1,000-topic coverage audit",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "sqlite",
+        "fts5",
+        "bm25",
+        "museum-api",
+        "archive",
+        "coverage-audit"
+      ],
+      "file_paths": [
+        "src/museums/mia.py",
+        "src/museums/vam.py",
+        "src/museums/wellcome.py",
+        "scripts/build_artwork_library.py",
+        "scripts/audit_archive_coverage.py",
+        "src/curatorial_selector.py"
+      ],
+      "last_verified": "2026-12-06",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-019",
+      "shard": "instagram-art-bot-push",
+      "title": "Connect Artfolio Studio automatic carousel generation to SQLite publish_ready archive with cache-first fallback",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "studio",
+        "sqlite",
+        "publish_ready",
+        "carousel",
+        "fallback"
+      ],
+      "file_paths": [
+        "scripts/studio.py",
+        "src/curatorial_selector.py",
+        "src/carousel_studio_server.py",
+        "tests/test_studio_sqlite_archive.py"
+      ],
+      "last_verified": "2026-12-06",
+      "superseded_by": null
+    },
     {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
@@ -166,217 +450,6 @@
       ],
       "last_verified": "2026-11-25",
       "superseded_by": "EXP-REM-001"
-    },
-    {
-      "id": "EXP-BOT-001",
-      "shard": "artbot-and-publishing",
-      "title": "Use stable museum searches for prepared Feed public-domain rights",
-      "project": "instagram-art-bot-push",
-      "category": "api-lesson",
-      "status": "VERIFIED",
-      "tags": [
-        "museum-api",
-        "rights",
-        "prepared-feed",
-        "public-domain"
-      ],
-      "file_paths": [
-        "src/museum_api.py",
-        "src/feed_queue.py"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-BOT-002",
-      "shard": "artbot-and-publishing",
-      "title": "Enforce explicit Gemini opt-in, strict JSON Schema, and redacted rejection diagnostics",
-      "project": "instagram-art-bot-push",
-      "category": "api-lesson",
-      "status": "VERIFIED",
-      "tags": [
-        "gemini",
-        "json-schema",
-        "opt-in",
-        "redaction",
-        "editorial"
-      ],
-      "file_paths": [
-        "src/automatic_editorial_copy.py",
-        "tests/test_automatic_editorial.py"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-BOT-003",
-      "shard": "artbot-and-publishing",
-      "title": "Enforce carousel fact provenance, uncropped mobile layout, and full-description documented pairing",
-      "project": "instagram-art-bot-push",
-      "category": "design-lesson",
-      "status": "VERIFIED",
-      "tags": [
-        "carousel",
-        "fact-provenance",
-        "mobile-layout",
-        "documented-pairs"
-      ],
-      "file_paths": [
-        "src/carousel_design.py",
-        "src/carousel_delivery.py",
-        "tests/test_carousel_delivery.py",
-        "docs/CAROUSEL-REFINEMENT.md",
-        "scripts/preview_carousel_cached.py"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-BOT-004",
-      "shard": "artbot-and-publishing",
-      "title": "Monthly calendar scheduling, zero-repeat cross-month reuse ledger, and delayed Feed schedule fix",
-      "project": "instagram-art-bot-push",
-      "category": "proven-workflow",
-      "status": "VERIFIED",
-      "tags": [
-        "scheduling",
-        "reuse-ledger",
-        "calendar",
-        "feed-cadence"
-      ],
-      "file_paths": [
-        "src/monthly_planner.py",
-        "src/carousel_delivery.py",
-        "src/feed_cadence.py",
-        "src/feed_calendar.py",
-        "src/feed_schedule.py",
-        "tests/test_feed_schedule_delay.py"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-BOT-005",
-      "shard": "artbot-and-publishing",
-      "title": "Production publishing safety: read-only dry-run, authorization fence, Insights isolation, and Python 3.10 timestamps",
-      "project": "instagram-art-bot-push",
-      "category": "regression-rule",
-      "status": "VERIFIED",
-      "tags": [
-        "safety",
-        "dry-run",
-        "insights",
-        "authorization",
-        "python-3.10"
-      ],
-      "file_paths": [
-        ".github/workflows/instagram_bot.yml",
-        "src/feed_schedule.py",
-        "src/carousel_delivery.py"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-BOT-006",
-      "shard": "artbot-and-publishing",
-      "title": "Deliver reviewed Artfolio stories in prepared Feed with fail-closed carousel adapter boundary",
-      "project": "instagram-art-bot-push",
-      "category": "architecture-decision",
-      "status": "VERIFIED",
-      "tags": [
-        "adapter",
-        "fail-closed",
-        "prepared-feed",
-        "stories"
-      ],
-      "file_paths": [
-        "src/carousel_production_adapter.py",
-        "src/carousel_delivery.py"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-AGT-001",
-      "shard": "workflow-and-agents",
-      "title": "Enforce 5-repo/worktree topology to prevent wrong-directory and concurrent-edit collisions",
-      "project": "artfolio-workspace",
-      "category": "parallel-execution-lesson",
-      "status": "VERIFIED",
-      "tags": [
-        "worktree",
-        "topology",
-        "parallel-agents",
-        "workspace"
-      ],
-      "file_paths": [
-        "knowledge/project-map.json"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-AGT-002",
-      "shard": "workflow-and-agents",
-      "title": "Pin Remotion 4.0.515 exactly and avoid unnecessary dependency installs",
-      "project": "artfolio-reels-v3",
-      "category": "dependency-lesson",
-      "status": "VERIFIED",
-      "tags": [
-        "remotion",
-        "version-pinning",
-        "4.0.515",
-        "dependencies"
-      ],
-      "file_paths": [
-        "package.json",
-        "docs/v3/DEPENDENCY_REGISTRY.md"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-AGT-003",
-      "shard": "workflow-and-agents",
-      "title": "Use progressive disclosure, compacting checkpoints, and subagent proposal isolation",
-      "project": "artfolio-workspace",
-      "category": "proven-workflow",
-      "status": "VERIFIED",
-      "tags": [
-        "progressive-disclosure",
-        "checkpoints",
-        "proposals",
-        "context-engineering"
-      ],
-      "file_paths": [
-        "knowledge/index.json",
-        "knowledge/preferences.json",
-        "knowledge/checkpoints/.gitkeep",
-        "knowledge/proposals/.gitkeep",
-        "references/schema.md"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
-    },
-    {
-      "id": "EXP-AGT-004",
-      "shard": "workflow-and-agents",
-      "title": "Prevent .agents/skills/ drift across Artfolio repos and worktrees via centralized symlinks",
-      "project": "artfolio-workspace",
-      "category": "architecture-decision",
-      "status": "VERIFIED",
-      "tags": [
-        "skills",
-        "symlinks",
-        "drift-prevention",
-        "multi-repo"
-      ],
-      "file_paths": [
-        "knowledge/project-map.json"
-      ],
-      "last_verified": "2026-11-25",
-      "superseded_by": null
     }
   ]
 }

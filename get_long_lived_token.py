@@ -129,12 +129,12 @@ def verify_instagram_account(token: str):
         ig = page.get("instagram_business_account")
         if ig:
             ig_id = ig["id"]
-            print(f"\n📸 Instagram Business Account bulundu!")
+            print("\n📸 Instagram Business Account bulundu!")
             print(f"   Instagram Account ID: {ig_id}")
             print(f"   Bağlı Facebook Sayfası: {page['name']}")
-            print(f"\n💡 GitHub Secrets'a eklemen gerekenler:")
+            print("\n💡 GitHub Secrets'a eklemen gerekenler:")
             print(f"   INSTAGRAM_ACCOUNT_ID = {ig_id}")
-            print(f"   INSTAGRAM_ACCESS_TOKEN = (yukarıdaki kalıcı token)")
+            print("   INSTAGRAM_ACCESS_TOKEN = (yukarıdaki kalıcı token)")
             return
 
     print("\n⚠️  Instagram Business hesabı bulunamadı. Sayfanıza Instagram hesabı bağlı mı kontrol edin.")
