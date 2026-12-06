@@ -1,0 +1,242 @@
+[
+  {
+    "file": "BarlowCondensed-Bold.ttf",
+    "family": "Barlow Condensed",
+    "weight": 700,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-Bold.ttf",
+    "size_bytes": 109912
+  },
+  {
+    "file": "BarlowCondensed-SemiBold.ttf",
+    "family": "Barlow Condensed",
+    "weight": 600,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-SemiBold.ttf",
+    "size_bytes": 109428
+  },
+  {
+    "file": "BarlowCondensed-ExtraBold.ttf",
+    "family": "Barlow Condensed",
+    "weight": 800,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-ExtraBold.ttf",
+    "size_bytes": 110296
+  },
+  {
+    "file": "Anton-Regular.ttf",
+    "family": "Anton",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/anton/Anton-Regular.ttf",
+    "size_bytes": 170812
+  },
+  {
+    "file": "BebasNeue-Regular.ttf",
+    "family": "Bebas Neue",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bebasneue/BebasNeue-Regular.ttf",
+    "size_bytes": 61400
+  },
+  {
+    "file": "ArchivoBlack-Regular.ttf",
+    "family": "Archivo Black",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/archivoblack/ArchivoBlack-Regular.ttf",
+    "size_bytes": 90988
+  },
+  {
+    "file": "BodoniModa-Variable.ttf",
+    "family": "Bodoni Moda",
+    "weight": "400 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bodonimoda/BodoniModa%5Bopsz%2Cwght%5D.ttf",
+    "size_bytes": 162104
+  },
+  {
+    "file": "BodoniModa-Italic-Variable.ttf",
+    "family": "Bodoni Moda",
+    "weight": "400 900",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bodonimoda/BodoniModa-Italic%5Bopsz%2Cwght%5D.ttf",
+    "size_bytes": 176300
+  },
+  {
+    "file": "CormorantGaramond-Variable.ttf",
+    "family": "Cormorant Garamond",
+    "weight": "300 700",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/cormorantgaramond/CormorantGaramond%5Bwght%5D.ttf",
+    "size_bytes": 1195560
+  },
+  {
+    "file": "CormorantGaramond-Italic-Variable.ttf",
+    "family": "Cormorant Garamond",
+    "weight": "300 700",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/cormorantgaramond/CormorantGaramond-Italic%5Bwght%5D.ttf",
+    "size_bytes": 715644
+  },
+  {
+    "file": "InstrumentSerif-Regular.ttf",
+    "family": "Instrument Serif",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf",
+    "size_bytes": 70012
+  },
+  {
+    "file": "InstrumentSerif-Italic.ttf",
+    "family": "Instrument Serif",
+    "weight": 400,
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentserif/InstrumentSerif-Italic.ttf",
+    "size_bytes": 71592
+  },
+  {
+    "file": "PlayfairDisplay-Variable.ttf",
+    "family": "Playfair Display",
+    "weight": "400 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf",
+    "size_bytes": 300724
+  },
+  {
+    "file": "PlayfairDisplay-Italic-Variable.ttf",
+    "family": "Playfair Display",
+    "weight": "400 900",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay-Italic%5Bwght%5D.ttf",
+    "size_bytes": 278688
+  },
+  {
+    "file": "Syne-Variable.ttf",
+    "family": "Syne",
+    "weight": "400 800",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/syne/Syne%5Bwght%5D.ttf",
+    "size_bytes": 146980
+  },
+  {
+    "file": "SpaceGrotesk-Variable.ttf",
+    "family": "Space Grotesk",
+    "weight": "300 700",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf",
+    "size_bytes": 136676
+  },
+  {
+    "file": "SpaceMono-Regular.ttf",
+    "family": "Space Mono",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/spacemono/SpaceMono-Regular.ttf",
+    "size_bytes": 99356
+  },
+  {
+    "file": "SpaceMono-Bold.ttf",
+    "family": "Space Mono",
+    "weight": 700,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/spacemono/SpaceMono-Bold.ttf",
+    "size_bytes": 98232
+  },
+  {
+    "file": "SpaceMono-Italic.ttf",
+    "family": "Space Mono",
+    "weight": 400,
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/spacemono/SpaceMono-Italic.ttf",
+    "size_bytes": 121396
+  },
+  {
+    "file": "Oswald-Variable.ttf",
+    "family": "Oswald",
+    "weight": "300 700",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf",
+    "size_bytes": 172088
+  },
+  {
+    "file": "Fraunces-Variable.ttf",
+    "family": "Fraunces",
+    "weight": "300 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/fraunces/Fraunces%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf",
+    "size_bytes": 360440
+  },
+  {
+    "file": "Fraunces-Italic-Variable.ttf",
+    "family": "Fraunces",
+    "weight": "300 900",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/fraunces/Fraunces-Italic%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf",
+    "size_bytes": 414904
+  },
+  {
+    "file": "IBMPlexMono-Regular.ttf",
+    "family": "IBM Plex Mono",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexmono/IBMPlexMono-Regular.ttf",
+    "size_bytes": 135580
+  },
+  {
+    "file": "IBMPlexMono-Medium.ttf",
+    "family": "IBM Plex Mono",
+    "weight": 500,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexmono/IBMPlexMono-Medium.ttf",
+    "size_bytes": 136704
+  }
+]

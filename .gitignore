@@ -27,3 +27,10 @@ output/reel-acquisition/
 
 # Audio assets
 assets/audio/
+
+# Cover Lab / Design Library local runtime data (large binaries, local SQLite, render output)
+assets/design_library/
+data/design_library/
+output/cover_lab/
+data/cover_lab/second_brain_state.json
+data/cover_lab/cl_preference_proposal.json
