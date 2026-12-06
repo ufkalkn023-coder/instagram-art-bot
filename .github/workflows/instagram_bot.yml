@@ -153,3 +153,21 @@ jobs:
           CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
         run: python scripts/report_feed_status.py --r2 --notify --expected-sha "$GITHUB_SHA"
+
+      # Runs last and only reads state, so it can never block a publication.
+      # A safe skip (e.g. APPROVED_SHA_MISMATCH) is green; long silence turns the run red.
+      - name: Alert when Feed publication has stalled
+        if: always() && github.event_name == 'schedule'
+        env:
+          FEED_STALL_ALERT_HOURS: ${{ vars.ARTFOLIO_FEED_STALL_ALERT_HOURS || '24' }}
+          CLOUDFLARE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_ACCOUNT_ID }}
+          CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
+          CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_R2_BUCKET_NAME }}
+          CLOUDFLARE_STATE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_STATE_R2_BUCKET_NAME }}
+          CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
+          CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
+        run: >-
+          python scripts/manage_feed_schedule.py status
+          --expected-sha "$GITHUB_SHA"
+          --fail-if-quiet-hours "$FEED_STALL_ALERT_HOURS"
