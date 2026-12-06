@@ -518,3 +518,53 @@ def test_curatorial_caption_uses_grounded_cover_story_with_existing_api_key(monk
 
     assert result.used_gemini
     assert result.caption_en.startswith("Follow the patch of sunlight")
+
+
+def test_gemini_copy_failure_falls_back_but_leaves_a_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    """A broken Gemini path must stay visible in logs, not silently become template copy."""
+    import src.carousel_copy as carousel_copy
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(carousel_copy, "_generate_bundle_with_gemini", boom)
+    artworks = _sample_artworks(3)
+    with caplog.at_level("WARNING", logger="src.carousel_copy"):
+        bundle = build_carousel_copy_bundle(
+            artworks, theme_title="Quiet Interior Light", allow_gemini=True, gemini_client=object()
+        )
+    assert validate_editorial_copy(bundle, artworks) == []
+    assert any(
+        "carousel_copy_gemini_fallback" in r.getMessage() and "RuntimeError" in r.getMessage()
+        for r in caplog.records
+    )
+    assert all("provider down" not in r.getMessage() for r in caplog.records)
+
+
+def test_gemini_curatorial_caption_failure_falls_back_but_leaves_a_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    import src.carousel_copy as carousel_copy
+
+    def boom(*_args, **_kwargs):
+        raise TimeoutError("slow")
+
+    monkeypatch.setattr(carousel_copy, "_generate_curatorial_caption_with_gemini", boom)
+    topic = {
+        "topic_id": "window_light",
+        "category": "atmosphere_aesthetic",
+        "format_type": "H",
+        "title_en": "Quiet Figures Beside Open Windows",
+        "title_tr": "Acik Pencerelerin Yanindaki Sessiz Figurler",
+        "description_en": "Daylight entering quiet rooms across three museum collections.",
+        "description_tr": "Uc muze koleksiyonunda sessiz odalara giren gun isigi.",
+    }
+    with caplog.at_level("WARNING", logger="src.carousel_copy"):
+        res = build_curatorial_caption_bundle(topic, _sample_artworks(3), allow_gemini=True, client=object())
+    assert res.used_gemini is False
+    assert any(
+        "curatorial_caption_gemini_fallback" in r.getMessage() and "TimeoutError" in r.getMessage()
+        for r in caplog.records
+    )

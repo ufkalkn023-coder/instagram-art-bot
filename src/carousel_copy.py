@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import json
 import os
 import re
@@ -17,6 +19,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.carousel_caption import MAX_CAPTION_CHARS, format_carousel_caption_raw
 from src.carousel_editorial import derive_carousel_editorial_facts, grounded_gemini_intro
+
+logger = logging.getLogger(__name__)
 
 MIN_COVER_HEADLINE_WORDS = 3
 MAX_COVER_HEADLINE_WORDS = 6
@@ -643,8 +647,9 @@ def build_carousel_copy_bundle(
             )
             if candidate is not None and not validate_editorial_copy(candidate, artworks):
                 return candidate
-        except Exception:
-            pass
+        except Exception as error:
+            # Keep the deterministic fallback, but never let a broken provider go unnoticed.
+            logger.warning("carousel_copy_gemini_fallback error=%s", type(error).__name__)
 
     return _build_deterministic_bundle(
         artworks,
@@ -1538,7 +1543,7 @@ def build_curatorial_caption_bundle(
             )
             if candidate is not None:
                 return candidate
-        except Exception:
-            pass
+        except Exception as error:
+            logger.warning("curatorial_caption_gemini_fallback error=%s", type(error).__name__)
 
     return _build_deterministic_curatorial_copy(topic, artworks)
