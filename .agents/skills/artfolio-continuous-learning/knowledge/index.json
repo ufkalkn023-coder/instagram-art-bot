@@ -334,6 +334,29 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-022",
+      "shard": "instagram-art-bot-push",
+      "title": "Green scheduler runs hid a month without Feed publications (APPROVED_SHA_MISMATCH)",
+      "project": "instagram-art-bot-push",
+      "category": "observability",
+      "status": "VERIFIED",
+      "tags": [
+        "feed-scheduler",
+        "silent-failure",
+        "github-actions",
+        "approved-sha",
+        "observability"
+      ],
+      "file_paths": [
+        "src/feed_schedule.py",
+        "scripts/manage_feed_schedule.py",
+        ".github/workflows/instagram_bot.yml",
+        "tests/test_feed_publication_stall.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

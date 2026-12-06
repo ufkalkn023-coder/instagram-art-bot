@@ -266,6 +266,59 @@
       "preventive_control": "New code should import from src.studio.* directly; patch the module where the name is looked up. Keep the facade only for legacy callers.",
       "regression_test": "tests/test_carousel_studio_server.py::test_failed_cover_change_and_failed_undo_preserve_active_cover",
       "occurrences": 1
+    },
+    {
+      "id": "EXP-BOT-022",
+      "title": "Green scheduler runs hid a month without Feed publications (APPROVED_SHA_MISMATCH)",
+      "recorded_at": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "component": "feed-scheduler",
+      "file_paths": [
+        "src/feed_schedule.py",
+        "scripts/manage_feed_schedule.py",
+        ".github/workflows/instagram_bot.yml",
+        "tests/test_feed_publication_stall.py"
+      ],
+      "task_type": "bugfix",
+      "category": "observability",
+      "symptoms": [
+        "Instagram Art Bot Scheduler runs all green but no posts appear",
+        "manage_feed_schedule.py status shows ready=false, status=SHA_MISMATCH, reason=APPROVED_SHA_MISMATCH",
+        "last_successful_feed_at far in the past (2026-11-04 while checked 2026-12-06)"
+      ],
+      "error_signature": "\"reason\": \"APPROVED_SHA_MISMATCH\"",
+      "root_cause": "Continuous Feed approval is pinned to one main SHA; every merge to main invalidates it until an operator re-runs enable-continuous. Safe skips exit 0, so GitHub never reported a failure.",
+      "failed_approaches": [],
+      "verified_solution": "Added publication_stall() in src/feed_schedule.py and `status --fail-if-quiet-hours N` in scripts/manage_feed_schedule.py, run as the last read-only step of scheduled instagram_bot.yml runs (default 24h, ARTFOLIO_FEED_STALL_ALERT_HOURS override). Emits a ::error annotation and exits 1; malformed evidence fails closed. Committed on branch fix/feed-stall-alert (b1b1cd7) from origin/main e76ab6d.",
+      "working_commands": [
+        "gh run view <run-id> --log | grep -A20 approved_sha",
+        "env -u GOOGLE_GEMINI_API_KEY .venv/bin/python -m pytest -q tests/test_feed_publication_stall.py tests/test_manage_feed_schedule.py"
+      ],
+      "verification_method": "TDD (tests failed before implementation), full suite on origin/main base, ruff, compileall, workflow YAML parse.",
+      "test_results": "2041 passed, 13 skipped on fix/feed-stall-alert.",
+      "confidence": 1.0,
+      "last_verified": "2026-12-07",
+      "status": "VERIFIED",
+      "tags": [
+        "feed-scheduler",
+        "silent-failure",
+        "github-actions",
+        "approved-sha",
+        "observability"
+      ],
+      "preconditions": [
+        "Run in /Users/ufuk/Developer/instagram-art-bot-push"
+      ],
+      "dependency_versions": {
+        "python": "3.10.21"
+      },
+      "source_refs": [
+        "src/feed_schedule.py",
+        "scripts/manage_feed_schedule.py"
+      ],
+      "preventive_control": "When judging bot health, read the scheduler status JSON (status, reason, last_successful_feed_at), not only run conclusions. After any merge to main, the operator must re-approve with enable-continuous (production R2 write: never run without explicit user approval).",
+      "regression_test": "tests/test_feed_publication_stall.py",
+      "occurrences": 1
     }
   ]
 }
