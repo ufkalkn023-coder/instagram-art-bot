@@ -180,3 +180,60 @@ def test_main_rejects_removed_editorial_content_mode():
     with pytest.raises(SystemExit) as excinfo:
         main.main(["--dry-run", "--content-mode", "editorial"])
     assert excinfo.value.code == 2
+
+
+def _stub_carousel_plan(monkeypatch, tmp_path: Path):
+    """Stub selection/planning so only the render-vs-handoff branch is exercised."""
+    from types import SimpleNamespace
+
+    items = [_make_source_artwork(tmp_path, i) for i in range(6)]
+    cover_art, featured = items[0][0], [item[0] for item in items[1:]]
+    plan = SimpleNamespace(
+        cover=SimpleNamespace(artwork=cover_art, local_image_path=cover_art["local_image_path"]),
+        featured_artworks=featured,
+        caption="Caption",
+        theme=SimpleNamespace(
+            id="winter_light",
+            family=SimpleNamespace(value="light"),
+            format=SimpleNamespace(value="LIGHT_STUDY"),
+        ),
+    )
+    monkeypatch.setattr(main.history_tracker, "get_posted_ids", lambda: set())
+    monkeypatch.setattr(main.history_tracker, "get_recent_carousel_theme_history", lambda: [])
+    monkeypatch.setattr(main, "_get_grid_color_tone_for_run", lambda _dry_run: "warm")
+    monkeypatch.setattr(main, "_preceding_post_distance_minutes", lambda _run_time: None)
+    monkeypatch.setattr(main, "_select_carousel_artworks", lambda *_a, **_kw: object())
+    monkeypatch.setattr(main, "_build_carousel_content_plan", lambda *_a, **_kw: plan)
+    monkeypatch.setattr(main, "_carousel_publication_metadata", lambda *_a, **_kw: {})
+    return plan, [item[1] for item in items]
+
+
+def test_automatic_queue_preparation_skips_legacy_carousel_render(monkeypatch, tmp_path: Path):
+    _plan, source_paths = _stub_carousel_plan(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        main, "_render_carousel_content",
+        lambda *_a, **_kw: pytest.fail("legacy carousel render should be skipped"),
+    )
+    slot = tmp_path / "slot"
+    slot.mkdir()
+
+    acquired = prepare_feed_queue._prepare("carousel", slot, set(), automatic_editorial=True)
+
+    assert list(acquired.media_paths) == source_paths
+    assert list(slot.glob("carousel_*.jpg")) == []
+
+
+def test_automatic_preparation_still_fails_closed_on_unreadable_cover(monkeypatch, tmp_path: Path):
+    plan, _ = _stub_carousel_plan(monkeypatch, tmp_path)
+    Path(plan.cover.local_image_path).write_bytes(b"not an image")
+    monkeypatch.setattr(
+        main, "_render_carousel_content",
+        lambda *_a, **_kw: pytest.fail("legacy carousel render should be skipped"),
+    )
+    slot = tmp_path / "slot"
+    slot.mkdir()
+
+    from PIL import UnidentifiedImageError
+
+    with pytest.raises(UnidentifiedImageError):
+        prepare_feed_queue._prepare("carousel", slot, set(), automatic_editorial=True)
