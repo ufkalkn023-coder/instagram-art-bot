@@ -277,6 +277,7 @@ class CoverRenderEngine:
         inner_slide_artwork_ids: set[str] | None = None,
         save_html: bool = False,
         max_repairs: int = 2,
+        enrichment: Any = None,
     ) -> RenderResult:
         t0 = time.perf_counter()
         if artwork.local_path is None or not artwork.local_path.is_file():
@@ -321,6 +322,18 @@ class CoverRenderEngine:
                     legacy_fonts_dir=self.paths.legacy_fonts_dir,
                     font_scale=font_scales[attempt_idx],
                 )
+                if enrichment is not None:
+                    from src.design_harvest.cover_lab_bridge import (
+                        apply_design_library_enrichment_to_html,
+                    )
+
+                    html_doc = apply_design_library_enrichment_to_html(
+                        html_doc,
+                        enrichment,
+                        accent_hex=palette.accent,
+                        ink_hex=palette.ink,
+                        ground_hex=palette.ground,
+                    )
                 html_file = scratch / f"cover_attempt_{attempt_idx}.html"
                 html_file.write_text(html_doc, encoding="utf-8")
 

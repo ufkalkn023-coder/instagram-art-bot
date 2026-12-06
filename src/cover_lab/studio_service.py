@@ -50,6 +50,25 @@ class CoverLabService:
         self.output_dir = (output_dir or (self.paths.lab_output_dir / "studio_runs")).resolve()
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self._engine: CoverRenderEngine | None = None
+        self._design_engine: Any = None
+        self._design_bridge: Any = None
+
+    def get_design_harvest_engine(self) -> Any:
+        if self._design_engine is None:
+            from src.design_harvest.engine import DesignHarvestEngine
+            from src.design_harvest.paths import resolve_design_library_paths
+
+            dl_paths = resolve_design_library_paths(worktree_root=self.paths.worktree_root)
+            self._design_engine = DesignHarvestEngine(paths=dl_paths)
+        return self._design_engine
+
+    def get_design_library_bridge(self) -> Any:
+        if self._design_bridge is None:
+            from src.design_harvest.cover_lab_bridge import DesignLibraryCoverBridge
+
+            eng = self.get_design_harvest_engine()
+            self._design_bridge = DesignLibraryCoverBridge(db=eng.db, paths=eng.paths)
+        return self._design_bridge
 
     def _get_engine(self) -> CoverRenderEngine:
         if self._engine is None:
@@ -188,6 +207,7 @@ class CoverLabService:
         exclude_families: set[str] | None = None,
         exclude_compositions: set[str] | None = None,
         exclude_palettes: set[str] | None = None,
+        use_design_library: bool = False,
     ) -> dict[str, Any]:
         topic_id = ""
         if auto_topic or not topic_title.strip():
@@ -239,6 +259,20 @@ class CoverLabService:
         filename = f"{cover_id}_{_slug(brief.family_id, 18)}_{_slug(brief.headline, 24)}.png"
         out_png = self.output_dir / filename
 
+        enrichment = None
+        if use_design_library:
+            try:
+                pal_spec = self.ds.palettes[brief.palette_id]
+                enrichment = self.get_design_library_bridge().pick_enrichment(
+                    family_id=brief.family_id,
+                    composition_id=brief.composition_id,
+                    ground_hex=pal_spec.ground,
+                    seed=f"{cover_id}|{brief.headline}",
+                    variation_index=variation_index,
+                )
+            except Exception:
+                enrichment = None
+
         result = self._get_engine().render(
             brief=brief,
             artwork=artwork,
@@ -248,7 +282,18 @@ class CoverLabService:
             recent_covers=recent,
             inner_slide_artwork_ids=inner_slide_artwork_ids,
             save_html=False,
+            enrichment=enrichment,
         )
+        if enrichment is not None:
+            try:
+                self.get_design_library_bridge().record_cover_usage(
+                    cover_id=cover_id,
+                    headline=brief.headline,
+                    family_id=brief.family_id,
+                    enrichment=enrichment,
+                )
+            except Exception:
+                pass
 
         record = {
             "cover_id": cover_id,
@@ -277,6 +322,7 @@ class CoverLabService:
             "brief": brief.to_dict(),
             "artwork": artwork.to_dict(),
             "visual_profile": vis_profile.to_dict(),
+            "design_library_enrichment": enrichment.to_dict() if enrichment is not None else None,
         }
         # Save sidecar metadata JSON alongside PNG
         out_png.with_suffix(".json").write_text(
@@ -399,23 +445,26 @@ class CoverLabService:
             full["feedback"] = self.brain.get_feedback_for_cover(cid)
             items.append(full)
 
-        # Also surface prototypes from output/cover_lab/prototypes if present
-        proto_dir = self.paths.lab_output_dir / "prototypes"
-        if proto_dir.is_dir():
-            for meta_file in sorted(proto_dir.glob("*.json")):
-                try:
-                    data = json.loads(meta_file.read_text(encoding="utf-8"))
-                    cid = str(data.get("cover_id") or meta_file.stem)
-                    png = Path(str(data.get("output_png") or meta_file.with_suffix(".png")))
-                    if cid in seen or not png.is_file():
+        # Also surface prototypes from output/cover_lab/prototypes and experimental_v2/covers if present
+        for extra_dir in (
+            self.paths.lab_output_dir / "experimental_v2" / "covers",
+            self.paths.lab_output_dir / "prototypes",
+        ):
+            if extra_dir.is_dir():
+                for meta_file in sorted(extra_dir.glob("*.json")):
+                    try:
+                        data = json.loads(meta_file.read_text(encoding="utf-8"))
+                        cid = str(data.get("cover_id") or meta_file.stem)
+                        png = Path(str(data.get("output_png") or meta_file.with_suffix(".png")))
+                        if cid in seen or not png.is_file():
+                            continue
+                        seen.add(cid)
+                        data["cover_id"] = cid
+                        data["output_png"] = str(png)
+                        data["feedback"] = self.brain.get_feedback_for_cover(cid)
+                        items.append(data)
+                    except (OSError, ValueError):
                         continue
-                    seen.add(cid)
-                    data["cover_id"] = cid
-                    data["output_png"] = str(png)
-                    data["feedback"] = self.brain.get_feedback_for_cover(cid)
-                    items.append(data)
-                except (OSError, ValueError):
-                    continue
         return items
 
     def get_cover(self, cover_id: str) -> dict[str, Any] | None:
@@ -434,6 +483,7 @@ class CoverLabService:
         allowed_roots = (
             self.output_dir.resolve(),
             (self.paths.lab_output_dir / "prototypes").resolve(),
+            (self.paths.lab_output_dir / "experimental_v2" / "covers").resolve(),
         )
         if not any(p.is_relative_to(root) for root in allowed_roots):
             return None

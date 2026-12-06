@@ -197,6 +197,25 @@ _COVER_LAB_HTML_TEMPLATE = """<!DOCTYPE html>
     .brief-box b { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 3px; }
     .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
     .hidden { display: none !important; }
+    /* Design Library Management */
+    .dl-controls { display: grid; grid-template-columns: 2fr repeat(5, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (max-width: 1180px) { .dl-controls { grid-template-columns: repeat(2, 1fr); } }
+    .dl-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    .dl-table th, .dl-table td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); }
+    .dl-table th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .dl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 14px; margin-top: 14px; }
+    .dl-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    .dl-thumb { aspect-ratio: 4 / 3; background: var(--surface-2); position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 10px; }
+    .dl-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .dl-swatch-row { display: flex; gap: 4px; margin-top: 4px; }
+    .dl-swatch { width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.15); }
+    .bar-track { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .bar-fill { height: 100%; background: var(--accent); transition: width 0.25s; }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    .status-connected { background: var(--ok); }
+    .status-pending_connection { background: #C7960C; }
+    .status-error { background: var(--warn); }
+    .status-stopped { background: #777; }
   </style>
 </head>
 <body>
@@ -209,6 +228,7 @@ _COVER_LAB_HTML_TEMPLATE = """<!DOCTYPE html>
       <button class="tab-btn active" onclick="switchView('gallery')">Kapak Atölyesi</button>
       <button class="tab-btn" onclick="switchView('compare')">Karşılaştır (<span id="cmp-count">0</span>)</button>
       <button class="tab-btn" onclick="switchView('ig-grid')">Instagram Profil Grid</button>
+      <button class="tab-btn" onclick="switchView('design-lib')">Tasarım Kütüphanesi</button>
       <button class="tab-btn" onclick="switchView('brain')">İkinci Beyin & Sistem</button>
     </div>
   </header>
@@ -246,6 +266,12 @@ _COVER_LAB_HTML_TEMPLATE = """<!DOCTYPE html>
           <select id="sel-palette">
             <option value="">Otomatik Renk Uyumu</option>
           </select>
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input id="chk-use-dl" type="checkbox" style="width:auto;" />
+            <span>Design Library ile zenginleştir (OFL font + CC0 doku + SVG)</span>
+          </label>
         </div>
         <div class="btn-row">
           <button class="btn accent" id="btn-gen-single" onclick="generateSingle(false)">Tekli Üret</button>
@@ -308,6 +334,92 @@ _COVER_LAB_HTML_TEMPLATE = """<!DOCTYPE html>
             </div>
           </div>
           <div class="ig-grid" id="ig-grid-cells"></div>
+        </div>
+      </section>
+
+      <section id="view-design-lib" class="hidden">
+        <div class="stats-bar">
+          <div class="stat-card"><div class="k">Kabul Edilen Kayıt</div><div class="v" id="dl-st-acc">-</div></div>
+          <div class="stat-card"><div class="k">Yerel Varlık</div><div class="v" id="dl-st-local">-</div></div>
+          <div class="stat-card">
+            <div class="k">Depolama (5 GB Limit)</div>
+            <div class="v" id="dl-st-storage">-</div>
+            <div class="bar-track"><div class="bar-fill" id="dl-storage-bar" style="width:0%"></div></div>
+          </div>
+          <div class="stat-card"><div class="k">Toplama Durumu</div><div class="v" id="dl-st-job" style="font-size:15px;">Hazır</div></div>
+        </div>
+
+        <div class="panel" style="margin-bottom:16px;">
+          <div class="toolbar" style="margin-bottom:8px;">
+            <h2 style="margin:0;">Veri Kaynakları & Toplama Kontrolü</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn accent" onclick="dlStartHarvest('pilot', true)">Pilot Başlat</button>
+              <button class="btn cobalt" onclick="dlStartHarvest('scale', true)">Ölçekli Devam Et</button>
+              <button class="btn secondary" onclick="dlStopHarvest()">Durdur</button>
+              <button class="btn secondary" onclick="dlSyncBrain()">İkinci Beyne Aktar</button>
+              <button class="btn secondary" onclick="loadDesignLibrary()">Yenile</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="dl-table">
+              <thead>
+                <tr>
+                  <th>Kaynak</th>
+                  <th>Durum</th>
+                  <th>Bulunan</th>
+                  <th>Kabul</th>
+                  <th>BY-SA / İnceleme</th>
+                  <th>Ret</th>
+                  <th>Tekrar</th>
+                  <th>Yerel Dosya</th>
+                  <th>API / Hata Notu</th>
+                </tr>
+              </thead>
+              <tbody id="dl-sources-tbody"><tr><td colspan="9">Yükleniyor...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="toolbar" style="margin-bottom:10px;">
+            <h2 style="margin:0;">Tasarım Materyalleri (<span id="dl-total-match">0</span>)</h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="chip" id="dl-chip-fav" onclick="dlToggleQuick('fav')">★ Favoriler</button>
+              <button class="chip" id="dl-chip-rej" onclick="dlToggleQuick('rej')">✕ Reddedilenler</button>
+              <button class="chip" id="dl-chip-miss" onclick="dlToggleQuick('miss')">⚠ Eksik / BY-SA Lisans</button>
+            </div>
+          </div>
+          <div class="dl-controls">
+            <input id="dl-q" type="text" placeholder="Ara (FTS5: bauhaus, serif, poster, paper...)" onkeydown="if(event.key==='Enter') loadDesignAssets()" />
+            <select id="dl-source" onchange="loadDesignAssets()"><option value="">Tüm Kaynaklar</option></select>
+            <select id="dl-cat" onchange="loadDesignAssets()">
+              <option value="">Tüm Kategoriler</option>
+              <option value="graphic_design_poster">Grafik Tasarım & Afiş</option>
+              <option value="illustration">İllüstrasyon</option>
+              <option value="book_magazine_cover">Kitap & Dergi Kapağı</option>
+              <option value="graphic_component">Grafik Bileşen</option>
+              <option value="pattern_motif">Desen & Motif</option>
+              <option value="texture_effect">Doku & Efekt</option>
+              <option value="font_family">Font Ailesi</option>
+              <option value="editable_template">Düzenlenebilir Şablon</option>
+            </select>
+            <select id="dl-lic" onchange="loadDesignAssets()">
+              <option value="">Tüm Lisanslar</option>
+              <option value="CC0">CC0</option>
+              <option value="PUBLIC-DOMAIN">Public Domain</option>
+              <option value="PDM">PDM</option>
+              <option value="OFL">SIL OFL</option>
+              <option value="MIT">MIT</option>
+              <option value="CC-BY">CC BY</option>
+            </select>
+            <select id="dl-fam" onchange="loadDesignAssets()"><option value="">Tüm Tasarım Aileleri</option></select>
+            <input id="dl-color" type="text" placeholder="Renk (#D7261E)" onkeydown="if(event.key==='Enter') loadDesignAssets()" />
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <button class="btn secondary" onclick="loadDesignAssets()">Filtrele</button>
+            <button class="btn secondary" onclick="dlResetFilters()">Filtreleri Temizle</button>
+          </div>
+          <div class="dl-grid" id="dl-assets-grid"></div>
         </div>
       </section>
 
@@ -610,12 +722,182 @@ _COVER_LAB_HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function switchView(name) {
-      ['gallery','compare','ig-grid','brain'].forEach(v => {
+      ['gallery','compare','ig-grid','design-lib','brain'].forEach(v => {
         document.getElementById('view-' + v).classList.toggle('hidden', v !== name);
       });
       document.querySelectorAll('.tab-btn').forEach((b, i) => {
-        b.classList.toggle('active', ['gallery','compare','ig-grid','brain'][i] === name);
+        b.classList.toggle('active', ['gallery','compare','ig-grid','design-lib','brain'][i] === name);
       });
+      if (name === 'design-lib') loadDesignLibrary();
+    }
+
+    let dlQuickMode = '';
+    async function loadDesignLibrary() {
+      try {
+        const st = await api('/design-library/status');
+        const lib = st.library || {};
+        const stor = st.storage || {};
+        const job = st.job || {};
+        document.getElementById('dl-st-acc').textContent = (lib.accepted_records ?? 0).toLocaleString();
+        document.getElementById('dl-st-local').textContent = (lib.local_files_indexed ?? 0).toLocaleString();
+        document.getElementById('dl-st-storage').textContent = `${stor.total_mb ?? 0} MB / ${stor.limit_gb ?? 5} GB`;
+        document.getElementById('dl-storage-bar').style.width = Math.min(100, stor.utilization_pct || 0) + '%';
+        document.getElementById('dl-st-job').textContent = job.running ? `Çalışıyor: ${job.current_source || job.mode}` : 'Hazır';
+
+        const srcSel = document.getElementById('dl-source');
+        if (srcSel.options.length <= 1) {
+          (lib.sources || []).forEach(s => {
+            const o = document.createElement('option');
+            o.value = s.source_platform; o.textContent = `${s.display_name} (${s.accepted_count})`;
+            srcSel.appendChild(o);
+          });
+        }
+        const famSel = document.getElementById('dl-fam');
+        if (famSel.options.length <= 1 && CATALOG) {
+          CATALOG.families.forEach(f => {
+            const o = document.createElement('option');
+            o.value = f.id; o.textContent = f.name;
+            famSel.appendChild(o);
+          });
+        }
+
+        const tbody = document.getElementById('dl-sources-tbody');
+        tbody.innerHTML = (lib.sources || []).map(s => `
+          <tr>
+            <td><b>${esc(s.display_name)}</b><div style="color:var(--muted);font-size:11px;">${esc(s.source_platform)}</div></td>
+            <td><span class="status-dot status-${esc(s.connection_status)}"></span>${esc(s.connection_status)}</td>
+            <td>${s.found_count}</td>
+            <td><b>${s.accepted_count}</b></td>
+            <td>${(s.review_sa_count || 0) + (s.needs_review_count || 0)}</td>
+            <td>${s.rejected_count}</td>
+            <td>${s.duplicate_count}</td>
+            <td>${s.downloaded_files_count} (${(s.downloaded_bytes / 1048576).toFixed(1)} MB)</td>
+            <td style="max-width:260px;font-size:11px;color:${s.last_error ? 'var(--warn)' : 'var(--muted)'};">${esc(s.last_error || s.api_requirements)}</td>
+          </tr>
+        `).join('') || '<tr><td colspan="9">Henüz kaynak çalıştırılmadı.</td></tr>';
+        await loadDesignAssets();
+      } catch (e) { toast('Tasarım kütüphanesi yüklenemedi: ' + e.message); }
+    }
+
+    function dlToggleQuick(mode) {
+      dlQuickMode = (dlQuickMode === mode) ? '' : mode;
+      ['fav','rej','miss'].forEach(k => document.getElementById('dl-chip-' + k).classList.toggle('active', dlQuickMode === k));
+      loadDesignAssets();
+    }
+
+    function dlResetFilters() {
+      document.getElementById('dl-q').value = '';
+      document.getElementById('dl-source').value = '';
+      document.getElementById('dl-cat').value = '';
+      document.getElementById('dl-lic').value = '';
+      document.getElementById('dl-fam').value = '';
+      document.getElementById('dl-color').value = '';
+      dlQuickMode = '';
+      ['fav','rej','miss'].forEach(k => document.getElementById('dl-chip-' + k).classList.remove('active'));
+      loadDesignAssets();
+    }
+
+    async function loadDesignAssets() {
+      const p = new URLSearchParams();
+      const q = document.getElementById('dl-q').value.trim();
+      const src = document.getElementById('dl-source').value;
+      const cat = document.getElementById('dl-cat').value;
+      const lic = document.getElementById('dl-lic').value;
+      const fam = document.getElementById('dl-fam').value;
+      const col = document.getElementById('dl-color').value.trim();
+      if (q) p.set('q', q);
+      if (src) p.set('source', src);
+      if (cat) p.set('category', cat);
+      if (lic) p.set('license_type', lic);
+      if (fam) p.set('family', fam);
+      if (col) p.set('color', col);
+      if (dlQuickMode === 'fav') p.set('favorites', '1');
+      if (dlQuickMode === 'rej') p.set('rejected', '1');
+      if (dlQuickMode === 'miss') p.set('missing_license', '1');
+      p.set('limit', '48');
+      try {
+        const res = await api('/design-library/assets?' + p.toString());
+        document.getElementById('dl-total-match').textContent = (res.total ?? 0).toLocaleString();
+        const grid = document.getElementById('dl-assets-grid');
+        grid.innerHTML = (res.items || []).map(a => {
+          const hasLocalVisual = a.local_file_path && /\\.(jpg|jpeg|png|webp|svg)$/i.test(a.local_file_path);
+          const imgSrc = hasLocalVisual
+            ? `${API}/design-library/file?id=${safeId(a.record_id)}`
+            : (a.preview_url && /^https?:\\/\\//i.test(a.preview_url) && a.design_category !== 'font_family' ? a.preview_url : '');
+          const thumbHtml = imgSrc
+            ? `<img src="${esc(imgSrc)}" loading="lazy" alt="${esc(a.title)}" onerror="this.style.display='none'" />`
+            : `<div style="text-align:center;padding:8px;"><div style="font-size:26px;font-weight:800;letter-spacing:0.04em;">Aa</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">${esc(a.typography_character || a.design_category)}</div></div>`;
+          const swatches = (a.dominant_colors || []).slice(0, 5).map(c => `<span class="dl-swatch" style="background:${esc(c)}" title="${esc(c)}"></span>`).join('');
+          const fams = (a.compatible_families || []).slice(0, 3).join(', ');
+          const licBadgeClass = a.license_status === 'accepted' ? 'ok' : 'fail';
+          return `
+            <div class="dl-card">
+              <div class="dl-thumb">
+                ${thumbHtml}
+                <div class="badge-row">
+                  <span class="mini-badge">${esc(a.source_platform)}</span>
+                  <span class="mini-badge ${licBadgeClass}">${esc(a.license_type)}</span>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="card-title" style="font-size:13px;">${esc(a.title)}</div>
+                <div class="card-meta">${esc(a.designer || '—')} · ${esc(a.design_category)}</div>
+                <div class="card-meta">Aileler: ${esc(fams)} · Kalite: ${a.quality_score}</div>
+                ${swatches ? `<div class="dl-swatch-row">${swatches}</div>` : ''}
+                ${a.rejection_reason ? `<div style="font-size:11px;color:var(--warn);">Not: ${esc(a.rejection_reason)}</div>` : ''}
+                <div class="actions" style="margin-top:auto;">
+                  <button class="icon-btn ${a.is_favorite ? 'fav' : ''}" data-dl-action="fav" data-record-id="${esc(a.record_id)}" data-next-val="${!a.is_favorite ? '1' : '0'}">★</button>
+                  <button class="icon-btn ${a.is_rejected_by_user ? 'disliked' : ''}" data-dl-action="rej" data-record-id="${esc(a.record_id)}" data-next-val="${!a.is_rejected_by_user ? '1' : '0'}">${a.is_rejected_by_user ? 'Geri Al' : 'Reddet'}</button>
+                  ${a.license_status !== 'accepted' ? `<button class="icon-btn liked" data-dl-action="approve" data-record-id="${esc(a.record_id)}">Lisansı Onayla</button>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('') || '<p style="color:var(--muted);font-size:13px;">Bu filtreye uyan materyal bulunamadı.</p>';
+      } catch (e) { toast('Arama hatası: ' + e.message); }
+    }
+
+    async function dlCurate(recordId, patch) {
+      try {
+        await api('/design-library/curate', { method: 'POST', body: JSON.stringify({ record_id: recordId, ...patch }) });
+        toast('Kayıt güncellendi.');
+        await loadDesignLibrary();
+      } catch (e) { toast('Hata: ' + e.message); }
+    }
+
+    document.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-dl-action]');
+      if (!btn) return;
+      const rid = btn.dataset.recordId;
+      const act = btn.dataset.dlAction;
+      if (!rid) return;
+      if (act === 'fav') dlCurate(rid, { is_favorite: btn.dataset.nextVal === '1' });
+      else if (act === 'rej') dlCurate(rid, { is_rejected_by_user: btn.dataset.nextVal === '1' });
+      else if (act === 'approve') dlCurate(rid, { license_status: 'accepted' });
+    });
+
+    async function dlStartHarvest(mode, resume) {
+      try {
+        const res = await api('/design-library/harvest/start', { method: 'POST', body: JSON.stringify({ mode, resume }) });
+        toast(res.started ? `Veri toplama başlatıldı (${mode}).` : 'Zaten çalışan bir toplama işlemi var.');
+        await loadDesignLibrary();
+      } catch (e) { toast('Hata: ' + e.message); }
+    }
+
+    async function dlStopHarvest() {
+      try {
+        await api('/design-library/harvest/stop', { method: 'POST', body: JSON.stringify({}) });
+        toast('Durdurma sinyali gönderildi.');
+        await loadDesignLibrary();
+      } catch (e) { toast('Hata: ' + e.message); }
+    }
+
+    async function dlSyncBrain() {
+      try {
+        await api('/design-library/sync-brain', { method: 'POST', body: JSON.stringify({}) });
+        toast('Kalıcı tasarım bilgileri İkinci Beyne aktarıldı.');
+        await refreshAll();
+      } catch (e) { toast('Hata: ' + e.message); }
     }
 
     function toggleFavFilter() {
@@ -642,6 +924,7 @@ _COVER_LAB_HTML_TEMPLATE = """<!DOCTYPE html>
             family_id: document.getElementById('sel-family').value || null,
             composition_id: document.getElementById('sel-composition').value || null,
             palette_id: document.getElementById('sel-palette').value || null,
+            use_design_library: Boolean(document.getElementById('chk-use-dl')?.checked),
           })
         });
         toast(`Üretildi: ${res.cover.family_id} (${res.cover.render_ms} ms)`);
@@ -824,6 +1107,75 @@ def dispatch_cover_lab_get(
             _send_json(handler, 404, {"error": str(exc)})
         return True
 
+    if path == "/api/cover-lab/design-library/status":
+        eng = service.get_design_harvest_engine()
+        _send_json(
+            handler,
+            200,
+            {
+                "library": eng.db.stats(),
+                "storage": eng.storage.snapshot().to_dict(),
+                "job": eng.job_status(),
+                "families": eng.db.list_design_families(),
+            },
+        )
+        return True
+
+    if path == "/api/cover-lab/design-library/assets":
+        eng = service.get_design_harvest_engine()
+        raw_lim = (query.get("limit") or ["48"])[0].strip()
+        raw_off = (query.get("offset") or ["0"])[0].strip()
+        try:
+            lim = min(120, max(1, int(raw_lim)))
+            off = max(0, int(raw_off))
+        except ValueError:
+            _send_json(handler, 400, {"error": "limit and offset must be integers"})
+            return True
+        res = eng.db.search_assets(
+            q=(query.get("q") or [""])[0],
+            source_platform=(query.get("source") or [""])[0],
+            design_category=(query.get("category") or [""])[0],
+            license_status=(query.get("license_status") or [""])[0],
+            license_type=(query.get("license_type") or [""])[0],
+            family_id=(query.get("family") or [""])[0],
+            color_hex=(query.get("color") or [""])[0],
+            favorites_only=(query.get("favorites") or [""])[0] == "1",
+            rejected_only=(query.get("rejected") or [""])[0] == "1",
+            missing_license_only=(query.get("missing_license") or [""])[0] == "1",
+            limit=lim,
+            offset=off,
+        )
+        _send_json(handler, 200, res)
+        return True
+
+    if path == "/api/cover-lab/design-library/file":
+        eng = service.get_design_harvest_engine()
+        rid = (query.get("id") or [""])[0].strip()
+        asset = eng.db.get_asset(rid) if rid else None
+        if not asset or not asset.get("local_file_path"):
+            _send_json(handler, 404, {"error": "Local asset file not found"})
+            return True
+        fpath = Path(str(asset["local_file_path"])).resolve()
+        if not fpath.is_file() or not fpath.is_relative_to(eng.paths.assets_root.resolve()):
+            _send_json(handler, 403, {"error": "Forbidden asset path"})
+            return True
+        ext = fpath.suffix.lower()
+        ctype_map = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml"}
+        ctype = ctype_map.get(ext)
+        if not ctype:
+            _send_json(handler, 415, {"error": "Unsupported preview file type"})
+            return True
+        data = fpath.read_bytes()
+        handler.send_response(200)
+        handler.send_header("Content-Type", ctype)
+        handler.send_header("Content-Length", str(len(data)))
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header("Content-Security-Policy", "sandbox")
+        handler.send_header("Cache-Control", "no-store")
+        handler.end_headers()
+        handler.wfile.write(data)
+        return True
+
     if path.startswith("/api/cover-lab/covers/") and path.endswith(".png"):
         cid = unquote(path[len("/api/cover-lab/covers/") : -len(".png")])
         if not _COVER_ID_RE.fullmatch(cid):
@@ -884,8 +1236,54 @@ def dispatch_cover_lab_post(
                 palette_id=body.get("palette_id") or None,
                 typography_id=body.get("typography_id") or None,
                 auto_topic=bool(body.get("auto_topic", False)),
+                use_design_library=bool(body.get("use_design_library", False)),
             )
             _send_json(handler, 200, {"cover": rec})
+            return True
+
+        if path == "/api/cover-lab/design-library/curate":
+            eng = service.get_design_harvest_engine()
+            rid = str(body.get("record_id") or "").strip()
+            if not rid:
+                _send_json(handler, 400, {"error": "record_id is required"})
+                return True
+            updated = eng.db.update_user_curation(
+                rid,
+                is_favorite=body.get("is_favorite") if "is_favorite" in body else None,
+                is_rejected_by_user=body.get("is_rejected_by_user") if "is_rejected_by_user" in body else None,
+                user_notes=body.get("user_notes") if "user_notes" in body else None,
+                license_status=body.get("license_status") if "license_status" in body else None,
+            )
+            if updated is None:
+                _send_json(handler, 404, {"error": f"Unknown record_id: {rid}"})
+                return True
+            _send_json(handler, 200, {"asset": updated})
+            return True
+
+        if path == "/api/cover-lab/design-library/harvest/start":
+            eng = service.get_design_harvest_engine()
+            mode = str(body.get("mode") or "pilot")
+            if mode not in ("pilot", "scale"):
+                mode = "pilot"
+            raw_sources = body.get("sources")
+            sources = [str(s) for s in raw_sources] if isinstance(raw_sources, list) and raw_sources else None
+            res = eng.start_background(mode=mode, sources=sources, resume=bool(body.get("resume", True)))
+            _send_json(handler, 200, res)
+            return True
+
+        if path == "/api/cover-lab/design-library/harvest/stop":
+            eng = service.get_design_harvest_engine()
+            _send_json(handler, 200, {"job": eng.stop_harvest()})
+            return True
+
+        if path == "/api/cover-lab/design-library/sync-brain":
+            from src.design_harvest.second_brain_sync import (
+                sync_design_knowledge_to_second_brain,
+            )
+
+            eng = service.get_design_harvest_engine()
+            knowledge = sync_design_knowledge_to_second_brain(db=eng.db, brain=service.brain, paths=eng.paths)
+            _send_json(handler, 200, {"knowledge": knowledge})
             return True
 
         if path == "/api/cover-lab/generate-options":
