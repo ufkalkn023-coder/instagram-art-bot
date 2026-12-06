@@ -7,7 +7,8 @@ import argparse
 import json
 import sys
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,20 +16,29 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.carousel_caption import format_ordered_museum_credits  # noqa: E402
 from src.carousel_copy import build_curatorial_caption_bundle  # noqa: E402
+from src.cover_headline_editor import generate_cover_headline  # noqa: E402
 from src.carousel_design import (  # noqa: E402
+    ARTFOLIO_COVER_PALETTES,
     choose_cover_family,
     choose_palette_for_artworks,
 )
 from src.carousel_preflight import MAX_CAROUSEL_ARTWORKS, MIN_CAROUSEL_ARTWORKS  # noqa: E402
 from src.carousel_studio_server import (  # noqa: E402
+    DEFAULT_STUDIO_DIR,
     DEFAULT_STUDIO_PORT,
     CarouselStudioService,
     StudioError,
     create_studio_server,
 )
 from src.curatorial_selector import (  # noqa: E402
+    DEFAULT_FALLBACK_COUNT,
+    _artwork_audit_summary,
+    _ensure_cached_image_with_reason,
     build_inclusion_reasons,
+    load_archive_publish_ready_artworks,
+    load_library_candidates_for_topic,
     parse_year_span,
     select_artworks_for_topic,
     suggest_replacement_artwork,
@@ -43,6 +53,10 @@ from src.museum_pool import (  # noqa: E402
     select_balanced_carousel_candidates,
 )
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
+
+DEFAULT_ARCHIVE_DB = ROOT / "data" / "knowledge_engine_v1_4_1" / "artfolio_knowledge_v1_4_1.sqlite3"
+DEFAULT_CACHE_DIR = ROOT / "output" / "image_cache"
+DEFAULT_STUDIO_INNER_COUNT = 5
 
 
 def _load_published_ids(history_path: Path) -> set[str]:
@@ -150,10 +164,141 @@ def _load_local_pool_candidates(pool_dir: Path) -> list[dict[str, Any]]:
                 and normalized.get("rights_status") not in CONFIRMED_RIGHTS_STATUSES
             ):
                 continue
+            normalized.setdefault("library_origin", "local_pool")
             loaded.append(normalized)
         if loaded:
             return loaded
     return []
+
+
+def _resolve_cache_dirs(pool_dir: Path, cache_dir: Path | None) -> tuple[Path, ...]:
+    dirs: list[Path] = []
+    seen: set[Path] = set()
+    for candidate in (pool_dir / "images", cache_dir):
+        if candidate is None:
+            continue
+        resolved = Path(candidate).resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            dirs.append(Path(candidate))
+    return tuple(dirs)
+
+
+def _load_archive_candidates(
+    library_db: Path | None,
+    *,
+    cache_dirs: Sequence[Path] = (),
+) -> tuple[list[dict[str, Any]], str | None]:
+    if library_db is None:
+        return [], None
+    db_path = Path(library_db)
+    if not db_path.is_file():
+        return [], f"sqlite_db_missing:{db_path.name}"
+    try:
+        rows = load_archive_publish_ready_artworks(db_path, cache_dirs=cache_dirs)
+    except Exception as error:
+        return [], f"sqlite_query_failed:{type(error).__name__}"
+    normalized = [_normalize_studio_artwork(item) for item in rows]
+    for item in normalized:
+        item["library_origin"] = "sqlite"
+    if not normalized:
+        return [], "sqlite_no_publish_ready_artworks"
+    return normalized, None
+
+
+def _summarize_library_origin(artworks: Sequence[dict[str, Any]], *, default: str = "local_pool") -> str:
+    origins = {
+        str(art.get("library_origin") or "").strip()
+        for art in artworks
+        if str(art.get("library_origin") or "").strip()
+    }
+    if not origins:
+        return default
+    return next(iter(origins)) if len(origins) == 1 else "mixed"
+
+
+def _append_cover_credit(
+    caption_en: str,
+    caption_tr: str,
+    cover_artwork: dict[str, Any] | None,
+) -> tuple[str, str]:
+    if cover_artwork is None:
+        return caption_en, caption_tr
+    cover_credit = format_ordered_museum_credits([cover_artwork]).removeprefix("1. ").strip()
+    if not cover_credit:
+        return caption_en, caption_tr
+    en_out = caption_en.strip()
+    if f"Cover: {cover_credit}" not in en_out:
+        en_out = f"{en_out}\n\nCover: {cover_credit}" if en_out else f"Cover: {cover_credit}"
+    tr_out = caption_tr.strip()
+    if f"Kapak: {cover_credit}" not in tr_out:
+        tr_out = f"{tr_out}\n\nKapak: {cover_credit}" if tr_out else f"Kapak: {cover_credit}"
+    return en_out, tr_out
+
+
+def _build_studio_selection_audit(
+    *,
+    source: str,
+    library_db: Path | None,
+    source_fallback_reason: str | None,
+    copy_origin: str,
+    cover_artwork: dict[str, Any] | None,
+    inner_artworks: list[dict[str, Any]],
+    preselected_fallbacks: Sequence[dict[str, Any]] = (),
+    replacements: Sequence[dict[str, Any]] = (),
+    failed_candidates: Sequence[dict[str, Any]] = (),
+) -> dict[str, Any]:
+    all_works = ([cover_artwork, *inner_artworks] if cover_artwork is not None else list(inner_artworks))
+    final_by_slot: dict[int, dict[str, Any]] = {}
+    if cover_artwork is not None:
+        final_by_slot[0] = cover_artwork
+        for idx, art in enumerate(inner_artworks, start=1):
+            final_by_slot[idx] = art
+    else:
+        for idx, art in enumerate(inner_artworks):
+            final_by_slot[idx] = art
+
+    enriched_replacements: list[dict[str, Any]] = []
+    for entry in replacements:
+        rec = dict(entry)
+        slot_index = int(rec.get("slot_index", 0))
+        rec["slot"] = "cover" if (cover_artwork is not None and slot_index == 0) else "artwork"
+        rec["slide_number"] = slot_index + 1 if cover_artwork is not None else slot_index + 2
+        enriched_replacements.append(rec)
+        target_art = final_by_slot.get(slot_index)
+        if target_art is not None:
+            target_art["fallback_replacement"] = dict(rec)
+
+    source_labels = {
+        "sqlite_archive": "SQLite Arşiv (publish_ready)",
+        "local_pool_fallback": "Yerel Havuz (güvenli geri dönüş)",
+        "local_pool": "Yerel Havuz",
+    }
+    library_origin = _summarize_library_origin(all_works, default="sqlite" if source == "sqlite_archive" else "local_pool")
+    sqlite_count = sum(1 for art in all_works if art.get("library_origin") == "sqlite")
+    local_count = sum(1 for art in all_works if art.get("library_origin") == "local_pool")
+    cache_hits = sum(1 for art in all_works if art.get("image_cache_hit") is True)
+    downloaded_count = sum(1 for art in all_works if art.get("image_cache_hit") is False)
+
+    return {
+        "mode": "automatic",
+        "source": source,
+        "source_label": source_labels.get(source, source),
+        "library_origin": library_origin,
+        "archive_tier": "publish_ready" if sqlite_count > 0 else None,
+        "library_db": str(library_db) if library_db is not None else None,
+        "fallback_used": bool(source == "local_pool_fallback" or enriched_replacements),
+        "source_fallback_used": source == "local_pool_fallback",
+        "source_fallback_reason": source_fallback_reason,
+        "copy_origin": copy_origin,
+        "sqlite_artworks_used": sqlite_count,
+        "local_pool_artworks_used": local_count,
+        "cache_hits": cache_hits,
+        "downloaded_count": downloaded_count,
+        "preselected_fallbacks": [_artwork_audit_summary(fb) for fb in preselected_fallbacks],
+        "replacements": enriched_replacements,
+        "failed_candidates": [dict(item) for item in failed_candidates],
+    }
 
 
 def _build_local_fallback_topic(
@@ -265,10 +410,162 @@ def build_studio_draft_generator(
     published_ids_provider: Callable[[], set[str]] | None = None,
     fetcher: Callable[..., dict[str, Any]] = fetch_verified_museum_pool,
     default_count: int = 4,
+    library_db: Path | None = None,
+    cache_dir: Path | None = None,
+    allow_image_download: bool = True,
 ):
-    """Build a V2 Topic-First Studio draft_generator with graceful offline local-pool fallback."""
+    """Build a V2 Topic-First Studio draft_generator backed by SQLite publish_ready archive with local-pool fallback."""
     recent_covers: list[str] = []
     recent_palettes: list[str] = []
+    cache_dirs = _resolve_cache_dirs(pool_dir, cache_dir)
+    effective_cache_dir = Path(cache_dir) if cache_dir is not None else (pool_dir / "images")
+
+    def _merge_topic_archive_candidates(
+        topic: dict[str, Any],
+        archive_eligible: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        merged: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        if library_db is not None:
+            for item in load_library_candidates_for_topic(
+                topic,
+                library_db=library_db,
+                publish_ready_only=True,
+                include_pool_index=False,
+                limit=120,
+                cache_dirs=cache_dirs,
+            ):
+                norm = _normalize_studio_artwork(item)
+                norm["library_origin"] = "sqlite"
+                cid = str(norm.get("canonical_id") or norm.get("id") or "").strip()
+                if cid and cid not in seen:
+                    seen.add(cid)
+                    merged.append(norm)
+        for item in archive_eligible:
+            cid = str(item.get("canonical_id") or item.get("id") or "").strip()
+            if cid and cid not in seen:
+                seen.add(cid)
+                merged.append(item)
+        return merged
+
+    def _finalize_draft(
+        *,
+        chosen_topic: dict[str, Any],
+        selected: list[dict[str, Any]],
+        use_gemini: bool,
+        theme_title: str,
+        source: str,
+        source_fallback_reason: str | None,
+        separate_cover: bool,
+        preselected_fallbacks: Sequence[dict[str, Any]] = (),
+        replacements: Sequence[dict[str, Any]] = (),
+        failed_candidates: Sequence[dict[str, Any]] = (),
+    ) -> dict[str, Any]:
+        topic_copy = dict(chosen_topic)
+        if theme_title.strip():
+            topic_copy["title_en"] = theme_title.strip()
+
+        enriched_all = _enrich_selected_artworks(selected, topic_copy)
+        cover_artwork: dict[str, Any] | None = None
+        if separate_cover:
+            if len(enriched_all) < MIN_CAROUSEL_ARTWORKS + 1:
+                raise StudioError(
+                    422,
+                    "Ayrı kapak ve iç slaytlar için yeterli benzersiz eser bulunamadı.",
+                )
+            seen_final_ids: set[str] = set()
+            for art in enriched_all:
+                cid = str(art.get("canonical_id") or art.get("id") or "").strip()
+                if not cid or cid in seen_final_ids:
+                    raise StudioError(422, "Seçilen kapak ve iç eserler benzersiz olmalıdır.")
+                seen_final_ids.add(cid)
+            cover_artwork = enriched_all[0]
+            inner_artworks = enriched_all[1:]
+        else:
+            inner_artworks = enriched_all
+
+        headline_editor = (
+            generate_cover_headline(
+                topic_copy,
+                inner_artworks,
+                cover_artwork=cover_artwork,
+                allow_gemini=True,
+            )
+            if use_gemini
+            else None
+        )
+        copy_result = build_curatorial_caption_bundle(
+            topic_copy,
+            inner_artworks,
+            allow_gemini=use_gemini,
+            headline_editor=headline_editor,
+        )
+        bundle = copy_result.bundle
+        if headline_editor and headline_editor.get("status") == "grounded":
+            bundle = replace(bundle, cover_headline=headline_editor["headline_en"])
+
+        caption_en, caption_tr = _append_cover_credit(
+            copy_result.caption_en,
+            copy_result.caption_tr,
+            cover_artwork,
+        )
+
+        if cover_artwork is not None:
+            allowed_palettes = tuple(p for pair in ARTFOLIO_COVER_PALETTES.values() for p in pair)
+            palette = choose_palette_for_artworks(
+                [cover_artwork],
+                recent_palettes=recent_palettes,
+                allowed_palettes=allowed_palettes,
+            )
+            cover_family = next(
+                mode for mode, palettes in ARTFOLIO_COVER_PALETTES.items() if palette in palettes
+            )
+            slide_style = "artfolio_gallery"
+        else:
+            cover_family = choose_cover_family(
+                topic_copy,
+                inner_artworks,
+                recent_covers=recent_covers,
+            )
+            palette = choose_palette_for_artworks(
+                inner_artworks,
+                recent_palettes=recent_palettes,
+            )
+            slide_style = "auto"
+
+        recent_covers.append(cover_family)
+        recent_palettes.append(palette)
+
+        selection_audit = _build_studio_selection_audit(
+            source=source,
+            library_db=library_db,
+            source_fallback_reason=source_fallback_reason,
+            copy_origin="existing_gemini" if copy_result.used_gemini else "offline_template",
+            cover_artwork=cover_artwork,
+            inner_artworks=inner_artworks,
+            preselected_fallbacks=preselected_fallbacks,
+            replacements=replacements,
+            failed_candidates=failed_candidates,
+        )
+
+        draft: dict[str, Any] = {
+            "theme_title": copy_result.title_en or topic_copy.get("title_en") or "Historic Paintings",
+            "title_tr": copy_result.title_tr or topic_copy.get("title_tr") or "",
+            "topic": topic_copy,
+            "artworks": inner_artworks,
+            "copy_bundle": bundle,
+            "cover_headline_editor": headline_editor,
+            "caption": caption_en,
+            "caption_tr": caption_tr,
+            "cover_template": cover_family,
+            "palette": palette,
+            "slide_style": slide_style,
+            "library_origin": selection_audit["library_origin"],
+            "selection_audit": selection_audit,
+        }
+        if cover_artwork is not None:
+            draft["cover_artwork"] = cover_artwork
+        return draft
 
     def _generator(
         *,
@@ -281,10 +578,156 @@ def build_studio_draft_generator(
         if published_ids_provider is not None:
             blocked_ids.update(published_ids_provider())
 
+        inner_target = min(max(MIN_CAROUSEL_ARTWORKS, default_count), MAX_CAROUSEL_ARTWORKS)
+        required_total = inner_target + 1
+        source_fallback_reason: str | None = None
+
+        # 1) Primary path: SQLite publish_ready archive (when library_db is configured)
+        if library_db is not None:
+            archive_rows, archive_error = _load_archive_candidates(library_db, cache_dirs=cache_dirs)
+            archive_eligible = [
+                c for c in archive_rows if c.get("id") and c["id"] not in blocked_ids
+            ]
+            archive_complete = [c for c in archive_eligible if _has_complete_credit_fields(c)]
+            archive_pool = (
+                archive_complete if len(archive_complete) >= required_total else archive_eligible
+            )
+
+            if archive_error is not None:
+                source_fallback_reason = archive_error
+            elif len(archive_pool) < required_total:
+                source_fallback_reason = (
+                    f"sqlite_insufficient_publish_ready:{len(archive_pool)}<{required_total}"
+                )
+            else:
+                discovered = discover_topics(archive_pool, limit=80)
+                if topic_id:
+                    all_topics = [*discovered, *load_topic_pool()]
+                    matched_topic = next(
+                        (
+                            t
+                            for t in all_topics
+                            if str(t.get("topic_id") or "").strip().lower()
+                            == topic_id.strip().lower()
+                        ),
+                        None,
+                    )
+                    if matched_topic is None:
+                        raise StudioError(404, f"Konu bulunamadı: {topic_id}")
+                    topic_candidates = _merge_topic_archive_candidates(matched_topic, archive_pool)
+                    res = select_artworks_for_topic(
+                        matched_topic,
+                        candidates=topic_candidates,
+                        fetch_live=False,
+                        download_images=allow_image_download,
+                        validate_local_images=True,
+                        prefer_cached=True,
+                        cache_dir=effective_cache_dir,
+                        cache_dirs=cache_dirs,
+                        excluded_ids=blocked_ids,
+                        min_works=required_total,
+                        target_works=required_total,
+                        fallback_count=DEFAULT_FALLBACK_COUNT,
+                    )
+                    if res.sufficient and len(res.selected) >= required_total:
+                        return _finalize_draft(
+                            chosen_topic=matched_topic,
+                            selected=[dict(item) for item in res.selected[:required_total]],
+                            use_gemini=use_gemini,
+                            theme_title=theme_title,
+                            source="sqlite_archive",
+                            source_fallback_reason=None,
+                            separate_cover=True,
+                            preselected_fallbacks=res.fallbacks,
+                            replacements=res.replacements,
+                            failed_candidates=res.failed_candidates,
+                        )
+
+                    # Safe topic-preserving fallback to local pool before reporting shortfall.
+                    local_pool_rows = [
+                        c
+                        for c in _load_local_pool_candidates(pool_dir)
+                        if c.get("id") and c["id"] not in blocked_ids
+                    ]
+                    local_res = select_artworks_for_topic(
+                        matched_topic,
+                        candidates=local_pool_rows,
+                        fetch_live=False,
+                        download_images=False,
+                        validate_local_images=True,
+                        prefer_cached=True,
+                        cache_dir=effective_cache_dir,
+                        cache_dirs=cache_dirs,
+                        excluded_ids=blocked_ids,
+                        min_works=required_total,
+                        target_works=required_total,
+                        fallback_count=DEFAULT_FALLBACK_COUNT,
+                    )
+                    if local_res.sufficient and len(local_res.selected) >= required_total:
+                        return _finalize_draft(
+                            chosen_topic=matched_topic,
+                            selected=[dict(item) for item in local_res.selected[:required_total]],
+                            use_gemini=use_gemini,
+                            theme_title=theme_title,
+                            source="local_pool_fallback",
+                            source_fallback_reason=f"sqlite_topic_insufficient:{topic_id}:{len(res.selected)}/{required_total}",
+                            separate_cover=True,
+                            preselected_fallbacks=local_res.fallbacks,
+                            replacements=local_res.replacements,
+                            failed_candidates=local_res.failed_candidates,
+                        )
+
+                    detail = "; ".join(res.notes) if res.notes else ""
+                    raise StudioError(
+                        422,
+                        f"'{matched_topic.get('title_en') or topic_id}' konusu için yeterli publish_ready arşiv eseri bulunamadı "
+                        f"({len(res.selected)}/{required_total} kullanılabilir eser; 1 kapak + {inner_target} iç eser gerekli)."
+                        + (f" {detail}" if detail else ""),
+                    )
+
+                for candidate_topic in discovered:
+                    topic_candidates = _merge_topic_archive_candidates(candidate_topic, archive_pool)
+                    res = select_artworks_for_topic(
+                        candidate_topic,
+                        candidates=topic_candidates,
+                        fetch_live=False,
+                        download_images=allow_image_download,
+                        validate_local_images=True,
+                        prefer_cached=True,
+                        cache_dir=effective_cache_dir,
+                        cache_dirs=cache_dirs,
+                        excluded_ids=blocked_ids,
+                        min_works=required_total,
+                        target_works=required_total,
+                        fallback_count=DEFAULT_FALLBACK_COUNT,
+                    )
+                    if res.sufficient and len(res.selected) >= required_total:
+                        return _finalize_draft(
+                            chosen_topic=candidate_topic,
+                            selected=[dict(item) for item in res.selected[:required_total]],
+                            use_gemini=use_gemini,
+                            theme_title=theme_title,
+                            source="sqlite_archive",
+                            source_fallback_reason=None,
+                            separate_cover=True,
+                            preselected_fallbacks=res.fallbacks,
+                            replacements=res.replacements,
+                            failed_candidates=res.failed_candidates,
+                        )
+                source_fallback_reason = "sqlite_no_sufficient_topic_with_usable_images"
+
+        # 2) Safe fallback / legacy local pool path
         candidates = _load_local_pool_candidates(pool_dir)
         eligible = [c for c in candidates if c.get("id") and c["id"] not in blocked_ids]
 
         if len(eligible) < MIN_CAROUSEL_ARTWORKS:
+            if not allow_image_download:
+                reason_suffix = f" ({source_fallback_reason})" if source_fallback_reason else ""
+                raise StudioError(
+                    503,
+                    f"Offline mode: not enough local museum artworks to form a carousel "
+                    f"({len(eligible)}/{MIN_CAROUSEL_ARTWORKS} eligible){reason_suffix}.",
+                )
             try:
                 fetched = fetcher(
                     pool_dir,
@@ -292,7 +735,7 @@ def build_studio_draft_generator(
                 )
                 fetched_rows = fetched.get("artworks", []) if isinstance(fetched, dict) else []
                 candidates = [
-                    _normalize_studio_artwork(item)
+                    _normalize_studio_artwork({**item, "library_origin": item.get("library_origin") or "local_pool"})
                     for item in fetched_rows
                     if isinstance(item, dict)
                     and item.get("image_path")
@@ -309,11 +752,14 @@ def build_studio_draft_generator(
         complete_candidates = [c for c in eligible if _has_complete_credit_fields(c)]
         selection_pool = complete_candidates if len(complete_candidates) >= MIN_CAROUSEL_ARTWORKS else eligible
 
-        target = min(max(MIN_CAROUSEL_ARTWORKS, default_count), MAX_CAROUSEL_ARTWORKS)
+        target = required_total if library_db is not None else inner_target
         discovered = discover_topics(selection_pool, limit=50)
 
         chosen_topic: dict[str, Any] | None = None
         selected: list[dict[str, Any]] = []
+        fallback_records: Sequence[dict[str, Any]] = ()
+        replacement_records: Sequence[dict[str, Any]] = ()
+        failed_records: Sequence[dict[str, Any]] = ()
 
         if topic_id:
             all_topics = [*discovered, *load_topic_pool()]
@@ -326,6 +772,7 @@ def build_studio_draft_generator(
                     matched_topic,
                     candidates=selection_pool,
                     fetch_live=False,
+                    download_images=False,
                     excluded_ids=blocked_ids,
                     min_works=MIN_CAROUSEL_ARTWORKS,
                     target_works=target,
@@ -333,6 +780,9 @@ def build_studio_draft_generator(
                 if res.sufficient:
                     chosen_topic = dict(matched_topic)
                     selected = [dict(item) for item in res.selected]
+                    fallback_records = res.fallbacks
+                    replacement_records = res.replacements
+                    failed_records = res.failed_candidates
 
         if not selected:
             for candidate_topic in discovered:
@@ -340,6 +790,7 @@ def build_studio_draft_generator(
                     candidate_topic,
                     candidates=selection_pool,
                     fetch_live=False,
+                    download_images=False,
                     excluded_ids=blocked_ids,
                     min_works=MIN_CAROUSEL_ARTWORKS,
                     target_works=target,
@@ -347,6 +798,9 @@ def build_studio_draft_generator(
                 if res.sufficient:
                     chosen_topic = dict(candidate_topic)
                     selected = [dict(item) for item in res.selected]
+                    fallback_records = res.fallbacks
+                    replacement_records = res.replacements
+                    failed_records = res.failed_candidates
                     break
 
         if len(selected) < MIN_CAROUSEL_ARTWORKS:
@@ -368,45 +822,37 @@ def build_studio_draft_generator(
 
         if chosen_topic is None:
             chosen_topic = _build_local_fallback_topic(selected, theme_title=theme_title)
-        elif theme_title.strip():
-            chosen_topic = dict(chosen_topic)
-            chosen_topic["title_en"] = theme_title.strip()
 
-        enriched_selected = _enrich_selected_artworks(selected, chosen_topic)
-        copy_result = build_curatorial_caption_bundle(
-            chosen_topic,
-            enriched_selected,
-            allow_gemini=use_gemini,
-        )
-        cover_family = choose_cover_family(
-            chosen_topic,
-            enriched_selected,
-            recent_covers=recent_covers,
-        )
-        palette = choose_palette_for_artworks(
-            enriched_selected,
-            recent_palettes=recent_palettes,
-        )
-        recent_covers.append(cover_family)
-        recent_palettes.append(palette)
+        for item in selected:
+            item.setdefault("library_origin", "local_pool")
 
-        return {
-            "theme_title": copy_result.title_en or chosen_topic.get("title_en") or "Historic Paintings",
-            "title_tr": copy_result.title_tr or chosen_topic.get("title_tr") or "",
-            "topic": chosen_topic,
-            "artworks": enriched_selected,
-            "copy_bundle": copy_result.bundle,
-            "caption": copy_result.caption_en,
-            "caption_tr": copy_result.caption_tr,
-            "cover_template": cover_family,
-            "palette": palette,
-        }
+        use_separate_cover = bool(library_db is not None and len(selected) >= required_total)
+        return _finalize_draft(
+            chosen_topic=chosen_topic,
+            selected=selected[:required_total] if use_separate_cover else selected,
+            use_gemini=use_gemini,
+            theme_title=theme_title,
+            source="local_pool_fallback" if library_db is not None else "local_pool",
+            source_fallback_reason=source_fallback_reason,
+            separate_cover=use_separate_cover,
+            preselected_fallbacks=fallback_records,
+            replacements=replacement_records,
+            failed_candidates=failed_records,
+        )
 
     return _generator
 
 
-def build_studio_replacement_provider(pool_dir: Path):
-    """Build a Studio single-artwork replacement provider backed by the local pool."""
+def build_studio_replacement_provider(
+    pool_dir: Path,
+    *,
+    library_db: Path | None = None,
+    cache_dir: Path | None = None,
+    allow_image_download: bool = True,
+):
+    """Build a Studio single-artwork replacement provider backed by SQLite publish_ready archive with local-pool fallback."""
+    cache_dirs = _resolve_cache_dirs(pool_dir, cache_dir)
+    effective_cache_dir = Path(cache_dir) if cache_dir is not None else (pool_dir / "images")
 
     def _replace(
         *,
@@ -414,6 +860,27 @@ def build_studio_replacement_provider(pool_dir: Path):
         current_ids: set[str],
         excluded_ids: set[str],
     ) -> dict[str, Any] | None:
+        if library_db is not None:
+            archive_rows, _ = _load_archive_candidates(library_db, cache_dirs=cache_dirs)
+            if archive_rows:
+                suggested = suggest_replacement_artwork(
+                    topic,
+                    current_ids=current_ids,
+                    candidates=archive_rows,
+                    excluded_ids=excluded_ids,
+                    cache_dir=effective_cache_dir,
+                )
+                if suggested is not None:
+                    ok, _ = _ensure_cached_image_with_reason(
+                        suggested,
+                        cache_dir=effective_cache_dir,
+                        allow_download=allow_image_download,
+                        cache_dirs=cache_dirs,
+                        require_valid_local=True,
+                    )
+                    if ok:
+                        return _normalize_studio_artwork(suggested)
+
         candidates = _load_local_pool_candidates(pool_dir)
         suggested = suggest_replacement_artwork(
             topic,
@@ -483,7 +950,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--studio-dir",
         type=Path,
-        default=ROOT / "data" / "studio",
+        default=DEFAULT_STUDIO_DIR,
         help="Directory for draft/approved carousel studio packages",
     )
     parser.add_argument(
@@ -497,6 +964,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=ROOT / "data" / "pool",
         help="Directory containing pool_index.json and cached museum images",
+    )
+    parser.add_argument(
+        "--library-db",
+        type=Path,
+        default=DEFAULT_ARCHIVE_DB,
+        help="SQLite artwork archive database for publish_ready automatic carousel generation",
+    )
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=DEFAULT_CACHE_DIR,
+        help="Directory for cached artwork images",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Disable live museum image downloads and rely on local cached images only",
     )
     parser.add_argument(
         "--queue-dir",
@@ -517,24 +1001,45 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def run(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
+def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
+    """Build the real CarouselStudioService wired to the SQLite archive with safe local-pool fallback."""
+    cache_dirs = _resolve_cache_dirs(args.pool_dir, args.cache_dir)
 
     def _published_provider() -> set[str]:
         return _load_published_ids(args.history_path)
 
-    service = CarouselStudioService(
+    def _local_artworks_provider() -> list[dict[str, Any]]:
+        archive_rows, _ = _load_archive_candidates(args.library_db, cache_dirs=cache_dirs)
+        if archive_rows:
+            return archive_rows
+        return _load_local_pool_candidates(args.pool_dir)
+
+    return CarouselStudioService(
         args.studio_dir,
         draft_generator=build_studio_draft_generator(
             args.pool_dir,
             published_ids_provider=_published_provider,
+            default_count=DEFAULT_STUDIO_INNER_COUNT,
+            library_db=args.library_db,
+            cache_dir=args.cache_dir,
+            allow_image_download=not args.offline,
         ),
         published_ids_provider=_published_provider,
         on_approve=build_studio_on_approve(args.queue_dir, use_r2=args.r2),
-        replacement_provider=build_studio_replacement_provider(args.pool_dir),
-        local_artworks_provider=lambda: _load_local_pool_candidates(args.pool_dir),
+        replacement_provider=build_studio_replacement_provider(
+            args.pool_dir,
+            library_db=args.library_db,
+            cache_dir=args.cache_dir,
+            allow_image_download=not args.offline,
+        ),
+        local_artworks_provider=_local_artworks_provider,
         last_published=_load_last_published(args.history_path),
     )
+
+
+def run(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    service = build_studio_service(args)
     try:
         with create_studio_server(service, port=args.port) as server:
             url = f"http://127.0.0.1:{server.server_port}/"

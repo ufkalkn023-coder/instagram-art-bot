@@ -7,12 +7,14 @@ import json
 import re
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
 
+from src import gemini_ai
 from src.carousel_copy import CarouselCopyBundle
-from src.carousel_studio_server import CarouselStudioService, create_studio_server
+from src.carousel_studio_server import CarouselStudioService, StudioError, create_studio_server
 
 
 def _make_source_image(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (600, 750)) -> Path:
@@ -140,6 +142,145 @@ def _make_stub_generator(source_root: Path):
         }
 
     return generator, calls
+
+
+def test_cover_alignment_reviews_rendered_sequence_and_invalidates_after_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    generator, _ = _make_stub_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+    draft, = service.generate_drafts()
+    package_id = draft["id"]
+    calls = []
+    model_report = {
+        "verdict": "revise",
+        "hook_tr": "Başlık resimler arasındaki karşıtlığı saklıyor.",
+        "slides": [
+            {"slide_number": 3, "role": "payoff", "note_tr": "Bu slayt renk değişimini gösteriyor."},
+            {"slide_number": 5, "role": "weak_link", "note_tr": "Son eser bu karşılaştırmayı dağıtıyor."},
+        ],
+        "recommendation_tr": "Başlıkta resimler arasındaki değişimi öne çıkar.",
+        "suggested_headline_en": "The Room Turns Blue",
+    }
+
+    def generate_content(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(text=json.dumps(model_report))
+
+    monkeypatch.setenv("GOOGLE_GEMINI_API_KEY", "test-placeholder")
+    monkeypatch.setattr(gemini_ai.config, "GEMINI_ENABLED", True)
+    monkeypatch.setattr(gemini_ai, "_create_client", lambda _: SimpleNamespace(
+        models=SimpleNamespace(generate_content=generate_content), close=lambda: None,
+    ))
+
+    assert "cover_alignment" not in draft
+    with pytest.raises(StudioError) as no_consent:
+        service.assess_cover_alignment(package_id, {"revision": draft["revision"]})
+    assert no_consent.value.status == 400
+    assert not calls
+
+    request = {"revision": draft["revision"], "use_gemini": True}
+    original_renders = [service.get_slide_path(package_id, name).read_bytes() for name in draft["slides"]]
+    report = service.assess_cover_alignment(package_id, request)
+    assert report["cover_alignment"]["verdict"] == "revise"
+    assert report["cover_alignment"]["images_reviewed"] == len(draft["slides"])
+    assert report["copy_bundle"] == draft["copy_bundle"]
+    assert report["status"] == "draft"
+    assert original_renders == [service.get_slide_path(package_id, name).read_bytes() for name in draft["slides"]]
+    contents = calls[0]["contents"]
+    input_data = json.loads(contents[1])
+    assert input_data["headline"] == draft["copy_bundle"]["cover_headline"]
+    assert [entry["slide_number"] for entry in input_data["slides"]] == [1, 2, 3, 4, 5]
+    assert [entry["artwork_id"] for entry in input_data["slides"][1:]] == [art["id"] for art in draft["artworks"]]
+    assert [part.inline_data.mime_type for part in contents[3::2]] == ["image/jpeg"] * 5
+
+    noted = service.update_review_note(package_id, {
+        "revision": report["revision"], "scope": "cover", "note": "Try a shorter title.",
+    })
+    assert "cover_alignment" in noted
+    service.assess_cover_alignment(package_id, {**request, "revision": noted["revision"]})
+    assert len(calls) == 1
+
+    changed = service.update_style(package_id, {
+        "revision": noted["revision"], "cover_headline": "Evening Changes the Room",
+    })
+    assert changed["cover_alignment_stale"] is True
+    assert "cover_alignment" not in changed
+    with pytest.raises(StudioError) as stale:
+        service.assess_cover_alignment(package_id, request)
+    assert stale.value.status == 409
+    assert len(calls) == 1
+
+    model_report["slides"][0]["slide_number"] = 99
+    with pytest.raises(StudioError) as invalid:
+        service.assess_cover_alignment(package_id, {**request, "revision": changed["revision"]})
+    assert invalid.value.status == 422
+    assert service.get_package(package_id)["revision"] == changed["revision"]
+
+    model_report["slides"][0]["slide_number"] = 3
+    reviewed = service.assess_cover_alignment(package_id, {**request, "revision": changed["revision"]})
+    reordered = service.update_slides(package_id, {
+        "action": "reorder", "from_index": 0, "to_index": 1,
+    })
+    assert reviewed["copy_bundle"]["cover_headline"] == reordered["copy_bundle"]["cover_headline"]
+    assert reordered["cover_alignment_stale"] is True
+    assert "cover_alignment" not in reordered
+
+
+def test_review_cover_replaces_only_cover_and_checks_revision(tmp_path: Path) -> None:
+    cover, *artworks = _make_sample_artworks(tmp_path / "src", count=5)
+    service = CarouselStudioService(
+        tmp_path / "studio",
+        draft_generator=lambda: {
+            "artworks": artworks,
+            "cover_artwork": cover,
+            "copy_bundle": _make_valid_bundle(),
+            "caption_tr": "Türkçe kontrol metni.",
+            "cover_template": "classic_dark",
+            "palette": "charcoal",
+            "slide_style": "artfolio_gallery",
+        },
+    )
+    draft, = service.generate_drafts()
+    package_id = draft["id"]
+    paths = [service.get_slide_path(package_id, name) for name in draft["slides"]]
+    before = [path.read_bytes() for path in paths]
+    alternative = service.render_review_cover(package_id)
+    assert alternative != before[0]
+    assert draft["review_cover"]["template"] == "bold_accent"
+    request = {"mode": "select_review_cover", "revision": draft["revision"]}
+    updated = service.regenerate_package(package_id, request)
+
+    assert updated["status"] == "draft"
+    assert updated["cover_palette"] == "deep_burgundy"
+    assert updated["palette"] == "charcoal"
+    assert updated["caption"] == draft["caption"]
+    assert updated["caption_tr"] == draft["caption_tr"]
+    assert [path.read_bytes() for path in paths] == [alternative, *before[1:]]
+    assert service.render_review_cover(package_id) == before[0]
+    with pytest.raises(StudioError) as exc:
+        service.regenerate_package(package_id, request)
+    assert exc.value.status == 409
+
+
+def test_review_note_is_saved_without_regenerating_or_approving(tmp_path: Path) -> None:
+    generator, calls = _make_stub_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+    draft, = service.generate_drafts()
+    package_id = draft["id"]
+    request = {"scope": "artworks", "note": "Check the last pairing.", "revision": draft["revision"]}
+    stored = service.update_review_note(package_id, request)
+
+    assert stored["status"] == "draft"
+    assert stored["review_note"] == {"scope": "artworks", "note": "Check the last pairing."}
+    assert stored["slides"] == draft["slides"]
+    assert service.get_package(package_id)["review_note"] == stored["review_note"]
+    assert len(calls) == 1
+    with pytest.raises(StudioError) as exc:
+        service.update_review_note(package_id, request)
+    assert exc.value.status == 409
+    cleared = service.update_review_note(package_id, {"scope": None, "revision": stored["revision"]})
+    assert "review_note" not in cleared
 
 
 def test_rejects_non_loopback_host_and_missing_csrf_token(tmp_path: Path) -> None:
@@ -651,3 +792,986 @@ def test_scripts_studio_real_generator_offline_and_on_approve_queue_wiring(tmp_p
     assert r2_claim is not None
     assert r2_claim.approval_status == "approved"
     assert r2_claim.content.is_composite_cover is True
+
+
+def test_cover_history_saves_previous_cover_and_undoes_without_touching_inner_copy_or_note(
+    tmp_path: Path,
+) -> None:
+    cover, *artworks = _make_sample_artworks(tmp_path / "src", count=5)
+    service = CarouselStudioService(
+        tmp_path / "studio",
+        draft_generator=lambda: {
+            "artworks": artworks,
+            "cover_artwork": cover,
+            "copy_bundle": _make_valid_bundle(),
+            "caption_tr": "Türkçe açıklama korunmalı.",
+            "cover_template": "classic_dark",
+            "palette": "charcoal",
+            "slide_style": "artfolio_gallery",
+        },
+    )
+    draft, = service.generate_drafts()
+    pkg_id = draft["id"]
+    assert "previous_cover" not in draft
+    with pytest.raises(StudioError) as missing_exc:
+        service.get_previous_cover(pkg_id)
+    assert missing_exc.value.status == 404
+
+    noted = service.update_review_note(
+        pkg_id,
+        {"scope": "cover", "note": "Keep this note across cover undo.", "revision": draft["revision"]},
+    )
+    slide_paths = [service.get_slide_path(pkg_id, name) for name in noted["slides"]]
+    original_bytes = [p.read_bytes() for p in slide_paths]
+
+    switched = service.regenerate_package(
+        pkg_id,
+        {"mode": "select_review_cover", "revision": noted["revision"]},
+    )
+    switched_cover_bytes = slide_paths[0].read_bytes()
+    assert switched_cover_bytes != original_bytes[0]
+    assert switched["cover_template"] == "bold_accent"
+    assert switched["cover_palette"] == "deep_burgundy"
+    assert switched["previous_cover"]["cover_template"] == "classic_dark"
+    assert switched["previous_cover"]["cover_palette"] == "charcoal"
+    assert switched["previous_cover"]["url"].startswith(f"/api/packages/{pkg_id}/previous-cover?v=")
+    assert service.get_previous_cover(pkg_id) == original_bytes[0]
+
+    undone = service.undo_cover(pkg_id, {"revision": switched["revision"]})
+    assert undone["status"] == "draft"
+    assert undone["revision"] == switched["revision"] + 1
+    assert undone["cover_template"] == "classic_dark"
+    assert undone["cover_palette"] == "charcoal"
+    assert undone["palette"] == "charcoal"
+    assert undone["caption"] == noted["caption"]
+    assert undone["caption_tr"] == noted["caption_tr"]
+    assert undone["review_note"] == noted["review_note"]
+    assert [p.read_bytes() for p in slide_paths] == original_bytes
+    assert undone["previous_cover"]["cover_template"] == "bold_accent"
+    assert undone["previous_cover"]["cover_palette"] == "deep_burgundy"
+    assert service.get_previous_cover(pkg_id) == switched_cover_bytes
+    assert undone["review_cover"]["template"] == "bold_accent"
+    assert service.render_review_cover(pkg_id) == switched_cover_bytes
+
+
+def test_cover_history_keeps_only_one_previous_cover_and_restores_cover_settings_consistently(
+    tmp_path: Path,
+) -> None:
+    generator, _ = _make_stub_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+    draft, = service.generate_drafts()
+    pkg_id = draft["id"]
+    pkg_dir = service._package_dir(pkg_id)
+
+    # Add Turkish caption and review note that must never be modified by undo
+    noted = service.update_style(pkg_id, {"caption_tr": "Türkçe metin sabit kalmalı."})
+    noted = service.update_review_note(
+        pkg_id,
+        {"scope": "topic", "note": "Keep editorial note.", "revision": noted["revision"]},
+    )
+    slide_paths = [service.get_slide_path(pkg_id, name) for name in noted["slides"]]
+    cover_a_bytes = slide_paths[0].read_bytes()
+
+    # Change 1 (A -> B): template + palette + cover_headline change
+    changed_b = service.update_style(
+        pkg_id,
+        {
+            "cover_template": "split_duo",
+            "palette": "dark",
+            "cover_headline": "Night Rooms Study",
+            "revision": noted["revision"],
+        },
+    )
+    cover_b_bytes = slide_paths[0].read_bytes()
+    inner_after_b = [p.read_bytes() for p in slide_paths[1:]]
+    assert cover_b_bytes != cover_a_bytes
+    assert changed_b["previous_cover"]["cover_template"] == "hero_triptych"
+    assert changed_b["previous_cover"]["cover_palette"] == "light"
+    assert changed_b["previous_cover"]["cover_headline"] == noted["copy_bundle"]["cover_headline"]
+    assert service.get_previous_cover(pkg_id) == cover_a_bytes
+
+    # Undo B -> A: restores light hero_triptych cover image, cover_palette, and cover_headline
+    # while keeping dark inner slides, updated EN caption, TR caption, and review_note intact.
+    undone_to_a = service.undo_cover(pkg_id, {"revision": changed_b["revision"]})
+    assert slide_paths[0].read_bytes() == cover_a_bytes
+    assert [p.read_bytes() for p in slide_paths[1:]] == inner_after_b
+    assert undone_to_a["cover_template"] == "hero_triptych"
+    assert undone_to_a["cover_palette"] == "light"
+    assert undone_to_a["palette"] == "dark"
+    assert undone_to_a["copy_bundle"]["cover_headline"] == noted["copy_bundle"]["cover_headline"]
+    assert undone_to_a["theme_title"] == noted["theme_title"]
+    assert undone_to_a["caption"] == changed_b["caption"]
+    assert undone_to_a["caption_tr"] == "Türkçe metin sabit kalmalı."
+    assert undone_to_a["review_note"] == noted["review_note"]
+
+    # Change 2 (A -> C via cover_only): history remains bounded to 1 previous cover (A, overwriting B)
+    changed_c = service.regenerate_package(
+        pkg_id,
+        {"mode": "cover_only", "cover_template": "full_bleed", "revision": undone_to_a["revision"]},
+    )
+    assert changed_c["cover_template"] == "full_bleed"
+    assert changed_c["previous_cover"]["cover_template"] == "hero_triptych"
+    assert service.get_previous_cover(pkg_id) == cover_a_bytes
+    history_files = [p.name for p in pkg_dir.iterdir() if "previous_cover" in p.name]
+    assert history_files == ["previous_cover.jpg"]
+
+
+def test_legacy_draft_without_cover_history_opens_normally_and_rejects_undo(tmp_path: Path) -> None:
+    generator, _ = _make_stub_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+    draft, = service.generate_drafts()
+    pkg_id = draft["id"]
+    manifest_path = service._manifest_path(pkg_id)
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw.pop("previous_cover", None)
+    manifest_path.write_text(json.dumps(raw), encoding="utf-8")
+
+    loaded = service.get_package(pkg_id)
+    assert "previous_cover" not in loaded
+    assert any(p["id"] == pkg_id and "previous_cover" not in p for p in service.list_packages())
+    with pytest.raises(StudioError) as get_exc:
+        service.get_previous_cover(pkg_id)
+    assert get_exc.value.status == 404
+    with pytest.raises(StudioError) as undo_exc:
+        service.undo_cover(pkg_id, {"revision": loaded["revision"]})
+    assert undo_exc.value.status == 404
+
+
+def test_stale_revision_blocks_cover_changes_and_undo_without_overwriting(tmp_path: Path) -> None:
+    cover, *artworks = _make_sample_artworks(tmp_path / "src", count=5)
+    service = CarouselStudioService(
+        tmp_path / "studio",
+        draft_generator=lambda: {
+            "artworks": artworks,
+            "cover_artwork": cover,
+            "copy_bundle": _make_valid_bundle(),
+            "cover_template": "classic_dark",
+            "palette": "charcoal",
+            "slide_style": "artfolio_gallery",
+        },
+    )
+    draft, = service.generate_drafts()
+    pkg_id = draft["id"]
+    rev1 = draft["revision"]
+
+    rev2_pkg = service.regenerate_package(pkg_id, {"mode": "select_review_cover", "revision": rev1})
+    rev3_pkg = service.update_style(
+        pkg_id,
+        {"cover_template": "warm_editorial", "revision": rev2_pkg["revision"]},
+    )
+    cover_path = service.get_slide_path(pkg_id, rev3_pkg["slides"][0])
+    expected_cover = cover_path.read_bytes()
+    expected_prev = service.get_previous_cover(pkg_id)
+
+    for bad_payload in (
+        {"revision": rev2_pkg["revision"]},
+        {},
+        {"revision": True},
+    ):
+        with pytest.raises(StudioError) as exc:
+            service.undo_cover(pkg_id, bad_payload)
+        assert exc.value.status == 409
+
+    with pytest.raises(StudioError) as style_exc:
+        service.update_style(pkg_id, {"cover_template": "classic_dark", "revision": rev2_pkg["revision"]})
+    assert style_exc.value.status == 409
+
+    with pytest.raises(StudioError) as regen_exc:
+        service.regenerate_package(
+            pkg_id,
+            {"mode": "cover_only", "cover_template": "classic_dark", "revision": rev2_pkg["revision"]},
+        )
+    assert regen_exc.value.status == 409
+
+    current = service.get_package(pkg_id)
+    assert current["revision"] == rev3_pkg["revision"]
+    assert current["cover_template"] == "warm_editorial"
+    assert cover_path.read_bytes() == expected_cover
+    assert service.get_previous_cover(pkg_id) == expected_prev
+
+
+def test_failed_cover_change_and_failed_undo_preserve_active_cover(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import src.carousel_studio_server as studio_mod
+
+    cover, *artworks = _make_sample_artworks(tmp_path / "src", count=5)
+    service = CarouselStudioService(
+        tmp_path / "studio",
+        draft_generator=lambda: {
+            "artworks": artworks,
+            "cover_artwork": cover,
+            "copy_bundle": _make_valid_bundle(),
+            "cover_template": "classic_dark",
+            "palette": "charcoal",
+            "slide_style": "artfolio_gallery",
+        },
+    )
+    draft, = service.generate_drafts()
+    pkg_id = draft["id"]
+    cover_path = service.get_slide_path(pkg_id, draft["slides"][0])
+    initial_cover_bytes = cover_path.read_bytes()
+
+    # 1. Failed render during cover change preserves active cover and creates no history
+    def fail_render(*args, **kwargs):
+        raise RuntimeError("simulated render failure")
+
+    monkeypatch.setattr(studio_mod, "render_cover_slide", fail_render)
+    with pytest.raises(RuntimeError, match="simulated render failure"):
+        service.regenerate_package(pkg_id, {"mode": "select_review_cover", "revision": draft["revision"]})
+    monkeypatch.undo()
+
+    after_render_fail = service.get_package(pkg_id)
+    assert after_render_fail["revision"] == draft["revision"]
+    assert after_render_fail["cover_template"] == "classic_dark"
+    assert "previous_cover" not in after_render_fail
+    assert cover_path.read_bytes() == initial_cover_bytes
+
+    # 2. Failed manifest commit during cover change rolls back slides and previous_cover.jpg
+    real_write_json = studio_mod._atomic_write_json
+
+    def fail_write_once(path: Path, data: dict) -> None:
+        raise OSError("simulated disk full")
+
+    monkeypatch.setattr(studio_mod, "_atomic_write_json", fail_write_once)
+    with pytest.raises(OSError, match="simulated disk full"):
+        service.regenerate_package(pkg_id, {"mode": "select_review_cover", "revision": draft["revision"]})
+    monkeypatch.setattr(studio_mod, "_atomic_write_json", real_write_json)
+
+    after_commit_fail = service.get_package(pkg_id)
+    assert after_commit_fail["revision"] == draft["revision"]
+    assert after_commit_fail["cover_template"] == "classic_dark"
+    assert "previous_cover" not in after_commit_fail
+    assert cover_path.read_bytes() == initial_cover_bytes
+    assert not (service._package_dir(pkg_id) / "previous_cover.jpg").exists()
+
+    # 3. Valid cover change succeeds, then failed manifest commit during undo rolls back cleanly
+    switched = service.regenerate_package(pkg_id, {"mode": "select_review_cover", "revision": draft["revision"]})
+    active_after_switch = cover_path.read_bytes()
+    prev_after_switch = service.get_previous_cover(pkg_id)
+
+    monkeypatch.setattr(studio_mod, "_atomic_write_json", fail_write_once)
+    with pytest.raises(OSError, match="simulated disk full"):
+        service.undo_cover(pkg_id, {"revision": switched["revision"]})
+    monkeypatch.setattr(studio_mod, "_atomic_write_json", real_write_json)
+
+    assert service.get_package(pkg_id)["revision"] == switched["revision"]
+    assert service.get_package(pkg_id)["cover_template"] == "bold_accent"
+    assert cover_path.read_bytes() == active_after_switch
+    assert service.get_previous_cover(pkg_id) == prev_after_switch
+
+    # 4. Corrupt previous_cover.jpg causes undo failure while preserving active cover
+    prev_file = service._package_dir(pkg_id) / "previous_cover.jpg"
+    prev_file.write_bytes(b"corrupt-not-a-jpeg")
+    with pytest.raises(StudioError) as corrupt_exc:
+        service.undo_cover(pkg_id, {"revision": switched["revision"]})
+    assert corrupt_exc.value.status == 422
+    assert service.get_package(pkg_id)["revision"] == switched["revision"]
+    assert cover_path.read_bytes() == active_after_switch
+
+    # 5. Missing previous_cover.jpg causes undo failure while preserving active cover
+    prev_file.unlink()
+    with pytest.raises(StudioError) as missing_exc:
+        service.undo_cover(pkg_id, {"revision": switched["revision"]})
+    assert missing_exc.value.status == 409
+    assert service.get_package(pkg_id)["revision"] == switched["revision"]
+    assert cover_path.read_bytes() == active_after_switch
+
+
+def test_cover_history_http_endpoints_ui_and_approval_boundary(tmp_path: Path) -> None:
+    approved_calls: list[dict] = []
+    cover, *artworks = _make_sample_artworks(tmp_path / "src", count=5)
+    service = CarouselStudioService(
+        tmp_path / "studio",
+        draft_generator=lambda: {
+            "artworks": artworks,
+            "cover_artwork": cover,
+            "copy_bundle": _make_valid_bundle(),
+            "caption_tr": "Türkçe HTTP testi.",
+            "cover_template": "classic_dark",
+            "palette": "charcoal",
+            "slide_style": "artfolio_gallery",
+        },
+        on_approve=lambda manifest, pkg_dir: approved_calls.append(
+            {"slides": list(manifest["slides"]), "cover_template": manifest["cover_template"]}
+        ),
+    )
+    server, thread = _start_test_server(service)
+    port = server.server_port
+    try:
+        status, _, html_bytes = _request(port, "GET", "/")
+        assert status == 200
+        html = html_bytes.decode("utf-8")
+        assert 'id="cover-history-card"' in html
+        assert 'id="cover-history-compare"' in html
+        assert 'id="btn-undo-cover"' in html
+        assert "renderCoverHistory" in html
+        assert "/undo-cover" in html
+
+        token = _extract_csrf_token(html_bytes)
+        origin = f"http://127.0.0.1:{port}"
+
+        status, _, gen_data = _request(
+            port, "POST", "/api/generate", origin=origin, token=token, body={"count": 1, "use_gemini": False}
+        )
+        assert status == 201
+        pkg = json.loads(gen_data)["generated"][0]
+        pkg_id = pkg["id"]
+        assert "previous_cover" not in pkg
+
+        # GET /previous-cover is 404 before any cover change
+        status, _, _ = _request(port, "GET", f"/api/packages/{pkg_id}/previous-cover")
+        assert status == 404
+
+        # Capture original cover image over HTTP
+        status, _, orig_cover_bytes = _request(port, "GET", pkg["slide_urls"][0].split("?", 1)[0])
+        assert status == 200
+
+        # Switch review cover over HTTP
+        status, _, switched_data = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg_id}/regenerate",
+            origin=origin,
+            token=token,
+            body={"mode": "select_review_cover", "revision": pkg["revision"]},
+        )
+        assert status == 200
+        switched = json.loads(switched_data)
+        assert switched["previous_cover"]["cover_template"] == "classic_dark"
+
+        # GET /previous-cover returns original cover bytes with no-store header
+        status, headers, prev_bytes = _request(port, "GET", f"/api/packages/{pkg_id}/previous-cover")
+        assert status == 200
+        assert headers["content-type"] == "image/jpeg"
+        assert headers["cache-control"] == "no-store"
+        assert prev_bytes == orig_cover_bytes
+
+        # POST /undo-cover without CSRF token is rejected with 403
+        status, _, _ = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg_id}/undo-cover",
+            origin=origin,
+            token=None,
+            body={"revision": switched["revision"]},
+        )
+        assert status == 403
+
+        # POST /undo-cover with valid CSRF token and revision restores previous cover
+        status, _, undone_data = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg_id}/undo-cover",
+            origin=origin,
+            token=token,
+            body={"revision": switched["revision"]},
+        )
+        assert status == 200
+        undone = json.loads(undone_data)
+        assert undone["cover_template"] == "classic_dark"
+        assert undone["caption_tr"] == "Türkçe HTTP testi."
+        status, _, restored_cover_bytes = _request(port, "GET", undone["slide_urls"][0].split("?", 1)[0])
+        assert status == 200
+        assert restored_cover_bytes == orig_cover_bytes
+
+        # Approval flow remains unchanged; approved packages do not allow cover undo
+        status, _, approved_data = _request(
+            port, "POST", f"/api/packages/{pkg_id}/approve", origin=origin, token=token, body={}
+        )
+        assert status == 200
+        approved = json.loads(approved_data)
+        assert approved["status"] == "approved"
+        assert approved["sync_ready"] is True
+        assert "previous_cover" not in approved
+        assert len(approved_calls) == 1
+        assert approved_calls[0]["cover_template"] == "classic_dark"
+        assert "previous_cover.jpg" not in approved_calls[0]["slides"]
+
+        status, _, _ = _request(port, "GET", f"/api/packages/{pkg_id}/previous-cover")
+        assert status == 404
+        status, _, _ = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg_id}/undo-cover",
+            origin=origin,
+            token=token,
+            body={"revision": approved["revision"]},
+        )
+        assert status == 409
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_story_similarity_empty_history_warning_and_non_blocking_approval(tmp_path: Path) -> None:
+    """First draft handles empty history; similar new draft warns with concrete reasons and remains approvable."""
+    artworks_a = _make_sample_artworks(tmp_path / "src_a", prefix="candle_a", count=4)
+    for idx, art in enumerate(artworks_a):
+        art["canonical_id"] = f"rijksmuseum_90{idx}"
+        art["id"] = art["canonical_id"]
+        art["artist"] = f"Gerrit van Honthorst {idx}"
+
+    artworks_b = _make_sample_artworks(tmp_path / "src_b", prefix="candle_b", count=4)
+    for idx, art in enumerate(artworks_b):
+        art["canonical_id"] = f"aic_10{idx}"
+        art["id"] = art["canonical_id"]
+        art["artist"] = f"Georges de La Tour {idx}"
+
+    draft_specs = [
+        {
+            "theme_title": "Candlelight and Quiet Rooms in Baroque Painting",
+            "artworks": artworks_a,
+            "topic": {
+                "topic_id": "quiet_candlelit_interiors",
+                "title_en": "Candlelight and Quiet Rooms in Baroque Painting",
+                "category": "mood_atmosphere",
+                "format_type": "E",
+                "description_en": "Baroque candlelit interiors using dark shadow for solitary intimacy.",
+            },
+            "copy_bundle": CarouselCopyBundle(
+                cover_headline="Candlelight and Quiet Rooms in Baroque Painting",
+                opening_hook="Baroque artists relied on candlelight and dark shadow to stage quiet domestic solitude.",
+                narrative_paragraph=(
+                    "Across quiet rooms, a single candle flame and deep shadow turn ordinary "
+                    "domestic interiors into intimate scenes of solitude."
+                ),
+                closing_question="Which quiet room pulls you closest?",
+                hashtags=["#BaroqueArt", "#Candlelight", "#Artfolio"],
+                seo_keywords=["baroque candlelight", "quiet rooms"],
+            ),
+        },
+        {
+            "theme_title": "Why 17th-Century Painters Used a Single Candle to Stage Solitude",
+            "artworks": artworks_b,
+            "topic": {
+                "topic_id": "baroque_candlelight_solitude",
+                "title_en": "Why 17th-Century Painters Used a Single Candle to Stage Solitude",
+                "category": "mood_atmosphere",
+                "format_type": "visual_question",
+                "description_en": "How candlelight and deep shadow shape quiet domestic solitude.",
+            },
+            "copy_bundle": CarouselCopyBundle(
+                cover_headline="Why 17th-Century Painters Used a Single Candle to Stage Solitude",
+                opening_hook="Painters used a single candle flame and deep shadow to stage quiet solitude.",
+                narrative_paragraph=(
+                    "In seventeenth-century domestic interiors, candlelight and dark shadow "
+                    "create intimate scenes of quiet solitude."
+                ),
+                closing_question="Where does the light settle first?",
+                hashtags=["#ArtHistory", "#Chiaroscuro", "#Artfolio"],
+                seo_keywords=["single candle", "domestic solitude"],
+            ),
+        },
+    ]
+    calls = {"n": 0}
+
+    def generator(use_gemini: bool = False, theme_title: str = "", exclude_ids: set[str] | None = None) -> dict:
+        spec = draft_specs[calls["n"]]
+        calls["n"] += 1
+        return spec
+
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+
+    first = service.generate_drafts(count=1, use_gemini=False)[0]
+    sim_first = first["story_similarity"]
+    assert sim_first["advisory_only"] is True
+    assert sim_first["blocked"] is False
+    assert sim_first["compared_count"] == 0
+    assert sim_first["has_warnings"] is False
+    assert sim_first["warnings"] == []
+
+    second = service.generate_drafts(count=1, use_gemini=False)[0]
+    sim_second = second["story_similarity"]
+    assert sim_second["advisory_only"] is True
+    assert sim_second["blocked"] is False
+    assert sim_second["compared_count"] == 1
+    assert sim_second["has_warnings"] is True
+    assert len(sim_second["warnings"]) == 1
+
+    warning = sim_second["warnings"][0]
+    assert warning["draft_id"] == first["id"]
+    assert warning["title"] == "Candlelight and Quiet Rooms in Baroque Painting"
+    assert warning["match_type"] == "same_claim_different_artworks"
+    assert warning["shared_artwork_ids"] == []
+    assert warning["reasons"]
+    assert {"candlelight", "shadow", "solitude"}.issubset(set(warning["shared_concepts"]))
+
+    # Advisory only: user can still approve the warned draft cleanly.
+    # Strip topic on disk so editorial quality gate doesn't require real museum relevance for synthetic images.
+    manifest_path = tmp_path / "studio" / "packages" / second["id"] / "manifest.json"
+    manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_data.pop("topic", None)
+    manifest_path.write_text(json.dumps(manifest_data), encoding="utf-8")
+
+    approved = service.approve_package(second["id"])
+    assert approved["status"] == "approved"
+    assert approved["sync_ready"] is True
+    assert approved["story_similarity"]["has_warnings"] is True
+    assert approved["story_similarity"]["blocked"] is False
+
+
+def test_story_similarity_same_artist_and_artwork_alone_do_not_warn(tmp_path: Path) -> None:
+    """Reusing the same artist and even the exact same artwork for a different story must not warn."""
+    shared_artworks = _make_sample_artworks(tmp_path / "vermeer", prefix="vermeer", count=4)
+    for idx, art in enumerate(shared_artworks):
+        art["canonical_id"] = f"rijksmuseum_sk_a_234{idx}"
+        art["id"] = art["canonical_id"]
+        art["artist"] = "Johannes Vermeer"
+
+    draft_specs = [
+        {
+            "theme_title": "The Delft Textile Trade Hidden in One Blue Apron",
+            "artworks": [dict(a) for a in shared_artworks],
+            "copy_bundle": CarouselCopyBundle(
+                cover_headline="The Delft Textile Trade Hidden in One Blue Apron",
+                opening_hook="Imported indigo dye and guild wool markets shaped seventeenth-century Delft.",
+                narrative_paragraph=(
+                    "Imported indigo dye and guild wool commerce explain why a working maid's "
+                    "blue apron carried real economic weight in Delft workshops."
+                ),
+                closing_question="What trade detail stands out most?",
+                hashtags=["#Delft", "#Textiles", "#Artfolio"],
+                seo_keywords=["delft textile trade", "indigo dye"],
+            ),
+        },
+        {
+            "theme_title": "How Vermeer Built Optical Depth With Camera Obscura Blur",
+            "artworks": [dict(a) for a in shared_artworks],
+            "copy_bundle": CarouselCopyBundle(
+                cover_headline="How Vermeer Built Optical Depth With Camera Obscura Blur",
+                opening_hook="Lens-like specular highlights and foreground optical blur guide the eye.",
+                narrative_paragraph=(
+                    "Out-of-focus specular highlights and soft lens circles construct optical depth "
+                    "across the foreground bread basket and ceramic pitcher."
+                ),
+                closing_question="Can you spot the soft lens circles?",
+                hashtags=["#Optics", "#PaintingTechnique", "#Artfolio"],
+                seo_keywords=["camera obscura", "optical blur"],
+            ),
+        },
+    ]
+    calls = {"n": 0}
+
+    def generator(use_gemini: bool = False, theme_title: str = "", exclude_ids: set[str] | None = None) -> dict:
+        spec = draft_specs[calls["n"]]
+        calls["n"] += 1
+        return spec
+
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+    service.generate_drafts(count=1, use_gemini=False)
+    second = service.generate_drafts(count=1, use_gemini=False)[0]
+
+    sim = second["story_similarity"]
+    assert sim["advisory_only"] is True
+    assert sim["blocked"] is False
+    assert sim["has_warnings"] is False
+    assert sim["warnings"] == []
+    assert len(sim["most_similar"]) == 1
+    suppressed = set(sim["most_similar"][0]["suppressed_reasons"])
+    assert "shared_artwork_alone_not_a_warning" in suppressed
+    assert "shared_artist_alone_not_a_warning" in suppressed
+
+
+def test_story_similarity_handles_legacy_packages_and_ignores_rejected(tmp_path: Path) -> None:
+    """Legacy manifests without story_similarity/topic/copy_bundle work safely; rejected drafts are ignored."""
+    studio_dir = tmp_path / "studio"
+    packages_dir = studio_dir / "packages"
+
+    # Legacy manifest (no story_similarity, no topic, no copy_bundle, caption-only, legacy artic_ id, None fields)
+    legacy_dir = packages_dir / "pkg-legacy01"
+    legacy_dir.mkdir(parents=True, exist_ok=True)
+    legacy_manifest = {
+        "id": "pkg-legacy01",
+        "status": "approved",
+        "theme_title": "Private Letters by the Window",
+        "caption": (
+            "Dutch interior painters used folded letters and quiet window light to imply "
+            "unseen correspondence and private emotion.\n\n"
+            "1. Gerard ter Borch, Woman Reading a Letter (1662) - Rijksmuseum\n"
+            "#artfolio #dutchpainting"
+        ),
+        "artworks": [{"id": "artic_9999", "artist": "Gerard ter Borch"}],
+        "slides": [],
+        "topic": None,
+        "copy_bundle": None,
+        "created_at": "2025-04-01T10:00:00+00:00",
+    }
+    (legacy_dir / "manifest.json").write_text(json.dumps(legacy_manifest), encoding="utf-8")
+
+    # Rejected manifest with an identical story — must NOT produce a warning for new drafts
+    rejected_dir = packages_dir / "pkg-reject01"
+    rejected_dir.mkdir(parents=True, exist_ok=True)
+    rejected_manifest = {
+        "id": "pkg-reject01",
+        "status": "rejected",
+        "theme_title": "Discarded Letter Draft",
+        "caption": (
+            "Dutch interior painters used folded letters and quiet window light to imply "
+            "unseen correspondence and private emotion."
+        ),
+        "artworks": [{"id": "met_5555", "artist": "Pieter de Hooch"}],
+        "slides": [],
+        "created_at": "2025-05-01T10:00:00+00:00",
+    }
+    (rejected_dir / "manifest.json").write_text(json.dumps(rejected_manifest), encoding="utf-8")
+
+    artworks_new = _make_sample_artworks(tmp_path / "src_new", prefix="letters", count=4)
+    for idx, art in enumerate(artworks_new):
+        art["canonical_id"] = f"met_770{idx}"
+        art["id"] = art["canonical_id"]
+        art["artist"] = f"Gabriel Metsu {idx}"
+
+    def generator(use_gemini: bool = False, theme_title: str = "", exclude_ids: set[str] | None = None) -> dict:
+        return {
+            "theme_title": "Letters Held in Quiet Rooms",
+            "artworks": artworks_new,
+            "copy_bundle": CarouselCopyBundle(
+                cover_headline="Letters Held in Quiet Rooms",
+                opening_hook="A folded letter turns a quiet domestic room into suspended drama.",
+                narrative_paragraph=(
+                    "Dutch interior painters used folded letters and soft window light "
+                    "to suggest unseen correspondence and private emotion."
+                ),
+                closing_question="Which letter feels most urgent?",
+                hashtags=["#DutchInterior", "#LettersInArt", "#Artfolio"],
+                seo_keywords=["folded letters", "window light"],
+            ),
+        }
+
+    service = CarouselStudioService(studio_dir, draft_generator=generator)
+
+    # Reading the legacy package directly must work cleanly
+    loaded_legacy = service.get_package("pkg-legacy01")
+    assert loaded_legacy["id"] == "pkg-legacy01"
+    assert loaded_legacy["story_similarity"]["advisory_only"] is True
+    assert loaded_legacy["story_similarity"]["blocked"] is False
+
+    # Generating a new draft compares against the legacy approved package, ignoring the rejected one
+    created = service.generate_drafts(count=1, use_gemini=False)[0]
+    sim = created["story_similarity"]
+    assert sim["compared_count"] == 1
+    assert sim["has_warnings"] is True
+    assert [w["draft_id"] for w in sim["warnings"]] == ["pkg-legacy01"]
+    assert sim["warnings"][0]["title"] == "Private Letters by the Window"
+    assert sim["warnings"][0]["reasons"]
+
+
+def test_story_similarity_http_server_and_ui_integration(tmp_path: Path) -> None:
+    """Real Studio HTTP server serves similarity UI and exposes non-blocking warnings over API."""
+    artworks_1 = _make_sample_artworks(tmp_path / "http_a", prefix="storm_a", count=4)
+    artworks_2 = _make_sample_artworks(tmp_path / "http_b", prefix="storm_b", count=4)
+    for idx, art in enumerate(artworks_1):
+        art["canonical_id"] = f"met_810{idx}"
+        art["id"] = art["canonical_id"]
+        art["artist"] = f"Willem van de Velde {idx}"
+    for idx, art in enumerate(artworks_2):
+        art["canonical_id"] = f"aic_820{idx}"
+        art["id"] = art["canonical_id"]
+        art["artist"] = f"Ivan Aivazovsky {idx}"
+
+    specs = [
+        {
+            "theme_title": "Shipwrecks and Storm Waves in Maritime Painting",
+            "artworks": artworks_1,
+            "copy_bundle": CarouselCopyBundle(
+                cover_headline="Shipwrecks and Storm Waves in Maritime Painting",
+                opening_hook="Storm waves and tilted shipwrecks dramatize maritime danger at sea.",
+                narrative_paragraph=(
+                    "Marine painters used towering storm waves, torn sails, and dark sea foam "
+                    "to stage shipwrecks and human vulnerability on the open ocean."
+                ),
+                closing_question="Which storm feels most overwhelming?",
+                hashtags=["#MaritimeArt", "#StormAtSea", "#Artfolio"],
+                seo_keywords=["maritime storm", "shipwreck painting"],
+            ),
+        },
+        {
+            "theme_title": "How Marine Painters Turned Storm Waves Into Shipwreck Drama",
+            "artworks": artworks_2,
+            "copy_bundle": CarouselCopyBundle(
+                cover_headline="How Marine Painters Turned Storm Waves Into Shipwreck Drama",
+                opening_hook="Towering storm waves and torn sails turn open ocean scenes into shipwreck drama.",
+                narrative_paragraph=(
+                    "Across maritime canvases, towering storm waves, torn sails, and dark sea foam "
+                    "dramatize shipwrecks and human vulnerability on the open ocean."
+                ),
+                closing_question="Which wave pulls your gaze first?",
+                hashtags=["#Seascape", "#ArtHistory", "#Artfolio"],
+                seo_keywords=["storm waves", "shipwreck drama"],
+            ),
+        },
+    ]
+    idx_state = {"i": 0}
+
+    def generator(use_gemini: bool = False, theme_title: str = "", exclude_ids: set[str] | None = None) -> dict:
+        spec = specs[idx_state["i"]]
+        idx_state["i"] += 1
+        return spec
+
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+    server, thread = _start_test_server(service)
+    port = server.server_address[1]
+    try:
+        status, _, html_bytes = _request(port, "GET", "/")
+        assert status == 200
+        html = html_bytes.decode("utf-8")
+        assert 'id="story-similarity-card"' in html
+        assert 'id="story-similarity-list"' in html
+        assert 'id="similarity-badge"' in html
+        assert "renderStorySimilarity" in html
+        assert "onay engellenmez" in html.lower()
+
+        token = _extract_csrf_token(html_bytes)
+        origin = f"http://127.0.0.1:{port}"
+
+        st1, _, data1 = _request(
+            port, "POST", "/api/generate", origin=origin, token=token, body={"count": 1, "use_gemini": False}
+        )
+        assert st1 == 201
+        pkg1 = json.loads(data1)["generated"][0]
+        assert pkg1["story_similarity"]["has_warnings"] is False
+
+        st2, _, data2 = _request(
+            port, "POST", "/api/generate", origin=origin, token=token, body={"count": 1, "use_gemini": False}
+        )
+        assert st2 == 201
+        pkg2 = json.loads(data2)["generated"][0]
+        sim = pkg2["story_similarity"]
+        assert sim["has_warnings"] is True
+        assert sim["advisory_only"] is True
+        assert sim["blocked"] is False
+        assert sim["warnings"][0]["title"] == "Shipwrecks and Storm Waves in Maritime Painting"
+        assert sim["warnings"][0]["reasons"]
+
+        # GET /api/status returns the warning payload for the review UI
+        st_status, _, status_bytes = _request(port, "GET", "/api/status")
+        assert st_status == 200
+        status_payload = json.loads(status_bytes)
+        by_id = {p["id"]: p for p in status_payload["packages"]}
+        assert by_id[pkg2["id"]]["story_similarity"]["has_warnings"] is True
+        assert by_id[pkg2["id"]]["story_similarity"]["warnings"][0]["title"] == pkg1["theme_title"]
+
+        # POST /api/packages/<id>/approve still succeeds (user decides)
+        st_app, _, app_bytes = _request(
+            port, "POST", f"/api/packages/{pkg2['id']}/approve", origin=origin, token=token, body={}
+        )
+        assert st_app == 200
+        approved = json.loads(app_bytes)
+        assert approved["status"] == "approved"
+        assert approved["sync_ready"] is True
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_preference_suggestions_zero_notes_and_repeated_revisions(tmp_path: Path) -> None:
+    """Zero notes and repeated revisions of a single draft never produce preference suggestions."""
+    generator, _ = _make_stub_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+
+    # Scenario 1: zero notes across local test drafts
+    draft_a, draft_b = service.generate_drafts(count=2, use_gemini=False)
+    zero_report = service.get_preference_suggestions()
+    assert zero_report["status"] == "insufficient_data"
+    assert zero_report["insufficient_data"] is True
+    assert zero_report["scanned_manifest_count"] == 2
+    assert zero_report["annotated_draft_count"] == 0
+    assert zero_report["suggestions"] == []
+
+    status_zero = service.get_status()
+    assert status_zero["preference_suggestions"] == zero_report
+
+    # Scenario 2: repeated revisions of the SAME draft must not count as multiple drafts
+    rev2 = service.update_review_note(
+        draft_a["id"],
+        {
+            "scope": "cover",
+            "note": "Başlık bir ayrıntıdan söz ediyor ama ayrıntı görselde seçilmiyor.",
+            "revision": draft_a["revision"],
+        },
+    )
+    rev3 = service.update_style(
+        draft_a["id"],
+        {"palette": "dark", "revision": rev2["revision"]},
+    )
+    rev4 = service.update_review_note(
+        draft_a["id"],
+        {
+            "scope": "cover",
+            "note": "Kapak başlığındaki detay görselde net görünmüyor.",
+            "revision": rev3["revision"],
+        },
+    )
+    assert rev4["revision"] == draft_a["revision"] + 3
+
+    repeated_report = service.get_preference_suggestions()
+    assert repeated_report["status"] == "insufficient_data"
+    assert repeated_report["insufficient_data"] is True
+    assert repeated_report["scanned_manifest_count"] == 2
+    assert repeated_report["annotated_draft_count"] == 1
+    assert repeated_report["one_off_note_count"] == 1
+    assert repeated_report["suggestions"] == []
+    assert draft_b["id"] != draft_a["id"]
+
+
+def test_preference_suggestions_two_independent_drafts_http_ui_and_advisory_only(
+    tmp_path: Path,
+) -> None:
+    """Two independent drafts with recurring review notes surface advisory suggestions over HTTP/UI."""
+    generator, _ = _make_stub_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
+    server, thread = _start_test_server(service)
+    port = server.server_address[1]
+    try:
+        st_html, _, html_bytes = _request(port, "GET", "/")
+        assert st_html == 200
+        html = html_bytes.decode("utf-8")
+        assert 'id="preference-suggestions-card" hidden' in html
+        assert 'id="preference-suggestions-list"' in html
+        assert "renderPreferenceSuggestions" in html
+        assert "otomatik değiştirmez" in html.lower()
+
+        token = _extract_csrf_token(html_bytes)
+        origin = f"http://127.0.0.1:{port}"
+
+        # Create two independent local test drafts
+        st_gen, _, gen_bytes = _request(
+            port,
+            "POST",
+            "/api/generate",
+            origin=origin,
+            token=token,
+            body={"count": 2, "use_gemini": False},
+        )
+        assert st_gen == 201
+        pkg1, pkg2 = json.loads(gen_bytes)["generated"]
+        assert pkg1["id"] != pkg2["id"]
+
+        # Zero-note check via HTTP endpoints
+        st_pref0, _, pref0_bytes = _request(port, "GET", "/api/preference-suggestions")
+        assert st_pref0 == 200
+        pref0 = json.loads(pref0_bytes)
+        assert pref0["status"] == "insufficient_data"
+        assert pref0["insufficient_data"] is True
+        assert pref0["suggestions"] == []
+
+        # Save recurring review note on draft 1 (and re-save once to verify revision dedup)
+        st_n1a, _, n1a_bytes = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg1['id']}/review-note",
+            origin=origin,
+            token=token,
+            body={
+                "scope": "cover",
+                "note": "Başlık bir ayrıntıdan söz ediyor ama ayrıntı görselde seçilmiyor.",
+                "revision": pkg1["revision"],
+            },
+        )
+        assert st_n1a == 200
+        pkg1_v2 = json.loads(n1a_bytes)
+
+        st_n1b, _, _ = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg1['id']}/review-note",
+            origin=origin,
+            token=token,
+            body={
+                "scope": "cover",
+                "note": "Başlık bir ayrıntıdan söz ediyor ama ayrıntı görselde net seçilmiyor.",
+                "revision": pkg1_v2["revision"],
+            },
+        )
+        assert st_n1b == 200
+
+        st_pref1, _, pref1_bytes = _request(port, "GET", "/api/preference-suggestions")
+        assert st_pref1 == 200
+        pref1 = json.loads(pref1_bytes)
+        assert pref1["insufficient_data"] is True
+        assert pref1["annotated_draft_count"] == 1
+        assert pref1["suggestions"] == []
+
+        # Save matching review note on independent draft 2
+        st_n2, _, n2_bytes = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg2['id']}/review-note",
+            origin=origin,
+            token=token,
+            body={
+                "scope": "cover",
+                "note": "Kapak başlığındaki detay görselde görünmüyor.",
+                "revision": pkg2["revision"],
+            },
+        )
+        assert st_n2 == 200
+        pkg2_v2 = json.loads(n2_bytes)
+
+        # Both /api/status and /api/preference-suggestions expose the suggestion & supporting drafts
+        st_status, _, status_bytes = _request(port, "GET", "/api/status")
+        assert st_status == 200
+        status_payload = json.loads(status_bytes)
+        report = status_payload["preference_suggestions"]
+
+        st_pref2, _, pref2_bytes = _request(port, "GET", "/api/preference-suggestions")
+        assert st_pref2 == 200
+        assert json.loads(pref2_bytes) == report
+
+        assert report["status"] == "ready"
+        assert report["insufficient_data"] is False
+        assert report["annotated_draft_count"] == 2
+        assert len(report["suggestions"]) == 1
+
+        suggestion = report["suggestions"][0]
+        assert suggestion["suggestion_id"] == "cover:headline_detail_not_visible"
+        assert suggestion["scope"] == "cover"
+        assert suggestion["example_count"] == 2
+        assert suggestion["draft_ids"] == sorted([pkg1["id"], pkg2["id"]])
+        assert "ayrıntının" in suggestion["suggestion"]
+        assert "—" not in suggestion["suggestion"]
+        supporting_ids = [item["draft_id"] for item in suggestion["supporting_drafts"]]
+        assert supporting_ids == sorted([pkg1["id"], pkg2["id"]])
+        for evidence in suggestion["supporting_drafts"]:
+            assert evidence["theme_title"]
+            assert evidence["note_excerpt"]
+
+        # Advisory-only: defaults, design, and approval flow are not mutated or blocked
+        assert pkg2_v2["cover_template"] == pkg2["cover_template"]
+        assert pkg2_v2["palette"] == pkg2["palette"]
+        assert pkg2_v2["caption"] == pkg2["caption"]
+        st_app, _, app_bytes = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg1['id']}/approve",
+            origin=origin,
+            token=token,
+            body={},
+        )
+        assert st_app == 200
+        assert json.loads(app_bytes)["status"] == "approved"
+
+        # Clearing draft 2's review note drops back to insufficient_data (no stale card)
+        st_clr, _, _ = _request(
+            port,
+            "POST",
+            f"/api/packages/{pkg2['id']}/review-note",
+            origin=origin,
+            token=token,
+            body={"scope": None, "revision": pkg2_v2["revision"]},
+        )
+        assert st_clr == 200
+        st_pref3, _, pref3_bytes = _request(port, "GET", "/api/preference-suggestions")
+        assert st_pref3 == 200
+        pref3 = json.loads(pref3_bytes)
+        assert pref3["status"] == "insufficient_data"
+        assert pref3["insufficient_data"] is True
+        assert pref3["suggestions"] == []
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
