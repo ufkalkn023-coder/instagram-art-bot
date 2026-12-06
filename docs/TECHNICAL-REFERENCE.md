@@ -50,7 +50,9 @@ Museum APIs (Met, AIC, CMA, Rijksmuseum, Smithsonian, Europeana)
 4. Any artwork ID already exists in `published_ids`.
 5. Ordered full museum credits (`artist`, `title`, `year`, `medium`, `museum`) are incomplete or out of sync with the inner slide order.
 
-## Local 1-Page Browser Studio (`scripts/studio.py`, `src/carousel_studio_server.py`)
+## Local 1-Page Browser Studio (`scripts/studio.py`, `src/studio/`)
+
+The implementation lives in the `src/studio/` package (`common`, `storage`, `rendering`, `service`, `html`, `security`, `server`). `src/carousel_studio_server.py` is a backward-compatible facade that re-exports the old names; attribute patches on it are forwarded to the package modules.
 
 Launch with:
 
