@@ -76,6 +76,28 @@ class DesignLibraryEnrichment:
         }
 
 
+_ASSETS_ANCHOR = "assets/design_library/"
+
+
+def rebase_local_asset_path(raw: str, assets_root: Path) -> str:
+    """Return a usable path for a stored asset path, re-rooting it under ``assets_root``.
+
+    The library stores absolute paths from the checkout that harvested it. When the library
+    is read from another checkout (or after the home moves), re-root the path at the
+    ``assets/design_library/`` anchor so the same SQLite rows stay usable.
+    """
+    if not raw:
+        return raw
+    if Path(raw).is_file():
+        return raw
+    normalized = raw.replace("\\", "/")
+    idx = normalized.rfind(_ASSETS_ANCHOR)
+    if idx < 0:
+        return raw
+    candidate = assets_root / normalized[idx + len(_ASSETS_ANCHOR):]
+    return str(candidate) if candidate.is_file() else raw
+
+
 def _stable_pick(items: list[dict[str, Any]], seed: str, offset: int = 0) -> dict[str, Any] | None:
     if not items:
         return None
@@ -104,6 +126,13 @@ class DesignLibraryCoverBridge:
         self.paths = paths or resolve_design_library_paths()
         self.db = db or DesignLibraryDB(paths=self.paths)
 
+    def _rebase_rows(self, rows: list[dict[str, Any]]) -> None:
+        for row in rows:
+            if row.get("local_file_path"):
+                row["local_file_path"] = rebase_local_asset_path(
+                    str(row["local_file_path"]), self.paths.assets_root
+                )
+
     def _query_ready(self, *, category: str, family_id: str, limit: int = 40) -> list[dict[str, Any]]:
         rows = self.db.search_assets(
             design_category=category,
@@ -112,6 +141,7 @@ class DesignLibraryCoverBridge:
             local_only=True,
             limit=limit,
         )["items"]
+        self._rebase_rows(rows)
         valid = [
             r for r in rows
             if r.get("commercial_use")
@@ -129,6 +159,7 @@ class DesignLibraryCoverBridge:
             local_only=True,
             limit=limit,
         )["items"]
+        self._rebase_rows(rows_all)
         return [
             r for r in rows_all
             if r.get("commercial_use")
@@ -371,7 +402,11 @@ def apply_design_library_enrichment_to_html(
         if spath.is_file() and spath.stat().st_size <= 250_000:
             raw_svg = spath.read_text(encoding="utf-8", errors="ignore")
             clean_svg = _sanitize_svg_markup(raw_svg)
-            if clean_svg.startswith("<svg"):
+            if clean_svg.lower().startswith("<svg"):
+                # Never inline harvested SVG markup into the render page. The file is only used
+                # as a CSS mask image: SVG loaded as an image cannot run script or fetch
+                # resources, while the mask keeps the accent-colour tint of the inline version.
+                mask_url = spath.resolve().as_uri().replace('"', "%22")
                 pos_css = {
                     "bottom_right_micro_seal": "bottom: 36px; right: 26px; width: 28px; height: 28px;",
                     "margin_rail_right": "top: 50%; right: 16px; transform: translateY(-50%); width: 26px; height: 26px;",
@@ -389,20 +424,19 @@ def apply_design_library_enrichment_to_html(
                       z-index: 88;
                       pointer-events: none;
                       opacity: 0.52;
-                      color: {mark_color};
-                      overflow: hidden;
-                      display: flex;
-                      align-items: center;
-                      justify-content: center;
-                    }}
-                    .dl-svg-component svg {{
-                      width: 100%;
-                      height: 100%;
-                      display: block;
+                      background-color: {mark_color};
+                      -webkit-mask-image: url("{mask_url}");
+                      mask-image: url("{mask_url}");
+                      -webkit-mask-repeat: no-repeat;
+                      mask-repeat: no-repeat;
+                      -webkit-mask-position: center;
+                      mask-position: center;
+                      -webkit-mask-size: contain;
+                      mask-size: contain;
                     }}
                     """
                 )
-                extra_dom_parts.append(f'<div class="dl-svg-component" aria-hidden="true">{clean_svg}</div>')
+                extra_dom_parts.append('<div class="dl-svg-component" aria-hidden="true"></div>')
 
     # 4. OpenTempl MIT blueprint structural micro-accent (subtle chromatic registration rule / corner ticks)
     if enrichment.template_blueprint and enrichment.template_blueprint.get("local_file_path"):

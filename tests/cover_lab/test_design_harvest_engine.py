@@ -283,6 +283,8 @@ def test_classifier_local_image_analysis_and_cover_lab_bridge_and_second_brain(t
     assert "dl-svg-component" in enhanced
     assert "dl-blueprint-frame" in enhanced
     assert "<script>alert(1)</script>" not in enhanced  # SVG script sanitized!
+    assert "<circle" not in enhanced  # harvested SVG markup is never inlined
+    assert "mask-image: url(\"file://" in enhanced  # only referenced as a CSS mask image
 
     # Second Brain durable-only sync (must NOT dump raw asset list)
     brain = CoverLabSecondBrain(state_path=tmp_path / "sb.json")
