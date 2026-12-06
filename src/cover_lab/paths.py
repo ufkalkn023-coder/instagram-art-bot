@@ -36,6 +36,34 @@ def _detect_git_common_parent(worktree_root: Path) -> Path | None:
         return None
 
 
+COVER_LAB_HOME_ENV = "ARTFOLIO_COVER_LAB_HOME"
+LEGACY_COVER_LAB_WORKTREE = Path(".worktrees") / "cover-lab-v1"
+_RUNTIME_MARKERS = (
+    Path("data") / "design_library" / "design_library.sqlite3",
+    Path("data") / "cover_lab" / "second_brain_state.json",
+)
+
+
+def resolve_cover_lab_home(worktree_root: Path, shared_repo_root: Path) -> Path:
+    """Locate the single home of Cover Lab's local runtime data (never committed to git).
+
+    The Design Library SQLite database, its harvested assets, and the Cover Lab Second Brain
+    state live in exactly one place so the standalone Cover Lab and the Carousel Studio read
+    and write the same library instead of drifting copies. Resolution order:
+    1. ``ARTFOLIO_COVER_LAB_HOME`` environment variable.
+    2. This checkout, when it already holds the runtime data.
+    3. The original ``.worktrees/cover-lab-v1`` worktree, where the library was harvested.
+    4. This checkout (fresh, empty home).
+    """
+    env_home = os.environ.get(COVER_LAB_HOME_ENV, "").strip()
+    if env_home:
+        return Path(env_home).expanduser().resolve()
+    for candidate in (worktree_root, shared_repo_root / LEGACY_COVER_LAB_WORKTREE):
+        if any((candidate / marker).is_file() for marker in _RUNTIME_MARKERS):
+            return candidate.resolve()
+    return worktree_root
+
+
 @dataclass(frozen=True)
 class CoverLabPaths:
     worktree_root: Path
@@ -55,6 +83,7 @@ class CoverLabPaths:
     lab_data_dir: Path
     lab_output_dir: Path
     lab_image_cache_dir: Path
+    runtime_home: Path
 
 
 def resolve_cover_lab_paths(
@@ -83,7 +112,8 @@ def resolve_cover_lab_paths(
             return fallback
         return local
 
-    resolved_lab_data = (lab_data_dir or (wt / "data" / "cover_lab")).resolve()
+    runtime_home = resolve_cover_lab_home(wt, shared)
+    resolved_lab_data = (lab_data_dir or (runtime_home / "data" / "cover_lab")).resolve()
     resolved_lab_output = (lab_output_dir or (wt / "output" / "cover_lab")).resolve()
 
     return CoverLabPaths(
@@ -108,4 +138,5 @@ def resolve_cover_lab_paths(
         lab_data_dir=resolved_lab_data,
         lab_output_dir=resolved_lab_output,
         lab_image_cache_dir=resolved_lab_output / "artwork_cache",
+        runtime_home=runtime_home,
     )

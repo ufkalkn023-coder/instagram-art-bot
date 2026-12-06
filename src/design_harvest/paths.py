@@ -41,8 +41,9 @@ def resolve_design_library_paths(
 ) -> DesignLibraryPaths:
     cl_paths = resolve_cover_lab_paths(worktree_root=worktree_root)
     wt = cl_paths.worktree_root
-    resolved_data = (data_dir or (wt / "data" / "design_library")).resolve()
-    resolved_assets = (assets_root or (wt / "assets" / "design_library")).resolve()
+    home = cl_paths.runtime_home
+    resolved_data = (data_dir or (home / "data" / "design_library")).resolve()
+    resolved_assets = (assets_root or (home / "assets" / "design_library")).resolve()
     exp_out = (cl_paths.lab_output_dir / "experimental_v2").resolve()
 
     return DesignLibraryPaths(
