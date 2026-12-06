@@ -371,6 +371,58 @@
       "preventive_control": "New fallback paths must log at warning level with type(error).__name__; never use bare except-pass on content or supply paths. When merging origin/main, check modify/delete conflicts against intentional module removals (05ca7f4 removed story/reels/insights).",
       "regression_test": "tests/test_museum_pool_observability.py",
       "occurrences": 1
+    },
+    {
+      "id": "EXP-BOT-024",
+      "title": "Split history_tracker into src/history package behind a monkeypatch-forwarding facade",
+      "recorded_at": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "component": "publication-history",
+      "file_paths": [
+        "src/history_tracker.py",
+        "src/history/",
+        "tests/test_history_tracker_facade.py"
+      ],
+      "task_type": "refactor",
+      "category": "proven-workflow",
+      "symptoms": [
+        "src/history_tracker.py had grown to ~3380 lines mixing storage, validation, reservations, Reel lifecycle and reconciliation",
+        "Tests patch history_tracker.load_history_with_etag, _upload_history, datetime, etc. and expect every internal caller to see the patch"
+      ],
+      "error_signature": "Without forwarding, 47 tests in tests/test_publication_history.py fail because submodules keep the real load_history_with_etag/_upload_history",
+      "root_cause": "Moving functions into submodules gives each submodule its own global namespace, so patching the facade attribute alone no longer reaches internal cross-module callers.",
+      "failed_approaches": [],
+      "verified_solution": "Generated the package mechanically with an AST script that moves each top-level node's source text verbatim into one of src/history/{common,validation,storage,queries,reservations,reels,lifecycle,reconciliation}.py, adds `from src.history.<mod> import ...` for cross-module names, then `ruff check --select F401 --fix` to drop unused copies of the original import block. logger is pinned to logging.getLogger(\"src.history_tracker\") and logging.basicConfig stays in common. The facade re-imports the original import block (ruff: noqa F401), re-exports every submodule global via setdefault, and swaps its module class to a ModuleType subclass whose __setattr__/__delattr__ forward to every submodule that holds the name (same pattern as EXP-BOT-021). Verified with an AST dump comparison that every definition is identical to the original except the logger line, and that the facade exposes a superset of the original module names with identical imported objects.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_history_tracker_facade.py",
+        ".venv/bin/python -m pytest -q",
+        ".venv/bin/ruff check main.py src scripts tests"
+      ],
+      "verification_method": "AST equivalence check against git HEAD version, explicit monkeypatch forwarding test (and mutation check: disabling the class swap fails 47 existing tests plus the new guard), full suite and ruff.",
+      "test_results": "Worktree (data/pool symlinked): 1558 passed, 14 skipped before and after the split; 1567 passed, 14 skipped with the 9 new facade tests. ruff clean.",
+      "confidence": 1.0,
+      "last_verified": "2026-12-07",
+      "status": "VERIFIED",
+      "tags": [
+        "refactor",
+        "monkeypatch",
+        "facade",
+        "history",
+        "publication-state"
+      ],
+      "preconditions": [
+        "Worktrees lack data/pool; symlink it from the main checkout (untracked) or 4 tests fail / skip counts differ"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "source_refs": [
+        "src/history_tracker.py",
+        "src/history/common.py"
+      ],
+      "preventive_control": "Inside src/history use `from src.history.<mod> import name` (not `module.name` lookups through the facade) so the facade forwarding covers every caller; never add module-level `global` state mutation to submodules, since the facade copy would go stale. tests/test_history_tracker_facade.py guards the forwarding contract.",
+      "regression_test": "tests/test_history_tracker_facade.py",
+      "occurrences": 1
     }
   ]
 }

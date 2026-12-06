@@ -380,6 +380,28 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-024",
+      "shard": "instagram-art-bot-push",
+      "title": "Split history_tracker into src/history package behind a monkeypatch-forwarding facade",
+      "project": "instagram-art-bot-push",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "refactor",
+        "monkeypatch",
+        "facade",
+        "history",
+        "publication-state"
+      ],
+      "file_paths": [
+        "src/history_tracker.py",
+        "src/history/",
+        "tests/test_history_tracker_facade.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
