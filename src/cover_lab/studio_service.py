@@ -233,6 +233,66 @@ class CoverLabService:
             exclude_ids=exclude_ids,
             prefer_local=prefer_local,
         )
+        return self.render_cover_for_artwork(
+            artwork=artwork,
+            topic_title=topic_title,
+            headline=headline,
+            description=description,
+            topic_id=topic_id,
+            family_id=family_id,
+            composition_id=composition_id,
+            palette_id=palette_id,
+            typography_id=typography_id,
+            variation_index=variation_index,
+            inner_slide_artwork_ids=inner_slide_artwork_ids,
+            exclude_families=exclude_families,
+            exclude_compositions=exclude_compositions,
+            exclude_palettes=exclude_palettes,
+            use_design_library=use_design_library,
+            recent=recent,
+            prefs=prefs,
+        )
+
+    def render_cover_for_artwork(
+        self,
+        *,
+        artwork: ArtworkRecord,
+        topic_title: str,
+        headline: str = "",
+        description: str = "",
+        topic_id: str = "",
+        family_id: str | None = None,
+        composition_id: str | None = None,
+        palette_id: str | None = None,
+        typography_id: str | None = None,
+        variation_index: int = 0,
+        inner_slide_artwork_ids: set[str] | None = None,
+        exclude_families: set[str] | None = None,
+        exclude_compositions: set[str] | None = None,
+        exclude_palettes: set[str] | None = None,
+        use_design_library: bool = False,
+        recent: list[dict[str, Any]] | None = None,
+        prefs: Any = None,
+        output_png: Path | None = None,
+        record_history: bool = True,
+        history_source: str = "cover_lab",
+        exclude_artwork_from_history: bool = False,
+    ) -> dict[str, Any]:
+        """Direct and render one cover for an already-resolved, rights-verified local artwork.
+
+        Shared by the standalone Cover Lab flow and the Carousel Studio production flow.
+        ``record_history=False`` renders without touching the Second Brain history (used for
+        alternative previews so unchosen options never skew the diversity memory).
+        """
+        if recent is None:
+            recent = self.brain.recent_covers(20)
+        if exclude_artwork_from_history:
+            # A producer re-drawing its own cover must not be judged against that cover's
+            # earlier versions (artwork reuse / visual-novelty would reject every re-render).
+            recent = [c for c in recent if c.get("artwork_id") != artwork.canonical_id]
+        if prefs is None:
+            prefs = self.brain.compute_preference_profile()
+
         trimmed, vis_profile = analyze_artwork(artwork.local_path)
 
         brief = self.director.direct(
@@ -257,7 +317,7 @@ class CoverLabService:
 
         cover_id = f"cov-{uuid.uuid4().hex[:8]}"
         filename = f"{cover_id}_{_slug(brief.family_id, 18)}_{_slug(brief.headline, 24)}.png"
-        out_png = self.output_dir / filename
+        out_png = Path(output_png) if output_png is not None else self.output_dir / filename
 
         enrichment = None
         if use_design_library:
@@ -284,7 +344,7 @@ class CoverLabService:
             save_html=False,
             enrichment=enrichment,
         )
-        if enrichment is not None:
+        if enrichment is not None and record_history:
             try:
                 self.get_design_library_bridge().record_cover_usage(
                     cover_id=cover_id,
@@ -329,8 +389,14 @@ class CoverLabService:
             json.dumps(record, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        self.brain.record_generated_cover(record, autosave=True)
-        record["feedback"] = self.brain.get_feedback_for_cover(cover_id)
+        record["source"] = history_source
+        if record_history:
+            self.brain.record_generated_cover(
+                record,
+                autosave=True,
+                replace_artwork_id=artwork.canonical_id if exclude_artwork_from_history else None,
+            )
+            record["feedback"] = self.brain.get_feedback_for_cover(cover_id)
         return record
 
     def generate_options_for_topic(

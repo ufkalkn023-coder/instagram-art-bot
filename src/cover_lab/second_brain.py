@@ -205,8 +205,22 @@ class CoverLabSecondBrain:
                 continue
         return notes
 
-    def record_generated_cover(self, metadata: dict[str, Any], *, autosave: bool = True) -> dict[str, Any]:
+    def record_generated_cover(
+        self,
+        metadata: dict[str, Any],
+        *,
+        autosave: bool = True,
+        replace_artwork_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Append a generated cover to history.
+
+        ``replace_artwork_id`` lets a producer that re-renders one living cover (the Carousel
+        Studio re-draws a package cover after headline or design edits) keep a single history
+        entry per artwork for that producer, instead of stacking duplicates that would skew
+        family balance and visual-novelty checks.
+        """
         cover_id = str(metadata.get("cover_id") or "")
+        source = str(metadata.get("source") or "cover_lab")
         entry = {
             "cover_id": cover_id,
             "created_at": metadata.get("created_at") or _utc_now(),
@@ -226,9 +240,19 @@ class CoverLabSecondBrain:
             "qa_passed": bool(metadata.get("qa_passed", False)),
             "output_png": metadata.get("output_png", ""),
             "brief": metadata.get("brief", {}),
+            "source": source,
         }
         # Replace if regenerating same cover_id, else append
-        existing = [c for c in self.state["covers"] if c.get("cover_id") != cover_id]
+        existing = [
+            c
+            for c in self.state["covers"]
+            if c.get("cover_id") != cover_id
+            and not (
+                replace_artwork_id
+                and c.get("artwork_id") == replace_artwork_id
+                and str(c.get("source") or "cover_lab") == source
+            )
+        ]
         existing.append(entry)
         self.state["covers"] = existing[-500:]
         if autosave:

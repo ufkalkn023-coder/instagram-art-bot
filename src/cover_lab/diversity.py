@@ -116,8 +116,14 @@ def evaluate_candidate_diversity(
     if last_1.get("family_id") == family_id:
         penalty += 0.95
         warnings.append(f"consecutive_family:{family_id}")
-    elif sum(1 for c in last_3 if c.get("family_id") == family_id) >= 1:
-        penalty += 0.35
+    else:
+        # Two rows of the 3x3 Instagram grid: each earlier use of this family in the last six
+        # covers costs a little more, so learned preferences cannot stack one family on the
+        # grid while a strong story/visual fit can still win.
+        grid_repeats = sum(1 for c in last_6 if c.get("family_id") == family_id)
+        if grid_repeats:
+            penalty += 0.4 * grid_repeats
+            warnings.append(f"grid_family_repeat:{family_id}x{grid_repeats}")
 
     fam_counts = Counter(c.get("family_id") for c in history if c.get("family_id"))
     avg_fam = len(history) / max(1, len(design_system.families))

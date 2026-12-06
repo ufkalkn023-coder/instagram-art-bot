@@ -198,8 +198,20 @@ def split_headline_for_layers(headline: str) -> tuple[list[str], str]:
                 if len(left) <= 16 and len(right) <= 16:
                     return ([left, right], words[idx].lower())
 
-    mid = len(words) // 2
-    return ([" ".join(words[:mid]), " ".join(words[mid:])], "")
+    # Balanced fallback split that never leaves a display line hanging on a connector
+    # ("SOCRATES AND / Ancient Philosophers" reads as a broken phrase).
+    weak_end = _ITALIC_CONNECTORS | {"and", "or", "but", "nor"}
+    best_idx, best_cost = len(words) // 2, float("inf")
+    for idx in range(1, len(words)):
+        left, right = " ".join(words[:idx]), " ".join(words[idx:])
+        cost = abs(len(left) - len(right))
+        if words[idx - 1].lower() in weak_end:
+            cost += 1000
+        if words[idx].lower() in {"and", "or", "but"}:
+            cost -= 12  # a line opening on "and ..." keeps both noun phrases whole
+        if cost < best_cost:
+            best_idx, best_cost = idx, cost
+    return ([" ".join(words[:best_idx]), " ".join(words[best_idx:])], "")
 
 
 def _extract_story_signals(topic_title: str, description: str, artwork: ArtworkRecord) -> dict[str, Any]:
@@ -234,6 +246,49 @@ def _extract_story_signals(topic_title: str, description: str, artwork: ArtworkR
         "viewer_hook": hook,
         "matched_keywords": matched_keys,
     }
+
+
+_FRAGMENTING_CROPS = frozenset({"multi_roi_4", "multi_slit_4", "ribbon_5", "vertical_strips_3"})
+# Crops that cut the work into four or more slivers or magnify one region: in Studio review
+# these most often lost the artwork's meaning (muddy macro smears, empty dark collage cells).
+_DETAIL_LOSS_CROPS = frozenset({"multi_roi_4", "multi_slit_4", "ribbon_5", "macro_zoom_2x", "macro_gaze_slit"})
+_MACRO_CROPS = frozenset({"macro_zoom_2x", "macro_gaze_slit"})
+_CENTERED_CROPS = frozenset({"focal_center", "portrait_focus", "square_focal", "focal_window"})
+_WHOLE_PLATE_CROPS = frozenset({"uncropped_plate", "balanced_plate", "vertical_plate", "landscape_plate"})
+
+
+def visual_density_fit(comp: CompositionSpec, profile: ArtworkVisualProfile) -> tuple[float, dict[str, float]]:
+    """Score how well a composition treats the artwork's density, negative space, and focus.
+
+    * Busy, high-contrast, saturated works need breathing room: favour generous negative
+      space and avoid slicing them into collages that turn into visual noise.
+    * Flat, low-contrast works have little detail to magnify: avoid macro crops, favour
+      whole-plate presentation.
+    * A focal point near the edge is easily cut by tight centred crops.
+    * A calm, clean quadrant can carry typography, so low-negative-space layouts are safe.
+    """
+    parts: dict[str, float] = {}
+    if comp.crop_mode in _DETAIL_LOSS_CROPS:
+        parts["detail_loss_risk"] = -0.2
+    busy = profile.contrast_std >= 0.2 and profile.saturation_mean >= 0.22
+    flat = profile.tonal_key == "low_contrast" or profile.contrast_std < 0.12
+    if busy:
+        parts["busy_room"] = 0.16 if comp.negative_space_ratio >= 0.5 else 0.0
+        if comp.crop_mode in _FRAGMENTING_CROPS:
+            parts["busy_fragmenting"] = -0.22
+    if flat:
+        if comp.crop_mode in _MACRO_CROPS:
+            parts["flat_macro"] = -0.2
+        elif comp.crop_mode in _DETAIL_LOSS_CROPS:
+            parts["flat_fragmenting"] = -0.15
+        if comp.crop_mode in _WHOLE_PLATE_CROPS:
+            parts["flat_whole_plate"] = 0.1
+    fx, fy = profile.focal_xy
+    if comp.crop_mode in _CENTERED_CROPS and (min(fx, 1 - fx) < 0.2 or min(fy, 1 - fy) < 0.15):
+        parts["edge_focus_tight_crop"] = -0.14
+    if comp.negative_space_ratio < 0.3 and profile.calm_quadrant_luma > 0 and not busy:
+        parts["calm_zone_for_type"] = 0.06
+    return round(sum(parts.values()), 3), parts
 
 
 def _deterministic_jitter(seed_text: str, candidate_id: str) -> float:
@@ -331,6 +386,11 @@ class CreativeDirector:
                 vis_pts += 0.24
             if comp.id == "lt_dual_knockout_bridge" and italic_conn:
                 vis_pts += 0.22
+            density_pts, density_parts = visual_density_fit(comp, visual_profile)
+            vis_pts += density_pts
+            reasons["density_fit"] = density_pts
+            if density_parts:
+                reasons["density_signals"] = density_parts  # type: ignore[assignment]
             score += vis_pts
             reasons["visual_fit"] = round(vis_pts, 3)
 
