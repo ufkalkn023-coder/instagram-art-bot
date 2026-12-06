@@ -319,6 +319,58 @@
       "preventive_control": "When judging bot health, read the scheduler status JSON (status, reason, last_successful_feed_at), not only run conclusions. After any merge to main, the operator must re-approve with enable-continuous (production R2 write: never run without explicit user approval).",
       "regression_test": "tests/test_feed_publication_stall.py",
       "occurrences": 1
+    },
+    {
+      "id": "EXP-BOT-023",
+      "title": "Audit broad except handlers: log silent Gemini copy and museum adapter fallbacks",
+      "recorded_at": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "component": "observability",
+      "file_paths": [
+        "src/carousel_copy.py",
+        "src/museum_pool.py",
+        "tests/test_carousel_copy.py",
+        "tests/test_museum_pool_observability.py"
+      ],
+      "task_type": "bugfix",
+      "category": "silent-failure",
+      "symptoms": [
+        "Gemini provider errors silently produce deterministic template copy",
+        "Museum adapter outages silently shrink the artwork pool",
+        "Corrupt pool_index.json silently resets the cache and refetches everything"
+      ],
+      "error_signature": "except Exception: pass / continue",
+      "root_cause": "Fallback paths used bare pass/continue with no logging, so degraded output was indistinguishable from healthy output.",
+      "failed_approaches": [],
+      "verified_solution": "AST scan of main.py, src/ and scripts/ for broad handlers without re-raise (107 found). Publication path (main.py, r2_media, publication_reconciliation) already logs, retains locks and maps errors to exit 1. Added logger.warning with error type only (never the message, which may carry credentials) to carousel_copy Gemini fallbacks and museum_pool adapter/verification/index failures; fallback behavior unchanged.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_carousel_copy.py tests/test_museum_pool_observability.py"
+      ],
+      "verification_method": "TDD with caplog (tests failed first), full suite and ruff.",
+      "test_results": "1559 passed, 13 skipped on refactor/artfolio-carousel-core after origin/main merge.",
+      "confidence": 1.0,
+      "last_verified": "2026-12-07",
+      "status": "VERIFIED",
+      "tags": [
+        "silent-failure",
+        "logging",
+        "gemini",
+        "museum-api",
+        "observability"
+      ],
+      "preconditions": [
+        "Run in /Users/ufuk/Developer/instagram-art-bot-push"
+      ],
+      "dependency_versions": {
+        "python": "3.10.21"
+      },
+      "source_refs": [
+        "src/carousel_copy.py",
+        "src/museum_pool.py"
+      ],
+      "preventive_control": "New fallback paths must log at warning level with type(error).__name__; never use bare except-pass on content or supply paths. When merging origin/main, check modify/delete conflicts against intentional module removals (05ca7f4 removed story/reels/insights).",
+      "regression_test": "tests/test_museum_pool_observability.py",
+      "occurrences": 1
     }
   ]
 }
