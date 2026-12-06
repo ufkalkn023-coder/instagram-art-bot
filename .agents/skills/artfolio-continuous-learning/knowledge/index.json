@@ -294,22 +294,19 @@
     {
       "id": "EXP-BOT-020",
       "shard": "instagram-art-bot-push",
-      "title": "Isolate tests from ambient credential env vars and handle gitleaks false positives on museum object numbers",
+      "title": "Isolate tests from ambient credential env vars",
       "project": "instagram-art-bot-push",
       "category": "test-isolation",
       "status": "VERIFIED",
       "tags": [
         "pytest",
         "env-isolation",
-        "gitleaks",
         "python-3.10",
         "uv"
       ],
       "file_paths": [
         "tests/conftest.py",
-        "tests/test_carousel_preflight.py",
-        "tests/test_cover_credit_preflight.py",
-        ".gitignore"
+        "tests/test_carousel_preflight.py"
       ],
       "last_verified": "2026-12-07",
       "superseded_by": null
