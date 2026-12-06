@@ -292,6 +292,29 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-020",
+      "shard": "instagram-art-bot-push",
+      "title": "Isolate tests from ambient credential env vars and handle gitleaks false positives on museum object numbers",
+      "project": "instagram-art-bot-push",
+      "category": "test-isolation",
+      "status": "VERIFIED",
+      "tags": [
+        "pytest",
+        "env-isolation",
+        "gitleaks",
+        "python-3.10",
+        "uv"
+      ],
+      "file_paths": [
+        "tests/conftest.py",
+        "tests/test_carousel_preflight.py",
+        "tests/test_cover_credit_preflight.py",
+        ".gitignore"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

@@ -167,6 +167,57 @@
       "preventive_control": "tests/test_studio_sqlite_archive.py verifies publish_ready filtering, 6-slide non-repeating cover, corrupt-image fallback replacement, insufficient-topic 422 error, local-pool fallback, and manual archive browser flow.",
       "regression_test": "tests/test_studio_sqlite_archive.py",
       "occurrences": 1
+    },
+    {
+      "id": "EXP-BOT-020",
+      "title": "Isolate tests from ambient credential env vars and handle gitleaks false positives on museum object numbers",
+      "recorded_at": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "component": "test-infrastructure",
+      "file_paths": [
+        "tests/conftest.py",
+        "tests/test_carousel_preflight.py",
+        "tests/test_cover_credit_preflight.py",
+        ".gitignore"
+      ],
+      "task_type": "bugfix",
+      "category": "test-isolation",
+      "symptoms": [
+        "3 tests in tests/test_carousel_preflight.py fail locally but not in CI",
+        "gitleaks pre-commit hook blocks commit with generic-api-key on a source_key like rijksmuseum_SK-A-3931"
+      ],
+      "error_signature": "AssertionError: assert {'gemini': 'enabled'} == {'gemini': 'disabled'}",
+      "root_cause": "Preflight tests setenv required variables but never removed GOOGLE_GEMINI_API_KEY exported in the developer shell, so production_config reported gemini enabled. Separately, gitleaks generic-api-key rule matches high-entropy museum object numbers.",
+      "failed_approaches": [],
+      "verified_solution": "Added an autouse fixture in tests/conftest.py that monkeypatch.delenv's Gemini, Instagram, Cloudflare R2, Smithsonian and Europeana credential variables; tests needing one set it explicitly. For gitleaks false positives, add an inline '# gitleaks:allow' comment on that exact line instead of using --no-verify.",
+      "working_commands": [
+        "uv venv --python 3.10 .venv && uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.lock",
+        ".venv/bin/python -m pytest -q"
+      ],
+      "verification_method": "Full pytest suite on Python 3.10.21 venv built from requirements-dev.lock with GOOGLE_GEMINI_API_KEY present in the shell.",
+      "test_results": "1536 passed, 13 skipped (previously 3 failed, 1533 passed on Python 3.13).",
+      "confidence": 1.0,
+      "last_verified": "2026-12-07",
+      "status": "VERIFIED",
+      "tags": [
+        "pytest",
+        "env-isolation",
+        "gitleaks",
+        "python-3.10",
+        "uv"
+      ],
+      "preconditions": [
+        "Run in /Users/ufuk/Developer/instagram-art-bot-push"
+      ],
+      "dependency_versions": {
+        "python": "3.10.21"
+      },
+      "source_refs": [
+        "tests/conftest.py"
+      ],
+      "preventive_control": "When adding a new credential env var to production_config, also add it to _AMBIENT_CREDENTIAL_VARIABLES in tests/conftest.py. pip is absent in uv venvs; use 'uv pip install --python .venv/bin/python'.",
+      "regression_test": "tests/test_carousel_preflight.py",
+      "occurrences": 1
     }
   ]
 }
