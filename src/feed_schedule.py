@@ -55,6 +55,43 @@ def stamp(value: datetime) -> str:
     return utc(value).isoformat().replace("+00:00", "Z")
 
 
+PUBLICATION_STALL_ALERT = timedelta(hours=24)
+PUBLICATION_CLOCK_SKEW = timedelta(minutes=5)
+
+
+def publication_stall(
+    status: dict[str, Any], *, now: datetime, max_quiet: timedelta = PUBLICATION_STALL_ALERT
+) -> str | None:
+    """Return an alert when no Feed publication succeeded within ``max_quiet``.
+
+    Read-only and independent of readiness: a scheduler that skips safely (for
+    example on APPROVED_SHA_MISMATCH) still reports success, so silence itself is
+    the signal. Missing or malformed evidence fails closed.
+    """
+    context = f"status={status.get('status')}, reason={status.get('reason')}"
+    raw = status.get("last_successful_feed_at")
+    try:
+        if not isinstance(raw, str) or not raw:
+            raise ValueError
+        last = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if last.tzinfo is None:
+            raise ValueError
+    except ValueError:
+        return f"FEED_PUBLICATION_STALLED: last_successful_feed_at unavailable ({context})"
+    last = last.astimezone(timezone.utc)
+    if last > utc(now) + PUBLICATION_CLOCK_SKEW:
+        # A future success time is untrusted evidence; never let it read as healthy.
+        return f"FEED_PUBLICATION_STALLED: last_successful_feed_at {raw} is in the future ({context})"
+    quiet = max(timedelta(0), utc(now) - last)
+    if quiet <= max_quiet:
+        return None
+    hours = int(quiet.total_seconds() // 3600)
+    return (
+        f"FEED_PUBLICATION_STALLED: no confirmed Feed publication for {hours}h "
+        f"since {raw} ({context})"
+    )
+
+
 def latest_success(
     state: PublicationSafetyState, ledger: PublicationReceipts
 ) -> tuple[datetime, str]:
