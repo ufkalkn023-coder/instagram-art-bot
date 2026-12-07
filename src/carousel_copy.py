@@ -419,12 +419,18 @@ def _sanitize_headline_words(theme_title: str) -> str:
     the last resort and is rejected by the editorial gate.
     """
     cleaned = re.sub(r"\s*[\u2014\u2013]\s*", ": ", theme_title)
+    parenthetical = re.search(r"\(([^)]*)\)", cleaned)
     cleaned = " ".join(re.sub(r"\([^)]*\)", " ", cleaned).split()).strip(" :,;")
+    # Legacy cover templates need at least 4 printed words; a dated period title
+    # keeps its dates rather than gaining filler ("Early Netherlandish Detail, 1420-1500").
+    if parenthetical and len(cleaned.split()) < 4:
+        cleaned = f"{cleaned}, {parenthetical.group(1).strip()}"
     tokens = _word_tokens(cleaned)
     # A title that already fits the printed-cover limits is never shortened: cutting it
     # only to hit a word count drops its subject or breaks its grammar.
     if (
         MIN_COVER_HEADLINE_WORDS <= len(tokens) <= _HARD_HEADLINE_MAX_WORDS
+        and len(cleaned.split()) <= _HARD_HEADLINE_MAX_WORDS
         and len(cleaned) <= _HARD_HEADLINE_MAX_CHARS
         and tokens[-1].casefold() not in _HEADLINE_DANGLING_END
     ):
@@ -497,8 +503,9 @@ _HEADLINE_DANGLING_END = _HEADLINE_PHRASE_BREAKS | {"the", "a", "an", "how", "wh
 
 # Artfolio cover renderers accept 4 to 8 headline words, so a shortened title keeps >= 4.
 _SHORTENED_HEADLINE_MIN_WORDS = max(MIN_COVER_HEADLINE_WORDS, 4)
-# Editorial gate limits for a printed cover headline.
-_HARD_HEADLINE_MAX_WORDS = 10
+# Hard limits for a printed cover headline: legacy Artfolio cover templates reject
+# more than 8 words, and the editorial gate rejects more than 72 characters.
+_HARD_HEADLINE_MAX_WORDS = 8
 _HARD_HEADLINE_MAX_CHARS = 72
 
 
@@ -528,7 +535,7 @@ def _shorten_headline_at_phrase_boundary(title: str) -> str:
         return _join_pieces(pieces)
     if ":" in text:
         tail = text.partition(":")[2].split()
-        if _pieces_fit(tail):
+        if _pieces_fit(tail, max_words=_HARD_HEADLINE_MAX_WORDS) and len(_join_pieces(tail)) <= _HARD_HEADLINE_MAX_CHARS:
             return _join_pieces(tail)
     cut = _cut_at_boundary(pieces, MAX_COVER_HEADLINE_WORDS)
     if cut and _pieces_fit(cut):

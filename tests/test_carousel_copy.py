@@ -573,7 +573,7 @@ def test_gemini_curatorial_caption_failure_falls_back_but_leaves_a_warning(
 @pytest.mark.parametrize(
     ("title", "expected"),
     [
-        # Titles that fit the printed-cover limits (10 words, 72 chars) are kept whole,
+        # Titles that fit the printed-cover limits (8 words, 72 chars) are kept whole,
         # punctuation included: shortening them only to hit a word count lost the subject
         # ("Doorways Light and Quiet Shock" dropped "The Annunciation").
         ("How Claude Monet Painted Moving Water and Light", "How Claude Monet Painted Moving Water and Light"),
@@ -582,6 +582,7 @@ def test_gemini_curatorial_caption_failure_falls_back_but_leaves_a_warning(
         ("The Annunciation: Doorways, Light, and Quiet Shock", "The Annunciation: Doorways, Light, and Quiet Shock"),
         ("Mary Magdalene: Contemplation by Candlelight", "Mary Magdalene: Contemplation by Candlelight"),
         ("How Different Cultures Painted the Same Subject: Flowers", "How Different Cultures Painted the Same Subject: Flowers"),
+        ("Early Netherlandish Detail (1420-1500)", "Early Netherlandish Detail, 1420-1500"),
         ("Skulls, Blooms, and the Brevity of Life", "Skulls, Blooms, and the Brevity of Life"),
         # Genuinely long titles: keep "Subject: short subtitle", else cut at a phrase boundary.
         (
@@ -590,7 +591,7 @@ def test_gemini_curatorial_caption_failure_falls_back_but_leaves_a_warning(
         ),
         (
             "Why 17th-Century Painters Used a Single Candle to Stage Solitude and Quiet Night",
-            "Why 17th-Century Painters Used a Single Candle to Stage Solitude",
+            "Why 17th-Century Painters Used a Single Candle",
         ),
     ],
 )
