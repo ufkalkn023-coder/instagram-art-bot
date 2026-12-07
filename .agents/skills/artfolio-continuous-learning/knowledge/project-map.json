@@ -1,8 +1,37 @@
 {
-  "schema_version": "1.0",
-  "updated_at": "2026-11-25",
+  "schema_version": "1.1",
+  "updated_at": "2026-12-07",
+  "verification_note": "Every field below was checked against the local disk, git, or GitHub repo listing on 2026-12-07. Re-verify branches before acting; they move daily.",
+  "current_status": {
+    "purpose": "Artfolio (@artfolio.db): museum-sourced art-history Instagram carousels. Feed publishing is paused on purpose (posts archived); quality work happens locally.",
+    "active_branch": "refactor/artfolio-carousel-core (local, unpushed; never push or merge without approval)",
+    "architecture": "scripts/run_production.py (AutonomousProducer: pool topic ranking, per-slot ledger data/production/runs) -> scripts/studio.py generator -> curatorial_selector -> editorial_research_context -> carousel_copy + cover_headline_editor -> Cover Lab covers -> data/studio packages (draft, review_required)",
+    "databases": "data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3 (51,206 works, artwork_facts 31,788 sourced facts); Cover Lab home .worktrees/cover-lab-v1 (design_library.sqlite3, second_brain_state.json) unless ARTFOLIO_COVER_LAB_HOME is set",
+    "completed_phases": "1 agent memory, 2-4 curation and Studio, 5 enrichment, 6/6.1 design library (83 compositions), 7 (approved 2026-12-07) research context + feedback origin/retract + alternative-cover exploration; 8 (approved 2026-12-07) autonomous slot production + Studio feedback routing; 9 (approved 2026-12-07) image cache policy, model call guard, memory and browser release; 10 (2026-12-07, awaiting owner review) final audit: run model budget, known-bug sweep, real 6-carousel Gemini test, 56-slot simulation, backup + restore rehearsal, docs/ARTFOLIO_1_0_GUIDE.md",
+    "known_problems": [
+      "Release: auto_generate_carousel.yml exists only on this branch (not on origin/main); merging would activate it 4x daily and would delete instagram_insights.yml, instagram_reels.yml and feed_weekly_report.yml that main still has. Decide per workflow before any merge.",
+      "Feed publishing paused on purpose (SHA mismatch, approved SHA 79d04a3); scheduler runs green without publishing.",
+      "Topic fit, not metadata, is the main accuracy risk: independent review of 36 works found 35/36 metadata correct, but 8 off-topic (6 in the blocked Russian topic). Template (no-model) captions over-promise and must be gated like editorial_blocked.",
+      "Model calls happen before deterministic layout/preflight checks (a failure afterwards wastes paid calls); Studio 'Gemini metni kullan' runs outside the model guard (no ledger, no cap); model circuit breaker is per process (image host circuit persists).",
+      "Monthly model cap default 5 USD (code only): 4/day needs about 4.3 USD/month, 6/day about 6.5 USD/month, so 6/day hits the cap.",
+      "9 topics anchor only on title-head words; topic-pool TR titles lack diacritics; title_content_alignment blocks template headlines that end at a colon; AIC source typos (Brige, woodblcok) pass through."
+    ],
+    "verified_decisions": [
+      "Studio approval is not a cover like; reject writes a Second Brain dislike only for reason cover_design; editorial_memory.json gets one entry per approved package",
+      "Second Brain derived rules carry provenance; retraction removes only rules that feedback alone created",
+      "Autonomous runs never approve/queue/publish; slot ledger makes reruns no-ops, max 3 topic attempts, 14-day failed-topic cooldown",
+      "Viewer prose may quote only CC0 museum sources (QUOTABLE_PROSE_SOURCES); V&A/Mia prose stays internal evidence",
+      "Only origin=user feedback shapes Second Brain weights; auto_qa/test/system_inference are audit-only; retract resets",
+      "Exploration bonus only on alternative covers opt-2+, capped by ARTFOLIO_COVER_EXPLORATION (0 disables), never beats a better fit",
+      "Review renders use a scratch ARTFOLIO_COVER_LAB_HOME so the real Second Brain is untouched",
+      "Details: cl_cli.py preflight --task <topic> (VERIFIED records)"
+    ],
+    "user_preferences": "Turkish to the user, English viewer copy, zero em-dashes, no AFM audio, no new paid APIs, no fabricated QA scores; run cl_cli.py preflight before meaningful work",
+    "security": "Never read or commit .env/tokens; no git push, deploy, publishing or paid API calls without explicit approval",
+    "next_task": "Phase 10 report delivered 2026-12-07; wait for the owner's decision. No push, merge, scheduler activation or publishing without explicit approval. The approved 12-call / 0.25 USD paid budget is used up (0.216 USD)."
+  },
   "hardware_profile": {
-    "device": "Apple MacBook Air M2",
+    "device": "Apple MacBook Air M2 (Mac14,2)",
     "memory": "16 GB Unified Memory",
     "cooling": "passive cooling / fanless",
     "operational_constraints": [
@@ -16,61 +45,119 @@
     "artfolio_continuous_learning_role": "Fast, indexed Artfolio engineering memory, verified fixes, architectural lessons, and regression prevention.",
     "boundary_rule": "Never duplicate raw codebase bug logs into UfukOS and never store personal/strategic non-Artfolio notes in artfolio-continuous-learning."
   },
+  "agent_entrypoints": {
+    "shared_rules": "/Users/ufuk/Developer/instagram-art-bot-push/AGENTS.md",
+    "claude_code": "/Users/ufuk/Developer/instagram-art-bot-push/CLAUDE.md imports AGENTS.md; Claude auto-memory lives in ~/.claude/projects/-Users-ufuk-Developer-instagram-art-bot-push/memory/",
+    "skills_source_of_truth": "/Users/ufuk/Developer/instagram-art-bot-push/.agents/skills/",
+    "skill_symlinks": [
+      "~/.codex/skills/artfolio-continuous-learning",
+      "~/.gemini/config/skills/artfolio-continuous-learning"
+    ],
+    "session_start_hook": ".agents/hooks.json (Antigravity/Codex format) and .claude/settings.json (Claude Code, project scope, runs session_start_hook.py --claude; wired 2026-12-07)."
+  },
+  "live_vs_local": {
+    "live_branch": "origin/main at e76ab6d (2026-11-28). GitHub Actions workflows run from this branch only.",
+    "local_branch": "refactor/artfolio-carousel-core is 45 commits ahead of origin/main, 0 behind, unpushed.",
+    "instagram_status": "Instagram posts were archived on purpose by the owner during development. Scheduled Feed runs skip with APPROVED_SHA_MISMATCH (approval pinned to 79d04a3). Do not re-enable publishing without explicit owner approval after quality sign-off.",
+    "pinterest_status": "Pinterest Standard API access was approved for the owner. Account authorization and code integration are separate tracks; verify each independently.",
+    "python_runtime": "Local .venv and all CI workflows use Python 3.10 (3.10.21 locally). System python3 is 3.13.5 and is only used for the continuous-learning CLI."
+  },
   "repositories": [
     {
       "id": "instagram-art-bot-push",
       "path": "/Users/ufuk/Developer/instagram-art-bot-push",
       "git_role": "primary repo",
+      "remote": "github.com/ufkalkn023-coder/instagram-art-bot",
       "default_branch": "main",
-      "active_branch": "codex/insights-measurement-reliability",
-      "purpose": "Primary Artfolio Python automation, Feed/Carousel publishing, museum ingestion, Insights collection, and centralized .agents/skills/ source of truth.",
-      "runtime": "Python 3.13.5",
-      "test_command": "pytest",
-      "safe_edit_policy": "Primary Antigravity workspace for Python bot, publishing workflows, and centralized skills. Never wire unapproved experimental Reels formats to live schedules."
+      "active_branch": "refactor/artfolio-carousel-core",
+      "purpose": "Primary Artfolio Python automation: carousel generation, Carousel Studio (src/studio, renders covers with Cover Lab via src/studio/cover_lab_adapter.py, legacy Pillow cover as fallback), Cover Lab (src/cover_lab) and Design Library harvest (src/design_harvest) merged 2026-12-07, museum adapters (src/museums: aic, cleveland, europeana, met, mia, rijksmuseum, smithsonian, smk, vam, wellcome), history (src/history), Feed publishing, and centralized .agents/skills/.",
+      "local_libraries": [
+        "data/pool (pool_index.json + images, gitignored)",
+        "data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3 (51,206 normalized artworks, gitignored)",
+        "data/studio (Studio archive, gitignored)",
+        "Cover Lab runtime home (design_library.sqlite3, assets/design_library, second_brain_state.json; gitignored) resolved by ARTFOLIO_COVER_LAB_HOME, else this checkout, else .worktrees/cover-lab-v1 (current home)"
+      ],
+      "design_systems": [
+        "src/carousel_design.py (Visual Design V2 cover families and palettes, legacy/fallback cover renderer)",
+        "data/cover_lab/design_system_v1.json (Cover Lab: 9 families, 36 compositions, palettes, OFL typography pairings)"
+      ],
+      "runtime": "Python 3.10 (.venv)",
+      "test_command": ".venv/bin/python -m pytest",
+      "safe_edit_policy": "Primary workspace for Python bot, publishing workflows, and centralized skills. Never wire unapproved experimental formats to live schedules.",
+      "runtime_notes": "Cover Lab rendering needs Playwright+Chromium, scipy, numpy; not in requirements.lock yet. Without them scripts/studio.py falls back to legacy covers and tests/cover_lab skips those modules."
     },
     {
-      "id": "artfolio-reels",
-      "path": "/Users/ufuk/Developer/artfolio-reels",
-      "git_role": "primary Remotion repo",
+      "id": "instagram-art-bot-cover-lab",
+      "path": "/Users/ufuk/Developer/instagram-art-bot-push/.worktrees/cover-lab-v1",
+      "git_role": "git worktree of instagram-art-bot-push",
       "default_branch": "main",
-      "active_branch": "main",
-      "purpose": "Mainline Remotion V1/V2 Reels repository.",
-      "runtime": "Node v24.11.1 / npm",
-      "test_command": "npm run typecheck",
-      "safe_edit_policy": "Stable mainline Remotion checkout. Do not develop V3/V4 documentary features here; use artfolio-reels-v3 worktree."
+      "active_branch": "feat/cover-lab-v1",
+      "purpose": "Cover Lab worktree. Code committed (763d470) and merged into refactor/artfolio-carousel-core (b167037). Still the physical home of the untracked Design Library (data/design_library/design_library.sqlite3, assets/design_library) and Second Brain state used by the main checkout.",
+      "design_systems": [
+        "data/cover_lab/design_system_v1.json",
+        "data/design_library/design_library.sqlite3 (untracked runtime data)"
+      ],
+      "runtime": "Python 3.10",
+      "test_command": ".venv/bin/python -m pytest tests/cover_lab",
+      "safe_edit_policy": "Do not delete or move this worktree: it holds the only copy of the Design Library runtime data (see ARTFOLIO_COVER_LAB_HOME). Code changes now belong on refactor/artfolio-carousel-core."
     },
     {
       "id": "artfolio-reels-v3",
       "path": "/Users/ufuk/Developer/artfolio-reels-v3",
-      "git_role": "git worktree of artfolio-reels",
-      "default_branch": "main",
-      "active_branch": "feat/artfolio-reels-v3",
-      "purpose": "Primary V3/V4 documentary and Remotion studio development directory.",
-      "runtime": "Node v24.11.1 / npm (Remotion 4.0.515)",
+      "git_role": "orphaned worktree: its .git file points to /Users/ufuk/Developer/artfolio-reels/.git/worktrees/artfolio-reels-v3, which no longer exists, so local git history is unavailable",
+      "remote": "github.com/ufkalkn023-coder/artfolio-reels (last push 2026-09-13, predates V3 work)",
+      "purpose": "V3/V4 documentary and Remotion studio working files.",
+      "design_systems": [
+        "src/v3/design-tokens.json",
+        "src/v3/tokens.ts"
+      ],
+      "runtime": "Node (local v26.14.0) / npm, Remotion 4.0.515 pinned",
       "test_command": "npm run typecheck && npm run lint && npm run v3:test",
-      "safe_edit_policy": "Active V3/V4 documentary studio. Coordinate concurrent edits on shared src/v3/ or src/doc/ files; keep exact Remotion 4.0.515 pinning."
+      "safe_edit_policy": "No git safety net. Do not edit until git history is re-established. public/reel-assets is a broken symlink into the missing artfolio-reels repo."
+    },
+    {
+      "id": "pinterest-artfolio-bot",
+      "path": "/Users/ufuk/Developer/pinterest-artfolio-bot",
+      "git_role": "independent repo",
+      "remote": "github.com/ufkalkn023-coder/pinterest-artfolio-bot",
+      "default_branch": "main",
+      "active_branch": "main",
+      "purpose": "Pinterest publishing bot (src/pinterest_art_bot) with SQLite state in data/state.db.",
+      "runtime": "Python",
+      "test_command": "pytest",
+      "safe_edit_policy": "8 local commits ahead of origin plus uncommitted changes as of 2026-12-07."
+    },
+    {
+      "id": "artfolio-hyperframes",
+      "path": "/Users/ufuk/Developer/artfolio-hyperframes",
+      "git_role": "independent repo, no remote, single commit",
+      "purpose": "HyperFrames video projects, exports, and deliveries.",
+      "safe_edit_policy": "No remote backup. Large render folders (projects, exports, deliveries) are not under version control."
+    }
+  ],
+  "missing_or_retired": [
+    {
+      "id": "artfolio-reels",
+      "last_known_path": "/Users/ufuk/Developer/artfolio-reels",
+      "status": "Directory missing locally as of 2026-12-07. GitHub copy exists (last push 2026-09-13)."
     },
     {
       "id": "instagram-art-bot-v3",
-      "path": "/Users/ufuk/Developer/instagram-art-bot-v3",
-      "git_role": "git worktree of instagram-art-bot-push",
-      "default_branch": "main",
-      "active_branch": "feat/artfolio-v3-studio",
-      "purpose": "V3 Studio integration worktree for Art Bot handoffs and studio tooling.",
-      "runtime": "Python 3.13.5",
-      "test_command": "pytest",
-      "safe_edit_policy": "Isolated feature worktree. Do not edit .agents/skills/ independently if symlinked; keep V3 handoff experiments isolated from live automation."
+      "last_known_path": "/Users/ufuk/Developer/instagram-art-bot-v3",
+      "status": "Worktree removed. Branch feat/artfolio-v3-studio still exists in instagram-art-bot-push."
     },
     {
       "id": "instagram-art-bot-astra-pilot",
-      "path": "/Users/ufuk/Developer/instagram-art-bot-astra-pilot",
-      "git_role": "git worktree of instagram-art-bot-push",
-      "default_branch": "main",
-      "active_branch": "feat/artfolio-astra-pilot",
-      "purpose": "Astra pilot worktree for experimental editorial/visual pilots.",
-      "runtime": "Python 3.13.5",
-      "test_command": "pytest",
-      "safe_edit_policy": "Experimental pilot worktree. Changes must be reviewed before merging to main or enabling in production workflows."
+      "last_known_path": "/Users/ufuk/Developer/instagram-art-bot-astra-pilot",
+      "status": "Worktree removed. Branch feat/artfolio-astra-pilot still exists (merged to main via PR #30); astra modules were deleted on refactor/artfolio-carousel-core."
     }
+  ],
+  "non_git_folders": [
+    "/Users/ufuk/Developer/Artfolio-HQ (not a git repo)"
+  ],
+  "local_backups": [
+    "/Users/ufuk/Backups/artfolio/phase1-20261207 (see MANIFEST.md inside)",
+    "/Users/ufuk/Developer/backups/instagram-art-bot-2026-12-06 (pre-commit snapshot at ce84935)",
+    "git refs backup/carousel-core-pre-cover-lab-2026-12-07 (8bc0c10) and backup/cover-lab-v1-pre-integration-2026-12-07 (763d470)"
   ]
 }

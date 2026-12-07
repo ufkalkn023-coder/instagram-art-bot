@@ -12,7 +12,10 @@ Applies to both **Antigravity** and **Codex** sessions operating in this reposit
 
 - **`/Users/ufuk/Developer/instagram-art-bot-push`** (`main` / Art Bot): Feed/Carousel pipeline, museum data, `src/`, tests, and centralized `.agents/skills/`.
 - **`/Users/ufuk/Developer/artfolio-reels-v3`** (Remotion V3/V4 Documentary Studio): Video compositions, Remotion renders, and `v3` QA/tests.
+- **`.worktrees/cover-lab-v1`** (`feat/cover-lab-v1`): Cover Lab, Cover Design System V1, and design library. Its runtime data (`design_library.sqlite3`, `second_brain_state.json`, assets) is not in git; back it up with the knowledge DB.
 - Always verify `$PWD` and `git branch` before editing files. Never apply V3/V4 Remotion changes inside `instagram-art-bot-push` or Art Bot pipeline changes inside `artfolio-reels-v3`.
+- **Warning (verified 2026-12-07):** `artfolio-reels-v3` is an orphaned worktree. Its parent repo `/Users/ufuk/Developer/artfolio-reels` is missing, so git commands there fail. Do not edit it until git history is re-established.
+- Python runtime is **3.10** (`.venv` and CI). Full, verified topology lives in `.agents/skills/artfolio-continuous-learning/knowledge/project-map.json`; operating steps live in `docs/ARTFOLIO_1_0_GUIDE.md`.
 
 ## 3. Mandatory Continuous Learning Gate
 

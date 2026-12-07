@@ -5,7 +5,7 @@ This document defines the canonical schemas, status lifecycle, deduplication rul
 ## 1. Directory Layout
 
 - `knowledge/preferences.json` — User rules and creative/operational constraints (`PREF-001`..`PREF-NNN`).
-- `knowledge/project-map.json` — 5-repository/worktree topology, hardware profile (`Apple MacBook Air M2`, `16 GB Unified Memory`, `passive cooling / fanless`), and `UfukOS` boundary.
+- `knowledge/project-map.json` — verified repository/worktree topology (active, missing/retired, live vs local), hardware profile (`Apple MacBook Air M2`, `16 GB Unified Memory`, `passive cooling / fanless`), and `UfukOS` boundary.
 - `knowledge/experiences/remotion-and-rendering.json` — Remotion, FFmpeg, typography, QA, and M2 performance experiences (`EXP-REM-*`).
 - `knowledge/experiences/artbot-and-publishing.json` — Python Art Bot, Gemini editorial, Feed/Carousel scheduling, Insights, and safety experiences (`EXP-BOT-*`).
 - `knowledge/experiences/workflow-and-agents.json` — Multi-repo topology, dependency pinning, agent context/checkpointing, and skill-sync experiences (`EXP-AGT-*`).
