@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from src.cover_lab.second_brain import CoverLabSecondBrain
+from src.cover_lab.design_system import CoverDesignSystem
 from src.cover_lab.studio_mount import attach_cover_lab_routes
 from src.cover_lab.studio_server import create_cover_lab_server
 from src.cover_lab.studio_service import CoverLabService
@@ -107,9 +108,9 @@ def test_cover_lab_server_end_to_end_generate_preview_feedback_and_security(tmp_
 
         # 6. Status & catalog
         status = _get_json(f"{base}/api/cover-lab/status")
-        assert status["design_system"]["families_count"] == 9
+        assert status["design_system"]["families_count"] == len(CoverDesignSystem.load().families)
         catalog = _get_json(f"{base}/api/cover-lab/catalog")
-        assert len(catalog["families"]) == 9
+        assert len(catalog["families"]) == len(CoverDesignSystem.load().families)
 
         # 7. Generate cover via authenticated API
         gen = _post_json(
@@ -186,7 +187,7 @@ def test_zero_conflict_studio_mount_preserves_existing_routes(tmp_path: Path) ->
         assert isinstance(st, dict)
         # Isolated Cover Lab route mounted cleanly alongside
         cl_st = _get_json(f"{base}/api/cover-lab/status")
-        assert cl_st["design_system"]["compositions_count"] == 36
+        assert cl_st["design_system"]["compositions_count"] == len(CoverDesignSystem.load().compositions)
         # Mounted POST still enforces CSRF token
         with pytest.raises(urllib.error.HTTPError) as exc_csrf:
             _post_json(f"{base}/api/cover-lab/feedback", {"cover_id": "x"}, token="")

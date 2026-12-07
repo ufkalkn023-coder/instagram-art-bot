@@ -79,9 +79,10 @@ class FakeDesigner:
         return {"families": [{"id": f} for f in self.FAMILIES]}
 
     def render(self, *, cover_artwork, headline, topic, inner_artworks, output_jpg, selection=None,
-               variation_index=0, exclude_families=None, record_history=True):
+               variation_index=0, exclude_families=None, record_history=True, harmony_hex=None):
         self.calls.append(
-            {"selection": dict(selection or {}), "headline": headline, "record_history": record_history}
+            {"selection": dict(selection or {}), "headline": headline, "record_history": record_history,
+             "harmony_hex": harmony_hex}
         )
         if self.fail:
             raise RuntimeError("chromium unavailable")
@@ -168,6 +169,16 @@ def test_draft_uses_cover_lab_cover_and_records_design(tmp_path: Path) -> None:
     assert pkg["preflight"]["passed"] is True
     assert "review_cover" not in pkg  # legacy alternative is replaced by Cover Lab options
     assert service.get_status()["cover_design"]["configured"] is True
+
+
+def test_draft_passes_inner_slide_background_as_cover_harmony_hint(tmp_path: Path) -> None:
+    from src.carousel_design import PALETTES_V2
+
+    designer = FakeDesigner()
+    service = _service(tmp_path, designer)
+    (pkg,) = service.generate_drafts()
+    r, g, b = PALETTES_V2[pkg["palette"]].background
+    assert designer.calls[0]["harmony_hex"] == f"#{r:02X}{g:02X}{b:02X}"
 
 
 def test_cover_lab_failure_keeps_legacy_cover_as_fallback(tmp_path: Path) -> None:

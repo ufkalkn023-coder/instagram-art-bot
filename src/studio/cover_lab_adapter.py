@@ -130,6 +130,7 @@ class StudioCoverDesigner:
         variation_index: int = 0,
         exclude_families: set[str] | None = None,
         record_history: bool = True,
+        harmony_hex: str | None = None,
     ) -> dict[str, Any]:
         """Render one Cover Lab cover to ``output_jpg`` and return its ``cover_design`` record."""
         started = time.perf_counter()
@@ -161,6 +162,7 @@ class StudioCoverDesigner:
                 record_history=record_history,
                 history_source="carousel_studio",
                 exclude_artwork_from_history=True,
+                harmony_hex=harmony_hex,
             )
             output_jpg.parent.mkdir(parents=True, exist_ok=True)
             with Image.open(png_path) as rendered:
@@ -201,6 +203,7 @@ class StudioCoverDesigner:
         target_dir: Path,
         count: int = 4,
         current_family: str | None = None,
+        harmony_hex: str | None = None,
     ) -> list[dict[str, Any]]:
         """Render up to ``count`` alternative covers, each from a different design family.
 
@@ -225,6 +228,7 @@ class StudioCoverDesigner:
                     variation_index=idx + 1,
                     exclude_families=set(shown),
                     record_history=False,
+                    harmony_hex=harmony_hex,
                 )
             except Exception as error:  # keep other options usable
                 logger.warning("cover_lab_option_failed index=%s error_type=%s", idx, type(error).__name__)

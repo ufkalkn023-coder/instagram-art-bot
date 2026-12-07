@@ -57,3 +57,31 @@ def test_real_render_across_five_distinct_families_passes_technical_qa(tmp_path:
             assert result.qa_report.aesthetic_review["human_review_status"] == "pending"
             assert result.qa_report.aesthetic_review["fabricated_score_policy"] == "strictly_prohibited"
             assert result.render_ms < 15_000
+
+
+def test_two_render_engines_in_one_thread_both_render(tmp_path: Path) -> None:
+    """Studio packages each build their own Cover Lab service; a second engine opened in the
+    same thread must not crash with Playwright's "Sync API inside the asyncio loop" error."""
+    ds = CoverDesignSystem.load()
+    art = ArtworkLibraryBridge().search(query="", local_only=True, limit=1)[0]
+    trimmed, prof = analyze_artwork(art.local_path)
+    brief = CreativeDirector(ds).direct(
+        topic_title="Quiet Rooms", artwork=art, visual_profile=prof, forced_composition_id="bs_table_cover"
+    )
+    first = CoverRenderEngine(ds)
+    second = CoverRenderEngine(ds)
+    try:
+        r1 = first.render(brief=brief, artwork=art, output_png=tmp_path / "a.png", visual_profile=prof, trimmed_image=trimmed)
+        r2 = second.render(brief=brief, artwork=art, output_png=tmp_path / "b.png", visual_profile=prof, trimmed_image=trimmed)
+        assert r1.qa_report.technical_passed and r2.qa_report.technical_passed
+        first.close()
+        # The surviving engine keeps working after the other one released the shared browser.
+        r3 = second.render(brief=brief, artwork=art, output_png=tmp_path / "c.png", visual_profile=prof, trimmed_image=trimmed)
+        assert r3.qa_report.technical_passed
+    finally:
+        first.close()
+        second.close()
+    # A fresh engine after both were closed starts a new browser.
+    with CoverRenderEngine(ds) as third:
+        r4 = third.render(brief=brief, artwork=art, output_png=tmp_path / "d.png", visual_profile=prof, trimmed_image=trimmed)
+        assert r4.qa_report.technical_passed

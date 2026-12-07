@@ -291,6 +291,43 @@ def visual_density_fit(comp: CompositionSpec, profile: ArtworkVisualProfile) -> 
     return round(sum(parts.values()), 3), parts
 
 
+def suitability_fit(comp: CompositionSpec, profile: ArtworkVisualProfile, headline: str) -> tuple[float, dict[str, float]]:
+    """Score a composition's declared ``suitability`` rules against this artwork and headline.
+
+    Rules live in the design-system JSON per composition, so each family states where it works
+    and where it fails (e.g. a colour field needs a saturated palette, a horizon strip needs a
+    landscape). Missing rules score zero, so V1 compositions are unaffected.
+    """
+    rules = comp.suitability or {}
+    parts: dict[str, float] = {}
+    orient = rules.get("prefer_orientation")
+    if orient:
+        parts["orientation"] = 0.18 if profile.orientation in orient else -0.32
+    if profile.orientation in (rules.get("avoid_orientation") or []):
+        parts["orientation_avoided"] = -0.8
+    ar = float(getattr(profile, "aspect_ratio", 1.0) or 1.0)
+    if rules.get("min_aspect") is not None and ar < float(rules["min_aspect"]):
+        parts["too_tall_for_crop"] = -0.7
+    if rules.get("max_aspect") is not None and ar > float(rules["max_aspect"]):
+        parts["too_wide_for_crop"] = -0.7
+    min_sat = rules.get("min_saturation")
+    if min_sat is not None and profile.saturation_mean < float(min_sat):
+        parts["low_saturation"] = -0.5
+    if profile.tonal_key in (rules.get("avoid_tonal_keys") or []):
+        parts["tonal_key_avoided"] = -0.4
+    if profile.tonal_key in (rules.get("prefer_tonal_keys") or []):
+        parts["tonal_key_preferred"] = 0.15
+    max_chars = rules.get("max_headline_chars")
+    if max_chars is not None and len(headline) > int(max_chars):
+        parts["headline_too_long"] = -0.45
+    min_zoom = rules.get("min_safe_zoom")
+    if min_zoom is not None and profile.max_safe_zoom < float(min_zoom):
+        parts["resolution_too_low"] = -0.6
+    if rules.get("avoid_busy") and profile.contrast_std >= 0.2 and profile.saturation_mean >= 0.22:
+        parts["busy_artwork"] = -0.3
+    return round(sum(parts.values()), 3), parts
+
+
 def _deterministic_jitter(seed_text: str, candidate_id: str) -> float:
     h = hashlib.sha256(f"{seed_text}::{candidate_id}".encode("utf-8")).digest()
     return (int.from_bytes(h[:4], "big") / 0xFFFFFFFF) * 0.14
@@ -323,6 +360,7 @@ class CreativeDirector:
         exclude_families: set[str] | None = None,
         exclude_compositions: set[str] | None = None,
         exclude_palettes: set[str] | None = None,
+        harmony_hex: str | None = None,
     ) -> CreativeBrief:
         prefs = preference_profile or PreferenceProfile()
         history = recent_covers or []
@@ -388,6 +426,10 @@ class CreativeDirector:
                 vis_pts += 0.22
             density_pts, density_parts = visual_density_fit(comp, visual_profile)
             vis_pts += density_pts
+            suit_pts, suit_parts = suitability_fit(comp, visual_profile, headline)
+            vis_pts += suit_pts
+            if suit_parts:
+                reasons["suitability_signals"] = suit_parts  # type: ignore[assignment]
             reasons["density_fit"] = density_pts
             if density_parts:
                 reasons["density_signals"] = density_parts  # type: ignore[assignment]
@@ -446,6 +488,7 @@ class CreativeDirector:
                 history=history,
                 seed_key=seed_key,
                 exclude_palettes=exclude_palettes or set(),
+                harmony_hex=harmony_hex,
             )
 
         # 3. Choose SIL OFL typography pairing
@@ -552,6 +595,7 @@ class CreativeDirector:
         history: list[dict[str, Any]],
         seed_key: str,
         exclude_palettes: set[str],
+        harmony_hex: str | None = None,
     ) -> PaletteSpec:
         recent_pals = [str(c.get("palette_id") or "") for c in history[-5:]]
         last_pal = self.ds.palettes.get(recent_pals[-1]) if recent_pals else None
@@ -560,8 +604,11 @@ class CreativeDirector:
         best_score = -999.0
         best_pal = self.ds.palettes[comp.default_palette_ids[0]]
 
+        allowed_modes = set((comp.params or {}).get("palette_modes") or [])
         for pal in self.ds.palettes.values():
             if pal.id in exclude_palettes:
+                continue
+            if allowed_modes and pal.luminance_mode not in allowed_modes:
                 continue
             score = 0.0
             if pal.id in comp.default_palette_ids:
@@ -581,6 +628,15 @@ class CreativeDirector:
                 score += 0.14
             if "avoid_excessive_dark_ground" in prefs.rejected_patterns and pal.luminance_mode == "dark":
                 score -= 0.55
+
+            # Carousel harmony: lean toward grounds close to the inner slides' background.
+            # Kept below the diversity penalties so it never forces a repeat.
+            if harmony_hex:
+                h_dist = color_distance_lab_approx(pal.ground, harmony_hex)
+                if h_dist < 0.12:
+                    score += 0.30
+                elif h_dist < 0.25:
+                    score += 0.15
 
             # Second Brain learned palette preference
             score += prefs.palette_weights.get(pal.id, 0.0) * 1.1
@@ -612,7 +668,12 @@ class CreativeDirector:
         best_score = -999.0
         best_typo = self.ds.typography_pairings[comp.default_typography_ids[0]]
 
+        locked = bool((comp.params or {}).get("typography_lock"))
         for typo in self.ds.typography_pairings.values():
+            # A locked composition's structure depends on its type (a Swiss grid needs a
+            # grotesk), so it keeps one type voice: only its default pairings compete.
+            if locked and typo.id not in comp.default_typography_ids:
+                continue
             score = 0.0
             if typo.id in comp.default_typography_ids:
                 score += 0.50
@@ -641,6 +702,10 @@ class CreativeDirector:
             "conceptual_editorial": "OPTICAL ESSAY",
             "experimental_graphic": "PRINT EDITION",
             "archival_spine": "ARCHIVE DOSSIER",
+            "swiss_grid": "VISUAL INDEX",
+            "museum_catalogue": "CATALOGUE PLATE",
+            "color_field": "COLOR STUDY",
+            "archival_collage": "FROM THE FILE",
         }
         return mapping.get(family_id, "ARTFOLIO EDITION")
 

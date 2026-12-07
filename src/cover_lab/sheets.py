@@ -50,6 +50,7 @@ def build_contact_sheet(
     tile_h: int = 400,
     title: str = "Artfolio Cover Lab V1  |  Master Prototype Contact Sheet",
     paths: CoverLabPaths | None = None,
+    subtitle: str | None = None,
 ) -> Path:
     """Render a crisp editorial contact sheet displaying all covers with family & metadata captions."""
     p = paths or resolve_cover_lab_paths()
@@ -77,7 +78,8 @@ def build_contact_sheet(
     draw.text((pad, 36), title, fill="#141416", font=h1)
     draw.text(
         (pad, 82),
-        f"{len(valid)} unique covers across 9 Cover Design System V1 families  |  1080x1350 PNG  |  Zero Canva templates",
+        subtitle
+        or f"{len(valid)} unique covers across 9 Cover Design System V1 families  |  1080x1350 PNG  |  Zero Canva templates",
         fill="#57534C",
         font=h2,
     )
@@ -91,8 +93,8 @@ def build_contact_sheet(
         sheet.paste(thumb, (x, y))
         draw.rectangle([x, y, x + tile_w - 1, y + tile_h - 1], outline="#CFCAC0", width=1)
 
-        label_line = f"{idx + 1:02d} {item.get('family_id', '')}"
-        comp_line = f"{item.get('headline', '')} · {item.get('artist', '')}"
+        label_line = item.get("label") or f"{idx + 1:02d} {item.get('family_id', '')}"
+        comp_line = item.get("sublabel") or f"{item.get('headline', '')} · {item.get('artist', '')}"
         draw.text((x, y + tile_h + 8), label_line[:34], fill="#19191B", font=lbl)
         draw.text((x, y + tile_h + 29), comp_line[:38], fill="#5E5A53", font=sub)
 

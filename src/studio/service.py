@@ -89,6 +89,18 @@ COVER_OPTIONS_DIRNAME = "cover_options"
 COVER_OPTIONS_INDEX = "options.json"
 
 
+
+def _inner_palette_hex(name: str | None) -> str | None:
+    """Background hex of the inner-slide palette, used as a cover harmony hint (or None)."""
+    from src.carousel_design import PALETTES_V2
+
+    palette = PALETTES_V2.get(name) if name else None  # type: ignore[call-overload]
+    if palette is None:
+        return None
+    r, g, b = palette.background
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
 class CarouselStudioService:
     """File-backed state and atomic operations for the local Carousel Studio."""
 
@@ -132,6 +144,7 @@ class CarouselStudioService:
         topic: dict[str, Any] | None,
         artworks: list[dict[str, Any]],
         request: dict[str, Any] | None,
+        inner_palette: str | None = None,
     ) -> dict[str, Any] | None:
         """Overwrite the legacy cover at ``cover_path`` with a Cover Lab cover when requested.
 
@@ -159,6 +172,7 @@ class CarouselStudioService:
                 inner_artworks=artworks,
                 output_jpg=staged,
                 selection=selection,
+                harmony_hex=_inner_palette_hex(inner_palette),
             )
             if not design.get("qa_passed"):
                 failed = sorted(k for k, ok in (design.get("qa_checks") or {}).items() if not ok)
@@ -220,6 +234,7 @@ class CarouselStudioService:
                     target_dir=tmp_dir,
                     count=raw_count,
                     current_family=str(current.get("family_id") or "") or None,
+                    harmony_hex=_inner_palette_hex(str(manifest.get("palette") or "") or None),
                 )
                 index = {"revision": manifest.get("revision", 1), "options": options}
                 _atomic_write_json(tmp_dir / COVER_OPTIONS_INDEX, index)
@@ -746,6 +761,7 @@ class CarouselStudioService:
                 topic=topic,
                 artworks=artworks,
                 request=raw.get("cover_design") if isinstance(raw.get("cover_design"), dict) else None,
+                inner_palette=str(resolved_palette or "") or None,
             )
             caption = str(raw.get("caption") or format_carousel_caption(bundle, artworks))
             staged_paths = [tmp_slides / name for name in slide_names]
@@ -1055,6 +1071,7 @@ class CarouselStudioService:
                         topic=topic,
                         artworks=artworks,
                         request=request,
+                        inner_palette=str(manifest.get("palette") or "") or None,
                     )
             staged_paths = [tmp_slides / name for name in slide_names]
             preflight = run_carousel_preflight(

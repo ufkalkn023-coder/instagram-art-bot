@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -123,6 +123,10 @@ class CompositionSpec:
     brand_placement: str
     default_palette_ids: tuple[str, ...]
     default_typography_ids: tuple[str, ...]
+    # Optional layout parameters (grid, placement, locks) read by parametric layout engines.
+    params: dict[str, Any] = field(default_factory=dict)
+    # Optional artwork/story suitability rules scored by the Creative Director.
+    suitability: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -220,6 +224,8 @@ class CoverDesignSystem:
                 brand_placement=c["brand_placement"],
                 default_palette_ids=tuple(c["default_palette_ids"]),
                 default_typography_ids=tuple(c["default_typography_ids"]),
+                params=dict(c.get("params") or {}),
+                suitability=dict(c.get("suitability") or {}),
             )
             for c in raw["compositions"]
         }

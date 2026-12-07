@@ -95,6 +95,15 @@ def _build_font_face_css(fonts_dir: Path, legacy_fonts_dir: Path) -> str:
         ("Source Serif 4", 400, "normal", legacy_fonts_dir / "source-serif" / "SourceSerif4-Regular.otf"),
         ("Source Sans 3", 400, "normal", legacy_fonts_dir / "source-sans" / "SourceSans3-Regular.otf"),
     ]
+    # Phase 6 editorial library: static Regular-only OFL faces (see FONT_MANIFEST.json).
+    # They are registered at 400 only; pages set font-synthesis:none so no faux bold/italic.
+    for fam in (
+        "Newsreader", "EB Garamond", "Libre Baskerville", "Gloock", "DM Serif Display",
+        "Gilda Display", "Young Serif", "Noto Serif Display", "Spectral", "Hanken Grotesk",
+        "Schibsted Grotesk", "Instrument Sans", "Familjen Grotesk", "Unbounded", "Archivo",
+        "IBM Plex Sans",
+    ):
+        specs.append((fam, 400, "normal", fonts_dir / f"{fam.replace(' ', '')}-Regular.ttf"))
     for fam, weight, style, path in specs:
         if path.is_file():
             fmt = "opentype" if path.suffix.lower() == ".otf" else "truetype"
@@ -467,10 +476,26 @@ def render_cover_html(
     body_css = ""
     body_html = ""
 
+    from src.cover_lab.layouts_editorial import EDITORIAL_LAYOUTS, EditorialContext
+
+    if engine in EDITORIAL_LAYOUTS:
+        # Phase 6 parametric editorial library (grid-derived geometry, see layouts_editorial).
+        body_css, body_html = EDITORIAL_LAYOUTS[engine](
+            EditorialContext(
+                brief=brief,
+                comp=comp,
+                palette=palette,
+                typo=typo,
+                profile=visual_profile,
+                assets=assets,
+                font_scale=font_scale,
+            )
+        )
+
     # =========================================================================
     # FAMILY A: LAYERED TYPOGRAPHY (4 compositions)
     # =========================================================================
-    if engine == "lt_dual_knockout_bridge":
+    elif engine == "lt_dual_knockout_bridge":
         # Direct homage to prototype_b_layered_type.png!
         w_top = top_word
         w_bot = bot_word or top_word

@@ -277,6 +277,7 @@ class CoverLabService:
         record_history: bool = True,
         history_source: str = "cover_lab",
         exclude_artwork_from_history: bool = False,
+        harmony_hex: str | None = None,
     ) -> dict[str, Any]:
         """Direct and render one cover for an already-resolved, rights-verified local artwork.
 
@@ -313,6 +314,7 @@ class CoverLabService:
             exclude_families=exclude_families,
             exclude_compositions=exclude_compositions,
             exclude_palettes=exclude_palettes,
+            harmony_hex=harmony_hex,
         )
 
         cover_id = f"cov-{uuid.uuid4().hex[:8]}"

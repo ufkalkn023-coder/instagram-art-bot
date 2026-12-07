@@ -38,6 +38,7 @@ from src.cover_lab.headline_visibility import (
     score_word_visibility,
     subject_alpha_on_canvas,
 )
+from src.cover_lab.layouts_editorial import detail_box
 from src.cover_lab.layouts import PreparedAssets, render_cover_html
 from src.cover_lab.paths import CoverLabPaths, resolve_cover_lab_paths
 from src.cover_lab.quality import CoverQAReport, audit_cover_render
@@ -147,20 +148,12 @@ def _prepare_assets_for_brief(
         frosted_uri = _save_jpeg(frosted, scratch_dir / "frosted.jpg", max_edge=900)
 
     roi_uris: list[str] | None = None
-    if comp.crop_mode in ("multi_roi_4", "multi_slit_4", "diptych_details_2", "macro_zoom_2x"):
+    if comp.crop_mode in ("multi_roi_4", "multi_slit_4", "diptych_details_2", "macro_zoom_2x", "whole_plus_detail"):
         roi_uris = []
-        for idx, box in enumerate(visual_profile.roi_boxes_norm[:4]):
-            # Expand box slightly if artwork is lower-res to avoid blurry upscaling
-            if visual_profile.max_safe_zoom < 1.5:
-                cx = (box[0] + box[2]) / 2.0
-                cy = (box[1] + box[3]) / 2.0
-                half = 0.24
-                box = (
-                    max(0.0, cx - half),
-                    max(0.0, cy - half),
-                    min(1.0, cx + half),
-                    min(1.0, cy + half),
-                )
+        for idx in range(len(visual_profile.roi_boxes_norm[:4])):
+            # Expands the box on lower-res works to avoid blurry upscaling; shared with the
+            # layouts that mark the detail on the whole work so the mark matches the crop.
+            box = detail_box(visual_profile, idx)
             crop = _crop_normalized(trimmed_img, box)
             roi_uris.append(_save_jpeg(crop, scratch_dir / f"roi_{idx}.jpg", max_edge=1200))
 
@@ -215,6 +208,9 @@ def _carve_snippet() -> str:
     return f"<script>window.__coverLabCarveConfig = {json.dumps(CARVE_CONFIG)};</script>"
 
 
+_THREAD_BROWSER = threading.local()
+
+
 class CoverRenderEngine:
     """Thread-safe Playwright Chromium cover renderer with persistent browser reuse."""
 
@@ -226,8 +222,7 @@ class CoverRenderEngine:
         self.paths = paths or resolve_cover_lab_paths()
         self.ds = design_system or CoverDesignSystem.load(self.paths.design_system_path)
         self._lock = threading.Lock()
-        self._pw = None
-        self._browser = None
+        self._shared: dict[str, Any] | None = None
         self._context = None
         self._page = None
         self._owner_thread_id: int | None = None
@@ -238,55 +233,80 @@ class CoverRenderEngine:
                 return str(cand)
         return None
 
-    def _ensure_page(self):
-        # Playwright sync API is bound to the creating thread; handle worker threads cleanly.
-        from playwright.sync_api import sync_playwright
-
-        tid = threading.get_ident()
-        if self._page is not None and self._owner_thread_id == tid:
-            return self._page, False
-
-        pw = sync_playwright().start()
+    def _launch_browser(self, pw: Any) -> Any:
         exe = self._detect_chrome_executable()
         launch_kwargs: dict[str, Any] = {"headless": True}
         if exe:
             launch_kwargs["executable_path"] = exe
         try:
-            browser = pw.chromium.launch(**launch_kwargs)
+            return pw.chromium.launch(**launch_kwargs)
         except Exception:
             # Fallback to Playwright's bundled Chromium if system Chrome fails
-            browser = pw.chromium.launch(headless=True)
-        context = browser.new_context(
+            return pw.chromium.launch(headless=True)
+
+    def _acquire_shared(self) -> dict[str, Any]:
+        """One Playwright driver + browser per thread, shared by every engine in that thread.
+
+        Playwright's sync API runs an event loop per driver, so a second ``sync_playwright()``
+        in a thread that already has one fails ("Sync API inside the asyncio loop"). Studio
+        builds a Cover Lab service per package, so engines must share the thread's driver.
+        """
+        from playwright.sync_api import sync_playwright
+
+        state = getattr(_THREAD_BROWSER, "state", None)
+        if state is None or state["closed"] or not state["browser"].is_connected():
+            pw = sync_playwright().start()
+            state = {"pw": pw, "browser": self._launch_browser(pw), "refs": 0, "closed": False}
+            _THREAD_BROWSER.state = state
+        state["refs"] += 1
+        return state
+
+    @staticmethod
+    def _release_shared(state: dict[str, Any] | None) -> None:
+        if state is None or state["closed"]:
+            return
+        state["refs"] -= 1
+        if state["refs"] > 0:
+            return
+        state["closed"] = True
+        for obj, method in ((state["browser"], "close"), (state["pw"], "stop")):
+            try:
+                getattr(obj, method)()
+            except Exception:
+                pass
+
+    def _ensure_page(self):
+        # Playwright sync API is bound to the creating thread; handle worker threads cleanly.
+        tid = threading.get_ident()
+        if self._page is not None and self._owner_thread_id == tid:
+            return self._page, False
+
+        state = self._acquire_shared()
+        context = state["browser"].new_context(
             viewport={"width": 1080, "height": 1350},
             device_scale_factor=1,
         )
         page = context.new_page()
 
         if self._page is None:
-            self._pw = pw
-            self._browser = browser
+            self._shared = state
             self._context = context
             self._page = page
             self._owner_thread_id = tid
             return page, False
-        return (pw, browser, page), True
+        return (state, context, page), True
 
     def close(self) -> None:
         with self._lock:
-            for obj, method in (
-                (self._context, "close"),
-                (self._browser, "close"),
-                (self._pw, "stop"),
-            ):
-                if obj is not None:
-                    try:
-                        getattr(obj, method)()
-                    except Exception:
-                        pass
+            if self._context is not None:
+                try:
+                    self._context.close()
+                except Exception:
+                    pass
+            self._release_shared(self._shared)
+            self._shared = None
             self._page = None
             self._context = None
-            self._browser = None
-            self._pw = None
             self._owner_thread_id = None
 
     def __enter__(self) -> "CoverRenderEngine":
@@ -383,9 +403,14 @@ class CoverRenderEngine:
                         apply_design_library_enrichment_to_html,
                     )
 
+                    page_enrichment = enrichment
+                    if (comp.params or {}).get("typography_lock") and getattr(enrichment, "font_asset", None):
+                        # A locked composition keeps its own type voice; a harvested display
+                        # font would override it on every headline.
+                        page_enrichment = replace(enrichment, font_asset=None)
                     html_doc = apply_design_library_enrichment_to_html(
                         html_doc,
-                        enrichment,
+                        page_enrichment,
                         accent_hex=palette.accent,
                         ink_hex=palette.ink,
                         ground_hex=palette.ground,
@@ -509,10 +534,10 @@ class CoverRenderEngine:
         with self._lock:
             page_or_tuple, ephemeral = self._ensure_page()
             if ephemeral:
-                pw, browser, page = page_or_tuple
+                shared, context, page = page_or_tuple
             else:
                 page = page_or_tuple
-                pw = browser = None
+                shared = context = None
             try:
                 page.goto(html_file.resolve().as_uri(), wait_until="load")
                 page.evaluate("() => document.fonts.ready")
@@ -526,13 +551,10 @@ class CoverRenderEngine:
             finally:
                 if ephemeral:
                     try:
-                        browser.close()
+                        context.close()
                     except Exception:
                         pass
-                    try:
-                        pw.stop()
-                    except Exception:
-                        pass
+                    self._release_shared(shared)
 
     @staticmethod
     def _probe_headline_visibility(page: Any, full_png: Path) -> dict[str, Any]:

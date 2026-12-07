@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Artfolio Cover Design System V1",
   "canvas": {
     "width": 1080,
@@ -310,6 +310,119 @@
         "Monospace museum accession indices paired with classical artwork plates",
         "Strong collectible series recognition across an Instagram profile grid"
       ]
+    },
+    {
+      "id": "swiss_grid",
+      "name": "Swiss Modular Grid",
+      "tagline": "A visible six-column lattice where the painting occupies exact modules and type hangs from the same grid",
+      "editorial_spirit": "International Typographic Style posters and modernist museum programmes: asymmetric balance, flush-left grotesk, measured intervals.",
+      "pinterest_lineage": "Principles only (grid, asymmetry, hierarchy by scale); no reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork",
+        "graphic_led"
+      ],
+      "preferred_moods": [
+        "modern",
+        "analytical",
+        "architectural",
+        "editorial",
+        "minimal"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "Faint visible column guides",
+        "Artwork snapped to module edges",
+        "Flush-left grotesk headline with tight tracking",
+        "Factual data (year, accession) set as graphic elements"
+      ],
+      "library_phase": "phase6"
+    },
+    {
+      "id": "museum_catalogue",
+      "name": "Museum Catalogue",
+      "tagline": "The cover as an exhibition object: a hung painting with its wall label, a catalogue plate, an opening spread",
+      "editorial_spirit": "Exhibition catalogues, wall texts and catalogue raisonne plates, presented with scholarly neutrality.",
+      "pinterest_lineage": "Museum display and catalogue conventions; no reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "curatorial",
+        "scholarly",
+        "timeless",
+        "archival",
+        "quiet"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "Artwork shown uncropped at its true aspect",
+        "Wall label or data table with real metadata",
+        "Physical cues (frame, gutter, lit wall) kept subtle"
+      ],
+      "library_phase": "phase6"
+    },
+    {
+      "id": "color_field",
+      "name": "Color Field",
+      "tagline": "The painting supplies the palette: fields of its own pigments hold the type and frame the work",
+      "editorial_spirit": "Color-field painting and colour-theory studies translated into editorial covers.",
+      "pinterest_lineage": "Colour-field and nested-square colour studies as principles; colours always sampled from the artwork.",
+      "visual_generation_methods": [
+        "original_artwork",
+        "graphic_led"
+      ],
+      "preferred_moods": [
+        "vivid",
+        "luminous",
+        "conceptual",
+        "poetic",
+        "warm",
+        "reflective"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "Background colours sampled from the painting",
+        "Fields auto-corrected until text passes APCA",
+        "Artwork floats as a card inside its own colours"
+      ],
+      "library_phase": "phase6"
+    },
+    {
+      "id": "archival_collage",
+      "name": "Archival Collage",
+      "tagline": "The painting as evidence in a working file: taped prints, label strips, loupe details and printer's proofs",
+      "editorial_spirit": "Archive boxes, conservation reports and print-shop proofs; tactile but orderly.",
+      "pinterest_lineage": "Archival-collage and print-production principles; no reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork",
+        "graphic_led"
+      ],
+      "preferred_moods": [
+        "archival",
+        "forensic",
+        "mysterious",
+        "tactile",
+        "scholarly"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "Physical paper objects with small rotations under 3 degrees",
+        "Typed or stamped metadata",
+        "Honest marks: detail circles and proofs reflect the real crop"
+      ],
+      "library_phase": "phase6"
     }
   ],
   "compositions": [
@@ -1823,6 +1936,824 @@
         "instrument_space_mono",
         "playfair_source_sans"
       ]
+    },
+    {
+      "id": "sg_hanging_columns",
+      "family_id": "swiss_grid",
+      "name": "Hanging Columns",
+      "layout_engine": "sg_hanging_columns",
+      "description": "Six-column grid with faint guides; the work hangs in four modules (or spans six when wide), the year becomes a graphic numeral, and a flush-left grotesk headline closes the grid.",
+      "generation_method": "original_artwork",
+      "crop_mode": "module_fit",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.36,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "modern",
+        "analytical",
+        "architectural",
+        "editorial"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "museum_grey_signal",
+        "porcelain_cobalt",
+        "gallery_chalk"
+      ],
+      "default_typography_ids": [
+        "hanken_instrument_plexmono",
+        "schibsted_bodoni_plexmono",
+        "space_grotesk_swiss"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "avoid_tonal_keys": [],
+        "min_aspect": 0.55
+      },
+      "use_case": "Explainers, how-to-look stories, numbered series.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "sg_bleed_module",
+      "family_id": "swiss_grid",
+      "name": "Bleed Module",
+      "layout_engine": "sg_bleed_module",
+      "description": "Artwork bleeds off the top-right as one large module; a vertical brand strip, an accent module and a heavy rule anchor a two-line grotesk headline.",
+      "generation_method": "original_artwork",
+      "crop_mode": "focal_window",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.22,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "bold",
+        "modern",
+        "editorial",
+        "architectural"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "newsprint_red",
+        "chalk_prussian",
+        "bone_cobalt"
+      ],
+      "default_typography_ids": [
+        "familjen_fraunces_inter",
+        "hanken_instrument_plexmono",
+        "space_grotesk_swiss"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "min_safe_zoom": 1.0,
+        "min_aspect": 0.55
+      },
+      "use_case": "Single-work spotlights with a strong focal subject.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "sg_vertical_axis",
+      "family_id": "swiss_grid",
+      "name": "Vertical Axis",
+      "layout_engine": "sg_vertical_axis",
+      "description": "Uncropped work hung from the top-left module; the headline runs up a vertical axis in the remaining column, with a ruled two-column caption below.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.34,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "architectural",
+        "minimal",
+        "modern",
+        "scholarly"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "porcelain_cobalt",
+        "ice_cobalt",
+        "chalk_prussian"
+      ],
+      "default_typography_ids": [
+        "instrumentsans_instrument_spacemono",
+        "schibsted_bodoni_plexmono",
+        "barlow_extra_kinetic"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "prefer_orientation": [
+          "portrait",
+          "square"
+        ],
+        "max_headline_chars": 30
+      },
+      "use_case": "Portrait-format works, artist profiles.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ql_horizon_low",
+      "family_id": "quiet_editorial",
+      "name": "Lowered Horizon",
+      "layout_engine": "ql_horizon_low",
+      "description": "A full-width strip of the work sits low on the page; a centred serif headline floats in the upper void. Landscape works only (aspect >= 1.4): a strip of a portrait or square work cuts heads.",
+      "generation_method": "original_artwork",
+      "crop_mode": "horizon_strip",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.58,
+      "preferred_aspect": "landscape",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "stillness",
+        "reflective",
+        "luminous",
+        "melancholic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "powder_blue_ochre",
+        "ice_cobalt",
+        "cool_plaster"
+      ],
+      "default_typography_ids": [
+        "notoserifdisplay_playfair_hanken",
+        "ebgaramond_cormorant_inter",
+        "newsreader_instrument_instrumentsans"
+      ],
+      "params": {
+        "palette_modes": [
+          "light"
+        ]
+      },
+      "suitability": {
+        "prefer_orientation": [
+          "landscape"
+        ],
+        "avoid_orientation": [
+          "portrait"
+        ],
+        "min_aspect": 1.4
+      },
+      "use_case": "Seascapes, winter landscapes, panoramas.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "mc_gallery_wall",
+      "family_id": "museum_catalogue",
+      "name": "Gallery Wall",
+      "layout_engine": "mc_gallery_wall",
+      "description": "The painting hangs framed on a softly lit wall with its own wall label (artist, title, collection) beside it; the headline reads like exhibition vinyl.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.5,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "curatorial",
+        "scholarly",
+        "timeless",
+        "quiet"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "cool_plaster",
+        "dove_moss",
+        "stone_cinnabar"
+      ],
+      "default_typography_ids": [
+        "gloock_instrument_gallery",
+        "playfair_schibsted",
+        "ebgaramond_cormorant_inter"
+      ],
+      "params": {
+        "palette_modes": [
+          "light"
+        ]
+      },
+      "suitability": {
+        "max_headline_chars": 56
+      },
+      "use_case": "Museum and collection stories, single masterpieces, provenance.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "mc_opening_spread",
+      "family_id": "museum_catalogue",
+      "name": "Opening Spread",
+      "layout_engine": "mc_opening_spread",
+      "description": "A catalogue opened at its first plate: title and credit on the left page, the uncropped plate with its caption on the right, a real gutter shadow between.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.46,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "scholarly",
+        "timeless",
+        "archival",
+        "curatorial"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "parchment_indigo",
+        "vellum_gold_ochre",
+        "cotton_oxblood"
+      ],
+      "default_typography_ids": [
+        "newsreader_cormorant_plexmono",
+        "ebgaramond_cormorant_inter",
+        "baskerville_bodoni_spacemono"
+      ],
+      "params": {
+        "palette_modes": [
+          "light"
+        ]
+      },
+      "suitability": {
+        "prefer_orientation": [
+          "portrait"
+        ]
+      },
+      "use_case": "Artist monographs, period overviews, long titles.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "mc_plate_label",
+      "family_id": "museum_catalogue",
+      "name": "Plate & Label",
+      "layout_engine": "mc_plate_label",
+      "description": "Uncropped plate above a scholarly label: the headline as the label title, with a ruled Artist / Date / Collection table.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.32,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "scholarly",
+        "curatorial",
+        "archival",
+        "analytical"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "ivory_malachite",
+        "snow_lamp_black"
+      ],
+      "default_typography_ids": [
+        "newsreader_cormorant_plexmono",
+        "gloock_instrument_gallery",
+        "source_serif_monograph"
+      ],
+      "params": {
+        "palette_modes": [
+          "light"
+        ]
+      },
+      "suitability": {},
+      "use_case": "Attribution, technique and object-history stories.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "cf_two_fields",
+      "family_id": "color_field",
+      "name": "Two Fields",
+      "layout_engine": "cf_two_fields",
+      "description": "Two horizontal fields sampled from the painting (its deepest tone above, its most saturated below); the work straddles the seam.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.5,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "vivid",
+        "conceptual",
+        "dramatic",
+        "luminous"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "obsidian_matte"
+      ],
+      "default_typography_ids": [
+        "syne_instrument_plexmono",
+        "dmserif_playfair_plexsans",
+        "bodoni_hanken_fashion"
+      ],
+      "params": {},
+      "suitability": {
+        "min_saturation": 0.1
+      },
+      "use_case": "Colour and mood stories, works with a strong dominant hue.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "cf_pigment_bands",
+      "family_id": "color_field",
+      "name": "Pigment Bands",
+      "layout_engine": "cf_pigment_bands",
+      "description": "Five bands of the painting's own swatches ordered light to dark, labelled with their hex values; the work floats over the middle bands.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.4,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "conceptual",
+        "analytical",
+        "vivid",
+        "modern"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "obsidian_matte"
+      ],
+      "default_typography_ids": [
+        "spacegrotesk_instrument_newsreader",
+        "schibsted_bodoni_plexmono",
+        "familjen_fraunces_inter"
+      ],
+      "params": {},
+      "suitability": {
+        "min_saturation": 0.12
+      },
+      "use_case": "Colour-analysis and technique stories.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "cf_soft_glow",
+      "family_id": "color_field",
+      "name": "Soft Glow",
+      "layout_engine": "cf_soft_glow",
+      "description": "A radial glow of the painting's brightest pigment fading into its darkest tone; the work floats at the centre of its own light.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.45,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "luminous",
+        "mysterious",
+        "dramatic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "obsidian_matte"
+      ],
+      "default_typography_ids": [
+        "bodoni_hanken_fashion",
+        "notoserifdisplay_playfair_hanken",
+        "bebas_cormorant_cinema"
+      ],
+      "params": {},
+      "suitability": {
+        "avoid_tonal_keys": [
+          "high_key"
+        ]
+      },
+      "use_case": "Nocturnes, candlelight, devotional and dramatic works.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "bs_table_cover",
+      "family_id": "bold_statement",
+      "name": "Table Cover",
+      "layout_engine": "bs_table_cover",
+      "description": "Editorial brutalism: a hard-bordered table with the work in one merged cell, the headline on a solid cell and real metadata in the data row.",
+      "generation_method": "original_artwork",
+      "crop_mode": "focal_window",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.12,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "brutalist",
+        "provocative",
+        "bold",
+        "analytical"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "cadmium_ochre",
+        "newsprint_red",
+        "silver_gelatin"
+      ],
+      "default_typography_ids": [
+        "plexsans_plexmono_system",
+        "archivoblack_instrument_plexsans",
+        "archivo_space_mono"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "avoid_tonal_keys": [
+          "low_contrast"
+        ],
+        "min_aspect": 0.6
+      },
+      "use_case": "Myth-busting, provocative claims, data-led stories.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "bs_spec_sheet",
+      "family_id": "bold_statement",
+      "name": "Spec Sheet",
+      "layout_engine": "bs_spec_sheet",
+      "description": "The work in a hard box beside a ruled specification column (object, artist, date, collection, file); a heavy condensed headline below.",
+      "generation_method": "original_artwork",
+      "crop_mode": "focal_window",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.14,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "forensic",
+        "brutalist",
+        "urgent",
+        "analytical"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "silver_gelatin",
+        "museum_grey_signal",
+        "newsprint_ink"
+      ],
+      "default_typography_ids": [
+        "oswald_spacemono_ledger",
+        "anton_instrument_poster",
+        "barlow_extra_kinetic"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "min_aspect": 0.5,
+        "max_aspect": 1.9
+      },
+      "use_case": "Forensic, attribution and controversy stories.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ac_taped_print",
+      "family_id": "archival_collage",
+      "name": "Taped Print",
+      "layout_engine": "ac_taped_print",
+      "description": "A bordered print taped to paper at a slight angle, a typed label strip over its lower edge and a file stamp in the corner.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "archival_sepia_tint",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "archival",
+        "tactile",
+        "nostalgic",
+        "mysterious"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "newsprint_ink",
+        "parchment_umber",
+        "sand_terracotta"
+      ],
+      "default_typography_ids": [
+        "dmserif_instrument_spacemono",
+        "baskerville_bodoni_spacemono",
+        "gloock_bodoni_spacemono"
+      ],
+      "params": {
+        "palette_modes": [
+          "light"
+        ]
+      },
+      "suitability": {},
+      "use_case": "Rediscovery, restoration, lost-and-found stories.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ac_loupe_evidence",
+      "family_id": "archival_collage",
+      "name": "Loupe Evidence",
+      "layout_engine": "ac_loupe_evidence",
+      "description": "The whole work beside a circular loupe of one detail; a marked circle and leader line show exactly where the detail sits, with its real magnification.",
+      "generation_method": "original_artwork",
+      "crop_mode": "whole_plus_detail",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "forensic",
+        "mysterious",
+        "observational",
+        "scholarly"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "bone_black_verdigris",
+        "gallery_chalk",
+        "stone_cinnabar"
+      ],
+      "default_typography_ids": [
+        "newsreader_cormorant_plexmono",
+        "dmserif_instrument_spacemono",
+        "space_mono_forensic"
+      ],
+      "params": {},
+      "suitability": {
+        "min_safe_zoom": 1.4,
+        "avoid_tonal_keys": [
+          "low_contrast"
+        ]
+      },
+      "use_case": "Hidden details, symbolism, technique close-ups.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ac_label_strips",
+      "family_id": "archival_collage",
+      "name": "Label Strips",
+      "layout_engine": "ac_label_strips",
+      "description": "The headline cut into paper label strips laid over the lower edge of a bordered print, staggered like an archivist's notes.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.28,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "archival",
+        "tactile",
+        "kinetic",
+        "editorial"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "oat_olive",
+        "newsprint_ink",
+        "clay_blue_slate"
+      ],
+      "default_typography_ids": [
+        "gloock_bodoni_spacemono",
+        "youngserif_fraunces_instrumentsans",
+        "dmserif_instrument_spacemono"
+      ],
+      "params": {
+        "palette_modes": [
+          "light",
+          "vivid"
+        ]
+      },
+      "suitability": {
+        "max_headline_chars": 32
+      },
+      "use_case": "Narrative and longer headlines, story-driven carousels.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ac_mounted_proof",
+      "family_id": "archival_collage",
+      "name": "Printer's Proof",
+      "layout_engine": "ac_mounted_proof",
+      "description": "The work as a printer's proof: corner crop marks, registration targets and a colour bar of its own pigments.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "clean_plane",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.34,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "archival",
+        "analytical",
+        "modern",
+        "forensic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "snow_lamp_black",
+        "gallery_chalk",
+        "porcelain_cobalt"
+      ],
+      "default_typography_ids": [
+        "baskerville_bodoni_spacemono",
+        "spacegrotesk_instrument_newsreader",
+        "newsreader_cormorant_plexmono"
+      ],
+      "params": {
+        "palette_modes": [
+          "light"
+        ]
+      },
+      "suitability": {},
+      "use_case": "Print history, reproduction, technique stories.",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "lt_word_mosaic",
+      "family_id": "layered_typography",
+      "name": "Word Mosaic",
+      "layout_engine": "lt_word_mosaic",
+      "description": "Layered typography evolved: the painting fills a 3x4 grid and each word group replaces one cell, spread in reading order while the subject's cell always stays image.",
+      "generation_method": "original_artwork",
+      "crop_mode": "full_bleed_smart",
+      "layering_mode": "word_cell_grid",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.2,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "modern",
+        "kinetic",
+        "bold",
+        "architectural"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "bone_cobalt",
+        "obsidian_matte"
+      ],
+      "default_typography_ids": [
+        "familjen_fraunces_inter",
+        "condensed_bodoni_bridge",
+        "archivoblack_instrument_plexsans"
+      ],
+      "params": {},
+      "suitability": {
+        "max_headline_chars": 34,
+        "avoid_busy": false,
+        "min_aspect": 0.55,
+        "max_aspect": 1.9
+      },
+      "use_case": "Short punchy titles, movement and rhythm stories.",
+      "library_phase": "phase6"
     }
   ],
   "palettes": [
@@ -2455,6 +3386,1216 @@
       ],
       "apca_ink_on_ground": -92.55,
       "apca_muted_on_ground": -66.17
+    },
+    {
+      "id": "lead_white_vermilion",
+      "name": "Lead White & Vermilion",
+      "ground": "#F3EFE6",
+      "surface": "#E4E0D7",
+      "ink": "#16120F",
+      "muted_ink": "#6E6A65",
+      "accent": "#D0341E",
+      "knockout_ink": "#FAF8F4",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "bold",
+        "editorial",
+        "curatorial",
+        "vivid"
+      ],
+      "apca_ink_on_ground": 95.82,
+      "apca_muted_on_ground": 67.39,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "gesso_ultramarine",
+      "name": "Gesso & Ultramarine",
+      "ground": "#F1EEE7",
+      "surface": "#E1DFD9",
+      "ink": "#121521",
+      "muted_ink": "#6B6C70",
+      "accent": "#2A3FA0",
+      "knockout_ink": "#F9F7F4",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "scholarly",
+        "reflective",
+        "modern",
+        "curatorial"
+      ],
+      "apca_ink_on_ground": 94.86,
+      "apca_muted_on_ground": 66.06,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "bone_black_verdigris",
+      "name": "Bone Black & Verdigris",
+      "ground": "#EDE8DD",
+      "surface": "#DED9CF",
+      "ink": "#141412",
+      "muted_ink": "#6B6963",
+      "accent": "#2F7D6D",
+      "knockout_ink": "#F7F5F0",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "archival",
+        "tactile",
+        "quiet",
+        "observational"
+      ],
+      "apca_ink_on_ground": 91.65,
+      "apca_muted_on_ground": 64.01,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "linen_madder",
+      "name": "Linen & Madder",
+      "ground": "#EEE6D8",
+      "surface": "#DFD7CA",
+      "ink": "#1E1612",
+      "muted_ink": "#716961",
+      "accent": "#A23B3B",
+      "knockout_ink": "#F7F4ED",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "intimate",
+        "poetic",
+        "nostalgic",
+        "warm"
+      ],
+      "apca_ink_on_ground": 90.27,
+      "apca_muted_on_ground": 62.58,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "chalk_prussian",
+      "name": "Chalk & Prussian",
+      "ground": "#F4F3EF",
+      "surface": "#E4E4E1",
+      "ink": "#0F1A2B",
+      "muted_ink": "#6B7179",
+      "accent": "#1F3D73",
+      "knockout_ink": "#FAFAF8",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "minimal",
+        "analytical",
+        "scholarly",
+        "stillness"
+      ],
+      "apca_ink_on_ground": 97.06,
+      "apca_muted_on_ground": 66.95,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "rice_paper_sumi",
+      "name": "Rice Paper & Sumi",
+      "ground": "#F2EEE3",
+      "surface": "#E3DFD5",
+      "ink": "#1A1A18",
+      "muted_ink": "#706F69",
+      "accent": "#B5342A",
+      "knockout_ink": "#F9F7F2",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "minimal",
+        "poetic",
+        "tactile",
+        "archival"
+      ],
+      "apca_ink_on_ground": 94.25,
+      "apca_muted_on_ground": 64.81,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "vellum_gold_ochre",
+      "name": "Vellum & Gold Ochre",
+      "ground": "#F0E8D6",
+      "surface": "#E2DAC8",
+      "ink": "#231B12",
+      "muted_ink": "#756D60",
+      "accent": "#B07A1E",
+      "knockout_ink": "#F8F5ED",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "warm",
+        "scholarly",
+        "timeless",
+        "curatorial"
+      ],
+      "apca_ink_on_ground": 90.57,
+      "apca_muted_on_ground": 61.94,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "museum_grey_signal",
+      "name": "Museum Grey & Signal",
+      "ground": "#E3E2DE",
+      "surface": "#D4D4D0",
+      "ink": "#121314",
+      "muted_ink": "#666665",
+      "accent": "#E1461F",
+      "knockout_ink": "#F2F2F0",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "slate",
+      "moods": [
+        "modern",
+        "analytical",
+        "bold",
+        "architectural"
+      ],
+      "apca_ink_on_ground": 88.06,
+      "apca_muted_on_ground": 61.67,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "fog_slate_rose",
+      "name": "Fog Slate & Rose",
+      "ground": "#E6E7E8",
+      "surface": "#D8D9DA",
+      "ink": "#1B1F24",
+      "muted_ink": "#6C6F72",
+      "accent": "#B8566A",
+      "knockout_ink": "#F4F4F5",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "slate",
+      "moods": [
+        "quiet",
+        "melancholic",
+        "intimate",
+        "poetic"
+      ],
+      "apca_ink_on_ground": 89.25,
+      "apca_muted_on_ground": 60.68,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "oat_olive",
+      "name": "Oat & Olive",
+      "ground": "#E9E4D3",
+      "surface": "#DBD6C6",
+      "ink": "#1C1C14",
+      "muted_ink": "#6E6C60",
+      "accent": "#5E6B2B",
+      "knockout_ink": "#F5F3EB",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "earth",
+      "moods": [
+        "observational",
+        "tactile",
+        "quiet",
+        "warm"
+      ],
+      "apca_ink_on_ground": 88.07,
+      "apca_muted_on_ground": 60.3,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "shell_bordeaux",
+      "name": "Shell Pink & Bordeaux",
+      "ground": "#F2E4DF",
+      "surface": "#E3D5D1",
+      "ink": "#1E1316",
+      "muted_ink": "#736766",
+      "accent": "#7A1E35",
+      "knockout_ink": "#F9F3F1",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "rose",
+      "moods": [
+        "sensual",
+        "intimate",
+        "poetic",
+        "dramatic"
+      ],
+      "apca_ink_on_ground": 90.46,
+      "apca_muted_on_ground": 62.81,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "celadon_cinnabar",
+      "name": "Pale Celadon & Cinnabar",
+      "ground": "#DDE6DE",
+      "surface": "#CFD8D0",
+      "ink": "#131A16",
+      "muted_ink": "#646C66",
+      "accent": "#8E2E24",
+      "knockout_ink": "#F0F4F0",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "green",
+      "moods": [
+        "stillness",
+        "quiet",
+        "poetic",
+        "minimal"
+      ],
+      "apca_ink_on_ground": 88.32,
+      "apca_muted_on_ground": 60.84,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "powder_blue_ochre",
+      "name": "Powder Blue & Ochre",
+      "ground": "#D9E3EC",
+      "surface": "#CBD5DE",
+      "ink": "#111823",
+      "muted_ink": "#616973",
+      "accent": "#C08A1E",
+      "knockout_ink": "#EEF2F6",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "blue",
+      "moods": [
+        "luminous",
+        "reflective",
+        "modern",
+        "poetic"
+      ],
+      "apca_ink_on_ground": 87.27,
+      "apca_muted_on_ground": 60.5,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "straw_cobalt",
+      "name": "Straw & Cobalt",
+      "ground": "#EFE3B8",
+      "surface": "#E0D5AC",
+      "ink": "#15140E",
+      "muted_ink": "#6C6752",
+      "accent": "#1E3FA8",
+      "knockout_ink": "#F8F2DF",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "yellow",
+      "moods": [
+        "luminous",
+        "vivid",
+        "modern",
+        "warm"
+      ],
+      "apca_ink_on_ground": 88.54,
+      "apca_muted_on_ground": 61.87,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "lavender_dusk",
+      "name": "Lavender Dusk",
+      "ground": "#E2DCE8",
+      "surface": "#D4CEDA",
+      "ink": "#19151F",
+      "muted_ink": "#69656F",
+      "accent": "#6B3E8C",
+      "knockout_ink": "#F2EFF5",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "rose",
+      "moods": [
+        "mysterious",
+        "poetic",
+        "melancholic",
+        "reflective"
+      ],
+      "apca_ink_on_ground": 85.45,
+      "apca_muted_on_ground": 59.21,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "sand_terracotta",
+      "name": "Sand & Terracotta",
+      "ground": "#E8DCC6",
+      "surface": "#DACEB9",
+      "ink": "#1E1712",
+      "muted_ink": "#6F665A",
+      "accent": "#B2502C",
+      "knockout_ink": "#F5EFE5",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "earth",
+      "moods": [
+        "warm",
+        "tactile",
+        "editorial",
+        "nostalgic"
+      ],
+      "apca_ink_on_ground": 84.65,
+      "apca_muted_on_ground": 58.37,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "stone_cinnabar",
+      "name": "Stone & Cinnabar",
+      "ground": "#DCD8CF",
+      "surface": "#CECAC2",
+      "ink": "#151413",
+      "muted_ink": "#65625E",
+      "accent": "#C23A22",
+      "knockout_ink": "#EFEDE9",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "slate",
+      "moods": [
+        "archival",
+        "bold",
+        "curatorial",
+        "editorial"
+      ],
+      "apca_ink_on_ground": 82.38,
+      "apca_muted_on_ground": 57.66,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ivory_malachite",
+      "name": "Ivory & Malachite",
+      "ground": "#F3F0E6",
+      "surface": "#E3E1D7",
+      "ink": "#121612",
+      "muted_ink": "#6C6D67",
+      "accent": "#1D6B4A",
+      "knockout_ink": "#FAF8F4",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "green",
+      "moods": [
+        "scholarly",
+        "curatorial",
+        "observational",
+        "timeless"
+      ],
+      "apca_ink_on_ground": 95.99,
+      "apca_muted_on_ground": 66.99,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "porcelain_cobalt",
+      "name": "Porcelain & Cobalt",
+      "ground": "#F5F6F4",
+      "surface": "#E5E6E5",
+      "ink": "#10131A",
+      "muted_ink": "#6C6E71",
+      "accent": "#1B4FA0",
+      "knockout_ink": "#FAFBFA",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "blue",
+      "moods": [
+        "minimal",
+        "modern",
+        "luminous",
+        "architectural"
+      ],
+      "apca_ink_on_ground": 99.57,
+      "apca_muted_on_ground": 69.71,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "mist_sage",
+      "name": "Mist & Sage",
+      "ground": "#E4E8E2",
+      "surface": "#D6DAD4",
+      "ink": "#161B17",
+      "muted_ink": "#686D68",
+      "accent": "#4F6B57",
+      "knockout_ink": "#F3F5F2",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "green",
+      "moods": [
+        "quiet",
+        "stillness",
+        "intimate",
+        "poetic"
+      ],
+      "apca_ink_on_ground": 89.97,
+      "apca_muted_on_ground": 61.94,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "apricot_umber",
+      "name": "Apricot & Umber",
+      "ground": "#F2DCC4",
+      "surface": "#E3CEB7",
+      "ink": "#22170F",
+      "muted_ink": "#756657",
+      "accent": "#7A3B1A",
+      "knockout_ink": "#F9EFE4",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "earth",
+      "moods": [
+        "warm",
+        "nostalgic",
+        "intimate",
+        "luminous"
+      ],
+      "apca_ink_on_ground": 85.75,
+      "apca_muted_on_ground": 59.07,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "newsprint_red",
+      "name": "Newsprint & Press Red",
+      "ground": "#ECE7DA",
+      "surface": "#DDD8CC",
+      "ink": "#141414",
+      "muted_ink": "#6A6863",
+      "accent": "#E03A2F",
+      "knockout_ink": "#F6F4EE",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "provocative",
+        "bold",
+        "editorial",
+        "urgent"
+      ],
+      "apca_ink_on_ground": 90.98,
+      "apca_muted_on_ground": 63.76,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "snow_lamp_black",
+      "name": "Snow & Lamp Black",
+      "ground": "#F7F7F5",
+      "surface": "#E7E7E5",
+      "ink": "#0C0C0D",
+      "muted_ink": "#6A6A6A",
+      "accent": "#A3341F",
+      "knockout_ink": "#FBFBFA",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "minimal",
+        "stillness",
+        "critical",
+        "forensic"
+      ],
+      "apca_ink_on_ground": 100.87,
+      "apca_muted_on_ground": 72.13,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "bisque_teal",
+      "name": "Bisque & Teal",
+      "ground": "#F1E6D4",
+      "surface": "#E2D8C6",
+      "ink": "#1A1713",
+      "muted_ink": "#706A60",
+      "accent": "#1F6E6E",
+      "knockout_ink": "#F9F4EC",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "earth",
+      "moods": [
+        "curatorial",
+        "modern",
+        "observational",
+        "warm"
+      ],
+      "apca_ink_on_ground": 90.56,
+      "apca_muted_on_ground": 62.63,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "pearl_carmine",
+      "name": "Pearl & Carmine",
+      "ground": "#F0EEEA",
+      "surface": "#E1DFDB",
+      "ink": "#18161A",
+      "muted_ink": "#6E6C6D",
+      "accent": "#A8172C",
+      "knockout_ink": "#F8F7F6",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "dramatic",
+        "curatorial",
+        "sensual",
+        "bold"
+      ],
+      "apca_ink_on_ground": 94.71,
+      "apca_muted_on_ground": 65.87,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "parchment_indigo",
+      "name": "Parchment & Indigo",
+      "ground": "#EADFC8",
+      "surface": "#DBD1BD",
+      "ink": "#161624",
+      "muted_ink": "#6B6666",
+      "accent": "#2F3672",
+      "knockout_ink": "#F6F1E6",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "archival",
+        "scholarly",
+        "timeless",
+        "reflective"
+      ],
+      "apca_ink_on_ground": 86.34,
+      "apca_muted_on_ground": 59.98,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "hay_rust",
+      "name": "Hay & Rust",
+      "ground": "#E6D7AE",
+      "surface": "#D8CAA3",
+      "ink": "#1B1710",
+      "muted_ink": "#6C644F",
+      "accent": "#9A3C16",
+      "knockout_ink": "#F4EDDB",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "yellow",
+      "moods": [
+        "warm",
+        "tactile",
+        "nostalgic",
+        "observational"
+      ],
+      "apca_ink_on_ground": 81.7,
+      "apca_muted_on_ground": 56.48,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ice_cobalt",
+      "name": "Ice & Cobalt",
+      "ground": "#E8EEF2",
+      "surface": "#D9DFE3",
+      "ink": "#0E1217",
+      "muted_ink": "#656A6F",
+      "accent": "#2050C8",
+      "knockout_ink": "#F5F7F9",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "blue",
+      "moods": [
+        "minimal",
+        "modern",
+        "analytical",
+        "luminous"
+      ],
+      "apca_ink_on_ground": 94.64,
+      "apca_muted_on_ground": 66.62,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "clay_blue_slate",
+      "name": "Clay & Blue Slate",
+      "ground": "#D8C8B6",
+      "surface": "#CBBCAB",
+      "ink": "#1A1612",
+      "muted_ink": "#665D54",
+      "accent": "#34506E",
+      "knockout_ink": "#EDE6DE",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "earth",
+      "moods": [
+        "tactile",
+        "quiet",
+        "editorial",
+        "reflective"
+      ],
+      "apca_ink_on_ground": 74.28,
+      "apca_muted_on_ground": 51.56,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "mint_plum",
+      "name": "Mint Paper & Plum",
+      "ground": "#E3EDE6",
+      "surface": "#D5DED8",
+      "ink": "#151A17",
+      "muted_ink": "#676E6A",
+      "accent": "#6D2B53",
+      "knockout_ink": "#F2F7F4",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "green",
+      "moods": [
+        "poetic",
+        "quiet",
+        "intimate",
+        "modern"
+      ],
+      "apca_ink_on_ground": 92.25,
+      "apca_muted_on_ground": 63.79,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "blush_cobalt",
+      "name": "Blush & Cobalt",
+      "ground": "#F1DDD8",
+      "surface": "#E2CFCB",
+      "ink": "#171418",
+      "muted_ink": "#6E6465",
+      "accent": "#2B44A8",
+      "knockout_ink": "#F9F0ED",
+      "temperature": "cool",
+      "luminance_mode": "light",
+      "color_family": "rose",
+      "moods": [
+        "modern",
+        "poetic",
+        "vivid",
+        "sensual"
+      ],
+      "apca_ink_on_ground": 87.36,
+      "apca_muted_on_ground": 61.03,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "dove_moss",
+      "name": "Dove & Moss",
+      "ground": "#E1DFDA",
+      "surface": "#D3D1CC",
+      "ink": "#161614",
+      "muted_ink": "#676663",
+      "accent": "#4B5E2E",
+      "knockout_ink": "#F2F1EE",
+      "temperature": "neutral",
+      "luminance_mode": "light",
+      "color_family": "slate",
+      "moods": [
+        "stillness",
+        "observational",
+        "quiet",
+        "tactile"
+      ],
+      "apca_ink_on_ground": 86.08,
+      "apca_muted_on_ground": 59.99,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "wheat_oxblood",
+      "name": "Wheat & Oxblood",
+      "ground": "#EFE2C7",
+      "surface": "#E0D4BA",
+      "ink": "#1D1510",
+      "muted_ink": "#716759",
+      "accent": "#6E1A1E",
+      "knockout_ink": "#F8F2E6",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "yellow",
+      "moods": [
+        "timeless",
+        "warm",
+        "dramatic",
+        "scholarly"
+      ],
+      "apca_ink_on_ground": 88.27,
+      "apca_muted_on_ground": 61.28,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "lapis_field",
+      "name": "Lapis Field",
+      "ground": "#23419A",
+      "surface": "#324DA0",
+      "ink": "#F5F2EA",
+      "muted_ink": "#AEB6CF",
+      "accent": "#E8B931",
+      "knockout_ink": "#F5F2EA",
+      "temperature": "cool",
+      "luminance_mode": "vivid",
+      "color_family": "blue",
+      "moods": [
+        "vivid",
+        "conceptual",
+        "dramatic",
+        "bold"
+      ],
+      "apca_ink_on_ground": -86.5,
+      "apca_muted_on_ground": -50.19,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "cinnabar_field",
+      "name": "Cinnabar Field",
+      "ground": "#B8321F",
+      "surface": "#BD402D",
+      "ink": "#FAF5EC",
+      "muted_ink": "#E8BEB3",
+      "accent": "#F0C64B",
+      "knockout_ink": "#FAF5EC",
+      "temperature": "warm",
+      "luminance_mode": "vivid",
+      "color_family": "red",
+      "moods": [
+        "energetic",
+        "urgent",
+        "vivid",
+        "provocative"
+      ],
+      "apca_ink_on_ground": -77.53,
+      "apca_muted_on_ground": -48.82,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "viridian_field",
+      "name": "Viridian Field",
+      "ground": "#1F6B52",
+      "surface": "#2E745C",
+      "ink": "#F4F1E6",
+      "muted_ink": "#B8CBBD",
+      "accent": "#F2B53A",
+      "knockout_ink": "#F4F1E6",
+      "temperature": "cool",
+      "luminance_mode": "vivid",
+      "color_family": "green",
+      "moods": [
+        "vivid",
+        "modern",
+        "energetic",
+        "curatorial"
+      ],
+      "apca_ink_on_ground": -77.34,
+      "apca_muted_on_ground": -50.95,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "orpiment_field",
+      "name": "Orpiment Field",
+      "ground": "#E7B52C",
+      "surface": "#D8AA2A",
+      "ink": "#15120C",
+      "muted_ink": "#5C4917",
+      "accent": "#B0261C",
+      "knockout_ink": "#15120C",
+      "temperature": "warm",
+      "luminance_mode": "vivid",
+      "color_family": "yellow",
+      "moods": [
+        "luminous",
+        "vivid",
+        "bold",
+        "warm"
+      ],
+      "apca_ink_on_ground": 67.07,
+      "apca_muted_on_ground": 51.5,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "rose_madder_field",
+      "name": "Rose Madder Field",
+      "ground": "#A8394F",
+      "surface": "#AE465A",
+      "ink": "#FBF4F1",
+      "muted_ink": "#E4C0C4",
+      "accent": "#F2D27A",
+      "knockout_ink": "#FBF4F1",
+      "temperature": "warm",
+      "luminance_mode": "vivid",
+      "color_family": "rose",
+      "moods": [
+        "sensual",
+        "vivid",
+        "poetic",
+        "bold"
+      ],
+      "apca_ink_on_ground": -79.04,
+      "apca_muted_on_ground": -51.26,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "smalt_field",
+      "name": "Smalt Field",
+      "ground": "#34519E",
+      "surface": "#425CA4",
+      "ink": "#F7F5EF",
+      "muted_ink": "#B5BDD3",
+      "accent": "#F28C3A",
+      "knockout_ink": "#F7F5EF",
+      "temperature": "cool",
+      "luminance_mode": "vivid",
+      "color_family": "blue",
+      "moods": [
+        "modern",
+        "vivid",
+        "kinetic",
+        "conceptual"
+      ],
+      "apca_ink_on_ground": -83.88,
+      "apca_muted_on_ground": -49.51,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "teal_field",
+      "name": "Teal Field",
+      "ground": "#1A6F70",
+      "surface": "#297879",
+      "ink": "#F4F2EC",
+      "muted_ink": "#B7CDC9",
+      "accent": "#F4C24F",
+      "knockout_ink": "#F4F2EC",
+      "temperature": "cool",
+      "luminance_mode": "vivid",
+      "color_family": "green",
+      "moods": [
+        "modern",
+        "reflective",
+        "vivid",
+        "luminous"
+      ],
+      "apca_ink_on_ground": -75.92,
+      "apca_muted_on_ground": -50.06,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "violet_field",
+      "name": "Violet Field",
+      "ground": "#4A2C7A",
+      "surface": "#563A82",
+      "ink": "#F6F1EA",
+      "muted_ink": "#BCAEC4",
+      "accent": "#E8B04A",
+      "knockout_ink": "#F6F1EA",
+      "temperature": "cool",
+      "luminance_mode": "vivid",
+      "color_family": "rose",
+      "moods": [
+        "mysterious",
+        "avant_garde",
+        "vivid",
+        "dramatic"
+      ],
+      "apca_ink_on_ground": -89.89,
+      "apca_muted_on_ground": -51.91,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "chartreuse_field",
+      "name": "Chartreuse Field",
+      "ground": "#C8D33A",
+      "surface": "#BBC637",
+      "ink": "#14150F",
+      "muted_ink": "#5C6120",
+      "accent": "#2A2E8C",
+      "knockout_ink": "#14150F",
+      "temperature": "cool",
+      "luminance_mode": "vivid",
+      "color_family": "yellow",
+      "moods": [
+        "experimental",
+        "avant_garde",
+        "energetic",
+        "provocative"
+      ],
+      "apca_ink_on_ground": 74.61,
+      "apca_muted_on_ground": 52.15,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ivory_black_gold",
+      "name": "Ivory Black & Gold",
+      "ground": "#121110",
+      "surface": "#22201F",
+      "ink": "#F3EEE3",
+      "muted_ink": "#A6A39B",
+      "accent": "#C9A247",
+      "knockout_ink": "#F3EEE3",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "dark",
+      "moods": [
+        "dramatic",
+        "timeless",
+        "cinematic",
+        "scholarly"
+      ],
+      "apca_ink_on_ground": -96.45,
+      "apca_muted_on_ground": -51.99,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "midnight_vermilion",
+      "name": "Midnight & Vermilion",
+      "ground": "#0F1626",
+      "surface": "#1F2534",
+      "ink": "#F2EFE8",
+      "muted_ink": "#A5A5A6",
+      "accent": "#E2472B",
+      "knockout_ink": "#F2EFE8",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "blue",
+      "moods": [
+        "cinematic",
+        "dramatic",
+        "mysterious",
+        "urgent"
+      ],
+      "apca_ink_on_ground": -96.53,
+      "apca_muted_on_ground": -52.59,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "bistre_cream",
+      "name": "Bistre & Cream",
+      "ground": "#2B1F17",
+      "surface": "#392D25",
+      "ink": "#F3EADB",
+      "muted_ink": "#AFA598",
+      "accent": "#D29A4A",
+      "knockout_ink": "#F3EADB",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "earth",
+      "moods": [
+        "warm",
+        "nostalgic",
+        "intimate",
+        "timeless"
+      ],
+      "apca_ink_on_ground": -92.42,
+      "apca_muted_on_ground": -51.87,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "deep_viridian",
+      "name": "Deep Viridian",
+      "ground": "#0F2A24",
+      "surface": "#1F3832",
+      "ink": "#EFF0E8",
+      "muted_ink": "#A3ADA5",
+      "accent": "#D9A441",
+      "knockout_ink": "#EFF0E8",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "green",
+      "moods": [
+        "cinematic",
+        "curatorial",
+        "reflective",
+        "archival"
+      ],
+      "apca_ink_on_ground": -94.47,
+      "apca_muted_on_ground": -53.37,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "oxblood_night",
+      "name": "Oxblood Night",
+      "ground": "#2A0E12",
+      "surface": "#381E21",
+      "ink": "#F5ECE4",
+      "muted_ink": "#B0A19D",
+      "accent": "#E0B25A",
+      "knockout_ink": "#F5ECE4",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "red",
+      "moods": [
+        "dramatic",
+        "sensual",
+        "cinematic",
+        "psychological"
+      ],
+      "apca_ink_on_ground": -95.21,
+      "apca_muted_on_ground": -51.87,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "slate_dusk_lilac",
+      "name": "Slate Dusk & Lilac",
+      "ground": "#2A2E38",
+      "surface": "#383C45",
+      "ink": "#EEEFF2",
+      "muted_ink": "#ABADB3",
+      "accent": "#B9A3D6",
+      "knockout_ink": "#EEEFF2",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "slate",
+      "moods": [
+        "melancholic",
+        "reflective",
+        "quiet",
+        "mysterious"
+      ],
+      "apca_ink_on_ground": -92.73,
+      "apca_muted_on_ground": -53.22,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "umber_vermilion",
+      "name": "Raw Umber & Vermilion",
+      "ground": "#241A14",
+      "surface": "#332922",
+      "ink": "#F4EDE2",
+      "muted_ink": "#ADA59C",
+      "accent": "#D6452A",
+      "knockout_ink": "#F4EDE2",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "earth",
+      "moods": [
+        "dramatic",
+        "bold",
+        "warm",
+        "urgent"
+      ],
+      "apca_ink_on_ground": -94.99,
+      "apca_muted_on_ground": -52.53,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "graphite_parchment",
+      "name": "Graphite & Parchment",
+      "ground": "#1C1D1F",
+      "surface": "#2B2B2D",
+      "ink": "#EDE9E0",
+      "muted_ink": "#A6A49E",
+      "accent": "#E8D9B0",
+      "knockout_ink": "#EDE9E0",
+      "temperature": "neutral",
+      "luminance_mode": "dark",
+      "color_family": "dark",
+      "moods": [
+        "minimal",
+        "critical",
+        "forensic",
+        "analytical"
+      ],
+      "apca_ink_on_ground": -92.01,
+      "apca_muted_on_ground": -51.3,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "aubergine_ochre",
+      "name": "Aubergine & Ochre",
+      "ground": "#2D1A2A",
+      "surface": "#3B2937",
+      "ink": "#F4EEE6",
+      "muted_ink": "#B0A6A6",
+      "accent": "#D9A033",
+      "knockout_ink": "#F4EEE6",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "rose",
+      "moods": [
+        "mysterious",
+        "sensual",
+        "dramatic",
+        "nostalgic"
+      ],
+      "apca_ink_on_ground": -95.0,
+      "apca_muted_on_ground": -53.03,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "navy_press_red",
+      "name": "Navy & Press Red",
+      "ground": "#16213A",
+      "surface": "#252F46",
+      "ink": "#F1EEE6",
+      "muted_ink": "#A7A8AC",
+      "accent": "#E0442F",
+      "knockout_ink": "#F1EEE6",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "blue",
+      "moods": [
+        "archival",
+        "editorial",
+        "bold",
+        "scholarly"
+      ],
+      "apca_ink_on_ground": -94.39,
+      "apca_muted_on_ground": -52.77,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "forest_cream_rose",
+      "name": "Forest, Cream & Rose",
+      "ground": "#1A2A20",
+      "surface": "#29382E",
+      "ink": "#F2EEE3",
+      "muted_ink": "#A9ABA1",
+      "accent": "#D58A8A",
+      "knockout_ink": "#F2EEE3",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "green",
+      "moods": [
+        "intimate",
+        "poetic",
+        "curatorial",
+        "nostalgic"
+      ],
+      "apca_ink_on_ground": -93.61,
+      "apca_muted_on_ground": -52.97,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "night_teal_coral",
+      "name": "Night Teal & Coral",
+      "ground": "#0E2126",
+      "surface": "#1E3034",
+      "ink": "#EEF2F0",
+      "muted_ink": "#A2ABAB",
+      "accent": "#F07D5F",
+      "knockout_ink": "#EEF2F0",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "green",
+      "moods": [
+        "cinematic",
+        "modern",
+        "mysterious",
+        "vivid"
+      ],
+      "apca_ink_on_ground": -96.76,
+      "apca_muted_on_ground": -53.83,
+      "library_phase": "phase6"
+    },
+    {
+      "id": "cocoa_sky",
+      "name": "Cocoa & Sky",
+      "ground": "#2E221C",
+      "surface": "#3C302A",
+      "ink": "#F1EAE0",
+      "muted_ink": "#AFA69D",
+      "accent": "#8DB6D9",
+      "knockout_ink": "#F1EAE0",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "earth",
+      "moods": [
+        "reflective",
+        "nostalgic",
+        "poetic",
+        "quiet"
+      ],
+      "apca_ink_on_ground": -91.86,
+      "apca_muted_on_ground": -51.94,
+      "library_phase": "phase6"
     }
   ],
   "typography_pairings": [
@@ -2876,6 +5017,751 @@
         "quiet_editorial"
       ],
       "license": "SIL OFL 1.1"
+    },
+    {
+      "id": "gloock_instrument_gallery",
+      "name": "Gloock Gallery Title",
+      "display_family": "Gloock",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Inter",
+      "meta_weight": 400,
+      "moods": [
+        "curatorial",
+        "quiet",
+        "timeless",
+        "scholarly"
+      ],
+      "recommended_families": [
+        "museum_catalogue",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "dmserif_playfair_plexsans",
+      "name": "DM Serif & Plex Sans",
+      "display_family": "DM Serif Display",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.015,
+      "accent_family": "Playfair Display",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Sans",
+      "meta_weight": 400,
+      "moods": [
+        "editorial",
+        "dramatic",
+        "curatorial",
+        "sensual"
+      ],
+      "recommended_families": [
+        "museum_catalogue",
+        "color_field",
+        "archival_collage"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "gilda_cormorant_hanken",
+      "name": "Gilda Luxe",
+      "display_family": "Gilda Display",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": 0.0,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Hanken Grotesk",
+      "meta_weight": 400,
+      "moods": [
+        "quiet",
+        "poetic",
+        "minimal",
+        "sensual"
+      ],
+      "recommended_families": [
+        "quiet_editorial",
+        "museum_catalogue"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "newsreader_cormorant_plexmono",
+      "name": "Newsreader Catalogue",
+      "display_family": "Newsreader",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Mono",
+      "meta_weight": 400,
+      "moods": [
+        "scholarly",
+        "archival",
+        "curatorial",
+        "reflective"
+      ],
+      "recommended_families": [
+        "museum_catalogue",
+        "archival_collage",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "ebgaramond_cormorant_inter",
+      "name": "Garamond Monograph",
+      "display_family": "EB Garamond",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Inter",
+      "meta_weight": 400,
+      "moods": [
+        "timeless",
+        "scholarly",
+        "quiet",
+        "poetic"
+      ],
+      "recommended_families": [
+        "museum_catalogue",
+        "quiet_editorial",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "baskerville_bodoni_spacemono",
+      "name": "Baskerville Archive",
+      "display_family": "Libre Baskerville",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.02,
+      "accent_family": "Bodoni Moda",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "archival",
+        "scholarly",
+        "forensic",
+        "timeless"
+      ],
+      "recommended_families": [
+        "archival_collage",
+        "museum_catalogue",
+        "archival_spine"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "youngserif_fraunces_instrumentsans",
+      "name": "Young Serif Warmth",
+      "display_family": "Young Serif",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.015,
+      "accent_family": "Fraunces",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Instrument Sans",
+      "meta_weight": 400,
+      "moods": [
+        "warm",
+        "nostalgic",
+        "tactile",
+        "intimate"
+      ],
+      "recommended_families": [
+        "color_field",
+        "archival_collage",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "notoserifdisplay_playfair_hanken",
+      "name": "Noto Display Contrast",
+      "display_family": "Noto Serif Display",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.02,
+      "accent_family": "Playfair Display",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Hanken Grotesk",
+      "meta_weight": 400,
+      "moods": [
+        "dramatic",
+        "editorial",
+        "luminous",
+        "curatorial"
+      ],
+      "recommended_families": [
+        "quiet_editorial",
+        "color_field",
+        "cinematic_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "spectral_cormorant_schibsted",
+      "name": "Spectral Essay",
+      "display_family": "Spectral",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Schibsted Grotesk",
+      "meta_weight": 400,
+      "moods": [
+        "reflective",
+        "poetic",
+        "scholarly",
+        "quiet"
+      ],
+      "recommended_families": [
+        "quiet_editorial",
+        "museum_catalogue",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "hanken_instrument_plexmono",
+      "name": "Hanken Swiss",
+      "display_family": "Hanken Grotesk",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.03,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Mono",
+      "meta_weight": 400,
+      "moods": [
+        "modern",
+        "analytical",
+        "architectural",
+        "minimal"
+      ],
+      "recommended_families": [
+        "swiss_grid",
+        "bold_statement"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "schibsted_bodoni_plexmono",
+      "name": "Schibsted Swiss",
+      "display_family": "Schibsted Grotesk",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.03,
+      "accent_family": "Bodoni Moda",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Mono",
+      "meta_weight": 400,
+      "moods": [
+        "modern",
+        "editorial",
+        "architectural",
+        "analytical"
+      ],
+      "recommended_families": [
+        "swiss_grid",
+        "color_field"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "instrumentsans_instrument_spacemono",
+      "name": "Instrument Pair",
+      "display_family": "Instrument Sans",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.025,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "modern",
+        "minimal",
+        "conceptual",
+        "luminous"
+      ],
+      "recommended_families": [
+        "swiss_grid",
+        "quiet_editorial",
+        "color_field"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "familjen_fraunces_inter",
+      "name": "Familjen Editorial",
+      "display_family": "Familjen Grotesk",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.02,
+      "accent_family": "Fraunces",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Inter",
+      "meta_weight": 400,
+      "moods": [
+        "editorial",
+        "modern",
+        "warm",
+        "observational"
+      ],
+      "recommended_families": [
+        "swiss_grid",
+        "color_field",
+        "layered_typography"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "archivoblack_instrument_plexsans",
+      "name": "Archivo Poster",
+      "display_family": "Archivo Black",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.02,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Sans",
+      "meta_weight": 400,
+      "moods": [
+        "bold",
+        "provocative",
+        "urgent",
+        "brutalist"
+      ],
+      "recommended_families": [
+        "bold_statement",
+        "layered_typography"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "unbounded_instrument_spacemono",
+      "name": "Unbounded Experimental",
+      "display_family": "Unbounded",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.03,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "experimental",
+        "avant_garde",
+        "kinetic",
+        "energetic"
+      ],
+      "recommended_families": [
+        "experimental_graphic",
+        "layered_typography",
+        "bold_statement"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "plexsans_plexmono_system",
+      "name": "Plex System",
+      "display_family": "IBM Plex Sans",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.02,
+      "accent_family": "IBM Plex Mono",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Mono",
+      "meta_weight": 400,
+      "moods": [
+        "brutalist",
+        "analytical",
+        "forensic",
+        "critical"
+      ],
+      "recommended_families": [
+        "bold_statement",
+        "swiss_grid"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "oswald_spacemono_ledger",
+      "name": "Oswald Ledger",
+      "display_family": "Oswald",
+      "display_weight": 600,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": -0.01,
+      "accent_family": "Space Mono",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "brutalist",
+        "urgent",
+        "bold",
+        "forensic"
+      ],
+      "recommended_families": [
+        "bold_statement",
+        "archival_collage"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "anton_bodoni_plexsans",
+      "name": "Anton & Bodoni Italic",
+      "display_family": "Anton",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": 0.0,
+      "accent_family": "Bodoni Moda",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Sans",
+      "meta_weight": 400,
+      "moods": [
+        "bold",
+        "dramatic",
+        "provocative",
+        "cinematic"
+      ],
+      "recommended_families": [
+        "bold_statement",
+        "layered_typography"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "bodoni_hanken_fashion",
+      "name": "Bodoni Fashion",
+      "display_family": "Bodoni Moda",
+      "display_weight": 500,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.02,
+      "accent_family": "Bodoni Moda",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Hanken Grotesk",
+      "meta_weight": 400,
+      "moods": [
+        "sensual",
+        "dramatic",
+        "luminous",
+        "editorial"
+      ],
+      "recommended_families": [
+        "quiet_editorial",
+        "color_field",
+        "cinematic_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "cormorant_light_instrumentsans",
+      "name": "Cormorant Whisper",
+      "display_family": "Cormorant Garamond",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": 0.0,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Instrument Sans",
+      "meta_weight": 400,
+      "moods": [
+        "quiet",
+        "poetic",
+        "stillness",
+        "intimate"
+      ],
+      "recommended_families": [
+        "quiet_editorial",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "fraunces_soft_plexsans",
+      "name": "Fraunces Soft",
+      "display_family": "Fraunces",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.015,
+      "accent_family": "Fraunces",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Sans",
+      "meta_weight": 400,
+      "moods": [
+        "warm",
+        "poetic",
+        "tactile",
+        "nostalgic"
+      ],
+      "recommended_families": [
+        "color_field",
+        "archival_collage",
+        "museum_catalogue"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "playfair_schibsted",
+      "name": "Playfair & Schibsted",
+      "display_family": "Playfair Display",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Playfair Display",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Schibsted Grotesk",
+      "meta_weight": 400,
+      "moods": [
+        "editorial",
+        "dramatic",
+        "timeless",
+        "curatorial"
+      ],
+      "recommended_families": [
+        "museum_catalogue",
+        "color_field",
+        "quiet_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "syne_instrument_plexmono",
+      "name": "Syne Gallery",
+      "display_family": "Syne",
+      "display_weight": 700,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.02,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "IBM Plex Mono",
+      "meta_weight": 400,
+      "moods": [
+        "avant_garde",
+        "modern",
+        "conceptual",
+        "experimental"
+      ],
+      "recommended_families": [
+        "color_field",
+        "swiss_grid",
+        "experimental_graphic"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "spacegrotesk_instrument_newsreader",
+      "name": "Grotesk & Newsreader",
+      "display_family": "Space Grotesk",
+      "display_weight": 500,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.03,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Newsreader",
+      "meta_weight": 400,
+      "moods": [
+        "modern",
+        "analytical",
+        "editorial",
+        "reflective"
+      ],
+      "recommended_families": [
+        "swiss_grid",
+        "color_field"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "dmserif_instrument_spacemono",
+      "name": "DM Serif Dossier",
+      "display_family": "DM Serif Display",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "archival",
+        "forensic",
+        "dramatic",
+        "mysterious"
+      ],
+      "recommended_families": [
+        "archival_collage",
+        "layered_typography"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "bebas_cormorant_hanken",
+      "name": "Bebas & Hanken",
+      "display_family": "Bebas Neue",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": true,
+      "display_tracking_em": 0.01,
+      "accent_family": "Cormorant Garamond",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Hanken Grotesk",
+      "meta_weight": 400,
+      "moods": [
+        "cinematic",
+        "bold",
+        "kinetic",
+        "dramatic"
+      ],
+      "recommended_families": [
+        "layered_typography",
+        "bold_statement",
+        "cinematic_editorial"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "gloock_bodoni_spacemono",
+      "name": "Gloock Archive",
+      "display_family": "Gloock",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Bodoni Moda",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Space Mono",
+      "meta_weight": 400,
+      "moods": [
+        "archival",
+        "timeless",
+        "dramatic",
+        "scholarly"
+      ],
+      "recommended_families": [
+        "archival_collage",
+        "museum_catalogue",
+        "layered_typography"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
+    },
+    {
+      "id": "newsreader_instrument_instrumentsans",
+      "name": "Newsreader Quiet",
+      "display_family": "Newsreader",
+      "display_weight": 400,
+      "display_style": "normal",
+      "display_uppercase": false,
+      "display_tracking_em": -0.01,
+      "accent_family": "Instrument Serif",
+      "accent_weight": 400,
+      "accent_style": "italic",
+      "meta_family": "Instrument Sans",
+      "meta_weight": 400,
+      "moods": [
+        "quiet",
+        "reflective",
+        "poetic",
+        "stillness"
+      ],
+      "recommended_families": [
+        "quiet_editorial",
+        "museum_catalogue",
+        "swiss_grid"
+      ],
+      "license": "SIL OFL 1.1",
+      "library_phase": "phase6"
     }
   ],
   "graphic_components": [
@@ -3038,6 +5924,48 @@
       "id": "ribbon_slice_offset",
       "name": "Stepped Vertical Ribbon Slices",
       "description": "5 aligned vertical painting ribbons offset gently along a Swiss modular grid."
+    },
+    {
+      "id": "word_cell_grid",
+      "name": "Word-Cell Grid",
+      "description": "Painting under a modular grid where whole cells are replaced by solid word cells; the focal cell always stays image.",
+      "library_phase": "phase6"
+    }
+  ],
+  "library_notes": {
+    "phase6": "Phase 6 editorial library: 5 families, 22 compositions, 28 typography pairings and palettes appended. Parametric engines in src/cover_lab/layouts_editorial.py; params/suitability are optional per composition."
+  },
+  "rejected_prototypes": [
+    {
+      "id": "ql_tall_slit",
+      "phase": "phase6",
+      "reason": "Pilot + 4-artwork matrix: a focal-axis slit reads as a meaningless sliver on landscapes and cuts faces on portraits; weak at feed size."
+    },
+    {
+      "id": "cf_albers_squares",
+      "phase": "phase6",
+      "reason": "Pilot + matrix: most library works are old-master earth palettes, so nested sampled squares turn into muddy brown blocks; only worked on rare saturated works."
+    },
+    {
+      "id": "ql_corner_whisper",
+      "phase": "phase6",
+      "reason": "Independent visual review + matrix: small corner artwork leaves ~60% dead field; weak at phone size and overlaps V1 quiet_editorial."
+    },
+    {
+      "id": "cf_field_inset",
+      "phase": "phase6",
+      "reason": "Independent visual review: redundant with cf_two_fields/cf_pigment_bands (flat field + small image); weakest of the three."
+    },
+    {
+      "id": "lt_type_shadow",
+      "phase": "phase6",
+      "reason": "Independent visual review + matrix: reads as a weaker variant of V1 layered typography (big word behind image); ghost word clipped."
+    },
+    {
+      "id": "quiet_luxury",
+      "kind": "family",
+      "phase": "phase6",
+      "reason": "After review only ql_horizon_low survived; negative-space luxury overlaps V1 quiet_editorial, so the surviving composition joined quiet_editorial instead of keeping a one-composition family."
     }
   ]
 }
