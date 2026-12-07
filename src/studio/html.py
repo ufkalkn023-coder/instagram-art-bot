@@ -1286,6 +1286,34 @@ def render_studio_html() -> str:
       <div class="preference-suggestions-list" id="preference-suggestions-list"></div>
     </div>
 
+    <div class="card" id="review-decision-card">
+      <div class="card-title"><span>İnceleme Kararı</span><small id="production-status" style="color:var(--muted);font-weight:600"></small></div>
+      <div id="production-detail" style="font-size:12px;line-height:1.5;margin-bottom:8px;color:var(--muted)"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="btn-subtle" id="btn-cover-like">Kapak tasarımını beğendim</button>
+        <button type="button" class="btn-subtle" id="btn-cover-dislike">Kapak tasarımını beğenmedim</button>
+        <button type="button" class="btn-subtle" id="btn-cover-retract">Kapak oyunu geri al</button>
+        <span id="cover-vote-status" role="status" style="font-size:12px"></span>
+      </div>
+      <label for="edit-headline">Başlık (EN)</label>
+      <input id="edit-headline" maxlength="90" style="display:block;width:100%;margin-bottom:6px">
+      <label for="edit-caption">Caption (EN)</label>
+      <textarea id="edit-caption" rows="5" maxlength="2200" style="display:block;width:100%;margin-bottom:6px"></textarea>
+      <button type="button" class="btn-subtle" id="btn-save-copy">Başlık ve caption'ı kaydet</button>
+      <fieldset style="margin-top:10px;border:1px solid var(--line, #ddd);padding:6px 8px">
+        <legend style="font-size:12px">Ret gerekçesi (isteğe bağlı)</legend>
+        <label><input type="checkbox" name="reject-reason" value="cover_design"> Kapak tasarımı</label>
+        <label><input type="checkbox" name="reject-reason" value="artwork_selection"> Eser seçimi</label>
+        <label><input type="checkbox" name="reject-reason" value="headline"> Başlık</label>
+        <label><input type="checkbox" name="reject-reason" value="caption"> Caption</label>
+        <label><input type="checkbox" name="reject-reason" value="research_accuracy"> Bilgi doğruluğu</label>
+        <label><input type="checkbox" name="reject-reason" value="topic"> Konu</label>
+        <label><input type="checkbox" name="reject-reason" value="other"> Diğer</label>
+        <textarea id="reject-note" rows="2" maxlength="500" placeholder="Not" style="display:block;width:100%;margin-top:6px"></textarea>
+        <label><input type="checkbox" id="reject-replace" checked> Reddedince yenisini üret</label>
+      </fieldset>
+    </div>
+
     <div class="action-bar">
       <button class="approve" id="btn-approve">R2 Kuyruğu İçin Onayla</button>
       <button class="reject" id="btn-reject">Reddet ve Yenisini Üret</button>
@@ -1400,7 +1428,8 @@ def render_studio_html() -> str:
       "btn-generate", "btn-new-pkg", "btn-apply-style", "btn-approve", "btn-reject",
       "btn-alt-covers", "btn-regen-cover", "btn-regen-caption", "btn-refresh-topics",
       "btn-refresh-grid", "btn-undo-cover", "btn-cover-alignment",
-      "btn-cover-family", "btn-cover-options", "btn-cover-auto", "btn-cover-legacy"
+      "btn-cover-family", "btn-cover-options", "btn-cover-auto", "btn-cover-legacy",
+      "btn-cover-like", "btn-cover-dislike", "btn-cover-retract", "btn-save-copy"
     ].forEach(id => {{
       const el = document.getElementById(id);
       if (el) el.disabled = busy;
@@ -2128,6 +2157,7 @@ def render_studio_html() -> str:
     renderCoverHistory(pkg);
     renderStorySimilarity(pkg);
     renderReviewNote(pkg);
+    renderReviewDecision(pkg);
     renderSelectionAudit(pkg);
 
     const artworks = pkg.artworks || [];
@@ -2437,6 +2467,62 @@ def render_studio_html() -> str:
       setActionBusy(false);
     }}
   }});
+  function renderReviewDecision(pkg) {{
+    const prod = pkg?.production || null;
+    const statusEl = document.getElementById("production-status");
+    const detailEl = document.getElementById("production-detail");
+    if (prod) {{
+      const labels = {{ ready_for_review: "İncelemeye hazır", awaiting_model: "Model bekliyor (şablon metin)",
+        needs_research: "Araştırma yetersiz", editorial_blocked: "Editoryal QA başarısız", technical_failed: "Teknik QA başarısız" }};
+      statusEl.textContent = "Otonom üretim: " + (labels[prod.editorial_status] || prod.editorial_status || "");
+      const reasons = (prod.fallback_reasons || []).join(", ");
+      detailEl.innerHTML = `Konu: ${{esc(prod.topic_id || "")}} · Model: ${{esc(prod.model_status || "")}}` +
+        (reasons ? ` · Fallback: ${{esc(reasons)}}` : "") + ` · Kullanıcı onayı zorunlu`;
+    }} else {{
+      statusEl.textContent = "";
+      detailEl.textContent = "";
+    }}
+    const vote = pkg?.cover_feedback?.vote || null;
+    document.getElementById("cover-vote-status").textContent = vote ? (vote === "like" ? "Kapak beğenildi" : "Kapak beğenilmedi") : "";
+    document.getElementById("edit-headline").value = pkg?.copy_bundle?.cover_headline || "";
+    document.getElementById("edit-caption").value = pkg?.caption || "";
+    document.querySelectorAll('input[name="reject-reason"]').forEach(box => {{ box.checked = false; }});
+    document.getElementById("reject-note").value = "";
+  }}
+  async function sendCoverVote(vote) {{
+    const pkg = activePkg();
+    if (inFlight || !pkg) return;
+    setActionBusy(true);
+    try {{
+      await apiPost(`/api/packages/${{pkg.id}}/cover-feedback`, {{ vote: vote, note: "" }});
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Kapak geri bildirimi kaydedilemedi");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }}
+  document.getElementById("btn-cover-like").addEventListener("click", () => sendCoverVote("like"));
+  document.getElementById("btn-cover-dislike").addEventListener("click", () => sendCoverVote("dislike"));
+  document.getElementById("btn-cover-retract").addEventListener("click", () => sendCoverVote(null));
+  document.getElementById("btn-save-copy").addEventListener("click", async () => {{
+    const pkg = activePkg();
+    if (inFlight || !pkg || pkg.status !== "draft") return;
+    setActionBusy(true);
+    try {{
+      await apiPost(`/api/packages/${{pkg.id}}/regenerate`, {{
+        mode: "edit_copy", revision: pkg.revision || 1,
+        headline: document.getElementById("edit-headline").value,
+        caption: document.getElementById("edit-caption").value
+      }});
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Metin kaydedilemedi");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }});
+
   async function saveReviewNote(clear) {{
     renderPreferenceSuggestions(state.preferenceSuggestions);
 
@@ -2487,7 +2573,12 @@ def render_studio_html() -> str:
     const useGemini = document.getElementById("use-gemini").checked;
     setActionBusy(true);
     try {{
-      const res = await apiPost(`/api/packages/${{pkg.id}}/reject`, {{ use_gemini: useGemini }});
+      const reasons = Array.from(document.querySelectorAll('input[name="reject-reason"]:checked')).map(box => box.value);
+      const res = await apiPost(`/api/packages/${{pkg.id}}/reject`, {{
+        use_gemini: useGemini, reasons: reasons,
+        note: document.getElementById("reject-note").value,
+        replace: document.getElementById("reject-replace").checked
+      }});
       state.altCovers = [];
       await refreshStatus(res.replacement ? res.replacement.id : pkg.id);
     }} catch (err) {{

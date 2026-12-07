@@ -13,6 +13,7 @@ from typing import Any
 from PIL import Image
 
 from src.artwork_enrichment import load_enrichment, merge_into_record as merge_enrichment
+from src.production_metrics import stage
 from src.editorial_memory import normalize_text
 from src.models import NormalizedArtwork
 from src.museum_pool import (
@@ -936,7 +937,7 @@ def _find_cached_image_path(canonical_id: str, cache_dirs: Sequence[Path]) -> Pa
     return None
 
 
-def _ensure_cached_image_with_reason(
+def _ensure_cached_image_with_reason_impl(
     item: dict[str, Any],
     *,
     cache_dir: Path | None,
@@ -1046,6 +1047,12 @@ def _ensure_cached_image_with_reason(
     item["image_cache_hit"] = False
     return True, None
 
+
+
+def _ensure_cached_image_with_reason(*args: Any, **kwargs: Any):
+    """Timed wrapper (stage "image_prep") around the cached-image check and download."""
+    with stage("image_prep"):
+        return _ensure_cached_image_with_reason_impl(*args, **kwargs)
 
 def _ensure_cached_image(
     item: dict[str, Any],

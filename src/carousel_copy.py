@@ -11,7 +11,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -1027,6 +1027,10 @@ class CuratorialCaptionResult:
     caption_en: str
     caption_tr: str
     used_gemini: bool
+    # Why model-written copy was not used: None when it was (or was never requested),
+    # otherwise "model_not_requested", "model_quota", "model_unavailable" or
+    # "model_output_rejected". A template caption must never pass as model copy.
+    model_fallback_reason: str | None = None
 
 
 def _clean_no_em_dash(text: object) -> str:
@@ -1735,6 +1739,7 @@ def build_curatorial_caption_bundle(
 
     Respects allow_gemini=False strictly (never imports or invokes Gemini unless opt-in).
     """
+    reason = "model_not_requested"
     if allow_gemini:
         try:
             candidate = _generate_curatorial_caption_with_gemini(
@@ -1746,7 +1751,39 @@ def build_curatorial_caption_bundle(
             )
             if candidate is not None:
                 return candidate
+            reason = "model_output_rejected"
         except Exception as error:
-            logger.warning("curatorial_caption_gemini_fallback error=%s", type(error).__name__)
+            reason = classify_model_error(error)
+            logger.warning("curatorial_caption_gemini_fallback error=%s reason=%s", type(error).__name__, reason)
 
-    return _build_deterministic_curatorial_copy(topic, artworks)
+    result = _build_deterministic_curatorial_copy(topic, artworks)
+    return replace(result, model_fallback_reason=reason)
+
+
+def classify_model_error(error: BaseException) -> str:
+    """Map a model client failure to a stable fallback reason without exposing its message."""
+    text = f"{type(error).__name__} {error}".lower()
+    if any(token in text for token in ("429", "resource_exhausted", "quota", "rate limit", "ratelimit")):
+        return "model_quota"
+    return "model_unavailable"
+
+
+_CAPTION_SKILL_FILES = (
+    Path(".agents/skills/ig-human/voice.md"),
+    Path(".agents/skills/ig-caption/SKILL.md"),
+)
+
+
+def load_caption_skill_guidance(repo_root: Path | None = None) -> str:
+    """Return the ig-human voice and ig-caption rules used as model guidance (empty if absent).
+
+    Both skill files are repository-owned style guides. They are passed to the model as
+    writing guidance only; research facts still come exclusively from research_notes.
+    """
+    root = repo_root or Path(__file__).resolve().parents[1]
+    parts: list[str] = []
+    for rel in _CAPTION_SKILL_FILES:
+        path = root / rel
+        if path.is_file():
+            parts.append(path.read_text(encoding="utf-8").strip())
+    return "\n".join(parts)

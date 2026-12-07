@@ -17,7 +17,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.carousel_caption import format_ordered_museum_credits  # noqa: E402
-from src.carousel_copy import build_curatorial_caption_bundle  # noqa: E402
+from src.carousel_copy import build_curatorial_caption_bundle, load_caption_skill_guidance  # noqa: E402
+from src.production_metrics import stage  # noqa: E402
+from src.studio.review_feedback import StudioReviewFeedback  # noqa: E402
 from src.cover_headline_editor import generate_cover_headline  # noqa: E402
 from src.editorial_research_context import (  # noqa: E402
     attach_research_notes,
@@ -478,33 +480,37 @@ def build_studio_draft_generator(
         else:
             inner_artworks = enriched_all
 
-        research_context = build_research_context(
-            topic_copy,
-            inner_artworks,
-            cover_artwork=cover_artwork,
-            library_db=library_db,
-        )
-        attach_research_notes(
-            [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
-            research_context,
-        )
-
-        headline_editor = (
-            generate_cover_headline(
+        with stage("research"):
+            research_context = build_research_context(
                 topic_copy,
                 inner_artworks,
                 cover_artwork=cover_artwork,
-                allow_gemini=True,
+                library_db=library_db,
             )
-            if use_gemini
-            else None
-        )
-        copy_result = build_curatorial_caption_bundle(
-            topic_copy,
-            inner_artworks,
-            allow_gemini=use_gemini,
-            headline_editor=headline_editor,
-        )
+            attach_research_notes(
+                [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
+                research_context,
+            )
+
+        with stage("headline"):
+            headline_editor = (
+                generate_cover_headline(
+                    topic_copy,
+                    inner_artworks,
+                    cover_artwork=cover_artwork,
+                    allow_gemini=True,
+                )
+                if use_gemini
+                else None
+            )
+        with stage("caption"):
+            copy_result = build_curatorial_caption_bundle(
+                topic_copy,
+                inner_artworks,
+                allow_gemini=use_gemini,
+                headline_editor=headline_editor,
+                editorial_guidance=load_caption_skill_guidance() if use_gemini else "",
+            )
         bundle = copy_result.bundle
         if headline_editor and headline_editor.get("status") == "grounded":
             bundle = replace(bundle, cover_headline=headline_editor["headline_en"])
@@ -553,6 +559,13 @@ def build_studio_draft_generator(
             failed_candidates=failed_candidates,
         )
         selection_audit["research"] = research_lineage(research_context)
+        selection_audit["model"] = {
+            "requested": bool(use_gemini),
+            "used": bool(copy_result.used_gemini),
+            "provider": "existing_gemini" if use_gemini else None,
+            "fallback_reason": None if copy_result.used_gemini else copy_result.model_fallback_reason,
+            "headline_status": (headline_editor or {}).get("status") if headline_editor else "not_requested",
+        }
         selection_audit["curatorial"] = _curatorial_audit(
             selection,
             cover_artwork=cover_artwork,
@@ -581,6 +594,17 @@ def build_studio_draft_generator(
         return draft
 
     def _run_selection(
+        topic: dict[str, Any],
+        candidates: list[dict[str, Any]],
+        blocked_ids: set[str],
+        required_total: int,
+        *,
+        download: bool,
+    ):
+        with stage("artwork_search"):
+            return _select(topic, candidates, blocked_ids, required_total, download=download)
+
+    def _select(
         topic: dict[str, Any],
         candidates: list[dict[str, Any]],
         blocked_ids: set[str],
@@ -624,14 +648,16 @@ def build_studio_draft_generator(
     ) -> tuple[Any, str, list[dict[str, Any]]]:
         """Search the curated archive, then (if allowed) the wider verified archive, then the local pool."""
         passes: list[dict[str, Any]] = []
-        candidates = _merge_topic_archive_candidates(topic, archive_pool)
+        with stage("artwork_search"):
+            candidates = _merge_topic_archive_candidates(topic, archive_pool)
         res = _run_selection(topic, candidates, blocked_ids, required_total, download=allow_image_download)
         passes.append(_pass_record("publish_ready_archive", candidates, res))
         if res.sufficient or not widen:
             return res, "sqlite_archive", passes
 
         # Broader but still topic-bound: rights-verified research tier of the same archive.
-        wide = _merge_topic_archive_candidates(topic, [], widened=True)
+        with stage("artwork_search"):
+            wide = _merge_topic_archive_candidates(topic, [], widened=True)
         merged = {str(c.get("canonical_id") or c.get("id")): c for c in candidates}
         for item in wide:
             merged.setdefault(str(item.get("canonical_id") or item.get("id")), item)
@@ -1065,7 +1091,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Render Cover Lab covers without Design Library textures, fonts, and marks",
     )
+    parser.add_argument(
+        "--editorial-memory",
+        type=Path,
+        default=ROOT / "data" / "editorial_memory.json",
+        help="Editorial memory written once per approved package (anti-repetition)",
+    )
+    parser.add_argument(
+        "--no-review-memory",
+        action="store_true",
+        help="Do not write Studio decisions to the Second Brain or editorial memory",
+    )
     return parser.parse_args(argv)
+
+
+def build_review_feedback(args: argparse.Namespace) -> StudioReviewFeedback | None:
+    """Explicit Studio decisions -> Second Brain (origin=user) and editorial memory."""
+    if getattr(args, "no_review_memory", False):
+        return None
+
+    def _brain_factory() -> Any:
+        from src.cover_lab.second_brain import CoverLabSecondBrain
+
+        return CoverLabSecondBrain()
+
+    return StudioReviewFeedback(
+        brain_factory=None if cover_lab_dependencies_missing() else _brain_factory,
+        editorial_memory_path=getattr(args, "editorial_memory", None),
+    )
 
 
 def build_cover_designer(args: argparse.Namespace) -> StudioCoverDesigner | None:
@@ -1116,6 +1169,7 @@ def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
         local_artworks_provider=_local_artworks_provider,
         last_published=_load_last_published(args.history_path),
         cover_designer=build_cover_designer(args),
+        review_feedback=build_review_feedback(args),
     )
 
 

@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -91,6 +90,13 @@ class PreferenceProfile:
 # Automatic QA results, test fixtures and system guesses are stored apart and never count.
 FEEDBACK_ORIGINS = ("user", "auto_qa", "test", "system_inference")
 PREFERENCE_ORIGINS = frozenset({"user"})
+
+
+# Negative-note keywords (English and Turkish) that turn a dislike into a rejected pattern.
+_NOTE_RULE_CUES: dict[str, tuple[str, ...]] = {
+    "avoid_excessive_dark_ground": ("dark", "karanlik", "karanlık"),
+    "avoid_crowded_collage": ("crowded", "kalabalik", "kalabalık"),
+}
 
 
 def _feedback_origin(item: dict[str, Any]) -> str:
@@ -314,25 +320,9 @@ class CoverLabSecondBrain:
                 self.save()
             return fb
 
-        # Track recurring design problems when same tag repeats
-        if fb["problem_tag"]:
-            tag_counts = Counter(
-                item.get("problem_tag")
-                for item in self.state["feedback"]
-                if item.get("problem_tag")
-            )
-            if tag_counts[fb["problem_tag"]] >= 2 and fb["problem_tag"] not in self.state["recurring_problems"]:
-                self.state["recurring_problems"].append(fb["problem_tag"])
-
-        # Extract negative rule cues from repeated disliked notes safely (data only)
-        low_note = fb["note"].lower()
-        if vote == "dislike" or (rating is not None and rating <= 2):
-            if "dark" in low_note or "karanlik" in low_note or "karanlık" in low_note:
-                if "avoid_excessive_dark_ground" not in self.state["rejected_patterns"]:
-                    self.state["rejected_patterns"].append("avoid_excessive_dark_ground")
-            if "crowded" in low_note or "kalabalik" in low_note or "kalabalık" in low_note:
-                if "avoid_crowded_collage" not in self.state["rejected_patterns"]:
-                    self.state["rejected_patterns"].append("avoid_crowded_collage")
+        # Rules derived from feedback carry provenance (which covers support them), so a
+        # retraction or a changed vote removes exactly the rules that feedback created.
+        self._sync_derived_rules()
 
         if autosave:
             self.save()
@@ -345,6 +335,7 @@ class CoverLabSecondBrain:
         """
         event = {"cover_id": cover_id, "timestamp": _utc_now(), "retracted": True, "origin": origin}
         self.state["feedback"].append(event)
+        self._sync_derived_rules()
         if autosave:
             self.save()
         return event
@@ -372,9 +363,62 @@ class CoverLabSecondBrain:
     def add_rule(self, rule: str, *, approved: bool = True) -> None:
         key = "approved_rules" if approved else "rejected_patterns"
         cleaned = str(rule or "").strip()
-        if cleaned and cleaned not in self.state[key]:
+        if not cleaned:
+            return
+        pinned = self.state.setdefault("pinned_rules", {}).setdefault(key, [])
+        if cleaned not in pinned:
+            pinned.append(cleaned)  # explicit rules are never removed by a feedback retraction
+        if cleaned not in self.state[key]:
             self.state[key].append(cleaned)
-            self.save()
+        self.save()
+
+    def _derive_rule_sources(self) -> dict[str, dict[str, set[str]]]:
+        """Rules supported by the current (latest, non-retracted) user feedback, with their covers."""
+        patterns: dict[str, set[str]] = {}
+        tags: dict[str, set[str]] = {}
+        for cid, entry in self._latest_feedback_by_cover().items():
+            tag = str(entry.get("problem_tag") or "").strip()
+            if tag:
+                tags.setdefault(tag, set()).add(cid)
+            rating = entry.get("rating")
+            negative = entry.get("vote") == "dislike" or (rating is not None and int(rating) <= 2)
+            if not negative:
+                continue
+            note = str(entry.get("note") or "").lower()
+            for rule, cues in _NOTE_RULE_CUES.items():
+                if any(cue in note for cue in cues):
+                    patterns.setdefault(rule, set()).add(cid)
+        return {
+            "rejected_patterns": patterns,
+            # A problem is recurring once it was reported on two different covers.
+            "recurring_problems": {t: c for t, c in tags.items() if len(c) >= 2},
+        }
+
+    def _sync_derived_rules(self) -> None:
+        derived = self._derive_rule_sources()
+        previous = self.state.get("derived_rules") or {}
+        pinned_all = self.state.setdefault("pinned_rules", {})
+        for key, protected in (
+            ("rejected_patterns", set(DEFAULT_REJECTED_PATTERNS)),
+            ("recurring_problems", set()),
+        ):
+            current: list[str] = self.state.setdefault(key, [])
+            pinned: list[str] = pinned_all.setdefault(key, [])
+            prev_rules = set((previous.get(key) or {}).keys())
+            new_rules = derived[key]
+            for rule in new_rules:
+                if rule not in current:
+                    current.append(rule)
+                elif rule not in prev_rules and rule not in pinned:
+                    # Present before any feedback derived it (default, manual or legacy
+                    # state without provenance): keep it regardless of this feedback.
+                    pinned.append(rule)
+            for rule in prev_rules - set(new_rules):
+                if rule in current and rule not in pinned and rule not in protected:
+                    current.remove(rule)
+        self.state["derived_rules"] = {
+            key: {rule: sorted(cids) for rule, cids in rules.items()} for key, rules in derived.items()
+        }
 
     def get_feedback_for_cover(self, cover_id: str) -> dict[str, Any]:
         vote = None

@@ -46,6 +46,8 @@ from src.editorial_preference_suggestions import suggest_editorial_preferences
 from src.editorial_quality_gate import evaluate_editorial_quality
 from src.editorial_story_similarity import detect_story_similarity
 from src.grid_preview import render_instagram_grid
+from src.production_metrics import stage
+from src.studio.review_feedback import StudioReviewFeedback, normalize_rejection_reasons
 from src.studio.cover_lab_adapter import (
     COVER_ENGINE_COVER_LAB,
     COVER_ENGINE_LEGACY,
@@ -118,6 +120,7 @@ class CarouselStudioService:
         error_state: str | None = None,
         buffer_target: int = BUFFER_TARGET_DAYS,
         cover_designer: Any | None = None,
+        review_feedback: StudioReviewFeedback | None = None,
     ):
         self.studio_dir = Path(studio_dir).resolve()
         self.packages_dir = self.studio_dir / "packages"
@@ -132,6 +135,7 @@ class CarouselStudioService:
         self._error_state = error_state
         self.buffer_target = buffer_target
         self._cover_designer = cover_designer
+        self._review_feedback = review_feedback
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ Cover Lab
@@ -743,35 +747,38 @@ class CarouselStudioService:
         tmp_slides = pkg_dir / f".slides_tmp_{uuid4().hex[:8]}"
 
         try:
-            slide_names = _render_slides_into(
-                artworks,
-                headline=bundle.cover_headline or resolved_theme,
-                cover_template=resolved_cover,  # type: ignore[arg-type]
-                palette=resolved_palette,  # type: ignore[arg-type]
-                handle=handle,
-                target_dir=tmp_slides,
-                slide_style=resolved_slide_style,  # type: ignore[arg-type]
-                topic=topic,
-                cover_artwork=cover_artwork,
-            )
-            cover_design = self._apply_cover_design(
-                tmp_slides / slide_names[0],
-                cover_artwork=cover_artwork,
-                headline=bundle.cover_headline or resolved_theme,
-                topic=topic,
-                artworks=artworks,
-                request=raw.get("cover_design") if isinstance(raw.get("cover_design"), dict) else None,
-                inner_palette=str(resolved_palette or "") or None,
-            )
+            with stage("slide_render"):
+                slide_names = _render_slides_into(
+                    artworks,
+                    headline=bundle.cover_headline or resolved_theme,
+                    cover_template=resolved_cover,  # type: ignore[arg-type]
+                    palette=resolved_palette,  # type: ignore[arg-type]
+                    handle=handle,
+                    target_dir=tmp_slides,
+                    slide_style=resolved_slide_style,  # type: ignore[arg-type]
+                    topic=topic,
+                    cover_artwork=cover_artwork,
+                )
+            with stage("cover_render"):
+                cover_design = self._apply_cover_design(
+                    tmp_slides / slide_names[0],
+                    cover_artwork=cover_artwork,
+                    headline=bundle.cover_headline or resolved_theme,
+                    topic=topic,
+                    artworks=artworks,
+                    request=raw.get("cover_design") if isinstance(raw.get("cover_design"), dict) else None,
+                    inner_palette=str(resolved_palette or "") or None,
+                )
             caption = str(raw.get("caption") or format_carousel_caption(bundle, artworks))
             staged_paths = [tmp_slides / name for name in slide_names]
-            preflight = run_carousel_preflight(
-                staged_paths,
-                caption,
-                artworks,
-                self._published_ids(),
-                cover_artwork=cover_artwork,
-            )
+            with stage("technical_qa"):
+                preflight = run_carousel_preflight(
+                    staged_paths,
+                    caption,
+                    artworks,
+                    self._published_ids(),
+                    cover_artwork=cover_artwork,
+                )
             now = _utc_now_iso()
             manifest: dict[str, Any] = {
                 "id": package_id,
@@ -820,18 +827,19 @@ class CarouselStudioService:
                     manifest["library_origin"] = "mixed"
             if topic is not None:
                 manifest["topic"] = copy.deepcopy(topic)
-            editorial = self._evaluate_editorial_quality(
-                manifest,
-                staged_paths,
-                preflight_passed=preflight.passed,
-            )
-            if editorial is not None:
-                manifest["editorial_quality"] = editorial
-            existing_manifests = self._load_all_manifests()
-            manifest["story_similarity"] = self._evaluate_story_similarity(
-                manifest,
-                past_manifests=existing_manifests,
-            )
+            with stage("editorial_qa"):
+                editorial = self._evaluate_editorial_quality(
+                    manifest,
+                    staged_paths,
+                    preflight_passed=preflight.passed,
+                )
+                if editorial is not None:
+                    manifest["editorial_quality"] = editorial
+                existing_manifests = self._load_all_manifests()
+                manifest["story_similarity"] = self._evaluate_story_similarity(
+                    manifest,
+                    past_manifests=existing_manifests,
+                )
             tmp_slides.rename(slides_dir)
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest, all_manifests=existing_manifests)
@@ -1378,26 +1386,103 @@ class CarouselStudioService:
             manifest["approved_at"] = _utc_now_iso()
             if self._on_approve is not None:
                 self._on_approve(copy.deepcopy(manifest), self._package_dir(package_id))
+            manifest["review_decision"] = {
+                "decision": "approved",
+                "origin": "user",
+                "at": manifest["approved_at"],
+                "effects": self._apply_review_effects(manifest, "approved"),
+            }
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
-    def reject_package(self, package_id: str, *, use_gemini: bool = False) -> dict[str, Any]:
-        if not isinstance(use_gemini, bool):
-            raise StudioError(400, "use_gemini must be a boolean.")
+    def _apply_review_effects(
+        self, manifest: dict[str, Any], decision: str, *, reasons: list[str] | None = None, note: str = ""
+    ) -> dict[str, Any]:
+        if self._review_feedback is None:
+            return {"second_brain": "not_configured", "editorial_memory": "not_configured"}
+        try:
+            return self._review_feedback.record_package_decision(
+                manifest, decision, reasons=reasons, note=note
+            )
+        except Exception as error:  # the decision itself must still be stored
+            logger.warning("studio_review_effects_failed error_type=%s", type(error).__name__)
+            return {"error": type(error).__name__}
+
+    def record_cover_feedback(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Explicit like/dislike of the package's cover design (vote null retracts)."""
+        vote = payload.get("vote")
+        note = payload.get("note", "")
+        if vote not in (None, "like", "dislike") or not isinstance(note, str) or len(note) > 500:
+            raise StudioError(400, "Geçersiz kapak geri bildirimi.")
         with self._lock:
             manifest = self._load_manifest(package_id)
-            excluded = {str(a.get("id") or "") for a in manifest.get("artworks", []) if a.get("id")}
-            replacement = self._create_draft_package(
-                use_gemini=use_gemini,
-                cover_template=manifest.get("cover_template", "hero_triptych"),
-                palette=manifest.get("palette", "light"),
-                slide_style=manifest.get("slide_style", "auto"),
-                exclude_ids=excluded,
-            )
+            if self._review_feedback is None:
+                raise StudioError(503, "Second Brain bağlantısı yapılandırılmadı.")
+            result = self._review_feedback.record_cover_vote(manifest, vote, note=note.strip())
+            if not result.get("recorded"):
+                raise StudioError(409, "Bu paketin Cover Lab kapağı yok; tasarım geri bildirimi kaydedilemedi.")
+            if vote is None:
+                manifest.pop("cover_feedback", None)
+            else:
+                manifest["cover_feedback"] = {
+                    "vote": vote, "note": note.strip(), "origin": "user",
+                    "cover_id": result.get("cover_id"), "at": _utc_now_iso(),
+                }
+            manifest["updated_at"] = _utc_now_iso()
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return self._public_package(manifest)
+
+    def annotate_production(self, package_id: str, production: dict[str, Any]) -> dict[str, Any]:
+        """Attach the autonomous production record (stages, readiness) to a package manifest."""
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            manifest["production"] = copy.deepcopy(production)
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return manifest
+
+    def reject_package(
+        self,
+        package_id: str,
+        *,
+        use_gemini: bool = False,
+        reasons: Any = None,
+        note: Any = "",
+        replace: bool = True,
+    ) -> dict[str, Any]:
+        if not isinstance(use_gemini, bool) or not isinstance(replace, bool):
+            raise StudioError(400, "use_gemini and replace must be booleans.")
+        if not isinstance(note, str) or len(note) > 500:
+            raise StudioError(400, "Geçersiz ret notu.")
+        try:
+            reason_list = normalize_rejection_reasons(reasons)
+        except ValueError as error:
+            raise StudioError(400, str(error)) from error
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            replacement: dict[str, Any] | None = None
+            if replace:
+                excluded = {str(a.get("id") or "") for a in manifest.get("artworks", []) if a.get("id")}
+                replacement = self._create_draft_package(
+                    use_gemini=use_gemini,
+                    cover_template=manifest.get("cover_template", "hero_triptych"),
+                    palette=manifest.get("palette", "light"),
+                    slide_style=manifest.get("slide_style", "auto"),
+                    exclude_ids=excluded,
+                )
             manifest["status"] = "rejected"
             manifest["sync_ready"] = False
-            manifest["replaced_by"] = replacement["id"]
+            manifest["replaced_by"] = replacement["id"] if replacement else None
             manifest["updated_at"] = _utc_now_iso()
+            manifest["review_decision"] = {
+                "decision": "rejected",
+                "origin": "user",
+                "reasons": reason_list,
+                "note": note.strip(),
+                "at": manifest["updated_at"],
+                "effects": self._apply_review_effects(
+                    manifest, "rejected", reasons=reason_list, note=note.strip()
+                ),
+            }
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return {
                 "rejected": self._public_package(manifest),
@@ -1663,6 +1748,43 @@ class CarouselStudioService:
                     record_previous_cover=True,
                 )
 
+            if mode == "edit_copy":
+                _require_matching_revision(manifest, payload, required=True)
+                headline = payload.get("headline")
+                caption = payload.get("caption")
+                caption_tr = payload.get("caption_tr")
+                for value, limit in ((headline, 90), (caption, 2200), (caption_tr, 2200)):
+                    if value is not None and (not isinstance(value, str) or not value.strip() or len(value) > limit):
+                        raise StudioError(400, "Geçersiz başlık veya caption.")
+                if any("\u2014" in str(v or "") for v in (headline, caption)):
+                    raise StudioError(400, "İzleyici metninde uzun tire (—) kullanılamaz.")
+                new_headline = headline.strip() if isinstance(headline, str) else None
+                headline_changed = bool(new_headline) and new_headline != bundle.cover_headline
+                edited_bundle = replace(bundle, cover_headline=new_headline) if headline_changed else bundle
+                result = self._atomic_rerender_package(
+                    package_id,
+                    artworks=artworks,
+                    cover_template=current_cover,  # type: ignore[arg-type]
+                    palette=current_palette,  # type: ignore[arg-type]
+                    slide_style=current_slide_style,  # type: ignore[arg-type]
+                    bundle=edited_bundle,
+                    manifest=manifest,
+                    caption_override=caption.strip() if isinstance(caption, str) else str(manifest.get("caption") or ""),
+                    caption_tr_override=caption_tr.strip() if isinstance(caption_tr, str) else None,
+                    render_cover=headline_changed,
+                    render_inner_indices=set(),
+                    record_previous_cover=headline_changed,
+                )
+                edited = self._load_manifest(package_id)
+                edited.setdefault("user_edits", []).append({
+                    "at": _utc_now_iso(),
+                    "fields": [k for k in ("headline", "caption", "caption_tr") if payload.get(k) is not None],
+                    "origin": "user",
+                })
+                _atomic_write_json(self._manifest_path(package_id), edited)
+                result["user_edits"] = edited["user_edits"]
+                return result
+
             if mode == "cover_only":
                 _require_matching_revision(manifest, payload, required=False)
                 raw_cover = payload.get("cover_template") or payload.get("cover_family")
@@ -1793,5 +1915,5 @@ class CarouselStudioService:
 
             raise StudioError(
                 400,
-                "Unsupported regenerate mode; expected 'cover_only', 'caption_only', 'single_slide', or 'alt_covers'.",
+                "Unsupported regenerate mode; expected 'cover_only', 'caption_only', 'single_slide', 'alt_covers', or 'edit_copy'.",
             )

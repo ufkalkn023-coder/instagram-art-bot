@@ -219,7 +219,7 @@ def create_studio_server(
 
                 action_match = re.fullmatch(
                     r"/api/packages/([^/]+)/(approve|reject|slides|style|regenerate|review-note|undo-cover"
-                    r"|cover-alignment|cover-options|cover-option-select)",
+                    r"|cover-alignment|cover-options|cover-option-select|cover-feedback)",
                     path,
                 )
                 if action_match:
@@ -244,8 +244,16 @@ def create_studio_server(
                         self._json(200, service.approve_package(pkg_id))
                         return
                     if action == "reject":
-                        use_gemini = payload.get("use_gemini", False)
-                        self._json(200, service.reject_package(pkg_id, use_gemini=use_gemini))
+                        self._json(200, service.reject_package(
+                            pkg_id,
+                            use_gemini=payload.get("use_gemini", False),
+                            reasons=payload.get("reasons"),
+                            note=payload.get("note", ""),
+                            replace=payload.get("replace", True),
+                        ))
+                        return
+                    if action == "cover-feedback":
+                        self._json(200, service.record_cover_feedback(pkg_id, payload))
                         return
                     if action == "slides":
                         self._json(200, service.update_slides(pkg_id, payload))

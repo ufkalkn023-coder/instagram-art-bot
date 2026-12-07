@@ -465,10 +465,9 @@ class EditorialMemory:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"version": 2, "entries": self.entries}
-        self.path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        tmp = self.path.with_name(f".{self.path.name}.tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(self.path)  # atomic: an interrupted run never leaves a half-written memory
 
     def record(
         self,
@@ -502,6 +501,54 @@ class EditorialMemory:
         if autosave:
             self.save()
         return entry
+
+    def upsert_studio_approval(
+        self,
+        *,
+        package_id: str,
+        topic_id: str,
+        title_en: str,
+        artwork_ids: Sequence[str],
+        artists: Sequence[str],
+        category: str,
+        cover_family: str,
+        palette: str,
+        approved_at: str,
+        autosave: bool = True,
+    ) -> dict[str, Any]:
+        """Record a Studio-approved carousel once per package (re-approval replaces it).
+
+        Approved packages are what will be published, so they block repetition from the
+        moment of approval. ``published_at`` holds the approval time until publication;
+        ``studio_package_id`` links the entry back to the Studio manifest, which stays the
+        source of truth for everything else about the package.
+        """
+        package_id = str(package_id).strip()
+        self.entries = [e for e in self.entries if e.get("studio_package_id") != package_id]
+        entry = self.record(
+            topic_id=topic_id,
+            title_en=title_en,
+            artwork_ids=artwork_ids,
+            artists=artists,
+            category=category,
+            cover_family=cover_family,
+            palette=palette,
+            published_at=approved_at,
+            autosave=False,
+        )
+        entry["studio_package_id"] = package_id
+        entry["source"] = "studio_approval"
+        if autosave:
+            self.save()
+        return entry
+
+    def remove_studio_package(self, package_id: str, *, autosave: bool = True) -> bool:
+        before = len(self.entries)
+        self.entries = [e for e in self.entries if e.get("studio_package_id") != str(package_id).strip()]
+        changed = len(self.entries) != before
+        if changed and autosave:
+            self.save()
+        return changed
 
     def check(
         self,
