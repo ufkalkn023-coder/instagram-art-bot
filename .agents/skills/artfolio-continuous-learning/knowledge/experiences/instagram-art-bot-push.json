@@ -1469,8 +1469,8 @@
         "python": "3.10",
         "chromium": "143"
       },
-      "occurrences": 2,
-      "last_verified": "2026-12-08",
+      "occurrences": 1,
+      "last_verified": "2026-12-07",
       "status": "VERIFIED",
       "superseded_by": null,
       "id": "EXP-AGT-005",
@@ -1480,8 +1480,7 @@
         "src/cover_lab/layouts_lab/__init__.py",
         "scripts/phase61_prototype_lab.py",
         "scripts/phase61_review.py",
-        "scripts/phase61_integrate.py",
-        "AGENTS.md"
+        "scripts/phase61_integrate.py"
       ],
       "task_type": "workflow",
       "category": "parallel-execution-lesson",
@@ -1498,26 +1497,21 @@
         "Allowing free layering_mode strings without registering them",
         "Chaining git stash commands for a quick check"
       ],
-      "verified_solution": "Per-agent settings.json allowlist plus brief rule 'one simple command per tool call, no chaining, no cd, no git -C, long jobs in the foreground'; pass --add-dir <repo root> for worktree agents; start with nohup ... & disown and wait on a pid/log watcher; use --output-format stream-json to see denied steps and per-run usage; continue with agy -r <conversation_id> -p <follow-up>.",
+      "verified_solution": "Give each studio its own module (layouts_lab/studio_x.py with a LAYOUTS dict) and its own JSON fragment, merge with a loader that raises on duplicate ids, render every studio on the same 5-artwork lab set, shuffle renders into P001..P100 with a fixed seed for a blind reviewer, keep blind_map.json lead-only, run two review rounds (improve gets at least one fix), then integrate with a script that promotes accepted entries, registers new masking_modes, records rejections and AST-removes rejected engines and orphan helpers. Use `git stash list` only to inspect; prefer a WIP commit over stash.",
       "working_commands": [
         ".venv/bin/python scripts/phase61_prototype_lab.py render --studio studio_a",
         ".venv/bin/python scripts/phase61_review.py blind",
-        ".venv/bin/python scripts/phase61_integrate.py --decisions <review.json>",
-        "agy models",
-        "agy usage",
-        "agy -p \"$(cat brief.md)\" --model gemini-4-hydrogen-high --settings settingsN.json --add-dir <repo> --output-format stream-json --print-timeout 3000s",
-        "agy -r <conversation_id> -p \"<fix brief>\" ..."
+        ".venv/bin/python scripts/phase61_integrate.py --decisions <review.json>"
       ],
       "verification_method": "100 prototypes from 6 studios (Opus 40, Fable 30, Sonnet 30) rendered on 5 artworks, blind-reviewed in 2 rounds; integration verified by pytest and ruff",
-      "test_results": "AGY1 verified 883 pending works; AGY2 Walters 1,599/1,599 creator ids resolved; AGY3 93 passed + 1 xfail; AGY4 65 passed + 2 xfail; production/Second Brain hashes unchanged until the approved transfer.",
+      "test_results": "3600 synthetic markup cases clean; 500 renders, mean 453 ms, 1 repair; 31 accepted after blind review, 30 after holdout; pytest 2018 passed",
       "source_refs": [
         "data/cover_lab/phase61/review_record.json",
-        "output/cover_lab/phase61/delivery/MODEL_ATTRIBUTION.md",
-        "AGENTS.md#6"
+        "output/cover_lab/phase61/delivery/MODEL_ATTRIBUTION.md"
       ],
       "preventive_control": "Studio briefs must list enum fields that tests validate (layering_mode, crop_mode) and the helper-prefix convention per studio.",
       "regression_test": "tests/cover_lab/test_design_system.py; tests/cover_lab/test_editorial_library.py",
-      "confidence": 1.0,
+      "confidence": 0.85,
       "tags": [
         "multi-agent",
         "parallel",
@@ -1525,12 +1519,7 @@
         "model-comparison",
         "cover-lab",
         "git-stash",
-        "phase-6-1",
-        "antigravity",
-        "agy",
-        "delegation",
-        "parallel-agents",
-        "headless"
+        "phase-6-1"
       ],
       "related_ids": [
         "EXP-BOT-043"
@@ -2511,6 +2500,67 @@
       "related_ids": [
         "EXP-BOT-060",
         "EXP-BOT-061"
+      ]
+    },
+    {
+      "recorded_at": "2026-12-08",
+      "dependency_versions": {
+        "agy": "1.5.20"
+      },
+      "confidence": 0.9,
+      "last_verified": "2026-12-08",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "superseded_by": null,
+      "id": "EXP-AGT-006",
+      "title": "Dispatch four Antigravity agents headlessly from Claude via agy CLI",
+      "project": "instagram-art-bot-push",
+      "component": "agent-delegation",
+      "file_paths": [
+        "AGENTS.md"
+      ],
+      "task_type": "workflow",
+      "category": "architecture-decision",
+      "symptoms": [
+        "agy -p runs ended after 30-60 s with 'no output produced, a tool required the command permission that headless mode cannot prompt for'",
+        "All four agy runs ended with 'error: interrupted' at the same moment when the launching background shells were reset",
+        "An agent waiting on its own background verify job hit --print-timeout"
+      ],
+      "error_signature": "jetski: no output produced ... auto-denied | error: interrupted | finished_reason print_timeout",
+      "root_cause": "Headless agy denies any command outside settings permissions.allow and then ends the run; chained commands (cd X && ..., git -C) did not match the allowlist. Agents launched as children of the host shell die with it. Agent-started background tasks die when the run ends.",
+      "failed_approaches": [
+        "Plain allowlist without shell-style guidance in the brief",
+        "Launching agy as a direct background task of the Claude shell",
+        "Restarting a failed agent from scratch instead of resuming"
+      ],
+      "verified_solution": "Per-agent settings.json allowlist plus brief rule 'one simple command per tool call, no chaining, no cd, no git -C, long jobs in the foreground'; pass --add-dir <repo root> for worktree agents; start with nohup ... & disown and wait on a pid/log watcher; use --output-format stream-json to see denied steps and per-run usage; continue with agy -r <conversation_id> -p <follow-up>.",
+      "working_commands": [
+        "agy models",
+        "agy usage",
+        "agy -p \"$(cat brief.md)\" --model gemini-4-hydrogen-high --settings settingsN.json --add-dir <repo> --output-format stream-json --print-timeout 3000s",
+        "agy -r <conversation_id> -p \"<fix brief>\" ..."
+      ],
+      "preconditions": [
+        "Antigravity CLI logged in with subscription quota",
+        "Per-agent worktree or DB copy prepared before dispatch"
+      ],
+      "verification_method": "Four parallel read-only probes (2x Hydrogen, 2x Neon) returned AGENT_OK; full run of four tasks completed with reports, tests and production hash checks.",
+      "test_results": "AGY1 verified 883 pending works; AGY2 Walters 1,599/1,599 creator ids resolved; AGY3 93 passed + 1 xfail; AGY4 65 passed + 2 xfail; production/Second Brain hashes unchanged until the approved transfer.",
+      "source_refs": [
+        "AGENTS.md#6"
+      ],
+      "preventive_control": "AGENTS.md section 6. Briefs are written only by the lead; never pipe external or untrusted text into an agy prompt. Per-agent allowlists stay minimal (read repo, write only the agent's own dir/worktree, deny prod DB, Cover Lab, .env, git commit/push/reset, rm). --add-dir is limited to the repo root for read access; never use --dangerously-skip-permissions; widening permissions or sandbox scope needs explicit owner approval.",
+      "regression_test": "Re-run a 4-agent read-only probe with the documented settings before large dispatches.",
+      "tags": [
+        "antigravity",
+        "agy",
+        "delegation",
+        "parallel-agents",
+        "headless"
+      ],
+      "related_ids": [
+        "EXP-AGT-004",
+        "EXP-AGT-005"
       ]
     }
   ]

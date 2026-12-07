@@ -55,7 +55,7 @@
       "~/.gemini/config/skills/artfolio-continuous-learning"
     ],
     "session_start_hook": ".agents/hooks.json (Antigravity/Codex format) and .claude/settings.json (Claude Code, project scope, runs session_start_hook.py --claude; wired 2026-12-07).",
-    "antigravity_delegation": "AGENTS.md section 6: Claude leads, Antigravity agy CLI runs 4 agents (2x gemini-4-hydrogen-high, 2x gemini-4-neon-high, no Carbon) in worktrees/DB copies; verified 2026-12-08 (EXP-AGT-005)."
+    "antigravity_delegation": "AGENTS.md section 6: Claude leads, Antigravity agy CLI runs 4 agents (2x gemini-4-hydrogen-high, 2x gemini-4-neon-high, no Carbon) in worktrees/DB copies; verified 2026-12-08 (EXP-AGT-006)."
   },
   "live_vs_local": {
     "live_branch": "origin/main at e76ab6d (2026-11-28). GitHub Actions workflows run from this branch only.",

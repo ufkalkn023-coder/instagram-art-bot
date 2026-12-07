@@ -103,7 +103,25 @@
         "model-comparison",
         "cover-lab",
         "git-stash",
-        "phase-6-1",
+        "phase-6-1"
+      ],
+      "file_paths": [
+        "src/cover_lab/layouts_lab/__init__.py",
+        "scripts/phase61_prototype_lab.py",
+        "scripts/phase61_review.py",
+        "scripts/phase61_integrate.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-006",
+      "shard": "instagram-art-bot-push",
+      "title": "Dispatch four Antigravity agents headlessly from Claude via agy CLI",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
         "antigravity",
         "agy",
         "delegation",
@@ -111,10 +129,6 @@
         "headless"
       ],
       "file_paths": [
-        "src/cover_lab/layouts_lab/__init__.py",
-        "scripts/phase61_prototype_lab.py",
-        "scripts/phase61_review.py",
-        "scripts/phase61_integrate.py",
         "AGENTS.md"
       ],
       "last_verified": "2026-12-08",
