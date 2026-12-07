@@ -244,6 +244,12 @@ def validate_experience_record(record: Any) -> list[str]:
         if field not in record:
             errors.append(f"Missing required field: '{field}'")
 
+    rec_id = record.get("id")
+    if "id" in record and (not isinstance(rec_id, str) or not rec_id.strip()):
+        errors.append("Field 'id' must be a non-empty string")
+    elif isinstance(rec_id, str) and rec_id != rec_id.strip():
+        errors.append("Field 'id' must not have leading or trailing whitespace")
+
     status = record.get("status")
     if status not in VALID_STATUSES:
         errors.append(f"Invalid status '{status}'; must be one of {sorted(VALID_STATUSES)}")
@@ -686,6 +692,121 @@ def run_preflight(
     }
 
 
+_ID_NUMERIC_SUFFIX_RE = re.compile(r"^(?P<prefix>.+)-(?P<num>\d+)$")
+_SHARD_STEM_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+
+def _extract_id_prefix(prefix_or_id: str) -> tuple[str, int]:
+    cleaned = prefix_or_id.strip()
+    if not cleaned:
+        raise ValueError("ID prefix must be non-empty")
+    match = _ID_NUMERIC_SUFFIX_RE.match(cleaned)
+    if match:
+        return match.group("prefix"), max(3, len(match.group("num")))
+    prefix = cleaned.rstrip("-")
+    if not prefix:
+        raise ValueError(f"Invalid ID prefix: '{prefix_or_id}'")
+    return prefix, 3
+
+
+def _find_record_by_id(kb_root: Path, rec_id: str) -> tuple[dict[str, Any], Path] | None:
+    needle = rec_id.strip().lower()
+    if not needle:
+        return None
+    for shard_file in _all_shard_files(kb_root):
+        shard_data = _read_json(shard_file)
+        records, _ = _extract_shard_records(shard_data)
+        for existing in records:
+            if str(existing.get("id", "")).strip().lower() == needle:
+                return existing, shard_file
+    return None
+
+
+def _find_pending_proposal_by_id(proposals_dir: Path, rec_id: str) -> tuple[dict[str, Any], Path] | None:
+    needle = rec_id.strip().lower()
+    if not needle or not proposals_dir.is_dir():
+        return None
+    for prop_file in sorted(proposals_dir.glob("*.json")):
+        try:
+            data = _read_json(prop_file)
+        except Exception:
+            continue
+        if isinstance(data, dict) and str(data.get("id", "")).strip().lower() == needle:
+            return data, prop_file
+    return None
+
+
+def suggest_next_id(kb_root: Path, prefix_or_id: str, *, proposals_dir: Path | None = None) -> str:
+    """Return the next unused `<prefix>-NNN` record ID across all shards and pending proposals."""
+    prefix, min_width = _extract_id_prefix(prefix_or_id)
+    pattern = re.compile(rf"^{re.escape(prefix)}-(\d+)$", re.IGNORECASE)
+
+    existing_ids: set[str] = set()
+    for shard_file in _all_shard_files(kb_root):
+        shard_data = _read_json(shard_file)
+        records, _ = _extract_shard_records(shard_data)
+        for rec in records:
+            rid = str(rec.get("id", "")).strip()
+            if rid:
+                existing_ids.add(rid)
+
+    prop_dir = proposals_dir if proposals_dir is not None else (kb_root / "proposals")
+    if prop_dir.is_dir():
+        for prop_file in sorted(prop_dir.glob("*.json")):
+            try:
+                data = _read_json(prop_file)
+            except Exception:
+                continue
+            if isinstance(data, dict):
+                rid = str(data.get("id", "")).strip()
+                if rid:
+                    existing_ids.add(rid)
+
+    existing_ids_lower = {rid.lower() for rid in existing_ids}
+    max_num = 0
+    width = min_width
+    for rid in existing_ids:
+        match = pattern.match(rid)
+        if match:
+            digits = match.group(1)
+            max_num = max(max_num, int(digits))
+            width = max(width, len(digits))
+
+    candidate_num = max_num + 1
+    candidate = f"{prefix}-{candidate_num:0{width}d}"
+    while candidate.lower() in existing_ids_lower:
+        candidate_num += 1
+        candidate = f"{prefix}-{candidate_num:0{width}d}"
+    return candidate
+
+
+class DuplicateRecordError(ValueError):
+    """Raised when attempting to write a record whose ID already exists."""
+
+    def __init__(
+        self,
+        *,
+        record_id: str,
+        existing_title: str,
+        existing_shard: str,
+        suggested_next_id: str,
+    ) -> None:
+        self.record_id = record_id
+        self.existing_title = existing_title
+        self.existing_shard = existing_shard
+        self.suggested_next_id = suggested_next_id
+        try:
+            prefix = _extract_id_prefix(record_id)[0]
+        except ValueError:
+            prefix = record_id
+        super().__init__(
+            f"Refused duplicate record id '{record_id}': already exists in "
+            f"'{existing_shard}' with title '{existing_title}'. "
+            f"Suggested next free id: '{suggested_next_id}' "
+            f"(or run: cl_cli.py next-id --prefix {prefix})."
+        )
+
+
 def _choose_shard_name(record: dict[str, Any], explicit_shard: str | None = None) -> str:
     if explicit_shard:
         name = Path(explicit_shard).name
@@ -694,67 +815,100 @@ def _choose_shard_name(record: dict[str, Any], explicit_shard: str | None = None
     return f"{proj or 'general'}.json"
 
 
+def _resolve_target_shard(
+    kb_root: Path,
+    record: dict[str, Any],
+    explicit_shard: str | None = None,
+) -> Path:
+    default_shards_dir = kb_root / "experiences"
+    if not default_shards_dir.is_dir() and (kb_root / "shards").is_dir():
+        default_shards_dir = kb_root / "shards"
+
+    if explicit_shard is None:
+        return default_shards_dir / _choose_shard_name(record, None)
+
+    raw = explicit_shard.strip()
+    if not raw:
+        raise ValueError("Invalid --shard: value cannot be empty")
+    if raw.startswith("/") or "\\" in raw or "\x00" in raw:
+        raise ValueError(
+            f"Invalid --shard '{explicit_shard}': must be a shard name (e.g. 'workflow-and-agents') "
+            "or relative 'experiences/<name>.json' path"
+        )
+
+    normalized = raw[len("knowledge/") :] if raw.startswith("knowledge/") else raw
+    parts = Path(normalized).parts
+    if not parts or any(part in ("..", ".") for part in parts):
+        raise ValueError(f"Invalid --shard '{explicit_shard}': path traversal is not allowed")
+
+    if len(parts) == 1:
+        fname = parts[0]
+        stem = fname[:-5] if fname.endswith(".json") else fname
+        if not _SHARD_STEM_RE.fullmatch(stem):
+            raise ValueError(
+                f"Invalid --shard '{explicit_shard}': shard name '{stem}' must match [A-Za-z0-9][A-Za-z0-9_-]*"
+            )
+        if (kb_root / "experiences" / f"{stem}.json").exists():
+            target_dir = kb_root / "experiences"
+        elif (kb_root / "shards" / f"{stem}.json").exists():
+            target_dir = kb_root / "shards"
+        else:
+            target_dir = default_shards_dir
+    elif len(parts) == 2 and parts[0] in ("experiences", "shards"):
+        fname = parts[1]
+        stem = fname[:-5] if fname.endswith(".json") else fname
+        if not _SHARD_STEM_RE.fullmatch(stem):
+            raise ValueError(
+                f"Invalid --shard '{explicit_shard}': shard name '{stem}' must match [A-Za-z0-9][A-Za-z0-9_-]*"
+            )
+        target_dir = kb_root / parts[0]
+    else:
+        raise ValueError(
+            f"Invalid --shard '{explicit_shard}': expected shard name (e.g. 'workflow-and-agents') "
+            "or 'experiences/<name>.json'"
+        )
+
+    target_path = target_dir / f"{stem}.json"
+    if target_path.resolve().parent != target_dir.resolve():
+        raise ValueError(f"Invalid --shard '{explicit_shard}': escapes shard directory")
+    return target_path
+
+
 def _merge_record_into_shard(
     kb_root: Path,
     record: dict[str, Any],
     *,
     explicit_shard: str | None = None,
+    proposals_dir: Path | None = None,
 ) -> tuple[str, Path]:
-    """Insert or deduplicate `record` into a shard file. Returns (action, shard_path)."""
-    shards_dir = kb_root / "experiences"
-    if not shards_dir.is_dir() and (kb_root / "shards").is_dir():
-        shards_dir = kb_root / "shards"
-    shards_dir.mkdir(parents=True, exist_ok=True)
+    """Insert a new unique-ID `record` into a shard file.
 
-    rec_id = str(record.get("id", ""))
-    rec_comp = str(record.get("component", "")).strip().lower()
-    rec_sig = str(record.get("error_signature", "")).strip().lower()
+    Refuses with `DuplicateRecordError` if `record["id"]` already exists in any
+    shard, leaving all shard files untouched. Honors `explicit_shard` when
+    provided and rejects invalid `--shard` values before touching disk.
+    """
+    rec_id = str(record.get("id", "")).strip()
+    existing_match = _find_record_by_id(kb_root, rec_id) if rec_id else None
+    if existing_match is not None:
+        existing_rec, existing_shard_path = existing_match
+        try:
+            shard_label = existing_shard_path.relative_to(kb_root).as_posix()
+        except ValueError:
+            shard_label = existing_shard_path.name
+        raise DuplicateRecordError(
+            record_id=rec_id,
+            existing_title=str(existing_rec.get("title", "")),
+            existing_shard=shard_label,
+            suggested_next_id=suggest_next_id(kb_root, rec_id, proposals_dir=proposals_dir),
+        )
 
-    # Search existing shards for duplicate by id or (component, error_signature).
-    for shard_file in _all_shard_files(kb_root):
-        shard_data = _read_json(shard_file)
-        records, container_key = _extract_shard_records(shard_data)
-        for idx, existing in enumerate(records):
-            same_id = rec_id and str(existing.get("id", "")) == rec_id
-            same_sig = (
-                bool(rec_comp)
-                and bool(rec_sig)
-                and str(existing.get("component", "")).strip().lower() == rec_comp
-                and str(existing.get("error_signature", "")).strip().lower() == rec_sig
-            )
-            if same_id or same_sig:
-                merged = dict(existing)
-                merged["occurrences"] = int(existing.get("occurrences", 1)) + 1
-                merged["last_verified"] = record.get("last_verified") or _utc_today()
-
-                for list_key in ("source_refs", "tags", "file_paths", "working_commands"):
-                    old_list = list(existing.get(list_key, []))
-                    for item in record.get(list_key, []):
-                        if item not in old_list:
-                            old_list.append(item)
-                    merged[list_key] = old_list
-
-                if record.get("verified_solution"):
-                    merged["verified_solution"] = record["verified_solution"]
-                if record.get("test_results"):
-                    merged["test_results"] = record["test_results"]
-                if record.get("confidence") is not None:
-                    merged["confidence"] = max(float(existing.get("confidence", 0.0)), float(record["confidence"]))
-                if record.get("status"):
-                    merged["status"] = record["status"]
-
-                records[idx] = merged
-                _write_shard_container(shard_file, shard_data, records, container_key)
-                return "deduplicated", shard_file
-
-    # New record
-    target_name = _choose_shard_name(record, explicit_shard)
-    target_path = shards_dir / target_name
+    target_path = _resolve_target_shard(kb_root, record, explicit_shard=explicit_shard)
+    target_path.parent.mkdir(parents=True, exist_ok=True)
     if target_path.exists():
         shard_data = _read_json(target_path)
         records, container_key = _extract_shard_records(shard_data)
     else:
-        shard_data = {"schema_version": "1.0", "shard": target_name, "records": []}
+        shard_data = {"schema_version": "1.0", "shard": target_path.stem, "records": []}
         records, container_key = [], "records"
 
     new_rec = dict(record)
@@ -783,6 +937,17 @@ def _write_shard_container(
         )
 
 
+def _duplicate_error_payload(exc: DuplicateRecordError) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "error": str(exc),
+        "id": exc.record_id,
+        "existing_title": exc.existing_title,
+        "existing_shard": exc.existing_shard,
+        "suggested_next_id": exc.suggested_next_id,
+    }
+
+
 def cmd_record(args: argparse.Namespace) -> int:
     kb_root = Path(args.kb_root).resolve()
     rec_path = Path(args.file)
@@ -801,7 +966,15 @@ def cmd_record(args: argparse.Namespace) -> int:
         )
         return 1
 
-    action, shard_path = _merge_record_into_shard(kb_root, record, explicit_shard=args.shard)
+    try:
+        action, shard_path = _merge_record_into_shard(kb_root, record, explicit_shard=args.shard)
+    except DuplicateRecordError as exc:
+        print(json.dumps(_duplicate_error_payload(exc), indent=2), file=sys.stderr)
+        return 1
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, indent=2), file=sys.stderr)
+        return 1
+
     index_data = rebuild_index(kb_root)
     print(
         json.dumps(
@@ -815,6 +988,22 @@ def cmd_record(args: argparse.Namespace) -> int:
             indent=2,
         )
     )
+    return 0
+
+
+def cmd_next_id(args: argparse.Namespace) -> int:
+    kb_root = Path(args.kb_root).resolve()
+    try:
+        prefix, _ = _extract_id_prefix(args.prefix)
+        next_id = suggest_next_id(kb_root, args.prefix)
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, indent=2), file=sys.stderr)
+        return 1
+
+    if args.format == "text":
+        print(next_id)
+    else:
+        print(json.dumps({"ok": True, "prefix": prefix, "next_id": next_id}, indent=2))
     return 0
 
 
@@ -835,10 +1024,43 @@ def cmd_propose(args: argparse.Namespace) -> int:
         )
         return 1
 
+    rec_id = str(record.get("id", "")).strip()
+    proposals_dir = kb_root / "proposals"
+    existing_match = _find_record_by_id(kb_root, rec_id)
+    if existing_match is not None:
+        existing_rec, existing_shard_path = existing_match
+        try:
+            shard_label = existing_shard_path.relative_to(kb_root).as_posix()
+        except ValueError:
+            shard_label = existing_shard_path.name
+        exc = DuplicateRecordError(
+            record_id=rec_id,
+            existing_title=str(existing_rec.get("title", "")),
+            existing_shard=shard_label,
+            suggested_next_id=suggest_next_id(kb_root, rec_id, proposals_dir=proposals_dir),
+        )
+        print(json.dumps(_duplicate_error_payload(exc), indent=2), file=sys.stderr)
+        return 1
+
+    pending_match = _find_pending_proposal_by_id(proposals_dir, rec_id)
+    if pending_match is not None:
+        pending_rec, pending_path = pending_match
+        try:
+            prop_label = pending_path.relative_to(kb_root).as_posix()
+        except ValueError:
+            prop_label = pending_path.name
+        exc = DuplicateRecordError(
+            record_id=rec_id,
+            existing_title=str(pending_rec.get("title", "")),
+            existing_shard=prop_label,
+            suggested_next_id=suggest_next_id(kb_root, rec_id, proposals_dir=proposals_dir),
+        )
+        print(json.dumps(_duplicate_error_payload(exc), indent=2), file=sys.stderr)
+        return 1
+
     ts = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     short_id = uuid.uuid4().hex[:8]
     safe_agent = re.sub(r"[^A-Za-z0-9_-]+", "-", args.agent_id).strip("-") or "agent"
-    proposals_dir = kb_root / "proposals"
     proposals_dir.mkdir(parents=True, exist_ok=True)
     proposal_path = proposals_dir / f"{safe_agent}-{ts}-{short_id}.json"
     atomic_write_json(proposal_path, record)
@@ -874,7 +1096,21 @@ def cmd_merge(args: argparse.Namespace) -> int:
                 rejected.append({"file": prop_file.name, "reason": "security_guard violation", "findings": findings})
                 continue
 
-            action, _ = _merge_record_into_shard(kb_root, record)
+            try:
+                action, _ = _merge_record_into_shard(kb_root, record, proposals_dir=proposals_dir)
+            except DuplicateRecordError as exc:
+                rejected.append(
+                    {
+                        "file": prop_file.name,
+                        "id": exc.record_id,
+                        "reason": str(exc),
+                        "existing_title": exc.existing_title,
+                        "existing_shard": exc.existing_shard,
+                        "suggested_next_id": exc.suggested_next_id,
+                    }
+                )
+                continue
+
             if action == "inserted":
                 merged_count += 1
             else:
@@ -886,20 +1122,26 @@ def cmd_merge(args: argparse.Namespace) -> int:
                 archive_dir.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(prop_file), str(archive_dir / prop_file.name))
 
-    index_data = rebuild_index(kb_root)
-    print(
-        json.dumps(
-            {
-                "ok": True,
-                "merged": merged_count,
-                "deduplicated": deduplicated_count,
-                "rejected": rejected,
-                "total_records": len(index_data["entries"]),
-            },
-            indent=2,
-        )
-    )
-    return 0
+    if merged_count > 0:
+        index_data = rebuild_index(kb_root)
+        total_records = len(index_data["entries"])
+    else:
+        index_path = kb_root / "index.json"
+        if index_path.exists():
+            total_records = len(_extract_index_entries(_read_json(index_path)))
+        else:
+            total_records = sum(len(_extract_shard_records(_read_json(sf))[0]) for sf in _all_shard_files(kb_root))
+
+    ok = len(rejected) == 0
+    payload = {
+        "ok": ok,
+        "merged": merged_count,
+        "deduplicated": deduplicated_count,
+        "rejected": rejected,
+        "total_records": total_records,
+    }
+    print(json.dumps(payload, indent=2), file=(sys.stdout if ok else sys.stderr))
+    return 0 if ok else 1
 
 
 def cmd_mark_status(args: argparse.Namespace) -> int:
@@ -1209,10 +1451,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_pre.add_argument("--format", choices=("json", "text"), default="json")
 
     # record
-    p_rec = sub.add_parser("record", help="Validate, security-scan, deduplicate, and record an experience")
+    p_rec = sub.add_parser("record", help="Validate, security-scan, check ID uniqueness, and record an experience")
     p_rec.add_argument("--kb-root", default=str(DEFAULT_KB_ROOT))
     p_rec.add_argument("--file", required=True)
     p_rec.add_argument("--shard", default=None)
+
+    # next-id
+    p_nid = sub.add_parser("next-id", help="Suggest the next unused record ID for a prefix")
+    p_nid.add_argument("--kb-root", default=str(DEFAULT_KB_ROOT))
+    p_nid.add_argument("--prefix", required=True)
+    p_nid.add_argument("--format", choices=("json", "text"), default="json")
 
     # propose
     p_prop = sub.add_parser("propose", help="Write an isolated subagent proposal")
@@ -1291,6 +1539,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "record":
         return cmd_record(args)
+
+    if args.command == "next-id":
+        return cmd_next_id(args)
 
     if args.command == "propose":
         return cmd_propose(args)
