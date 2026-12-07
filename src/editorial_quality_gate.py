@@ -900,7 +900,11 @@ def calibrate_editorial_dimensions(
         from src.curatorial_semantics import comparison_side
 
         counts = {s: 0 for s in sides}
-        for art in [*artworks]:
+        primary_ids = {r["canonical_id"] for r in rows if r["tier"] == PRIMARY}
+        for art in artworks:
+            # Only works that are on topic count toward a side of the comparison.
+            if _extract_artwork_id(art) not in primary_ids:
+                continue
             side = comparison_side(art, sides)
             if side:
                 counts[side] += 1

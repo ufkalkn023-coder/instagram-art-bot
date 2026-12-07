@@ -179,8 +179,12 @@ def score_word_visibility(
             }
         )
 
+    # Ratios come from measured words only; clear (non-overlapped) words are reported but never
+    # allowed to stand in for a measurement.
     content_ratios = [
-        e["visible_ratio"] for e in scored if e["content_word"] and e["visible_ratio"] is not None
+        e["visible_ratio"]
+        for e in scored
+        if e["content_word"] and e.get("measured") and e["visible_ratio"] is not None
     ]
     measured_content = [e for e in scored if e["content_word"] and e.get("measured")]
     if measured_content and not content_ratios:

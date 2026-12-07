@@ -691,11 +691,17 @@ def _apply_semantics(
 
     sem = profile.semantics
     result = assess_semantics(artwork, sem, anchor_hits=anchor_hits, title_en=profile.title_en)
+    if not result["lead_subject_hit"] and any(h in profile.compound_only_anchors for h in anchor_hits):
+        # A compound the curator listed as its own query ("Paris Commune") is a named
+        # sub-subject of the topic, so a full compound match stands in for the lead.
+        result["lead_subject_hit"] = True
     if result["contradictions"]:
         return REJECTED, 0.0, result, "semantic_mismatch:" + result["contradictions"][0]
     demotions: list[str] = []
     if tier == PRIMARY and result["qualified_variant"]:
         demotions.append(f"qualified_variant:{result['qualified_variant']}")
+    if tier == PRIMARY and result.get("decorative_motif"):
+        demotions.append(f"secondary_motif:{result['decorative_motif']}")
     if tier == PRIMARY and result.get("other_episode"):
         demotions.append(f"other_episode:{result['other_episode']}")
     if tier == PRIMARY and sem.lead_enforced and not result["lead_subject_hit"]:

@@ -321,3 +321,54 @@ def test_gate_comparison_unbalanced_with_only_french_works():
         report.review_reasons, report.blocking_reasons
     )
     assert report.verdict != "pass"
+
+
+# ------------------------------------------------------------------ B2 review findings
+
+
+FLOWERS = _topic("How Different Cultures Painted the Same Subject: Flowers", "cross_cultural_dialogue",
+                 ["flower still life"])
+DUTCH_FRENCH = _topic("Still Life Compared: Dutch Precision vs French Softness", "comparative_art",
+                      ["Dutch still life", "French still life"])
+
+
+def test_botanical_species_name_is_the_flower_not_the_myth():
+    work = _work("b_1", "Narcissus calathinus", date="1810", culture="French", classification="Drawing")
+    assert _assess(NARCISSUS, work).tier == REJECTED
+
+
+def test_flower_on_a_kimono_pattern_is_a_secondary_motif():
+    work = _work("b_2", "Standing courtesan wearing a kimono with wave and flower pattern", date="1715",
+                 culture="Japan")
+    a = _assess(FLOWERS, work)
+    assert a.tier != PRIMARY
+    assert any(d.startswith("secondary_motif") for d in a.semantic["demotions"])
+
+
+def test_flower_still_life_stays_primary_in_cross_cultural_topic():
+    work = _work("b_3", "Still Life with Flowers on a Marble Tabletop", date="1716", culture="Dutch")
+    assert _assess(FLOWERS, work).tier == PRIMARY
+
+
+def test_city_topic_rejects_another_citys_canal_as_primary():
+    work = _work("b_4", "Entrance to the Grand Canal from the Molo, Venice", date="1743", culture="Italian")
+    assert _assess(AMSTERDAM, work).tier != PRIMARY
+
+
+def test_comparative_still_life_rejects_a_portrait_with_a_still_life_in_it():
+    work = _work("b_5", "Woman in Front of a Still Life by Cezanne", date="1890", culture="France")
+    assert _assess(DUTCH_FRENCH, work).tier == REJECTED
+
+
+def test_genre_scene_selling_fish_is_not_a_still_life():
+    work = _work("b_6", "Selling Fish", date="1792", culture="Dutch")
+    assert _assess(FISH, work).tier == REJECTED
+
+
+def test_gate_counts_only_on_topic_works_toward_comparison_sides():
+    french = [_work(f"fr_{i}", f"Still Life with Apples {i}", date="1880", culture="France",
+                    artist=f"French Painter {i}") for i in range(4)]
+    dutch_offtopic = [_work("nl_gate", "A Town Gate in Leerdam", date="1868", culture="Dutch", artist="Dutch A"),
+                      _work("nl_still", "Still Life with Cheeses", date="1615", culture="Dutch", artist="Dutch B")]
+    report = _gate(DUTCH_FRENCH, [*french, *dutch_offtopic])
+    assert any(r.startswith("comparison_unbalanced") for r in report.review_reasons) or not report.passed

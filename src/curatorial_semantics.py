@@ -104,7 +104,9 @@ GENRES: dict[str, dict[str, tuple[str, ...]]] = {
         "contradiction": ("woman", "women", "man ", "men", "girl", "boy", "couple", "lady", "gentleman",
                           "portrait", "fishing", "fisherman", "fishermen", "market", "baker", "landscape",
                           "view of", "harbor", "harbour", "beach", "shore", "boats", "gate", "street", "town",
-                          "interior with", "self-portrait", "seated", "standing"),
+                          "interior with", "self-portrait", "seated", "standing", "selling", "seller",
+                          "vendor", "fishmonger", "player", "musician", "drinker", "smoker", "peasant",
+                          "peasants", "soldier", "soldiers", "family", "merry company", "tavern", "feast"),
     },
     "portrait": {
         "title_phrases": ("portraits", "portraiture"),
@@ -181,7 +183,7 @@ SENSE_LEXICON: dict[str, dict[str, Any]] = {
         "senses": {
             "myth": {"cues": ("pool", "spring", "fountain", "echo", "reflection", "reflected", "youth", "ovid",
                               "metamorphos", "nymph", "mythology", "mythological", "self-love", "gazing")},
-            "flower": {"cues": ("rock", "rocks", "bamboo", "plum", "orchid", "vase", "bulb", "daffodil",
+            "flower": {"binomial": True, "cues": ("rock", "rocks", "bamboo", "plum", "orchid", "vase", "bulb", "daffodil",
                                 "blossom", "narcissi", "flowers", "flower", "bouquet", "botanical", "album",
                                 "bare trees", "ming", "qing", "china", "chinese", "japan", "japanese", "korea"),
                        "cultures": ("china", "chinese", "japan", "japanese", "korea", "korean")},
@@ -388,8 +390,8 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
 
     for genre, spec in GENRES.items():
         if any(_contains_phrase(norm_title, p) for p in spec["title_phrases"]):
-            if genre == "portrait" or comparative:
-                continue  # a genre that is itself the compared subject or the anchor adds no extra rule
+            if genre == "portrait":
+                continue  # "Rembrandt's Portraits": the genre is already the anchor
             constraints.append(Constraint("genre", (genre,), f"title names the genre '{genre.replace('_', ' ')}'"))
 
     anchors = tuple(getattr(relevance_profile, "anchor_terms", ()) or ())
@@ -408,13 +410,10 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
             positions.append((m.start(), a))
     if positions:
         lead = min(positions)[1]
-    groups = getattr(relevance_profile, "anchor_groups", ()) or ()
-    lead_in_group = any(lead in g for g in groups) if lead else False
     lead_enforced = bool(
         lead
         and category in LEAD_SUBJECT_CATEGORIES
         and len(anchors) >= 2
-        and not lead_in_group
         and not getattr(relevance_profile, "artist", None)
     )
 
@@ -549,6 +548,10 @@ def _sense_of_work(subject: str, f: Mapping[str, str]) -> tuple[str | None, dict
         score = sum(3 for p in sense.get("phrases", ()) if _contains_phrase(text, p))
         score += sum(1 for c in sense.get("cues", ()) if _contains_phrase(text, c))
         score += sum(2 for c in sense.get("cultures", ()) if _contains_phrase(f["culture"], c))
+        # "Narcissus calathinus": a Latin species name marks a botanical record.
+        if sense.get("binomial") and re.search(rf"\b{re.escape(subject)}\s+[a-z]+(?:us|um|a|is|ii|ae|ata|ens)\b",
+                                                 f["title"]):
+            score += 3
         if score:
             scores[name] = score
     if not scores:
@@ -604,6 +607,15 @@ def assess_semantics(
             variant = m.group(0).strip()
             break
 
+    # "kimono with wave and flower pattern": the subject word only names a decoration.
+    decorative = None
+    for a in anchor_hits:
+        m = re.search(rf"\b{re.escape(a[:5])}\w*(?:\s+\w+){{0,2}}\s+(pattern|patterns|design|decoration|motif|border|"
+                      rf"ornament|print)\b", f["title"])
+        if m or re.search(rf"\bwearing\b[^,;]*\b{re.escape(a[:5])}", f["title"]):
+            decorative = (m.group(0) if m else "worn decoration").strip()
+            break
+
     lead_hit = sem.lead_subject is None or any(h.startswith(sem.lead_subject[:6]) for h in anchor_hits)
 
     text = f["title"] + f["subjects"] + f["description"]
@@ -621,6 +633,7 @@ def assess_semantics(
         "sense": sense_result,
         "qualified_variant": variant,
         "lead_subject_hit": lead_hit,
+        "decorative_motif": decorative,
         "other_episode": sense_result["work_sense"] if other_episode else None,
         "promise_hits": promise_hits,
         "contradictions": [f"{c['facet']}:{c.get('observed') or c.get('work_sense')}" for c in contradicted],
