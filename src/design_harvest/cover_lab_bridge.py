@@ -483,9 +483,14 @@ def apply_design_library_enrichment_to_html(
     injected_style = "<style>\n" + "\n".join(extra_css_parts) + "\n</style>\n</head>"
     out = html_doc.replace("</head>", injected_style, 1) if "</head>" in html_doc else html_doc
     if extra_dom_parts:
-        # Inject right inside .canvas before its closing tag (or before <script>)
+        # Inject right inside the canvas before its closing tag. Cover Lab pages close the
+        # canvas with </main>; "the last </div> before <script>" can sit inside a nested
+        # block, which turned a full-canvas texture into a panel over that block only.
         dom_block = "\n".join(extra_dom_parts) + "\n"
-        if "<script>" in out:
+        if "</main>" in out:
+            idx = out.rfind("</main>")
+            out = out[:idx] + dom_block + out[idx:]
+        elif "<script>" in out:
             idx = out.rfind("</div>", 0, out.find("<script>"))
             if idx != -1:
                 out = out[:idx] + dom_block + out[idx:]

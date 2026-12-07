@@ -286,6 +286,13 @@ def test_classifier_local_image_analysis_and_cover_lab_bridge_and_second_brain(t
     assert "<circle" not in enhanced  # harvested SVG markup is never inlined
     assert "mask-image: url(\"file://" in enhanced  # only referenced as a CSS mask image
 
+    # Cover Lab pages: overlays land directly inside the canvas, never inside a nested block.
+    page = ('<html><head></head><body><main class="canvas"><section class="lab"><div class="rows">'
+            '<div>row</div></div></section></main><script></script></body></html>')
+    nested = apply_design_library_enrichment_to_html(page, enr)
+    assert nested.index('<div class="dl-surface-texture"') > nested.index("</section>")
+    assert nested.index('<div class="dl-surface-texture"') < nested.index("</main>")
+
     # Second Brain durable-only sync (must NOT dump raw asset list)
     brain = CoverLabSecondBrain(state_path=tmp_path / "sb.json")
     knowledge = sync_design_knowledge_to_second_brain(db=db, brain=brain, paths=paths)
