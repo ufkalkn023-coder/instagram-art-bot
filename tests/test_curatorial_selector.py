@@ -175,7 +175,12 @@ def test_select_date_range_and_motif_and_rights_and_resolution():
     result = select_artworks_for_topic(topic, candidates=candidates)
     assert result.sufficient is True
     assert {item["canonical_id"] for item in result.selected} == {"met_1", "aic_2", "cma_3", "rijks_4"}
-    assert result.selected[0]["canonical_id"] == "cma_3"
+    # The cover slot holds the strongest primary work (topic named in the title),
+    # not the work with the richest description.
+    assert result.selected[0]["canonical_id"] == "met_1"
+    assert result.selected[0]["curatorial_tier"] == "primary"
+    tiers = {item["canonical_id"]: item["curatorial_tier"] for item in result.selected}
+    assert tiers == {"met_1": "primary", "rijks_4": "primary", "aic_2": "secondary", "cma_3": "secondary"}
     assert result.rejected_counts["year_range_mismatch"] == 1
     assert result.rejected_counts["motif_keyword_mismatch"] == 1
     assert result.rejected_counts["rights_not_public_domain"] == 1

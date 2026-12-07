@@ -1,4 +1,12 @@
-"""Independent Editorial Quality Gate (12-check rubric) orthogonal to Technical Preflight."""
+"""Editorial Quality Gate, orthogonal to Technical Preflight.
+
+Editorial checks ask whether the carousel tells one accurate, sourced story: is
+every work (cover included) verifiably on topic, is the selection mostly made of
+works that depict the subject, do the headline and works agree, was any random
+filler used. Technical checks (render integrity, legibility, rights) are grouped
+separately. A failed critical check caps the score so a high number can never
+hide an off-topic carousel.
+"""
 
 from __future__ import annotations
 
@@ -23,8 +31,14 @@ from src.carousel_preflight import (
     EXPECTED_SLIDE_WIDTH,
     _extract_non_credit_caption,
 )
+from src.curatorial_relevance import (
+    PRIMARY,
+    build_topic_profile,
+    required_primary_count,
+)
 from src.curatorial_selector import (
     MIN_HIGH_RES_SHORT_EDGE,
+    evaluate_topic_evidence,
     is_public_domain_candidate,
     matches_artist_criteria,
     matches_exact_year,
@@ -65,28 +79,81 @@ KNOWN_PALETTES: frozenset[str] = frozenset(
 CRITICAL_CHECKS: tuple[str, ...] = (
     "topic_interest",
     "headline_specificity",
+    "title_content_alignment",
+    "cover_topic_relevance",
     "artwork_topic_relevance",
+    "narrative_coherence",
     "curatorial_cohesion",
+    "no_duplicate_artworks",
+    "no_random_fallback",
+    "metadata_integrity",
+    "source_sufficiency",
     "historical_grounding",
     "caption_originality",
     "repetition_clear",
     "rights_verified",
 )
 
+EDITORIAL_CHECKS: tuple[str, ...] = (
+    "topic_interest",
+    "headline_specificity",
+    "title_content_alignment",
+    "cover_topic_relevance",
+    "artwork_topic_relevance",
+    "narrative_coherence",
+    "curatorial_cohesion",
+    "non_random_collection",
+    "no_duplicate_artworks",
+    "no_random_fallback",
+    "metadata_integrity",
+    "source_sufficiency",
+    "historical_grounding",
+    "caption_originality",
+    "repetition_clear",
+    "viewer_value",
+)
+TECHNICAL_CHECKS: tuple[str, ...] = ("visual_quality", "mobile_legibility", "rights_verified")
+
 CHECK_WEIGHTS: dict[str, int] = {
-    "topic_interest": 10,
-    "headline_specificity": 8,
+    "topic_interest": 6,
+    "headline_specificity": 5,
+    "title_content_alignment": 6,
+    "cover_topic_relevance": 10,
     "artwork_topic_relevance": 12,
-    "curatorial_cohesion": 8,
-    "visual_quality": 8,
-    "mobile_legibility": 6,
-    "non_random_collection": 8,
-    "historical_grounding": 10,
-    "caption_originality": 10,
-    "repetition_clear": 8,
-    "rights_verified": 8,
-    "viewer_value": 4,
+    "narrative_coherence": 9,
+    "curatorial_cohesion": 4,
+    "no_duplicate_artworks": 4,
+    "no_random_fallback": 6,
+    "metadata_integrity": 5,
+    "source_sufficiency": 4,
+    "visual_quality": 5,
+    "mobile_legibility": 3,
+    "non_random_collection": 3,
+    "historical_grounding": 5,
+    "caption_originality": 5,
+    "repetition_clear": 3,
+    "rights_verified": 3,
+    "viewer_value": 2,
 }
+# A package that fails any critical check can never score above this.
+FAILED_SCORE_CAP = 49
+
+# Catalogue annotations museums append to maker names; they are provenance notes,
+# not part of the artist's name, and must not reach viewer-facing credits.
+_CATALOGUE_NOTE_RE = re.compile(
+    r"\((?:signed by artist|mentioned on object|attributed to|workshop of|circle of|"
+    r"follower of|manner of|school of|copy after|possibly|probably)[^)]*\)",
+    re.IGNORECASE,
+)
+_GENERIC_COLLECTION_TITLES: frozenset[str] = frozenset(
+    {
+        "works from museum collections",
+        "historic paintings",
+        "museum highlights",
+        "selected works",
+        "paintings from the collection",
+    }
+)
 
 _SPECULATIVE_CAUSALITY_RE = re.compile(
     r"\b(?:"
@@ -123,15 +190,25 @@ class EditorialQualityReport:
     checks: dict[str, bool] = field(default_factory=dict)
     blocking_reasons: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    editorial_score: int = 0
+    technical_score: int = 0
+    artwork_relevance: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "passed": self.passed,
             "ready_for_publish": self.ready_for_publish,
             "score": self.score,
+            "editorial_score": self.editorial_score,
+            "technical_score": self.technical_score,
             "checks": dict(self.checks),
+            "check_groups": {
+                "editorial": {k: self.checks.get(k, False) for k in EDITORIAL_CHECKS},
+                "technical": {k: self.checks.get(k, False) for k in TECHNICAL_CHECKS},
+            },
             "blocking_reasons": list(self.blocking_reasons),
             "warnings": list(self.warnings),
+            "artwork_relevance": [dict(item) for item in self.artwork_relevance],
         }
 
 
@@ -228,6 +305,7 @@ def evaluate_editorial_quality(
     memory_entries: Sequence[Mapping[str, Any]] = (),
     slide_paths: Sequence[Path] = (),
     technical_preflight_passed: bool = True,
+    selection_audit: Mapping[str, Any] | None = None,
 ) -> EditorialQualityReport:
     """Evaluate a carousel against the 12-criterion Editorial Quality Gate.
 
@@ -277,7 +355,9 @@ def evaluate_editorial_quality(
     headline_violations = (
         find_em_dash_or_slop_violations(rendered_headline) if rendered_headline else ["empty"]
     )
-    headline_portable_generic = is_portable_generic_headline(rendered_headline)
+    headline_portable_generic = is_portable_generic_headline(rendered_headline) or (
+        rendered_headline.strip().lower() in _GENERIC_COLLECTION_TITLES
+    )
     headline_specificity = bool(
         rendered_headline
         and 1 <= len(headline_words) <= MAX_HEADLINE_WORDS
@@ -294,8 +374,33 @@ def evaluate_editorial_quality(
             "Kapak basligi esere ozgu, kisa ve em-dash icermeyen yapida olmali."
         )
 
-    # 3. artwork_topic_relevance
+    # 3. artwork_topic_relevance: re-derived from museum metadata, never trusted from
+    # stored labels or boilerplate inclusion text.
+    profile = build_topic_profile(topic)
+    relevance_rows: list[dict[str, Any]] = []
     relevance_issues: list[str] = []
+
+    def _assess(art: Mapping[str, Any], slot: str) -> str:
+        ev = evaluate_topic_evidence(art, topic)
+        tier = ev.tier if ev.qualified else "rejected"
+        relevance_rows.append({
+            "slot": slot,
+            "canonical_id": _extract_artwork_id(art),
+            "title": str(art.get("title") or "")[:120],
+            "tier": tier,
+            "reason_en": ev.justification_en or (ev.relevance or {}).get("reason_en") or "",
+            "rejection_reason": ev.rejection_reason,
+        })
+        return tier
+
+    cover_source = cover_artwork if cover_artwork is not None else (artworks[0] if artworks else None)
+    cover_tier = _assess(cover_source, "cover") if cover_source is not None else "rejected"
+    inner_tiers: list[str] = []
+    for idx, art in enumerate(artworks, start=1):
+        if cover_artwork is None and idx == 1:
+            inner_tiers.append(cover_tier)
+            continue
+        inner_tiers.append(_assess(art, f"inner_{idx}"))
     if not artworks:
         relevance_issues.append("no_artworks")
     for idx, art in enumerate(artworks, start=1):
@@ -309,11 +414,54 @@ def evaluate_editorial_quality(
             relevance_issues.append(f"exact_year_mismatch:{idx}")
         if req_year_range and not matches_year_range(art, req_year_range):
             relevance_issues.append(f"year_range_mismatch:{idx}")
+        if inner_tiers[idx - 1] == "rejected":
+            row = next((r for r in relevance_rows if r["slot"] == f"inner_{idx}"), None)
+            title_hint = (row or {}).get("title", "")[:40]
+            relevance_issues.append(f"off_topic:{idx}:{title_hint}")
     artwork_topic_relevance = not relevance_issues
     if not artwork_topic_relevance:
         blocking_reasons.append(
             f"artwork_topic_relevance: Artworks fail topic criteria ({', '.join(relevance_issues[:5])}) / "
             "Eserler konu kriterleri veya dahil edilme gerekcesi ile tam ortusmuyor."
+        )
+
+    # 3b. cover_topic_relevance: the cover must depict the topic's subject.
+    cover_topic_relevance = cover_tier == PRIMARY
+    if not cover_topic_relevance:
+        blocking_reasons.append(
+            f"cover_topic_relevance: Cover artwork is '{cover_tier}' for this topic, not a primary depiction "
+            f"('{str((cover_source or {}).get('title') or '')[:60]}') / "
+            "Kapak eseri konunun birincil oznesini tasvir etmiyor."
+        )
+
+    # 3c. narrative_coherence: most of the carousel must be primary works.
+    all_tiers = ([cover_tier] if cover_artwork is not None else []) + inner_tiers
+    n_primary = sum(1 for t in all_tiers if t == PRIMARY)
+    need_primary = required_primary_count(len(all_tiers))
+    narrative_coherence = bool(all_tiers) and n_primary >= need_primary and "rejected" not in all_tiers
+    if not narrative_coherence:
+        blocking_reasons.append(
+            f"narrative_coherence: {n_primary}/{len(all_tiers)} works are primary depictions of the topic "
+            f"(minimum {need_primary}) / Carousel'in en az yarisi konunun birincil eserlerinden olusmali."
+        )
+
+    # 3d. title_content_alignment: the headline names what the works show.
+    headline_norm = rendered_headline.lower()
+    alignment_terms = [profile.display(t).lower() for t in (*profile.anchor_terms, *profile.related_terms)]
+    if profile.artist:
+        alignment_terms.append(profile.artist.split()[-1].lower())
+    if profile.exact_year is not None:
+        alignment_terms.append(str(profile.exact_year))
+    title_content_alignment = (not alignment_terms and profile.structural) or any(
+        re.search(rf"\b{re.escape(term[:-1] if len(term) > 5 else term)}", headline_norm)
+        for term in alignment_terms
+        if term
+    )
+    if not title_content_alignment:
+        blocking_reasons.append(
+            f"title_content_alignment: Headline '{rendered_headline}' names none of the topic subjects "
+            f"({', '.join(alignment_terms[:4]) or 'none derivable'}) / "
+            "Baslik, eserlerin tasvir ettigi konuyu adlandirmiyor."
         )
 
     # 4. curatorial_cohesion
@@ -331,6 +479,67 @@ def evaluate_editorial_quality(
         blocking_reasons.append(
             f"curatorial_cohesion: Requires >= {MIN_CURATORIAL_ARTWORKS} distinct artworks with "
             "coherent topic links / En az 3 benzersiz ve konuyla baglantili eser gerekli."
+        )
+
+    # 4b. no_duplicate_artworks: the cover never repeats inside the carousel.
+    cover_id = _extract_artwork_id(cover_artwork) if cover_artwork is not None else ""
+    no_duplicate_artworks = distinct_ids_ok and not (cover_id and cover_id in set(non_empty_ids))
+    if not no_duplicate_artworks:
+        blocking_reasons.append(
+            "no_duplicate_artworks: Cover or inner artwork repeats within the package / "
+            "Kapak veya ic eser paket icinde tekrar ediyor."
+        )
+
+    # 4c. no_random_fallback: no topic-free filler, no synthetic fallback topics.
+    audit = selection_audit or {}
+    curatorial_audit = audit.get("curatorial") if isinstance(audit.get("curatorial"), Mapping) else {}
+    topic_id = str(topic.get("topic_id") or "")
+    random_markers = [
+        bool(curatorial_audit.get("random_fallback_used")),
+        str(audit.get("source") or "") in {"balanced_random", "random_fill"},
+        topic_id.startswith(("local_span_", "local_surface_")),
+    ]
+    no_random_fallback = not any(random_markers)
+    if not no_random_fallback:
+        blocking_reasons.append(
+            "no_random_fallback: Package was completed with topic-free fallback works / "
+            "Paket konudan bagimsiz rastgele yedek eserlerle tamamlanmis."
+        )
+
+    # 4d. metadata_integrity and source_sufficiency
+    metadata_issues: list[str] = []
+    source_issues: list[str] = []
+    for slot, art in ([("cover", cover_artwork)] if cover_artwork is not None else []) + [
+        (f"inner_{i}", a) for i, a in enumerate(artworks, start=1)
+    ]:
+        title_val = str(art.get("title") or "").strip()
+        artist_val = str(art.get("artist") or art.get("artist_name") or "").strip()
+        if not title_val or title_val.lower() in {"untitled work", "unknown"}:
+            metadata_issues.append(f"missing_title:{slot}")
+        if not artist_val:
+            metadata_issues.append(f"missing_artist:{slot}")
+        display_artist = str(art.get("artist_display") or art.get("artist") or "")
+        if _CATALOGUE_NOTE_RE.search(display_artist) and not art.get("artist_display"):
+            warnings.append(
+                f"metadata_display: catalogue note in artist credit for {slot} ('{display_artist[:50]}') / "
+                "Kunyede katalog notu var."
+            )
+        museum_val = str(art.get("museum") or art.get("museum_name") or "").strip()
+        if not museum_val:
+            source_issues.append(f"missing_museum:{slot}")
+        if not str(art.get("source_url") or art.get("artwork_url") or art.get("museum_record_url") or "").strip():
+            warnings.append(f"source_sufficiency: no museum record URL for {slot} / Muze kayit baglantisi yok.")
+    metadata_integrity = not metadata_issues
+    if not metadata_integrity:
+        blocking_reasons.append(
+            f"metadata_integrity: Missing core metadata ({', '.join(metadata_issues[:5])}) / "
+            "Eser kunyesinde temel bilgi eksik."
+        )
+    source_sufficiency = not source_issues
+    if not source_sufficiency:
+        blocking_reasons.append(
+            f"source_sufficiency: Source institution missing ({', '.join(source_issues[:5])}) / "
+            "Kaynak kurum bilgisi eksik."
         )
 
     # 5. visual_quality
@@ -373,6 +582,8 @@ def evaluate_editorial_quality(
         not generic_title
         and len(artworks) >= MIN_CURATORIAL_ARTWORKS
         and all_have_reason
+        and narrative_coherence
+        and no_random_fallback
     )
     if not non_random_collection:
         warnings.append(
@@ -502,7 +713,14 @@ def evaluate_editorial_quality(
     checks: dict[str, bool] = {
         "topic_interest": topic_interest,
         "headline_specificity": headline_specificity,
+        "title_content_alignment": title_content_alignment,
+        "cover_topic_relevance": cover_topic_relevance,
         "artwork_topic_relevance": artwork_topic_relevance,
+        "narrative_coherence": narrative_coherence,
+        "no_duplicate_artworks": no_duplicate_artworks,
+        "no_random_fallback": no_random_fallback,
+        "metadata_integrity": metadata_integrity,
+        "source_sufficiency": source_sufficiency,
         "curatorial_cohesion": curatorial_cohesion,
         "visual_quality": visual_quality,
         "mobile_legibility": mobile_legibility,
@@ -516,6 +734,18 @@ def evaluate_editorial_quality(
 
     score = sum(weight for name, weight in CHECK_WEIGHTS.items() if checks.get(name, False))
     passed = all(checks[name] for name in CRITICAL_CHECKS)
+    if not passed:
+        score = min(score, FAILED_SCORE_CAP)
+
+    def _group_score(names: Sequence[str]) -> int:
+        total = sum(CHECK_WEIGHTS[n] for n in names)
+        got = sum(CHECK_WEIGHTS[n] for n in names if checks.get(n, False))
+        return round(100 * got / total) if total else 0
+
+    editorial_score = _group_score(EDITORIAL_CHECKS)
+    if not all(checks[n] for n in CRITICAL_CHECKS if n in EDITORIAL_CHECKS):
+        editorial_score = min(editorial_score, FAILED_SCORE_CAP)
+    technical_score = _group_score(TECHNICAL_CHECKS)
 
     if not technical_preflight_passed:
         blocking_reasons.append(
@@ -531,5 +761,8 @@ def evaluate_editorial_quality(
         score=score,
         checks=checks,
         blocking_reasons=blocking_reasons,
-        warnings=warnings,
+        warnings=list(dict.fromkeys(warnings)),
+        editorial_score=editorial_score,
+        technical_score=technical_score,
+        artwork_relevance=relevance_rows,
     )

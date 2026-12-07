@@ -39,10 +39,10 @@ from src.curatorial_selector import (  # noqa: E402
     build_inclusion_reasons,
     load_archive_publish_ready_artworks,
     load_library_candidates_for_topic,
-    parse_year_span,
     select_artworks_for_topic,
     suggest_replacement_artwork,
 )
+from src.curatorial_relevance import build_topic_profile, suggest_alternative_topics  # noqa: E402
 from src.curatorial_topics import discover_topics, load_topic_pool  # noqa: E402
 from src.feed_content import PreparedFeedContent  # noqa: E402
 from src.feed_queue import APPROVED_APPROVAL_STATUS, PreparedFeedQueue  # noqa: E402
@@ -50,7 +50,6 @@ from src.models import CONFIRMED_RIGHTS_STATUSES, normalize_artwork_id  # noqa: 
 from src.museum_pool import (  # noqa: E402
     VERIFIED_RIGHTS_STATUSES,
     fetch_verified_museum_pool,
-    select_balanced_carousel_candidates,
 )
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
 from src.studio.cover_lab_adapter import (  # noqa: E402
@@ -305,87 +304,50 @@ def _build_studio_selection_audit(
     }
 
 
-def _build_local_fallback_topic(
-    selected: list[dict[str, Any]],
+def _curatorial_audit(
+    selection: Any,
     *,
-    theme_title: str = "",
+    cover_artwork: dict[str, Any] | None,
+    inner_artworks: Sequence[dict[str, Any]],
+    search_passes: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
-    """Build a grounded, non-generic topic dict from selected local-pool artworks."""
-    years: list[int] = []
-    for art in selected:
-        span = parse_year_span(art.get("year") or art.get("date") or art.get("creation_date"))
-        if span is not None:
-            years.extend([span[0], span[1]])
-    sources = sorted({str(a.get("source") or "met").strip().lower() for a in selected if a.get("source")}) or ["met"]
+    """Studio-only editorial record: why each work is here, with its metadata evidence."""
 
-    if years:
-        min_y, max_y = min(years), max(years)
-        if min_y == max_y:
-            title_en = theme_title.strip() or f"Paintings Dated to {min_y}"
-            title_tr = f"{min_y} Yilina Tarihlenen Resimler"
-            criteria: dict[str, Any] = {
-                "search_queries": [str(min_y)],
-                "exact_year": min_y,
-                "min_works": MIN_CAROUSEL_ARTWORKS,
-                "target_works": len(selected),
-            }
-            category = "specific_year"
-            desc_en = f"Verified public-domain paintings dated precisely to {min_y}."
-            desc_tr = f"Kesin olarak {min_y} yilina tarihlenen dogrulanmis kamu mali resimler."
-        else:
-            title_en = theme_title.strip() or f"Paintings Created Between {min_y} and {max_y}"
-            title_tr = f"{min_y} ile {max_y} Arasinda Uretilen Resimler"
-            criteria = {
-                "search_queries": [f"{min_y}-{max_y}"],
-                "year_range": [min_y, max_y],
-                "min_works": MIN_CAROUSEL_ARTWORKS,
-                "target_works": len(selected),
-            }
-            category = "date_range_period"
-            desc_en = f"A chronological selection of verified museum paintings made between {min_y} and {max_y}."
-            desc_tr = f"{min_y} ile {max_y} yillari arasinda uretilen dogrulanmis muze resimlerinden kronolojik secki."
-        topic_id = f"local_span_{min_y}_{max_y}"
-        format_type = "C"
-    else:
-        title_en = theme_title.strip() or "Surface and Brushwork in Historic Oil Painting"
-        title_tr = "Tarihi Yagliboya Resimde Yuzey ve Firca Izi"
-        criteria = {
-            "search_queries": ["oil on canvas"],
-            "min_works": MIN_CAROUSEL_ARTWORKS,
-            "target_works": len(selected),
+    def _entry(art: dict[str, Any], slot: str) -> dict[str, Any]:
+        ev = art.get("topic_evidence") or {}
+        rel = ev.get("relevance") or {}
+        return {
+            "slot": slot,
+            "canonical_id": str(art.get("canonical_id") or art.get("id") or ""),
+            "title": art.get("title"),
+            "artist": art.get("artist") or art.get("artist_name"),
+            "tier": art.get("curatorial_tier") or ev.get("tier"),
+            "strength": art.get("relevance_strength"),
+            "reason_en": rel.get("reason_en") or ev.get("justification_en"),
+            "reason_tr": rel.get("reason_tr") or ev.get("justification_tr"),
+            "evidence": list(rel.get("evidence") or [])[:4],
+            "source": {
+                "museum": art.get("museum") or art.get("museum_name"),
+                "url": art.get("source_url") or art.get("artwork_url"),
+                "archive_tier": art.get("archive_tier") or "publish_ready",
+            },
         }
-        category = "medium_technique"
-        format_type = "A"
-        desc_en = "Close visual studies of brushwork, light, and surface across verified public-domain paintings."
-        desc_tr = "Dogrulanmis kamu mali resimlerde firca izi, isik ve yuzey incelemeleri."
-        topic_id = "local_surface_brushwork"
 
-    breakdown = {
-        "curiosity": 13,
-        "thematic_link": 17,
-        "visual_appeal": 13,
-        "originality": 8,
-        "save_potential": 8,
-        "share_potential": 8,
-        "source_reliability": 14,
-        "completeness": 5,
-    }
+    works = []
+    if cover_artwork is not None:
+        works.append(_entry(cover_artwork, "cover") | {
+            "cover_reason_en": cover_artwork.get("cover_selection_reason_en"),
+            "cover_reason_tr": cover_artwork.get("cover_selection_reason_tr"),
+        })
+    works.extend(_entry(art, f"inner_{i}") for i, art in enumerate(inner_artworks, start=1))
     return {
-        "topic_id": topic_id,
-        "title_en": title_en,
-        "title_tr": title_tr,
-        "category": category,
-        "format_type": format_type,
-        "description_en": desc_en,
-        "description_tr": desc_tr,
-        "selection_criteria": criteria,
-        "potential_sources": sources,
-        "cover_family": "editorial_split",
-        "palette": "warm_ivory",
-        "estimated_slides": len(selected) + 1,
-        "score_breakdown": breakdown,
-        "editorial_score": sum(breakdown.values()),
-        "verification_status": "verified_ready",
+        "profile": getattr(selection, "profile", None),
+        "composition": getattr(selection, "composition", None),
+        "works": works,
+        "rejected_candidates": list(getattr(selection, "rejected_candidates", ()) or ())[:25],
+        "rejected_counts": dict(getattr(selection, "rejected_counts", {}) or {}),
+        "search_passes": list(search_passes),
+        "random_fallback_used": False,
     }
 
 
@@ -427,27 +389,47 @@ def build_studio_draft_generator(
     def _merge_topic_archive_candidates(
         topic: dict[str, Any],
         archive_eligible: list[dict[str, Any]],
+        *,
+        widened: bool = False,
     ) -> list[dict[str, Any]]:
+        """Collect topic candidates: indexed archive search first, then term-matched archive rows.
+
+        The whole archive is never handed to the selector as-is; only rows whose metadata
+        mentions a profile term (or the topic artist) are considered.
+        """
+        profile = build_topic_profile(topic)
         merged: list[dict[str, Any]] = []
         seen: set[str] = set()
         if library_db is not None:
             for item in load_library_candidates_for_topic(
                 topic,
                 library_db=library_db,
-                publish_ready_only=True,
+                publish_ready_only=not widened,
                 include_pool_index=False,
-                limit=120,
+                limit=300,
                 cache_dirs=cache_dirs,
             ):
                 norm = _normalize_studio_artwork(item)
                 norm["library_origin"] = "sqlite"
+                if widened:
+                    norm.setdefault("archive_tier", "research_only")
                 cid = str(norm.get("canonical_id") or norm.get("id") or "").strip()
                 if cid and cid not in seen:
                     seen.add(cid)
                     merged.append(norm)
+        terms = [t for t in profile.search_terms if len(t) >= 3]
+        surname = profile.artist.split()[-1].lower() if profile.artist else ""
         for item in archive_eligible:
             cid = str(item.get("canonical_id") or item.get("id") or "").strip()
-            if cid and cid not in seen:
+            if not cid or cid in seen:
+                continue
+            blob = " ".join(
+                str(item.get(k) or "") for k in ("title", "description", "style_or_period", "culture", "medium")
+            ).lower() + " " + " ".join(str(x) for x in (item.get("subjects") or ())).lower()
+            artist_blob = str(item.get("artist") or item.get("artist_name") or "").lower()
+            if (surname and surname in artist_blob) or any(t in blob for t in terms) or (
+                profile.structural_is_subject and not profile.artist
+            ):
                 seen.add(cid)
                 merged.append(item)
         return merged
@@ -464,6 +446,8 @@ def build_studio_draft_generator(
         preselected_fallbacks: Sequence[dict[str, Any]] = (),
         replacements: Sequence[dict[str, Any]] = (),
         failed_candidates: Sequence[dict[str, Any]] = (),
+        selection: Any = None,
+        search_passes: Sequence[dict[str, Any]] = (),
     ) -> dict[str, Any]:
         topic_copy = dict(chosen_topic)
         if theme_title.strip():
@@ -483,6 +467,7 @@ def build_studio_draft_generator(
                 if not cid or cid in seen_final_ids:
                     raise StudioError(422, "Seçilen kapak ve iç eserler benzersiz olmalıdır.")
                 seen_final_ids.add(cid)
+            # The selector puts the strongest primary work in slot 0 for the cover.
             cover_artwork = enriched_all[0]
             inner_artworks = enriched_all[1:]
         else:
@@ -551,6 +536,12 @@ def build_studio_draft_generator(
             replacements=replacements,
             failed_candidates=failed_candidates,
         )
+        selection_audit["curatorial"] = _curatorial_audit(
+            selection,
+            cover_artwork=cover_artwork,
+            inner_artworks=inner_artworks,
+            search_passes=search_passes,
+        )
 
         draft: dict[str, Any] = {
             "theme_title": copy_result.title_en or topic_copy.get("title_en") or "Historic Paintings",
@@ -571,6 +562,119 @@ def build_studio_draft_generator(
             draft["cover_artwork"] = cover_artwork
         return draft
 
+    def _run_selection(
+        topic: dict[str, Any],
+        candidates: list[dict[str, Any]],
+        blocked_ids: set[str],
+        required_total: int,
+        *,
+        download: bool,
+    ):
+        return select_artworks_for_topic(
+            topic,
+            candidates=candidates,
+            fetch_live=False,
+            download_images=download,
+            validate_local_images=True,
+            prefer_cached=True,
+            cache_dir=effective_cache_dir,
+            cache_dirs=cache_dirs,
+            excluded_ids=blocked_ids,
+            min_works=required_total,
+            target_works=required_total,
+            fallback_count=DEFAULT_FALLBACK_COUNT,
+        )
+
+    def _pass_record(name: str, candidates: Sequence[Any], res: Any) -> dict[str, Any]:
+        comp = res.composition or {}
+        return {
+            "pass": name,
+            "candidates_considered": len(candidates),
+            "qualified_primary": comp.get("qualified_primary_available", 0),
+            "qualified_secondary": comp.get("qualified_secondary_available", 0),
+            "selected": len(res.selected),
+            "sufficient": bool(res.sufficient),
+        }
+
+    def _select_topic_with_widening(
+        topic: dict[str, Any],
+        archive_pool: list[dict[str, Any]],
+        blocked_ids: set[str],
+        required_total: int,
+        *,
+        widen: bool,
+    ) -> tuple[Any, str, list[dict[str, Any]]]:
+        """Search the curated archive, then (if allowed) the wider verified archive, then the local pool."""
+        passes: list[dict[str, Any]] = []
+        candidates = _merge_topic_archive_candidates(topic, archive_pool)
+        res = _run_selection(topic, candidates, blocked_ids, required_total, download=allow_image_download)
+        passes.append(_pass_record("publish_ready_archive", candidates, res))
+        if res.sufficient or not widen:
+            return res, "sqlite_archive", passes
+
+        # Broader but still topic-bound: rights-verified research tier of the same archive.
+        wide = _merge_topic_archive_candidates(topic, [], widened=True)
+        merged = {str(c.get("canonical_id") or c.get("id")): c for c in candidates}
+        for item in wide:
+            merged.setdefault(str(item.get("canonical_id") or item.get("id")), item)
+        wide_candidates = list(merged.values())
+        wide_res = _run_selection(topic, wide_candidates, blocked_ids, required_total, download=allow_image_download)
+        passes.append(_pass_record("widened_verified_archive", wide_candidates, wide_res))
+        if wide_res.sufficient:
+            return wide_res, "sqlite_archive_widened", passes
+
+        local_rows = [
+            c for c in _load_local_pool_candidates(pool_dir) if c.get("id") and c["id"] not in blocked_ids
+        ]
+        if local_rows:
+            local_res = _run_selection(topic, [*wide_candidates, *local_rows], blocked_ids, required_total, download=False)
+            passes.append(_pass_record("local_pool", local_rows, local_res))
+            if local_res.sufficient:
+                return local_res, "local_pool_fallback", passes
+        best = wide_res if len(wide_res.selected) >= len(res.selected) else res
+        return best, "insufficient", passes
+
+    def _raise_insufficient(
+        topic: dict[str, Any],
+        res: Any,
+        passes: Sequence[dict[str, Any]],
+        required_total: int,
+    ) -> None:
+        shortfall = dict(res.shortfall or {})
+        alternatives: list[dict[str, Any]] = []
+        try:
+            alternatives = suggest_alternative_topics(
+                topic, load_topic_pool(), library_db, required_total=required_total
+            )
+        except Exception as error:  # suggestions are advisory; never mask the shortfall
+            alternatives = [{"error": f"{type(error).__name__}"}]
+        title = topic.get("title_en") or topic.get("topic_id")
+        missing = shortfall.get("missing_works", 0)
+        missing_primary = shortfall.get("missing_primary_works", 0)
+        message = (
+            f"'{title}' konusu için yeterli publish_ready arşiv eseri bulunamadı; genişletilmiş arama dahil "
+            f"konuyla doğrulanabilir ilişkisi olan {len(res.selected)}/{required_total} eser var "
+            f"(eksik {missing} eser, eksik {missing_primary} birincil eser). Paket konu dışı eserlerle tamamlanmadı."
+        )
+        raise StudioError(
+            422,
+            message,
+            payload={
+                "error": message,
+                "status": "insufficient_relevant_artworks",
+                "ready_for_publish": False,
+                "topic_id": topic.get("topic_id"),
+                "topic_title": title,
+                "required_total": required_total,
+                "shortfall": shortfall,
+                "search_passes": list(passes),
+                "profile": res.profile,
+                "alternative_topics": alternatives,
+                "manual_candidates": shortfall.get("manual_candidates", []),
+                "rejected_examples": list(res.rejected_candidates[:12]),
+            },
+        )
+
     def _generator(
         *,
         use_gemini: bool = False,
@@ -586,7 +690,7 @@ def build_studio_draft_generator(
         required_total = inner_target + 1
         source_fallback_reason: str | None = None
 
-        # 1) Primary path: SQLite publish_ready archive (when library_db is configured)
+        # 1) Primary path: SQLite archive (when library_db is configured)
         if library_db is not None:
             archive_rows, archive_error = _load_archive_candidates(library_db, cache_dirs=cache_dirs)
             archive_eligible = [
@@ -604,9 +708,9 @@ def build_studio_draft_generator(
                     f"sqlite_insufficient_publish_ready:{len(archive_pool)}<{required_total}"
                 )
             else:
-                discovered = discover_topics(archive_pool, limit=80)
                 if topic_id:
-                    all_topics = [*discovered, *load_topic_pool()]
+                    discovered = discover_topics(archive_pool, limit=80)
+                    all_topics = [*load_topic_pool(), *discovered]
                     matched_topic = next(
                         (
                             t
@@ -618,20 +722,8 @@ def build_studio_draft_generator(
                     )
                     if matched_topic is None:
                         raise StudioError(404, f"Konu bulunamadı: {topic_id}")
-                    topic_candidates = _merge_topic_archive_candidates(matched_topic, archive_pool)
-                    res = select_artworks_for_topic(
-                        matched_topic,
-                        candidates=topic_candidates,
-                        fetch_live=False,
-                        download_images=allow_image_download,
-                        validate_local_images=True,
-                        prefer_cached=True,
-                        cache_dir=effective_cache_dir,
-                        cache_dirs=cache_dirs,
-                        excluded_ids=blocked_ids,
-                        min_works=required_total,
-                        target_works=required_total,
-                        fallback_count=DEFAULT_FALLBACK_COUNT,
+                    res, source, passes = _select_topic_with_widening(
+                        matched_topic, archive_pool, blocked_ids, required_total, widen=True
                     )
                     if res.sufficient and len(res.selected) >= required_total:
                         return _finalize_draft(
@@ -639,71 +731,25 @@ def build_studio_draft_generator(
                             selected=[dict(item) for item in res.selected[:required_total]],
                             use_gemini=use_gemini,
                             theme_title=theme_title,
-                            source="sqlite_archive",
-                            source_fallback_reason=None,
+                            source=source,
+                            source_fallback_reason=(
+                                None if source == "sqlite_archive"
+                                else f"publish_ready_topic_insufficient:{topic_id}"
+                            ),
                             separate_cover=True,
                             preselected_fallbacks=res.fallbacks,
                             replacements=res.replacements,
                             failed_candidates=res.failed_candidates,
+                            selection=res,
+                            search_passes=passes,
                         )
+                    _raise_insufficient(matched_topic, res, passes, required_total)
 
-                    # Safe topic-preserving fallback to local pool before reporting shortfall.
-                    local_pool_rows = [
-                        c
-                        for c in _load_local_pool_candidates(pool_dir)
-                        if c.get("id") and c["id"] not in blocked_ids
-                    ]
-                    local_res = select_artworks_for_topic(
-                        matched_topic,
-                        candidates=local_pool_rows,
-                        fetch_live=False,
-                        download_images=False,
-                        validate_local_images=True,
-                        prefer_cached=True,
-                        cache_dir=effective_cache_dir,
-                        cache_dirs=cache_dirs,
-                        excluded_ids=blocked_ids,
-                        min_works=required_total,
-                        target_works=required_total,
-                        fallback_count=DEFAULT_FALLBACK_COUNT,
-                    )
-                    if local_res.sufficient and len(local_res.selected) >= required_total:
-                        return _finalize_draft(
-                            chosen_topic=matched_topic,
-                            selected=[dict(item) for item in local_res.selected[:required_total]],
-                            use_gemini=use_gemini,
-                            theme_title=theme_title,
-                            source="local_pool_fallback",
-                            source_fallback_reason=f"sqlite_topic_insufficient:{topic_id}:{len(res.selected)}/{required_total}",
-                            separate_cover=True,
-                            preselected_fallbacks=local_res.fallbacks,
-                            replacements=local_res.replacements,
-                            failed_candidates=local_res.failed_candidates,
-                        )
-
-                    detail = "; ".join(res.notes) if res.notes else ""
-                    raise StudioError(
-                        422,
-                        f"'{matched_topic.get('title_en') or topic_id}' konusu için yeterli publish_ready arşiv eseri bulunamadı "
-                        f"({len(res.selected)}/{required_total} kullanılabilir eser; 1 kapak + {inner_target} iç eser gerekli)."
-                        + (f" {detail}" if detail else ""),
-                    )
-
-                for candidate_topic in discovered:
-                    topic_candidates = _merge_topic_archive_candidates(candidate_topic, archive_pool)
-                    res = select_artworks_for_topic(
-                        candidate_topic,
-                        candidates=topic_candidates,
-                        fetch_live=False,
-                        download_images=allow_image_download,
-                        validate_local_images=True,
-                        prefer_cached=True,
-                        cache_dir=effective_cache_dir,
-                        cache_dirs=cache_dirs,
-                        excluded_ids=blocked_ids,
-                        min_works=required_total,
-                        target_works=required_total,
-                        fallback_count=DEFAULT_FALLBACK_COUNT,
+                # Automatic topic choice: only topics the archive can fill honestly.
+                attempted: list[dict[str, Any]] = []
+                for candidate_topic in discover_topics(archive_pool, limit=80):
+                    res, source, passes = _select_topic_with_widening(
+                        candidate_topic, archive_pool, blocked_ids, required_total, widen=False
                     )
                     if res.sufficient and len(res.selected) >= required_total:
                         return _finalize_draft(
@@ -711,16 +757,20 @@ def build_studio_draft_generator(
                             selected=[dict(item) for item in res.selected[:required_total]],
                             use_gemini=use_gemini,
                             theme_title=theme_title,
-                            source="sqlite_archive",
+                            source=source,
                             source_fallback_reason=None,
                             separate_cover=True,
                             preselected_fallbacks=res.fallbacks,
                             replacements=res.replacements,
                             failed_candidates=res.failed_candidates,
+                            selection=res,
+                            search_passes=passes,
                         )
+                    attempted.append({"topic_id": candidate_topic.get("topic_id"), **(res.composition or {})})
                 source_fallback_reason = "sqlite_no_sufficient_topic_with_usable_images"
 
-        # 2) Safe fallback / legacy local pool path
+        # 2) Local pool path (no archive, or archive unusable). Topic-bound only:
+        # the old "balanced random pick" filler is gone on purpose.
         candidates = _load_local_pool_candidates(pool_dir)
         eligible = [c for c in candidates if c.get("id") and c["id"] not in blocked_ids]
 
@@ -761,71 +811,53 @@ def build_studio_draft_generator(
 
         chosen_topic: dict[str, Any] | None = None
         selected: list[dict[str, Any]] = []
-        fallback_records: Sequence[dict[str, Any]] = ()
-        replacement_records: Sequence[dict[str, Any]] = ()
-        failed_records: Sequence[dict[str, Any]] = ()
+        chosen_res: Any = None
 
+        topics_to_try: list[dict[str, Any]] = []
         if topic_id:
             all_topics = [*discovered, *load_topic_pool()]
             matched_topic = next(
                 (t for t in all_topics if str(t.get("topic_id") or "").strip().lower() == topic_id.strip().lower()),
                 None,
             )
-            if matched_topic is not None:
-                res = select_artworks_for_topic(
-                    matched_topic,
-                    candidates=selection_pool,
-                    fetch_live=False,
-                    download_images=False,
-                    excluded_ids=blocked_ids,
-                    min_works=MIN_CAROUSEL_ARTWORKS,
-                    target_works=target,
-                )
-                if res.sufficient:
-                    chosen_topic = dict(matched_topic)
-                    selected = [dict(item) for item in res.selected]
-                    fallback_records = res.fallbacks
-                    replacement_records = res.replacements
-                    failed_records = res.failed_candidates
+            if matched_topic is None:
+                raise StudioError(404, f"Konu bulunamadı: {topic_id}")
+            topics_to_try = [matched_topic]
+        else:
+            topics_to_try = list(discovered)
 
-        if not selected:
-            for candidate_topic in discovered:
-                res = select_artworks_for_topic(
-                    candidate_topic,
-                    candidates=selection_pool,
-                    fetch_live=False,
-                    download_images=False,
-                    excluded_ids=blocked_ids,
-                    min_works=MIN_CAROUSEL_ARTWORKS,
-                    target_works=target,
-                )
-                if res.sufficient:
-                    chosen_topic = dict(candidate_topic)
-                    selected = [dict(item) for item in res.selected]
-                    fallback_records = res.fallbacks
-                    replacement_records = res.replacements
-                    failed_records = res.failed_candidates
-                    break
-
-        if len(selected) < MIN_CAROUSEL_ARTWORKS:
-            for candidate_count in range(target, MIN_CAROUSEL_ARTWORKS - 1, -1):
-                picked = select_balanced_carousel_candidates(
-                    selection_pool,
-                    count=candidate_count,
-                    published_ids=blocked_ids,
-                )
-                if len(picked) >= MIN_CAROUSEL_ARTWORKS:
-                    selected = [dict(item) for item in picked]
-                    break
-
-        if len(selected) < MIN_CAROUSEL_ARTWORKS:
-            raise StudioError(
-                503,
-                "Not enough eligible high-resolution museum artworks to form a carousel.",
+        last_res: Any = None
+        for candidate_topic in topics_to_try:
+            res = select_artworks_for_topic(
+                candidate_topic,
+                candidates=selection_pool,
+                fetch_live=False,
+                download_images=False,
+                excluded_ids=blocked_ids,
+                min_works=MIN_CAROUSEL_ARTWORKS,
+                target_works=target,
             )
+            last_res = res
+            if res.sufficient:
+                chosen_topic = dict(candidate_topic)
+                selected = [dict(item) for item in res.selected]
+                chosen_res = res
+                break
 
-        if chosen_topic is None:
-            chosen_topic = _build_local_fallback_topic(selected, theme_title=theme_title)
+        if chosen_topic is None or len(selected) < MIN_CAROUSEL_ARTWORKS:
+            if topic_id and last_res is not None:
+                _raise_insufficient(topics_to_try[0], last_res, [_pass_record("local_pool", selection_pool, last_res)], target)
+            raise StudioError(
+                422,
+                "Yerel havuzda konuyla tutarlı bir carousel oluşturacak kadar eser bulunamadı. "
+                "Rastgele eserlerle tamamlama yapılmadı.",
+                payload={
+                    "error": "no_topic_with_enough_relevant_artworks",
+                    "status": "insufficient_relevant_artworks",
+                    "ready_for_publish": False,
+                    "source_fallback_reason": source_fallback_reason,
+                },
+            )
 
         for item in selected:
             item.setdefault("library_origin", "local_pool")
@@ -839,9 +871,11 @@ def build_studio_draft_generator(
             source="local_pool_fallback" if library_db is not None else "local_pool",
             source_fallback_reason=source_fallback_reason,
             separate_cover=use_separate_cover,
-            preselected_fallbacks=fallback_records,
-            replacements=replacement_records,
-            failed_candidates=failed_records,
+            preselected_fallbacks=chosen_res.fallbacks,
+            replacements=chosen_res.replacements,
+            failed_candidates=chosen_res.failed_candidates,
+            selection=chosen_res,
+            search_passes=[_pass_record("local_pool", selection_pool, chosen_res)],
         )
 
     return _generator

@@ -602,8 +602,9 @@ def test_automatic_mode_fails_clearly_when_preselected_fallbacks_are_exhausted(
     inventory = _write_inventory_zip(tmp_path / "inventory.zip", rows)
     topics = _write_topic_pool(tmp_path / "topics.json")
 
-    # Fail 4 primaries while only 3 fallbacks are pre-selected
-    failing_ids = {r["canonical_id"] for r in rows[:4]}
+    # Fail every planned primary while only 3 fallbacks are pre-selected. Works whose
+    # title names the topic anchor ("water") rank first, so fail all of those.
+    failing_ids = {r["canonical_id"] for r in rows if "water" in r["title"].lower()}
     jpeg_by_id = {r["canonical_id"]: _synthetic_jpeg_bytes(idx + 1) for idx, r in enumerate(rows)}
 
     def fake_requests_get(url: str, headers=None, timeout=20):

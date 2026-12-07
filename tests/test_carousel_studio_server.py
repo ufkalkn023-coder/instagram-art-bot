@@ -46,9 +46,47 @@ def _make_sample_artworks(root: Path, prefix: str = "art", count: int = 4) -> li
                 "medium": "Oil on canvas",
                 "museum": "The Metropolitan Museum of Art",
                 "image_path": str(img_path),
+                "rights_status": "CONFIRMED_PUBLIC_DOMAIN",
+                "is_public_domain": True,
+                "inclusion_reason_en": f"Dated 18{80 + idx}, within the 1880-1890 span.",
+                "inclusion_reason_tr": f"18{80 + idx} tarihli, 1880-1890 araliginda.",
             }
         )
     return artworks
+
+
+_GOOD_SCORE_BREAKDOWN = {
+    "curiosity": 13, "thematic_link": 17, "visual_appeal": 13, "originality": 8,
+    "save_potential": 8, "share_potential": 8, "source_reliability": 14, "completeness": 5,
+}
+
+
+def _approvable_period_topic() -> dict:
+    """A period topic the sample artworks (dated 1881-1885) verifiably belong to.
+
+    Packages without a topic can no longer pass the editorial gate, so approval
+    tests give their stub drafts a real, checkable topic.
+    """
+    breakdown = {
+        "curiosity": 13, "thematic_link": 17, "visual_appeal": 13, "originality": 8,
+        "save_potential": 8, "share_potential": 8, "source_reliability": 14, "completeness": 5,
+    }
+    return {
+        "topic_id": "period_1880_1890_paintings",
+        "title_en": "Paintings Made Between 1880 and 1890",
+        "title_tr": "1880 ile 1890 Arasinda Yapilan Resimler",
+        "category": "date_range_period",
+        "format_type": "C",
+        "description_en": "A chronological selection of verified museum paintings made between 1880 and 1890.",
+        "description_tr": "1880 ile 1890 arasinda yapilan dogrulanmis muze resimleri.",
+        "selection_criteria": {"year_range": [1880, 1890], "min_works": 3, "target_works": 5},
+        "potential_sources": ["met"],
+        "cover_family": "editorial_split",
+        "palette": "warm_ivory",
+        "score_breakdown": breakdown,
+        "editorial_score": sum(breakdown.values()),
+        "verification_status": "verified_ready",
+    }
 
 
 def _make_valid_bundle(theme_title: str = "Quiet Light Across Rooms") -> CarouselCopyBundle:
@@ -139,6 +177,7 @@ def _make_stub_generator(source_root: Path):
             "theme_title": headline,
             "artworks": artworks,
             "copy_bundle": _make_valid_bundle(headline),
+            "topic": _approvable_period_topic(),
         }
 
     return generator, calls
@@ -1088,6 +1127,7 @@ def test_cover_history_http_endpoints_ui_and_approval_boundary(tmp_path: Path) -
             "artworks": artworks,
             "cover_artwork": cover,
             "copy_bundle": _make_valid_bundle(),
+            "topic": _approvable_period_topic(),
             "caption_tr": "Türkçe HTTP testi.",
             "cover_template": "classic_dark",
             "palette": "charcoal",
@@ -1213,12 +1253,14 @@ def test_story_similarity_empty_history_warning_and_non_blocking_approval(tmp_pa
         art["canonical_id"] = f"rijksmuseum_90{idx}"
         art["id"] = art["canonical_id"]
         art["artist"] = f"Gerrit van Honthorst {idx}"
+        art["title"] = f"Quiet Room by Candlelight {idx}"
 
     artworks_b = _make_sample_artworks(tmp_path / "src_b", prefix="candle_b", count=4)
     for idx, art in enumerate(artworks_b):
         art["canonical_id"] = f"aic_10{idx}"
         art["id"] = art["canonical_id"]
         art["artist"] = f"Georges de La Tour {idx}"
+        art["title"] = f"Solitude by a Single Candle {idx}"
 
     draft_specs = [
         {
@@ -1230,6 +1272,7 @@ def test_story_similarity_empty_history_warning_and_non_blocking_approval(tmp_pa
                 "category": "mood_atmosphere",
                 "format_type": "E",
                 "description_en": "Baroque candlelit interiors using dark shadow for solitary intimacy.",
+                "score_breakdown": _GOOD_SCORE_BREAKDOWN,
             },
             "copy_bundle": CarouselCopyBundle(
                 cover_headline="Candlelight and Quiet Rooms in Baroque Painting",
@@ -1252,6 +1295,7 @@ def test_story_similarity_empty_history_warning_and_non_blocking_approval(tmp_pa
                 "category": "mood_atmosphere",
                 "format_type": "visual_question",
                 "description_en": "How candlelight and deep shadow shape quiet domestic solitude.",
+                "score_breakdown": _GOOD_SCORE_BREAKDOWN,
             },
             "copy_bundle": CarouselCopyBundle(
                 cover_headline="Why 17th-Century Painters Used a Single Candle to Stage Solitude",
@@ -1299,13 +1343,8 @@ def test_story_similarity_empty_history_warning_and_non_blocking_approval(tmp_pa
     assert warning["reasons"]
     assert {"candlelight", "shadow", "solitude"}.issubset(set(warning["shared_concepts"]))
 
-    # Advisory only: user can still approve the warned draft cleanly.
-    # Strip topic on disk so editorial quality gate doesn't require real museum relevance for synthetic images.
-    manifest_path = tmp_path / "studio" / "packages" / second["id"] / "manifest.json"
-    manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest_data.pop("topic", None)
-    manifest_path.write_text(json.dumps(manifest_data), encoding="utf-8")
-
+    # Advisory only: user can still approve the warned draft cleanly. The topic stays
+    # on the manifest: the editorial gate must pass on its own merits (on-topic works).
     approved = service.approve_package(second["id"])
     assert approved["status"] == "approved"
     assert approved["sync_ready"] is True
@@ -1467,14 +1506,24 @@ def test_story_similarity_http_server_and_ui_integration(tmp_path: Path) -> None
         art["canonical_id"] = f"met_810{idx}"
         art["id"] = art["canonical_id"]
         art["artist"] = f"Willem van de Velde {idx}"
+        art["title"] = f"Shipwreck in a Storm {idx}"
     for idx, art in enumerate(artworks_2):
         art["canonical_id"] = f"aic_820{idx}"
         art["id"] = art["canonical_id"]
         art["artist"] = f"Ivan Aivazovsky {idx}"
+        art["title"] = f"Storm Waves and a Shipwreck {idx}"
 
     specs = [
         {
             "theme_title": "Shipwrecks and Storm Waves in Maritime Painting",
+            "topic": {
+                "topic_id": "maritime_shipwreck_storm",
+                "title_en": "Shipwrecks and Storm Waves in Maritime Painting",
+                "category": "mood_atmosphere",
+                "format_type": "E",
+                "description_en": "Storm waves and shipwrecks in maritime painting.",
+                "score_breakdown": _GOOD_SCORE_BREAKDOWN,
+            },
             "artworks": artworks_1,
             "copy_bundle": CarouselCopyBundle(
                 cover_headline="Shipwrecks and Storm Waves in Maritime Painting",
@@ -1490,6 +1539,14 @@ def test_story_similarity_http_server_and_ui_integration(tmp_path: Path) -> None
         },
         {
             "theme_title": "How Marine Painters Turned Storm Waves Into Shipwreck Drama",
+            "topic": {
+                "topic_id": "marine_storm_shipwreck_drama",
+                "title_en": "How Marine Painters Turned Storm Waves Into Shipwreck Drama",
+                "category": "mood_atmosphere",
+                "format_type": "E",
+                "description_en": "Storm waves and shipwrecks in maritime painting.",
+                "score_breakdown": _GOOD_SCORE_BREAKDOWN,
+            },
             "artworks": artworks_2,
             "copy_bundle": CarouselCopyBundle(
                 cover_headline="How Marine Painters Turned Storm Waves Into Shipwreck Drama",

@@ -212,9 +212,17 @@ class TopicEvidence:
     rejection_reason: str | None = None
     justification_en: str = ""
     justification_tr: str = ""
+    # Curatorial tier: "primary" (the work depicts the topic's subject), "secondary"
+    # (an explainable but looser link), or "rejected".
+    tier: str = "primary"
+    strength: float = 1.0
+    relevance: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "tier": self.tier if self.qualified else "rejected",
+            "strength": round(self.strength, 3),
+            "relevance": dict(self.relevance) if self.relevance else None,
             "qualified": self.qualified,
             "matched_keywords": list(self.matched_keywords),
             "supporting_keywords": list(self.supporting_keywords),
@@ -239,9 +247,20 @@ class SelectionResult:
     replacements: tuple[dict[str, Any], ...] = ()
     failed_candidates: tuple[dict[str, Any], ...] = ()
     fallbacks_exhausted: bool = False
+    # Curatorial audit: the topic profile, the primary/secondary make-up of the
+    # selection, rejected candidates with reasons, and (when the topic cannot be
+    # filled honestly) a structured shortfall report instead of filler works.
+    profile: dict[str, Any] | None = None
+    composition: dict[str, Any] | None = None
+    rejected_candidates: tuple[dict[str, Any], ...] = ()
+    shortfall: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "profile": dict(self.profile) if self.profile else None,
+            "composition": dict(self.composition) if self.composition else None,
+            "rejected_candidates": [dict(item) for item in self.rejected_candidates],
+            "shortfall": dict(self.shortfall) if self.shortfall else None,
             "topic_id": self.topic_id,
             "sufficient": self.sufficient,
             "selected": [dict(item) for item in self.selected],
@@ -656,10 +675,6 @@ def evaluate_topic_evidence(
     """Evaluate concrete topic evidence separately from weak keyword or name-only matches."""
     criteria = topic.get("selection_criteria") or {}
     req_keywords = [str(k).strip() for k in (criteria.get("required_keywords") or ()) if str(k).strip()]
-    is_artist_topic = bool(criteria.get("artist")) or str(topic.get("category") or "").strip().lower() in {
-        "artist_focus",
-        "artist_biography",
-    }
     fields = _split_structured_and_prose_fields(item)
     obj_family, core_terms, broad_terms = _detect_object_material_family(topic)
 
@@ -746,6 +761,8 @@ def evaluate_topic_evidence(
             src_label = "/".join(sources)
             return TopicEvidence(
                 qualified=True,
+                tier="secondary",
+                strength=0.6,
                 matched_keywords=tuple(depicted_core),
                 supporting_keywords=tuple(supporting),
                 evidence_sources=sources,
@@ -757,49 +774,41 @@ def evaluate_topic_evidence(
         reason = weak_reasons[0] if weak_reasons else "weak_keyword_only_match"
         return TopicEvidence(qualified=False, match_kind="rejected", rejection_reason=reason)
 
-    # Standard motif / period / geography / atmosphere / artist topics
-    if not req_keywords:
-        return TopicEvidence(qualified=True, match_kind="criteria_only")
+    # Standard motif / period / geography / atmosphere / artist topics.
+    # Every artwork needs explainable metadata evidence; a topic without
+    # verifiable subject terms qualifies nothing (no "criteria only" pass-through).
+    from src.curatorial_relevance import assess_artwork_relevance
 
-    hits_by_field, weak_reasons = _evaluate_field_matches(
-        fields,
-        req_keywords,
-        filter_person_names=not is_artist_topic,
-    )
-
-    # Guard against opposite-season titles matching only a tangential prose mention in winter topics.
-    req_norm_set = {normalize_text(k) for k in req_keywords}
-    is_winter_topic = bool(req_norm_set & _WINTER_KEYWORDS) and req_norm_set.issubset(_WINTER_KEYWORDS)
-    if is_winter_topic:
-        title_text = " ".join(fields["title"])
-        if title_text and _OTHER_SEASON_TITLE_RE.search(title_text) and not hits_by_field["title"]:
-            hits_by_field["description"] = []
-            if "season_title_contradiction" not in weak_reasons:
-                weak_reasons.append("season_title_contradiction")
-
-    matched = list(
-        dict.fromkeys(
-            hits_by_field["title"]
-            + hits_by_field["subjects"]
-            + hits_by_field["medium"]
-            + hits_by_field["classification"]
-            + hits_by_field["context"]
-            + hits_by_field["description"]
+    assessment = assess_artwork_relevance(item, topic)
+    if not assessment.qualified:
+        return TopicEvidence(
+            qualified=False,
+            match_kind="rejected",
+            tier="rejected",
+            strength=0.0,
+            rejection_reason=assessment.rejection_reason or "motif_keyword_mismatch",
+            relevance=assessment.to_dict(),
         )
-    )
-    if not matched:
-        reason = weak_reasons[0] if weak_reasons else "motif_keyword_mismatch"
-        return TopicEvidence(qualified=False, match_kind="rejected", rejection_reason=reason)
-
-    sources = tuple(
-        f for f in ("title", "subjects", "medium", "classification", "context", "description")
-        if hits_by_field[f]
-    )
+    matched = list(dict.fromkeys([*assessment.anchor_hits, *assessment.related_hits]))
+    field_order = ("title", "subjects", "artist", "medium", "classification", "context", "description")
+    used_fields = {f for fs in (*assessment.anchor_hits.values(), *assessment.related_hits.values()) for f in fs}
+    sources = tuple(f for f in field_order if f in used_fields)
+    if not matched and assessment.structural_hits:
+        kind = "structural"
+    elif assessment.tier == "primary":
+        kind = "motif"
+    else:
+        kind = "related_motif"
     return TopicEvidence(
         qualified=True,
-        matched_keywords=tuple(matched),
+        matched_keywords=tuple(matched or assessment.generic_hits),
         evidence_sources=sources,
-        match_kind="motif",
+        match_kind=kind,
+        justification_en=assessment.reason_en.rstrip("."),
+        justification_tr=assessment.reason_tr.rstrip("."),
+        tier=assessment.tier,
+        strength=assessment.strength,
+        relevance=assessment.to_dict(),
     )
 
 
@@ -1548,6 +1557,13 @@ def _fetch_live_candidates_for_topic(
     return fetched
 
 
+_TIER_SCORE: dict[str, float] = {"primary": 200.0, "secondary": 100.0}
+
+
+def _tier_rank(item: Mapping[str, Any]) -> int:
+    return 0 if item.get("curatorial_tier") == "primary" else 1
+
+
 def _qualify_candidates(
     topic: Mapping[str, Any],
     raw_candidates: Sequence[Mapping[str, Any] | NormalizedArtwork],
@@ -1555,6 +1571,7 @@ def _qualify_candidates(
     excluded_ids: set[str],
     cache_dir: Path | None,
     allow_download: bool,
+    rejected_log: list[dict[str, Any]] | None = None,
 ) -> tuple[list[tuple[float, dict[str, Any]]], Counter[str]]:
     criteria = topic.get("selection_criteria") or {}
     req_artist = criteria.get("artist")
@@ -1597,6 +1614,11 @@ def _qualify_candidates(
             rejected["motif_keyword_mismatch"] += 1
             if evidence.rejection_reason and evidence.rejection_reason != "motif_keyword_mismatch":
                 rejected[evidence.rejection_reason] += 1
+            if rejected_log is not None and len(rejected_log) < 400:
+                rejected_log.append({
+                    **_artwork_audit_summary(item),
+                    "reason_code": evidence.rejection_reason or "motif_keyword_mismatch",
+                })
             continue
         matched_keywords = list(evidence.matched_keywords)
 
@@ -1636,8 +1658,13 @@ def _qualify_candidates(
         enriched["inclusion_reason_en"] = reason_en
         enriched["inclusion_reason_tr"] = reason_tr
 
-        # Deterministic ranking score (quality + keyword depth + concrete evidence tier + medium hint + resolution)
+        enriched["curatorial_tier"] = evidence.tier
+        enriched["relevance_strength"] = round(evidence.strength, 3)
+
+        # Deterministic ranking score. Topical relevance dominates: a primary work
+        # always outranks a secondary one, whatever its image quality or cache state.
         score = float(enriched.get("quality_score") or 70.0)
+        score += _TIER_SCORE.get(evidence.tier, 0.0) + 20.0 * evidence.strength
         score += min(15.0, len(matched_keywords) * 5.0)
         if evidence.match_kind == "direct_object":
             score += 12.0
@@ -1659,6 +1686,104 @@ def _qualify_candidates(
 
     qualified.sort(key=lambda pair: (-pair[0], str(pair[1].get("canonical_id", ""))))
     return qualified, rejected
+
+
+def _finalize_curatorial_selection(
+    selected: Sequence[dict[str, Any]],
+    *,
+    profile: Any,
+    effective_min: int,
+    effective_target: int,
+    qualified_counts: Counter[Any],
+    rejected_log: Sequence[Mapping[str, Any]],
+    image_failures: int = 0,
+) -> tuple[list[dict[str, Any]], bool, list[str], dict[str, Any], dict[str, Any] | None]:
+    """Put the strongest primary work first (cover slot) and enforce curatorial make-up.
+
+    A selection is sufficient only when it has enough works, the cover slot holds a
+    primary work, and primary works make up at least half of the carousel. Missing
+    works are reported, never replaced with off-topic filler.
+    """
+    from src.curatorial_relevance import (
+        assess_artwork_relevance,
+        cover_suitability,
+        required_primary_count,
+    )
+
+    items = [dict(item) for item in selected]
+    primaries = [item for item in items if item.get("curatorial_tier") == "primary"]
+    secondaries = [item for item in items if item.get("curatorial_tier") != "primary"]
+    cover: dict[str, Any] | None = None
+    if primaries:
+        cover = max(
+            primaries,
+            key=lambda it: (cover_suitability(it, assess_artwork_relevance(it, profile)), -primaries.index(it)),
+        )
+        primaries.remove(cover)
+        cover["cover_selection_reason_en"] = (
+            "Chosen as cover: strongest primary evidence for the topic, then image quality and 4:5 crop fit."
+        )
+        cover["cover_selection_reason_tr"] = (
+            "Kapak secimi: konuya en guclu birincil kanit, ardindan gorsel kalite ve 4:5 kadraj uyumu."
+        )
+    final = ([cover] if cover else []) + primaries + secondaries
+
+    total = len(final)
+    need_total = max(effective_min, 1)
+    need_primary = required_primary_count(max(total, need_total))
+    n_primary = (1 if cover else 0) + len(primaries)
+    notes: list[str] = []
+    problems: list[str] = []
+    if total < need_total:
+        problems.append("not_enough_relevant_works")
+        notes.append(
+            f"Insufficient verified artworks: found {total} topic-relevant works, required at least {need_total}. "
+            "No filler added."
+        )
+    if cover is None:
+        problems.append("no_primary_cover_candidate")
+        notes.append("No primary work available for the cover slot; a cover must depict the topic's subject.")
+    if n_primary < need_primary:
+        problems.append("primary_share_below_half")
+        notes.append(
+            f"Only {n_primary} primary works; at least {need_primary} are required so the carousel stays on topic."
+        )
+    sufficient = not problems
+    composition = {
+        "total": total,
+        "primary": n_primary,
+        "secondary": len(secondaries),
+        "required_total": need_total,
+        "required_primary": need_primary,
+        "target_total": effective_target,
+        "cover_id": _artwork_id(cover) if cover else None,
+        "qualified_primary_available": int(qualified_counts.get("primary", 0)),
+        "qualified_secondary_available": int(qualified_counts.get("secondary", 0)),
+    }
+    shortfall = None
+    if not sufficient:
+        reason_counts = Counter(str(r.get("reason_code") or "") for r in rejected_log)
+        shortfall = {
+            "problems": problems,
+            "missing_works": max(0, need_total - total),
+            "missing_primary_works": max(0, need_primary - n_primary),
+            "found_primary": n_primary,
+            "found_secondary": len(secondaries),
+            "image_failures": image_failures,
+            "top_rejection_reasons": dict(reason_counts.most_common(5)),
+            "explanation_en": (
+                f"Topic needs {need_total} works with at least {need_primary} primary; the archive and the "
+                f"widened search returned {n_primary} primary and {len(secondaries)} secondary works that are "
+                "verifiably on topic. Off-topic filler is never used."
+            ),
+            "explanation_tr": (
+                f"Konu icin en az {need_total} eser ve bunlarin en az {need_primary} tanesinin birincil olmasi "
+                f"gerekiyor; dogrulanabilir sekilde konuyla ilgili {n_primary} birincil ve {len(secondaries)} "
+                "ikincil eser bulundu. Konu disi eserle tamamlama yapilmaz."
+            ),
+            "manual_candidates": [_artwork_audit_summary(item) | {"tier": item.get("curatorial_tier")} for item in final],
+        }
+    return final, sufficient, notes, composition, shortfall
 
 
 def select_artworks_for_topic(
@@ -1693,12 +1818,14 @@ def select_artworks_for_topic(
     if fetch_live:
         pool.extend(_fetch_live_candidates_for_topic(topic))
 
+    rejected_log: list[dict[str, Any]] = []
     qualified, rejected = _qualify_candidates(
         topic,
         pool,
         excluded_ids=set(excluded_ids or ()),
         cache_dir=cache_dir,
         allow_download=False,
+        rejected_log=rejected_log,
     )
 
     should_download = (fetch_live or download_images) and cache_dir is not None
@@ -1714,9 +1841,11 @@ def select_artworks_for_topic(
                 cache_dirs=cache_dirs,
                 require_valid_local=True,
             )
-            ranked_with_cache.append((0 if ok_local else 1, -score, _artwork_id(item), item))
-        ranked_with_cache.sort(key=lambda entry: (entry[0], entry[1], entry[2]))
-        qualified = [(-entry[1], entry[3]) for entry in ranked_with_cache]
+            ranked_with_cache.append((_tier_rank(item), 0 if ok_local else 1, -score, _artwork_id(item), item))
+        # Cache availability only breaks ties inside a relevance tier; it must never
+        # push a cached but weaker work ahead of an uncached primary work.
+        ranked_with_cache.sort(key=lambda entry: (entry[0], entry[1], entry[2], entry[3]))
+        qualified = [(-entry[2], entry[4]) for entry in ranked_with_cache]
 
     # Explicitly pinned/manual selections are never silently replaced with fallbacks.
     if pinned_ids is not None:
@@ -1783,23 +1912,33 @@ def select_artworks_for_topic(
     seen_ordered_ids: set[str] = set()
     seen_ordered_urls: set[str] = set()
 
-    for _, item in qualified:
-        cid = _artwork_id(item)
-        img_url = str(item.get("image_url") or "").strip()
-        if not cid or cid in seen_ordered_ids or (img_url and img_url in seen_ordered_urls):
-            rejected["excluded_or_duplicate"] += 1
-            continue
-        seen_ordered_ids.add(cid)
-        if img_url:
-            seen_ordered_urls.add(img_url)
-        norm_artist = normalize_artist_name(str(item.get("artist_name") or item.get("artist") or ""))
-        if not is_artist_focus and artist_counts[norm_artist] >= 1:
-            deferred.append(item)
-            continue
-        ordered_candidates.append(item)
-        artist_counts[norm_artist] += 1
+    for tier_rank in (0, 1):
+        deferred = []
+        for _, item in qualified:
+            if _tier_rank(item) != tier_rank:
+                continue
+            cid = _artwork_id(item)
+            img_url = str(item.get("image_url") or "").strip()
+            if not cid or cid in seen_ordered_ids or (img_url and img_url in seen_ordered_urls):
+                rejected["excluded_or_duplicate"] += 1
+                continue
+            seen_ordered_ids.add(cid)
+            if img_url:
+                seen_ordered_urls.add(img_url)
+            norm_artist = normalize_artist_name(str(item.get("artist_name") or item.get("artist") or ""))
+            if not is_artist_focus and artist_counts[norm_artist] >= 1:
+                deferred.append(item)
+                continue
+            ordered_candidates.append(item)
+            artist_counts[norm_artist] += 1
+        # Same-artist works wait until every other artist in the tier had a turn,
+        # but they still rank above every work of a weaker tier.
+        ordered_candidates.extend(deferred)
 
-    ordered_candidates.extend(deferred)
+    from src.curatorial_relevance import build_topic_profile
+
+    profile = build_topic_profile(topic)
+    qualified_counts = Counter(item.get("curatorial_tier") for item in ordered_candidates)
 
     # Pre-select primary targets and 2-3 eligible fallback candidates for automatic mode.
     planned_primary = ordered_candidates[:effective_target]
@@ -1821,16 +1960,22 @@ def select_artworks_for_topic(
             primary_urls.add(img_url)
 
     if not should_validate:
-        sufficient = len(planned_primary) >= effective_min
-        notes: list[str] = []
-        if not sufficient:
-            notes.append(
-                f"Insufficient verified artworks: found {len(planned_primary)}, required at least {effective_min}. No filler added."
-            )
+        final, sufficient, notes, composition, shortfall = _finalize_curatorial_selection(
+            planned_primary,
+            profile=profile,
+            effective_min=effective_min,
+            effective_target=effective_target,
+            qualified_counts=qualified_counts,
+            rejected_log=rejected_log,
+        )
         return SelectionResult(
+            profile=profile.to_dict(),
+            composition=composition,
+            rejected_candidates=tuple(rejected_log[:40]),
+            shortfall=shortfall,
             topic_id=topic_id,
             sufficient=sufficient,
-            selected=tuple(planned_primary),
+            selected=tuple(final),
             rejected_counts=dict(rejected),
             min_works=effective_min,
             target_works=effective_target,
@@ -1920,24 +2065,31 @@ def select_artworks_for_topic(
         if not replaced:
             fallbacks_exhausted = True
 
-    sufficient = len(selected) >= effective_min
-    notes = []
-    if not sufficient:
-        if fallbacks_exhausted:
-            failed_list = ", ".join(f"{f['canonical_id']} ({f['reason']})" for f in failed_candidates)
-            notes.append(
-                f"Pre-selected fallback artworks exhausted ({len(planned_fallbacks)} available) for topic '{topic_id}': "
-                f"obtained {len(selected)} of {effective_min} required usable works. Failed: {failed_list}."
-            )
-        else:
-            notes.append(
-                f"Insufficient verified artworks: found {len(selected)}, required at least {effective_min}. No filler added."
-            )
+    final, sufficient, notes, composition, shortfall = _finalize_curatorial_selection(
+        selected,
+        profile=profile,
+        effective_min=effective_min,
+        effective_target=effective_target,
+        qualified_counts=qualified_counts,
+        rejected_log=rejected_log,
+        image_failures=len(failed_candidates),
+    )
+    if not sufficient and fallbacks_exhausted:
+        failed_list = ", ".join(f"{f['canonical_id']} ({f['reason']})" for f in failed_candidates)
+        notes.insert(
+            0,
+            f"Pre-selected fallback artworks exhausted ({len(planned_fallbacks)} available) for topic '{topic_id}': "
+            f"obtained {len(selected)} of {effective_min} required usable works. Failed: {failed_list}.",
+        )
 
     return SelectionResult(
+        profile=profile.to_dict(),
+        composition=composition,
+        rejected_candidates=tuple(rejected_log[:40]),
+        shortfall=shortfall,
         topic_id=topic_id,
         sufficient=sufficient,
-        selected=tuple(selected),
+        selected=tuple(final),
         rejected_counts=dict(rejected),
         min_works=effective_min,
         target_works=effective_target,

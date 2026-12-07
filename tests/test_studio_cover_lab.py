@@ -38,6 +38,7 @@ def _artworks(root: Path, count: int = 5) -> list[dict[str, Any]]:
             "medium": "Oil on canvas",
             "museum": "The Metropolitan Museum of Art",
             "rights_status": "CONFIRMED_PUBLIC_DOMAIN",
+            "inclusion_reason_en": f"Dated 18{80 + idx}, within the 1880-1890 span.",
             "image_path": str(_image(root / f"art_{idx}.jpg", colors[(idx - 1) % len(colors)])),
         }
         for idx in range(1, count + 1)
@@ -112,7 +113,26 @@ class FakeDesigner:
         return out
 
 
-def _service(tmp_path: Path, designer: Any, *, with_cover: bool = True) -> CarouselStudioService:
+def _period_topic() -> dict[str, Any]:
+    breakdown = {
+        "curiosity": 13, "thematic_link": 17, "visual_appeal": 13, "originality": 8,
+        "save_potential": 8, "share_potential": 8, "source_reliability": 14, "completeness": 5,
+    }
+    return {
+        "topic_id": "period_1880_1890_paintings",
+        "title_en": "Paintings Made Between 1880 and 1890",
+        "category": "date_range_period",
+        "format_type": "C",
+        "description_en": "Verified museum paintings made between 1880 and 1890.",
+        "selection_criteria": {"year_range": [1880, 1890], "min_works": 3, "target_works": 5},
+        "score_breakdown": breakdown,
+        "editorial_score": sum(breakdown.values()),
+    }
+
+
+def _service(
+    tmp_path: Path, designer: Any, *, with_cover: bool = True, topic: dict[str, Any] | None = None
+) -> CarouselStudioService:
     cover, *inner = _artworks(tmp_path / "src")
     draft: dict[str, Any] = {
         "artworks": inner if with_cover else [cover, *inner],
@@ -123,6 +143,8 @@ def _service(tmp_path: Path, designer: Any, *, with_cover: bool = True) -> Carou
     }
     if with_cover:
         draft["cover_artwork"] = cover
+    if topic is not None:
+        draft["topic"] = topic
     return CarouselStudioService(tmp_path / "studio", draft_generator=lambda: dict(draft),
                                  cover_designer=designer)
 
@@ -242,7 +264,8 @@ def test_cover_design_requests_are_validated(tmp_path: Path) -> None:
 
 
 def test_approval_flow_still_runs_preflight_with_cover_lab_cover(tmp_path: Path) -> None:
-    service = _service(tmp_path, FakeDesigner())
+    # Approval needs a topic the works verifiably belong to (editorial gate).
+    service = _service(tmp_path, FakeDesigner(), topic=_period_topic())
     (pkg,) = service.generate_drafts()
     approved = service.approve_package(pkg["id"])
     assert approved["status"] == "approved"

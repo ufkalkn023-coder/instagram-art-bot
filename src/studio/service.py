@@ -447,7 +447,23 @@ class CarouselStudioService:
     ) -> dict[str, Any] | None:
         topic = manifest.get("topic")
         if not isinstance(topic, dict) or not topic:
-            return None
+            # Without a topic there is no story to check the works against; such a
+            # package can be reviewed but never reaches publishable status.
+            return {
+                "passed": False,
+                "ready_for_publish": False,
+                "score": 0,
+                "editorial_score": 0,
+                "technical_score": 0,
+                "checks": {"topic_defined": False},
+                "blocking_reasons": [
+                    "topic_defined: Package has no curatorial topic, so artwork relevance cannot be verified / "
+                    "Paketin konusu yok; eserlerin konuyla iliskisi dogrulanamaz."
+                ],
+                "warnings": [],
+                "artwork_relevance": [],
+            }
+        cover_artwork = manifest.get("cover_artwork")
         report = evaluate_editorial_quality(
             topic=topic,
             artworks=manifest.get("artworks", []),
@@ -455,8 +471,10 @@ class CarouselStudioService:
             cover_family=str(manifest.get("cover_template") or "hero_triptych"),
             palette=str(manifest.get("cover_palette") or manifest.get("palette") or "light"),
             cover_headline=(manifest.get("copy_bundle") or {}).get("cover_headline"),
+            cover_artwork=cover_artwork if isinstance(cover_artwork, dict) else None,
             slide_paths=slide_paths,
             technical_preflight_passed=preflight_passed,
+            selection_audit=manifest.get("selection_audit") if isinstance(manifest.get("selection_audit"), dict) else None,
         )
         return report.to_dict()
 
@@ -784,13 +802,13 @@ class CarouselStudioService:
                     manifest["library_origin"] = "mixed"
             if topic is not None:
                 manifest["topic"] = copy.deepcopy(topic)
-                editorial = self._evaluate_editorial_quality(
-                    manifest,
-                    staged_paths,
-                    preflight_passed=preflight.passed,
-                )
-                if editorial is not None:
-                    manifest["editorial_quality"] = editorial
+            editorial = self._evaluate_editorial_quality(
+                manifest,
+                staged_paths,
+                preflight_passed=preflight.passed,
+            )
+            if editorial is not None:
+                manifest["editorial_quality"] = editorial
             existing_manifests = self._load_all_manifests()
             manifest["story_similarity"] = self._evaluate_story_similarity(
                 manifest,

@@ -8,6 +8,7 @@ from PIL import Image
 
 from src.carousel_copy import build_curatorial_caption_bundle
 from src.editorial_quality_gate import (
+    CHECK_WEIGHTS,
     EditorialQualityReport,
     evaluate_editorial_quality,
 )
@@ -114,7 +115,7 @@ def test_passing_curatorial_carousel_is_ready_for_publish(tmp_path: Path):
     assert report.passed is True
     assert report.ready_for_publish is True
     assert report.score == 100
-    assert len(report.checks) == 12
+    assert set(report.checks) == set(CHECK_WEIGHTS)
     assert all(report.checks.values())
     assert report.blocking_reasons == []
     payload = report.to_dict()
