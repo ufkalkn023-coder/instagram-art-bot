@@ -295,8 +295,8 @@ def test_migrate_aic_cursor_dry_run_apply_idempotent_and_guards(
         ro.close()
 
 
-def test_aic_legacy_to_offset_transition_skips_zero_records_with_fake_client(tmp_path: Path) -> None:
-    """Reproduce production's 7 legacy variable-limit pages, migrate to verified offset, prove 0 skipped records."""
+def test_aic_legacy_cursor_resume_skips_zero_records_with_fake_client(tmp_path: Path) -> None:
+    """Reproduce production's 7 legacy variable-limit pages; resuming (with or without migration) skips 0 records."""
     catalog_size = 750
     catalog = [
         {
@@ -326,6 +326,14 @@ def test_aic_legacy_to_offset_transition_skips_zero_records_with_fake_client(tmp
 
         def get_json(self, url: str, *, params: dict[str, Any] | None = None, headers=None, timeout: float = 45.0):
             self.requests += 1
+            if "params" in params:  # current fetch_aic: keyset search, id ascending
+                query = json.loads(params["params"])
+                after_id = next(f["range"]["id"]["gt"] for f in query["query"]["bool"]["filter"] if "range" in f)
+                limit = int(query["limit"])
+                self.calls.append((after_id, limit))
+                matching = [i for i in catalog if i["id"] > after_id]
+                return {"data": matching[:limit], "config": {"iiif_url": "https://www.artic.edu/iiif/2"},
+                        "pagination": {"total": len(matching), "limit": limit}}
             page = int(params["page"])
             limit = int(params["limit"])
             self.calls.append((page, limit))
@@ -375,7 +383,8 @@ def test_aic_legacy_to_offset_transition_skips_zero_records_with_fake_client(tmp
     conn.close()
     assert cursor["page"] == 8
 
-    # First prove that WITHOUT migration, fetch_aic translates {"page": 8} -> offset 700, skipping 42..99 & 500..699!
+    # Without any migration the keyset fetcher restarts a legacy {"page": 8} cursor from the
+    # beginning, so the legacy gaps 42..99 and 500..749 are recovered (rescans are deduplicated).
     unmigrated_db = tmp_path / "unmigrated.sqlite3"
     lc.backup_database(base_db, unmigrated_db)
     uconn = lc.open_library(unmigrated_db)
@@ -392,7 +401,7 @@ def test_aic_legacy_to_offset_transition_skips_zero_records_with_fake_client(tmp
         for r in uconn.execute("SELECT canonical_id FROM collection_items WHERE museum_code='aic'")
     }
     uconn.close()
-    assert 50042 not in unmigrated_ids and 50500 not in unmigrated_ids
+    assert unmigrated_ids == {50000 + i for i in range(catalog_size)}
 
     # Now migrate BOTH verified offset=42 (static first unscanned) and offset=0 (live-drift safe reset),
     # resume with varying targets, and prove 100% of 750 records collected with zero skips and zero duplicates.
@@ -424,7 +433,6 @@ def test_aic_legacy_to_offset_transition_skips_zero_records_with_fake_client(tmp
             for r in mconn.execute("SELECT canonical_id FROM collection_items WHERE museum_code='aic'")
         )
         mconn.close()
-        assert all(limit == AIC_API_PAGE_SIZE for _, limit in client.calls)
         assert collected == [50000 + i for i in range(catalog_size)]
 
 

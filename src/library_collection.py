@@ -1610,6 +1610,9 @@ def migrate_aic_cursor(
 ) -> dict[str, Any]:
     """Explicit, logged, idempotent migration of a legacy AIC page cursor to an offset cursor.
 
+    Superseded for collection: fetch_aic now pages by id (keyset) and restarts any legacy
+    ``page`` or ``offset`` cursor from the beginning, so no migration is needed to avoid skips.
+
     Rewrites ``{"page": ..., ...}`` to ``{"offset": N, "limit": <fixed>}`` only when given
     a verified non-negative ``offset`` and only when the existing cursor is still legacy
     (contains ``"page"`` and not ``"offset"``). Dry-run by default (``apply=False``).

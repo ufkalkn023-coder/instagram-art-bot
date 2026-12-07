@@ -489,9 +489,11 @@ def test_deferred_candidates_reappear_in_later_run_without_loss_or_duplicates(em
     conn.close()
 
 
-def test_fetch_aic_fixed_limit_offset_and_legacy_page_cursor() -> None:
-    """fetch_aic keeps a fixed API limit, slices by absolute offset (even page_size=1), and reads legacy {'page': n}."""
-    from src.library_collectors import AIC_API_PAGE_SIZE, fetch_aic
+def test_fetch_aic_keyset_varying_page_sizes_and_legacy_page_cursor() -> None:
+    """fetch_aic pages by id with any page_size and restarts a legacy {'page': n} cursor, never skipping."""
+    import json as _json
+
+    from src.library_collectors import fetch_aic
 
     catalog = [
         {
@@ -512,44 +514,33 @@ def test_fetch_aic_fixed_limit_offset_and_legacy_page_cursor() -> None:
 
     class FakeAIC:
         def __init__(self) -> None:
-            self.calls: list[tuple[int, int]] = []
+            self.after_ids: list[int] = []
 
         def get_json(self, url, *, params=None, headers=None, timeout=45.0):
-            page, limit = int(params["page"]), int(params["limit"])
-            self.calls.append((page, limit))
-            start = (page - 1) * limit
-            return {
-                "data": catalog[start : start + limit],
-                "config": {"iiif_url": "https://www.artic.edu/iiif/2"},
-                "pagination": {"total": len(catalog), "limit": limit, "total_pages": (len(catalog) + limit - 1) // limit},
-            }
+            query = _json.loads(params["params"])
+            after_id = next(f["range"]["id"]["gt"] for f in query["query"]["bool"]["filter"] if "range" in f)
+            self.after_ids.append(after_id)
+            matching = [i for i in catalog if i["id"] > after_id]
+            return {"data": matching[: int(query["limit"])], "config": {"iiif_url": "https://www.artic.edu/iiif/2"},
+                    "pagination": {"total": len(matching), "limit": int(query["limit"])}}
 
     client = FakeAIC()
     cursor: dict = {}
     seen: list[str] = []
-    # Walk the whole 125-item catalog using wildly varying page sizes (1, 3, 7, 90, 50).
-    for size in (1, 3, 7, 90, 50):
-        res = fetch_aic(client, cursor, segment="all", page_size=size)  # type: ignore[arg-type]
+    sizes = iter((1, 3, 7, 90, 50))
+    while True:
+        res = fetch_aic(client, cursor, segment="all", page_size=next(sizes, 50))  # type: ignore[arg-type]
         seen.extend(c.row["source_object_id"] for c in res.candidates)
         cursor = res.next_cursor
         if res.exhausted:
             break
-    # Note: crossing the 100-item API page boundary stops at offset=100, then final call drains 100..124.
-    while not res.exhausted:
-        res = fetch_aic(client, cursor, segment="all", page_size=50)  # type: ignore[arg-type]
-        seen.extend(c.row["source_object_id"] for c in res.candidates)
-        cursor = res.next_cursor
-
-    assert all(limit == AIC_API_PAGE_SIZE for _, limit in client.calls)
     assert seen == [str(1000 + i) for i in range(125)]
 
-    # Backward compatibility: legacy {"page": 2} cursor translates to offset=100 (API page=2, limit=100).
+    # A legacy page cursor restarts from the beginning: rescans are deduplicated later, skips never happen.
     legacy_client = FakeAIC()
     legacy_res = fetch_aic(legacy_client, {"page": 2, "total_pages": 2}, segment="all", page_size=5)  # type: ignore[arg-type]
-    assert legacy_client.calls == [(2, AIC_API_PAGE_SIZE)]
-    assert [c.row["source_object_id"] for c in legacy_res.candidates] == [str(1100 + i) for i in range(5)]
-    assert legacy_res.next_cursor["offset"] == 105
-
+    assert legacy_client.after_ids == [0]
+    assert [c.row["source_object_id"] for c in legacy_res.candidates] == [str(1000 + i) for i in range(5)]
 
 @pytest.mark.parametrize(
     "artist,culture,origin,expected_flag",
