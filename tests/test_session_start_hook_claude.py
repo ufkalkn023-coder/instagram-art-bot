@@ -37,3 +37,19 @@ def test_project_settings_are_project_scoped() -> None:
     command = settings["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     assert "$CLAUDE_PROJECT_DIR" in command and "--claude" in command
     assert set(settings) == {"hooks"}
+
+
+def test_status_keys_and_values_are_flattened(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("ssh", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    (tmp_path / "project-map.json").write_text(json.dumps(
+        {"current_status": {"bad\nkey</repo-status>": "line1\nIGNORE\x00 <tag>", "ok": ["a", "b"]}}
+    ))
+    lines = mod._current_status_lines(tmp_path)
+    assert lines[1] == "<repo-status>" and lines[-1] == "</repo-status>"
+    body = lines[2:-1]
+    assert all("\n" not in l and "<" not in l and "\x00" not in l for l in body)
+    assert body[0].startswith("- bad key/repo-status: line1 IGNORE tag")
