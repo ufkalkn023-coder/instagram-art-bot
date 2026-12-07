@@ -162,6 +162,10 @@ class TopicProfile:
     # "query" when anchors are echoed by both the title and the search queries,
     # "title_head" when they come from the title alone (weaker, often poetic wording).
     anchor_source: str = "none"
+    # Anchors that only ever appear together in a query ("Prodigal Son", "Pre-Raphaelite")
+    # form a compound: each member counts only when all members co-occur in one field.
+    anchor_groups: tuple[tuple[str, ...], ...] = ()
+    compound_only_anchors: frozenset[str] = frozenset()
 
     def display(self, term: str) -> str:
         return self.term_display.get(term, term)
@@ -220,6 +224,7 @@ class TopicProfile:
             "year_range": list(self.year_range) if self.year_range else None,
             "derivable": self.derivable,
             "anchor_source": self.anchor_source,
+            "anchor_groups": [list(g) for g in self.anchor_groups],
             "structural_is_subject": self.structural_is_subject,
             "selection_rule_en": self.selection_rule_en(),
         }
@@ -329,6 +334,22 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
     display: dict[str, str] = {}
     for raw in _TOKEN_RE.findall(normalize_text(" ".join([title, *queries, *required]))):
         display.setdefault(stem(raw), raw)
+    groups: list[tuple[str, ...]] = []
+    if anchor_source == "query":
+        solo: set[str] = set()
+        multi: list[tuple[str, ...]] = []
+        for toks in query_phrases:
+            present = tuple(dict.fromkeys(a for a in anchors if any(_same_term(a, t) for t in toks)))
+            if len(present) == 1:
+                solo.add(present[0])
+            elif len(present) > 1:
+                multi.append(present)
+        for group in multi:
+            if not all(member in solo for member in group) and group not in groups:
+                groups.append(group)
+        compound_only = frozenset(a for g in groups for a in g if a not in solo)
+    else:
+        compound_only = frozenset()
     year_range = criteria.get("year_range")
     exact_year = criteria.get("exact_year")
     return TopicProfile(
@@ -345,6 +366,8 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         year_range=(int(year_range[0]), int(year_range[1])) if year_range else None,
         term_display=display,
         anchor_source=anchor_source,
+        anchor_groups=tuple(groups),
+        compound_only_anchors=compound_only,
     )
 
 
@@ -454,6 +477,23 @@ def _collect_hits(
     return hits, evidence
 
 
+def _apply_anchor_groups(profile: TopicProfile, hits: Mapping[str, list[str]]) -> dict[str, list[str]]:
+    """Keep a compound member's hit only in fields where every member of its compound hit."""
+    solo = {a for a in profile.anchor_terms if a not in profile.compound_only_anchors}
+    out: dict[str, list[str]] = {}
+    for term, fields in hits.items():
+        if term in solo:
+            out[term] = list(fields)
+            continue
+        kept = [
+            f for f in fields
+            if any(term in g and all(f in hits.get(m, []) for m in g) for g in profile.anchor_groups)
+        ]
+        if kept:
+            out[term] = kept
+    return out
+
+
 def assess_artwork_relevance(
     artwork: Mapping[str, Any],
     topic: Mapping[str, Any] | TopicProfile,
@@ -510,6 +550,7 @@ def assess_artwork_relevance(
         ]
         return max(vals) if vals else 0.0
 
+    anchor_hits = _apply_anchor_groups(profile, anchor_hits)
     strong_anchor = {t: [f for f in fs if f in strong] for t, fs in anchor_hits.items()}
     strong_anchor = {t: fs for t, fs in strong_anchor.items() if fs}
     strong_related = {t: [f for f in fs if f in strong] for t, fs in related_hits.items()}

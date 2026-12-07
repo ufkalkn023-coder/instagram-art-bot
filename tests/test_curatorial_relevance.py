@@ -256,3 +256,18 @@ def test_display_medium_translates_common_dutch_media() -> None:
     assert display_medium("olieverf op doek") == "Oil on canvas"
     assert display_medium("olieverf op karton, opgespannen op spieraam") == "Oil on cardboard"
     assert display_medium("Oil on canvas") == "Oil on canvas"
+
+
+def test_compound_anchor_requires_all_members() -> None:
+    topic = {
+        "topic_id": "religion_prodigal_son_return",
+        "title_en": "The Prodigal Son: Forgiveness in Gesture",
+        "category": "religion_sacred",
+        "selection_criteria": {"search_queries": ["Prodigal Son painting", "Prodigal Son etching"]},
+    }
+    profile = build_topic_profile(topic)
+    assert profile.anchor_groups == (("prodigal", "son"),)
+    assert assess_artwork_relevance(_work("p1", "The Return of the Prodigal Son"), profile).tier == PRIMARY
+    # Phase 3 production run picked these through the bare word "son".
+    assert assess_artwork_relevance(_work("p2", "The Artist's Son, Paul"), profile).tier == REJECTED
+    assert assess_artwork_relevance(_work("p3", "Christopher Columbus and His Son at La Rabida"), profile).tier == REJECTED
