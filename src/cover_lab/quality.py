@@ -21,6 +21,12 @@ from src.cover_lab.artwork_analysis import compute_dhash, dhash_similarity
 from src.cover_lab.artwork_bridge import ArtworkRecord
 from src.cover_lab.creative_director import CreativeBrief
 from src.cover_lab.design_system import CoverDesignSystem, apca_contrast_lc
+from src.cover_lab.headline_visibility import (
+    MIN_CONTENT_LETTER_VISIBLE_RATIO,
+    MIN_CONTENT_WORD_VISIBLE_RATIO,
+    MIN_HEADLINE_VISIBLE_RATIO,
+    evaluate_headline_visibility,
+)
 
 _EM_DASH_OR_DECOR_RE = re.compile(r"(?:—|–|^\s*-\s|\s-\s)")
 _SLOP_RE = re.compile(
@@ -161,6 +167,38 @@ def audit_cover_render(
     metrics["headline_word_count"] = words
     if not mobile_ok:
         failures.append(f"mobile_legibility_below_floor:hl={hl_px}px,meta={meta_px}px,words={words}")
+
+    # 7b. Pixel-truth headline visibility: occluder layers (subject cutouts, art planes) must
+    # not hide content words. Measured from four Chromium captures per render (renderer
+    # ``_probe_headline_visibility``); DOM boxes and palette APCA cannot see z-order or alpha.
+    visibility = dom.get("headline_visibility")
+    min_word_ratio = float(qa_rules.get("min_content_word_visible_ratio", MIN_CONTENT_WORD_VISIBLE_RATIO))
+    min_hl_ratio = float(qa_rules.get("min_headline_visible_ratio", MIN_HEADLINE_VISIBLE_RATIO))
+    min_letter_ratio = float(
+        qa_rules.get("min_content_letter_visible_ratio", MIN_CONTENT_LETTER_VISIBLE_RATIO)
+    )
+    vis_ok, occluded_words = evaluate_headline_visibility(
+        visibility,
+        min_word_ratio=min_word_ratio,
+        min_headline_ratio=min_hl_ratio,
+        min_letter_ratio=min_letter_ratio,
+    )
+    checks["headline_words_visible"] = vis_ok
+    metrics["headline_visibility_status"] = (visibility or {}).get("status", "not_measured")
+    if visibility and visibility.get("status") == "measured":
+        metrics["headline_visible_ratio"] = visibility.get("headline_visible_ratio")
+        metrics["min_content_word_visible_ratio"] = visibility.get("min_content_word_ratio")
+        metrics["headline_word_visibility"] = [
+            {
+                "word": w.get("text"),
+                "content_word": w.get("content_word"),
+                "visible_ratio": w.get("visible_ratio"),
+                "min_letter_ratio": w.get("min_letter_ratio"),
+            }
+            for w in visibility.get("words", [])
+        ]
+    if not vis_ok:
+        failures.append("headline_words_occluded:" + ",".join(occluded_words))
 
     # 8. Rights & provenance verification
     rights_ok = artwork.rights_verified

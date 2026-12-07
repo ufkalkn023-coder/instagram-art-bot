@@ -8,11 +8,13 @@ deterministic anti-overflow markup measured in Chromium before PNG capture.
 from __future__ import annotations
 
 import html
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from src.cover_lab.artwork_analysis import ArtworkVisualProfile
 from src.cover_lab.creative_director import CreativeBrief
+from src.cover_lab.headline_visibility import HEADLINE_STOPWORDS
 from src.cover_lab.design_system import (
     CompositionSpec,
     PaletteSpec,
@@ -253,6 +255,8 @@ def _autofit_script() -> str:
         }
       });
 
+      if (window.__coverLabApplyCarve) window.__coverLabApplyCarve();
+
       return {
         max_overflow_px: Math.round(maxOverflow * 10) / 10,
         clipped_nodes: clipped,
@@ -261,6 +265,147 @@ def _autofit_script() -> str:
         headline_within_1x1_crop: hlIn1x1
       };
     };
+    </script>
+    """
+
+
+def _occlusion_probe_script() -> str:
+    """In-page hooks for pixel-truth headline visibility QA and in-family occlusion repair.
+
+    - ``__coverLabOcclusionProbe()`` returns per-word headline boxes (Range.getClientRects,
+      layout untouched), whether ``[data-occluder]`` layers exist, and shiftable blocks.
+    - ``__coverLabOcclusionState(hideHeadline, hideOccluders)`` toggles visibility (layout
+      preserved) for the four QA captures.
+    - ``__coverLabApplyCarve()`` feather-masks ``[data-occluder="carve"]`` layers away from
+      content words only when ``window.__coverLabCarveConfig`` is set by a repair pass.
+    """
+    stopwords = json.dumps(sorted(HEADLINE_STOPWORDS))
+    return """
+    <style>
+      html.qa-hide-hl [data-role="headline"], html.qa-hide-hl [data-sync-mirror] { visibility: hidden !important; }
+      html.qa-hide-occ [data-occluder] { visibility: hidden !important; }
+      html.qa-hit-test * { pointer-events: auto !important; }
+    </style>
+    <script>
+    (function() {
+      const STOP = new Set(""" + stopwords + """);
+      function norm(t) { return (t || '').replace(/^[^\\w&]+|[^\\w&]+$/g, '').toLowerCase(); }
+      function isContent(t) { const n = norm(t); return /[a-z]/i.test(n) && !STOP.has(n); }
+
+      function headlineWords() {
+        const out = [];
+        document.querySelectorAll('[data-role="headline"]').forEach((el, nodeIdx) => {
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          let tn;
+          while ((tn = walker.nextNode())) {
+            const text = tn.nodeValue || '';
+            const re = /\\S+/g;
+            let m;
+            while ((m = re.exec(text))) {
+              const r = document.createRange();
+              r.setStart(tn, m.index);
+              r.setEnd(tn, m.index + m[0].length);
+              const rects = Array.from(r.getClientRects()).filter((q) => q.width > 1 && q.height > 1);
+              if (!rects.length) continue;
+              out.push({
+                text: m[0], node: nodeIdx,
+                x0: Math.min(...rects.map((q) => q.left)), y0: Math.min(...rects.map((q) => q.top)),
+                x1: Math.max(...rects.map((q) => q.right)), y1: Math.max(...rects.map((q) => q.bottom)),
+              });
+            }
+          }
+        });
+        return out;
+      }
+
+      window.__coverLabOcclusionProbe = function() {
+        const occluders = Array.from(document.querySelectorAll('[data-occluder]'))
+          .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+          .map((el) => el.getAttribute('data-occluder'));
+        const shiftNodes = [];
+        document.querySelectorAll('[data-role="headline"]').forEach((el, nodeIdx) => {
+          const spec = el.getAttribute('data-occlusion-shift');
+          if (!spec) return;
+          const [lo, hi] = spec.split(',').map(parseFloat);
+          const r = el.getBoundingClientRect();
+          shiftNodes.push({ node: nodeIdx, min_dy: Math.ceil(lo - r.top), max_dy: Math.floor(hi - r.bottom) });
+        });
+        // Z-order pre-filter: a node is "occludable" when some [data-occluder] paints above it
+        // at any sampled point of its words (alpha is ignored here; pixels decide later).
+        const words = headlineWords();
+        const nodes = Array.from(document.querySelectorAll('[data-role="headline"]'));
+        const occludable = new Set();
+        if (occluders.length) {
+          document.documentElement.classList.add('qa-hit-test');
+          try {
+            words.forEach((w) => {
+              if (occludable.has(w.node)) return;
+              const el = nodes[w.node];
+              for (let i = 0; i < 7 && !occludable.has(w.node); i++) {
+                for (let j = 0; j < 3; j++) {
+                  const x = w.x0 + (w.x1 - w.x0) * (i + 0.5) / 7;
+                  const y = w.y0 + (w.y1 - w.y0) * (j + 0.5) / 3;
+                  if (x < 0 || y < 0 || x >= 1080 || y >= 1350) continue;
+                  for (const hit of document.elementsFromPoint(x, y)) {
+                    if (hit === el || el.contains(hit) || hit.contains(el)) break;
+                    if (hit.closest('[data-occluder]')) { occludable.add(w.node); break; }
+                  }
+                  if (occludable.has(w.node)) break;
+                }
+              }
+            });
+          } finally {
+            document.documentElement.classList.remove('qa-hit-test');
+          }
+        }
+        return {
+          has_occluders: occluders.length > 0, occluders: occluders, words: words,
+          occludable_nodes: Array.from(occludable), shift_nodes: shiftNodes,
+        };
+      };
+
+      window.__coverLabOcclusionState = function(hideHeadline, hideOccluders) {
+        document.documentElement.classList.toggle('qa-hide-hl', !!hideHeadline);
+        document.documentElement.classList.toggle('qa-hide-occ', !!hideOccluders);
+        return true;
+      };
+
+      window.__coverLabApplyCarve = function() {
+        const cfg = window.__coverLabCarveConfig;
+        if (!cfg) return 0;
+        const pad = cfg.pad || 10;
+        const feather = cfg.feather || 6;
+        const holes = headlineWords().filter((w) => isContent(w.text));
+        let applied = 0;
+        document.querySelectorAll('[data-occluder="carve"]').forEach((el) => {
+          const er = el.getBoundingClientRect();
+          const W = Math.round(er.width), H = Math.round(er.height);
+          if (!W || !H) return;
+          const rects = holes.map((w) => {
+            const x = Math.round(w.x0 - er.left - pad), y = Math.round(w.y0 - er.top - pad);
+            const rw = Math.round(w.x1 - w.x0 + 2 * pad), rh = Math.round(w.y1 - w.y0 + 2 * pad);
+            return `<rect x='${x}' y='${y}' width='${rw}' height='${rh}' rx='${pad}' fill='black'/>`;
+          }).join('');
+          const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}'>` +
+            `<defs><filter id='f' x='-5%' y='-5%' width='110%' height='110%'><feGaussianBlur stdDeviation='${feather}'/></filter>` +
+            `<mask id='m' maskUnits='userSpaceOnUse' x='0' y='0' width='${W}' height='${H}'>` +
+            `<rect x='0' y='0' width='${W}' height='${H}' fill='white'/><g filter='url(#f)'>${rects}</g></mask></defs>` +
+            `<rect x='0' y='0' width='${W}' height='${H}' fill='black' mask='url(#m)'/></svg>`;
+          const uri = 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '")';
+          el.style.webkitMaskImage = uri;
+          el.style.maskImage = uri;
+          el.style.webkitMaskSize = W + 'px ' + H + 'px';
+          el.style.maskSize = W + 'px ' + H + 'px';
+          el.style.webkitMaskRepeat = 'no-repeat';
+          el.style.maskRepeat = 'no-repeat';
+          el.style.webkitMaskPosition = '0 0';
+          el.style.maskPosition = '0 0';
+          el.setAttribute('data-carved', String(holes.length));
+          applied += 1;
+        });
+        return applied;
+      };
+    })();
     </script>
     """
 
@@ -346,7 +491,7 @@ def render_cover_html(
         <div class="brand" data-role="brand">ARTFOLIO</div>
         <div class="credit" data-role="meta">{_esc(credit)}</div>
         <div class="type-back" data-role="headline" data-autofit="true" data-max-lines="1" data-min-px="82">{_esc(w_top)}</div>
-        <figure class="art-plane"><img src="{assets.main_uri}" alt="" /></figure>
+        <figure class="art-plane" data-occluder="solid"><img src="{assets.main_uri}" alt="" /></figure>
         {conn_html}
         <div class="bot-base" data-role="headline" data-autofit="true" data-max-lines="1" data-min-px="82" data-sync-group="knockout">{_esc(w_bot)}</div>
         <div class="bot-clip"><div class="bot-inner" data-sync-mirror="knockout">{_esc(w_bot)}</div></div>
@@ -358,7 +503,7 @@ def render_cover_html(
         hl_sz = int(_size_for_single_word(top_word, 240, 960, condensed=True) * font_scale)
         use_fg = assets.foreground_uri is not None and assets.foreground_confidence >= 0.35
         fg_layer = (
-            f'<img class="fg-cutout" src="{assets.foreground_uri}" alt="" />'
+            f'<img class="fg-cutout" data-occluder="carve" src="{assets.foreground_uri}" alt="" />'
             if use_fg
             else ""
         )
@@ -380,7 +525,7 @@ def render_cover_html(
         <div class="top-scrim"></div>
         <div class="brand" data-role="brand">ARTFOLIO</div>
         <div class="badge" data-role="meta">{_esc(kicker)}</div>
-        <div class="type-behind" data-role="headline" data-autofit="true" data-max-lines="2" data-min-px="76">{_esc(top_word)}</div>
+        <div class="type-behind" data-role="headline" data-autofit="true" data-max-lines="2" data-min-px="76" data-occlusion-shift="112,404">{_esc(top_word)}</div>
         {fg_layer}
         <div class="front-band">
           <div class="front-title" data-role="headline" data-autofit="true" data-max-lines="2" data-min-px="54">{_esc((conn + " " + bot_word).strip() if bot_word else hl)}</div>
@@ -1325,6 +1470,7 @@ def render_cover_html(
   <main class="canvas">
     {body_html}
   </main>
+  {_occlusion_probe_script()}
   {_autofit_script()}
 </body>
 </html>

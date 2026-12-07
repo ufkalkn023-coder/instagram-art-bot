@@ -23,5 +23,6 @@ if _missing:
         "test_design_harvest_engine.py",
         "test_visual_density_fit.py",
         "test_studio_rerender_history.py",
+        "test_headline_visibility.py",
     ]
     print(f"cover_lab: skipping {len(collect_ignore)} test modules, missing {_missing}")

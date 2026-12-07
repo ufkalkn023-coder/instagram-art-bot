@@ -343,7 +343,11 @@ class CoverLabService:
             inner_slide_artwork_ids=inner_slide_artwork_ids,
             save_html=False,
             enrichment=enrichment,
+            # A manually pinned composition is kept; occlusion repair then stays in-layout.
+            allow_composition_swap=not composition_id,
         )
+        # Occlusion repair may move to the family's next composition; record what rendered.
+        brief = result.brief
         if enrichment is not None and record_history:
             try:
                 self.get_design_library_bridge().record_cover_usage(

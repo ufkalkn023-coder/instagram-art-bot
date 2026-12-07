@@ -6,6 +6,9 @@ Features:
   gaze-slit extraction, foreground subject RGBA masking, and risograph/halftone/silver-gelatin/frosted transforms.
 - Live Chromium DOM autofit and overflow/font-size telemetry returned for Technical QA.
 - Bounded auto-repair (up to 2 attempts if DOM overflow or contrast fails).
+- Pixel-truth headline visibility probe for layered pages (``data-occluder`` layers) with
+  in-family occlusion repair: shift the type block, carve the cutout away from content words,
+  then try the family's next composition before reporting a failing QA.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import shutil
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -29,9 +32,19 @@ from src.cover_lab.artwork_analysis import (
 from src.cover_lab.artwork_bridge import ArtworkRecord
 from src.cover_lab.creative_director import CreativeBrief
 from src.cover_lab.design_system import CoverDesignSystem
+from src.cover_lab.headline_visibility import (
+    evaluate_headline_visibility,
+    plan_headline_shift,
+    score_word_visibility,
+    subject_alpha_on_canvas,
+)
 from src.cover_lab.layouts import PreparedAssets, render_cover_html
 from src.cover_lab.paths import CoverLabPaths, resolve_cover_lab_paths
 from src.cover_lab.quality import CoverQAReport, audit_cover_render
+
+VISIBILITY_CHECK = "headline_words_visible"
+CARVE_CONFIG = {"pad": 12, "feather": 7}
+CANVAS_SIZE = (1080, 1350)
 
 CHROME_CANDIDATES = (
     Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
@@ -185,6 +198,23 @@ def _prepare_assets_for_brief(
     )
 
 
+def _inject_before_body_end(html_doc: str, snippet: str) -> str:
+    idx = html_doc.rfind("</body>")
+    if idx == -1:
+        return html_doc + snippet
+    return html_doc[:idx] + snippet + "\n" + html_doc[idx:]
+
+
+def _shift_snippet(dy: int) -> str:
+    return f"<style>[data-occlusion-shift] {{ transform: translateY({int(dy)}px); }}</style>"
+
+
+def _carve_snippet() -> str:
+    import json
+
+    return f"<script>window.__coverLabCarveConfig = {json.dumps(CARVE_CONFIG)};</script>"
+
+
 class CoverRenderEngine:
     """Thread-safe Playwright Chromium cover renderer with persistent browser reuse."""
 
@@ -278,7 +308,15 @@ class CoverRenderEngine:
         save_html: bool = False,
         max_repairs: int = 2,
         enrichment: Any = None,
+        occlusion_repair: bool = True,
+        allow_composition_swap: bool = True,
     ) -> RenderResult:
+        """Render one cover, run Technical QA, and apply bounded in-family repairs.
+
+        ``occlusion_repair=False`` keeps the first layout even when the headline visibility
+        probe fails (used to document the unrepaired state). ``allow_composition_swap=False``
+        keeps a manually pinned composition: only shift/carve repairs are attempted.
+        """
         t0 = time.perf_counter()
         if artwork.local_path is None or not artwork.local_path.is_file():
             raise FileNotFoundError(f"Artwork {artwork.canonical_id} local file missing.")
@@ -304,10 +342,28 @@ class CoverRenderEngine:
             palette = self.ds.palettes[brief.palette_id]
             typo = self.ds.typography_pairings[brief.typography_id]
 
+            def run_attempt(html_doc: str, tag: str) -> tuple[dict[str, Any], CoverQAReport]:
+                html_file = scratch / f"cover_attempt_{tag}.html"
+                html_file.write_text(html_doc, encoding="utf-8")
+                dom_metrics = self._capture_png(html_file, output_png)
+                qa = audit_cover_render(
+                    png_path=output_png,
+                    brief=brief,
+                    artwork=artwork,
+                    design_system=self.ds,
+                    dom_metrics=dom_metrics,
+                    recent_covers=recent_covers,
+                    inner_slide_artwork_ids=inner_slide_artwork_ids,
+                )
+                if saved_html_path is not None:
+                    saved_html_path.write_text(html_doc, encoding="utf-8")
+                return dom_metrics, qa
+
             font_scales = [1.0, 0.86, 0.74]
             attempts = 0
             last_qa: CoverQAReport | None = None
             last_dom: dict[str, Any] = {}
+            base_html = ""
 
             for attempt_idx in range(min(len(font_scales), max_repairs + 1)):
                 attempts = attempt_idx
@@ -334,31 +390,109 @@ class CoverRenderEngine:
                         ink_hex=palette.ink,
                         ground_hex=palette.ground,
                     )
-                html_file = scratch / f"cover_attempt_{attempt_idx}.html"
-                html_file.write_text(html_doc, encoding="utf-8")
-
-                dom_metrics = self._capture_png(html_file, output_png)
-                last_dom = dom_metrics
-
-                qa = audit_cover_render(
-                    png_path=output_png,
-                    brief=brief,
-                    artwork=artwork,
-                    design_system=self.ds,
-                    dom_metrics=dom_metrics,
-                    recent_covers=recent_covers,
-                    inner_slide_artwork_ids=inner_slide_artwork_ids,
-                )
-                last_qa = qa
-                if saved_html_path is not None:
-                    saved_html_path.write_text(html_doc, encoding="utf-8")
+                base_html = html_doc
+                last_dom, last_qa = run_attempt(html_doc, str(attempt_idx))
 
                 # Stop early on pass or if failure is non-layout (e.g. rights)
-                if qa.technical_passed or qa.technical_checks.get("zero_dom_overflow", True):
+                if last_qa.technical_passed or last_qa.technical_checks.get("zero_dom_overflow", True):
                     break
 
-            elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
             assert last_qa is not None
+            repairs: list[dict[str, Any]] = []
+
+            def visibility_ok(qa: CoverQAReport) -> bool:
+                return bool(qa.technical_checks.get(VISIBILITY_CHECK, True))
+
+            if occlusion_repair and not visibility_ok(last_qa):
+                vis = dict(last_dom.get("headline_visibility") or {})
+
+                # (i) Shift the shiftable type block to the band with least subject overlap.
+                fg_path = scratch / "foreground.png"
+                if vis.get("shift_nodes") and fg_path.is_file():
+                    with Image.open(fg_path) as fg:
+                        alpha = subject_alpha_on_canvas(
+                            fg.convert("RGBA"),
+                            canvas_size=CANVAS_SIZE,
+                            object_position=(
+                                round(visual_profile.focal_xy[0] * 100) / 100.0,
+                                round(visual_profile.focal_xy[1] * 100) / 100.0,
+                            ),
+                        )
+                    plan = plan_headline_shift(
+                        visibility=vis, subject_alpha=alpha, shift_nodes=vis["shift_nodes"]
+                    )
+                    if plan is not None:
+                        attempts += 1
+                        dom, qa = run_attempt(
+                            _inject_before_body_end(base_html, _shift_snippet(plan["dy"])), "shift"
+                        )
+                        repairs.append({"repair": "shift_type_block", **plan, "passed": visibility_ok(qa)})
+                        last_dom, last_qa = dom, qa
+
+                # (ii) Keep the cutout but feather-carve it away from content words only.
+                if not visibility_ok(last_qa) and "carve" in (vis.get("occluders") or []):
+                    attempts += 1
+                    dom, qa = run_attempt(_inject_before_body_end(base_html, _carve_snippet()), "carve")
+                    repairs.append({"repair": "carve_occluder_from_content_words", "passed": visibility_ok(qa)})
+                    last_dom, last_qa = dom, qa
+
+                # (iii) Try the family's other compositions before handing back a failing QA.
+                if not visibility_ok(last_qa) and allow_composition_swap:
+                    for alt in self.ds.compositions_for_family(comp.family_id):
+                        if alt.id == comp.id:
+                            continue
+                        alt_brief = replace(
+                            brief,
+                            composition_id=alt.id,
+                            crop_mode=alt.crop_mode,
+                            layering_mode=alt.layering_mode,
+                            generation_method=alt.generation_method,
+                        )
+                        alt_png = scratch / f"swap_{alt.id}.png"
+                        alt_result = self.render(
+                            brief=alt_brief,
+                            artwork=artwork,
+                            output_png=alt_png,
+                            visual_profile=visual_profile,
+                            trimmed_image=trimmed_image,
+                            recent_covers=recent_covers,
+                            inner_slide_artwork_ids=inner_slide_artwork_ids,
+                            save_html=save_html,
+                            max_repairs=max_repairs,
+                            enrichment=enrichment,
+                            allow_composition_swap=False,
+                        )
+                        attempts += 1
+                        repairs.append(
+                            {
+                                "repair": "next_family_composition",
+                                "composition_id": alt.id,
+                                "passed": alt_result.qa_report.technical_passed,
+                            }
+                        )
+                        if alt_result.qa_report.technical_passed:
+                            shutil.copyfile(alt_png, output_png)
+                            if saved_html_path is not None and alt_result.html_path is not None:
+                                shutil.copyfile(alt_result.html_path, saved_html_path)
+                            dom = dict(alt_result.dom_metrics)
+                            dom["occlusion_repairs"] = repairs
+                            return RenderResult(
+                                png_path=output_png,
+                                html_path=saved_html_path,
+                                brief=alt_brief,
+                                qa_report=alt_result.qa_report,
+                                dom_metrics=dom,
+                                render_ms=int(round((time.perf_counter() - t0) * 1000)),
+                                repair_attempts=attempts + alt_result.repair_attempts,
+                            )
+                    # Every swap failed: output_png still holds this composition's last
+                    # repaired attempt (swaps render into scratch), so QA stays failing.
+
+            if repairs:
+                last_dom = dict(last_dom)
+                last_dom["occlusion_repairs"] = repairs
+
+            elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
             return RenderResult(
                 png_path=output_png,
                 html_path=saved_html_path,
@@ -386,7 +520,9 @@ class CoverRenderEngine:
                     "() => window.__coverLabFitAndMeasure ? window.__coverLabFitAndMeasure() : {}"
                 )
                 page.screenshot(path=str(output_png), type="png")
-                return dict(dom_metrics or {})
+                dom_metrics = dict(dom_metrics or {})
+                dom_metrics["headline_visibility"] = self._probe_headline_visibility(page, output_png)
+                return dom_metrics
             finally:
                 if ephemeral:
                     try:
@@ -397,3 +533,70 @@ class CoverRenderEngine:
                         pw.stop()
                     except Exception:
                         pass
+
+    @staticmethod
+    def _probe_headline_visibility(page: Any, full_png: Path) -> dict[str, Any]:
+        """Score headline words under occluders from clipped captures (see headline_visibility).
+
+        Only headline nodes that an occluder paints above (z-order hit test) are captured, one
+        tight clip per node; the "normal" capture is cropped from the already saved full PNG.
+        """
+        t0 = time.perf_counter()
+
+        def elapsed() -> int:
+            return int(round((time.perf_counter() - t0) * 1000))
+
+        try:
+            probe = page.evaluate(
+                "() => window.__coverLabOcclusionProbe ? window.__coverLabOcclusionProbe() : null"
+            )
+        except Exception as exc:  # pragma: no cover - defensive
+            return {"status": "probe_error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+        if not probe or not probe.get("has_occluders"):
+            return {"status": "no_occluders", "probe_ms": elapsed()}
+        words = list(probe.get("words") or [])
+        if not words:
+            return {"status": "no_headline_words", "occluders": probe.get("occluders") or []}
+        occludable = {int(n) for n in probe.get("occludable_nodes") or []}
+        cw, ch = CANVAS_SIZE
+        pad = 12
+        segments: list[dict[str, Any]] = []
+        clear_words = [w for w in words if int(w.get("node", 0)) not in occludable]
+        try:
+            with Image.open(full_png) as full_im:
+                full_rgb = full_im.convert("RGB")
+            for node in sorted(occludable):
+                node_words = [w for w in words if int(w.get("node", 0)) == node]
+                x0 = max(0, int(min(w["x0"] for w in node_words)) - pad)
+                y0 = max(0, int(min(w["y0"] for w in node_words)) - pad)
+                x1 = min(cw, int(max(w["x1"] for w in node_words)) + pad + 1)
+                y1 = min(ch, int(max(w["y1"] for w in node_words)) + pad + 1)
+                if x1 <= x0 or y1 <= y0:
+                    continue
+                clip = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+                shots: dict[str, Any] = {"normal": full_rgb.crop((x0, y0, x1, y1))}
+                for key, hide_hl, hide_occ in (
+                    ("no_headline", True, False),
+                    ("no_occluders", False, True),
+                    ("bare", True, True),
+                ):
+                    page.evaluate("([h, o]) => window.__coverLabOcclusionState(h, o)", [hide_hl, hide_occ])
+                    shots[key] = page.screenshot(clip=clip, type="png")
+                segments.append({"clip": clip, "words": node_words, **shots})
+        except Exception as exc:  # pragma: no cover - defensive
+            return {"status": "probe_error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+        finally:
+            try:
+                page.evaluate("() => window.__coverLabOcclusionState(false, false)")
+            except Exception:
+                pass
+        result = score_word_visibility(segments=segments, clear_words=clear_words)
+        result["occluders"] = probe.get("occluders") or []
+        result["occludable_nodes"] = sorted(occludable)
+        result["shift_nodes"] = probe.get("shift_nodes") or []
+        result["clips"] = [seg["clip"] for seg in segments]
+        result["probe_ms"] = elapsed()
+        passed, blocked = evaluate_headline_visibility(result)
+        result["passed"] = passed
+        result["occluded_content_words"] = blocked
+        return result
