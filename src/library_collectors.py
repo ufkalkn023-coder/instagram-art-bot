@@ -42,6 +42,7 @@ from src.museums.smk import (
     _pick_title as smk_pick_title,
 )
 from src.artwork_enrichment import is_curation_term
+from src.attribution import split_rijks_artist
 from src.source_health import classify_exception, classify_http_failure
 
 USER_AGENT = "ArtfolioLibraryCollector/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"
@@ -269,6 +270,23 @@ def _smk_creator_name(entry: Mapping[str, Any]) -> str:
     return "" if name.lower().startswith(_SMK_PLACEHOLDER) else name
 
 
+def _smk_production_identifiers(prod: list[Mapping[str, Any]]) -> list[tuple[str, str, str]]:
+    """Preserve every production[] creator_lref and role in artwork_identifiers."""
+    out: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
+    for entry in prod:
+        lref = str(entry.get("creator_lref") or "").strip()
+        if not lref or lref in seen:
+            continue
+        seen.add(lref)
+        named = _smk_creator_name(entry)
+        label = named or str(entry.get("creator") or "").strip()
+        raw_role = str(entry.get("creator_role") or "").strip().lower()
+        role = raw_role or ("artist" if named else "unspecified")
+        out.append(("smk_creator_id", lref, f"{label} ({role})" if label else role))
+    return out
+
+
 def normalize_smk(item: Mapping[str, Any]) -> Candidate | None:
     obj = str(item.get("object_number") or "").strip()
     if not obj or item.get("public_domain") is not True:
@@ -326,8 +344,10 @@ def normalize_smk(item: Mapping[str, Any]) -> Candidate | None:
         culture=nationality or "", classification=", ".join(names), cultural_origin=nationality or "",
         image_url=image, image_width=_int(item.get("image_width")), image_height=_int(item.get("image_height")),
     )
+    identifiers = _smk_production_identifiers(prod)
     return Candidate(row=row, raw=dict(item), raw_ref=f"https://api.smk.dk/api/v1/art/?object_number={obj}",
-                     type_hint=f"{row['classification']} | {' '.join(techniques)}", notes=notes)
+                     type_hint=f"{row['classification']} | {' '.join(techniques)}",
+                     identifiers=identifiers, notes=notes)
 
 
 def fetch_smk(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
@@ -380,63 +400,53 @@ def normalize_aic(item: Mapping[str, Any], iiif_base: str = "https://www.artic.e
                      official_payload=True)
 
 
-AIC_API_PAGE_SIZE = 100  # fixed API limit so (page, limit) maps deterministically to absolute offsets
+AIC_API_PAGE_SIZE = 100  # maximum batch size per AIC search request
+AIC_SEARCH_URL = "https://api.artic.edu/api/v1/artworks/search"
 
 
 def fetch_aic(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
-    """Fetch up to ``page_size`` records starting at an absolute ``offset``.
+    """Walk AIC public-domain artworks deterministically using ``id ASC`` keyset pagination.
 
-    AIC's listing endpoint paginates by 1-based ``page`` and ``limit``, so changing
-    ``limit`` between calls shifts page boundaries and skips or repeats records. We
-    always request a fixed API limit (``AIC_API_PAGE_SIZE``) and slice locally using an
-    absolute ``offset`` cursor, translating legacy ``{"page": n}`` cursors via
-    ``(n - 1) * limit``.
+    ``/api/v1/artworks`` sorts by ``updated_at DESC`` and shifts continuously during live syncs,
+    causing offset drift even with a fixed limit. Keyset pagination on ``/api/v1/artworks/search``
+    with ``id > after_id`` and ``sort: [{"id": {"order": "asc"}}]`` is drift-free, avoids
+    Elasticsearch's 10,000-offset cap, and filters to public-domain records server-side.
+    Legacy ``{"page": ...}`` or ``{"offset": ...}`` cursors restart from ``after_id=0``
+    (safe because dedup skips repeats; skips are avoided).
     """
-    api_limit = max(1, int(cursor.get("limit") or AIC_API_PAGE_SIZE))
-    if "offset" in cursor:
-        offset = max(0, int(cursor.get("offset") or 0))
-    elif "page" in cursor:
-        legacy_page = max(1, int(cursor.get("page") or 1))
-        offset = (legacy_page - 1) * api_limit
-    else:
-        offset = 0
-
-    want = max(1, int(page_size))
-    api_page = (offset // api_limit) + 1
-    in_page = offset % api_limit
-    url = "https://api.artic.edu/api/v1/artworks"
+    after_id = max(0, int(cursor.get("after_id") or 0))
+    want = max(1, min(AIC_API_PAGE_SIZE, int(page_size)))
+    query_body = {
+        "query": {
+            "bool": {
+                "filter": [
+                    {"term": {"is_public_domain": True}},
+                    {"range": {"id": {"gt": after_id}}},
+                ]
+            }
+        },
+        "sort": [{"id": {"order": "asc"}}],
+        "fields": AIC_LIST_FIELDS.split(","),
+        "limit": want,
+    }
     payload = client.get_json(
-        url,
-        params={"page": api_page, "limit": api_limit, "fields": AIC_LIST_FIELDS},
-        headers=aic_request_headers(url, {"User-Agent": USER_AGENT}),
+        AIC_SEARCH_URL,
+        params={"params": json.dumps(query_body, separators=(",", ":"))},
+        headers=aic_request_headers(AIC_SEARCH_URL, {"User-Agent": USER_AGENT}),
     )
     batch = [i for i in payload.get("data") or [] if isinstance(i, Mapping)]
     iiif = str((payload.get("config") or {}).get("iiif_url") or "https://www.artic.edu/iiif/2")
-    pag = payload.get("pagination") or {}
-    total_pages = int(pag.get("total_pages") or 0)
-    total = int(pag.get("total") or 0)
-
-    if not batch or in_page >= len(batch):
-        return PageResult(
-            [],
-            {"offset": offset, "limit": api_limit, "total": total, "total_pages": total_pages},
-            exhausted=True,
-            scanned=0,
-        )
-
-    take = batch[in_page : in_page + want]
-    cands = [c for c in (normalize_aic(i, iiif) for i in take) if c]
-    next_offset = offset + len(take)
-    end_of_batch = in_page + len(take) >= len(batch)
-    exhausted = (
-        (total > 0 and next_offset >= total)
-        or (end_of_batch and ((total_pages > 0 and api_page >= total_pages) or len(batch) < api_limit))
-    )
+    if not batch:
+        return PageResult([], {"after_id": after_id}, exhausted=True, scanned=0)
+    last_id = max(int(i.get("id") or 0) for i in batch)
+    cands = [c for c in (normalize_aic(i, iiif) for i in batch) if c]
+    remaining = int((payload.get("pagination") or {}).get("total") or 0)
+    exhausted = last_id <= after_id or len(batch) < want or (remaining > 0 and remaining <= len(batch))
     return PageResult(
         cands,
-        {"offset": next_offset, "limit": api_limit, "total": total, "total_pages": total_pages},
+        {"after_id": last_id, "remaining": max(0, remaining - len(batch)) if remaining > 0 else 0},
         exhausted=exhausted,
-        scanned=len(take),
+        scanned=len(batch),
     )
 
 
@@ -520,11 +530,12 @@ def normalize_rijks(aw: Any) -> Candidate | None:
     license_ = _license_from_uri(aw.license or "")
     notes = [] if license_ else ["license_uri_unrecognised"]
     license_ = license_ or "PDM-1.0"
+    split = split_rijks_artist(aw.artist_name)
     row = _row(
         **open_rights(license_),  # is_public_domain checked above
         canonical_id=f"rijksmuseum_{aw.source_id}", museum_code="rijksmuseum", source_object_id=aw.source_id,
         museum_name="Rijksmuseum, Amsterdam", museum_record_url=aw.artwork_url or "",
-        title=aw.title or "", artist_name=_SIGNED_SUFFIX.sub("", aw.artist_name or "").strip() or "Unknown Artist",
+        title=aw.title or "", artist_name=split.artist_name,
         creation_date=aw.creation_date or "",
         artistic_technique_json=json.dumps([aw.medium] if aw.medium else [], ensure_ascii=False),
         classification=aw.classification or "", origin_place=aw.geographic_origin or "",

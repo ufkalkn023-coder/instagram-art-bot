@@ -520,11 +520,12 @@ def test_real_51206_copy_existing_and_verified_rows_unchanged(tmp_path: Path) ->
 
 
 def test_bug_aic_resume_with_varying_page_size_skips_records(seeded_db: Path) -> None:
-    """REAL ENGINE BUG: collect() varies page_size (room*2) while fetch_aic() paginates by 1-based page number.
+    """AIC keyset pagination resumes across varying page_size without skipping records.
 
-    When Run 1 uses a small target (e.g. target=5 -> page_size=10, page=1 returns items 0..9, cursor={'page': 2})
-    and Run 2 resumes with a larger target (e.g. target=30 -> page_size=60, page=2), AIC's page-number API
-    returns items 60..119, silently skipping items 10..59 forever.
+    Previously, offset/page-number paging could skip records when ``page_size`` changed
+    across runs or when ``/api/v1/artworks`` shifted under ``updated_at DESC``. Keyset
+    pagination on ``/api/v1/artworks/search`` (``id > after_id``, ``id ASC``) resumes
+    deterministically from ``after_id`` across Run 1 (``target=5``) and Run 2 (``target=30``).
     """
     catalog = [
         {
@@ -554,23 +555,24 @@ def test_bug_aic_resume_with_varying_page_size_skips_records(seeded_db: Path) ->
 
         def get_json(self, url: str, *, params=None, headers=None, timeout: float = 45.0) -> dict[str, Any]:
             self.requests += 1
-            page = int(params["page"])
-            limit = int(params["limit"])
-            self.calls.append((page, limit))
-            start = (page - 1) * limit
-            batch = catalog[start : start + limit]
-            total_pages = (len(catalog) + limit - 1) // limit
+            query = json.loads(params["params"])
+            filters = query["query"]["bool"]["filter"]
+            after_id = next(f["range"]["id"]["gt"] for f in filters if "range" in f)
+            limit = int(query["limit"])
+            self.calls.append((after_id, limit))
+            matching = [item for item in catalog if item["is_public_domain"] and item["id"] > after_id]
+            batch = matching[:limit]
             return {
                 "data": batch,
                 "config": {"iiif_url": "https://www.artic.edu/iiif/2"},
-                "pagination": {"total": len(catalog), "limit": limit, "current_page": page, "total_pages": total_pages},
+                "pagination": {"total": len(matching), "limit": limit},
             }
 
     client = FakeAICClient()
     aic_stream = (lc.Stream("aic", "all", 100),)
     conn = lc.open_library(seeded_db)
 
-    # Run 1: small target=5 -> collect() shrinks page_size to max(5, min(100, 5*2)) = 10 -> fetches page=1, limit=10
+    # Run 1: small target=5 -> collect() shrinks page_size to max(5, min(100, 5*2)) = 10 -> after_id=0, limit=10
     lc.collect(
         conn,
         lc.CollectConfig(target=5, max_source_share=1.0, max_type_share=1.0),
@@ -578,7 +580,7 @@ def test_bug_aic_resume_with_varying_page_size_skips_records(seeded_db: Path) ->
         fetchers={"aic": fetch_aic},
         streams=aic_stream,
     )
-    # Run 2: larger target=30 -> collect() computes page_size=60 -> fetches page=2, limit=60 -> SKIPS items 11..30!
+    # Run 2: larger target=30 -> drains deferred 90006..90010 and fetches after_id=90010 -> collects all 30/30!
     lc.collect(
         conn,
         lc.CollectConfig(target=30, max_source_share=1.0, max_type_share=1.0),
@@ -594,7 +596,7 @@ def test_bug_aic_resume_with_varying_page_size_skips_records(seeded_db: Path) ->
     conn.close()
     expected = [90000 + i for i in range(1, 31)]
     assert collected == expected, (
-        f"AIC pagination skipped records due to varying page_size across pages/runs: "
+        f"AIC keyset pagination missed records across varying page_size runs: "
         f"calls={client.calls}, collected={len(collected)}/30"
     )
 
