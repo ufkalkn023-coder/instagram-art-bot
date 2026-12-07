@@ -37,6 +37,11 @@ from src.museums.smk import (  # noqa: E402
     _pick_title as smk_pick_title,
 )
 from src.region import infer_region  # noqa: E402
+from src.walters_creators import (  # noqa: E402
+    build_walters_role_index,
+    load_walters_creator_map_from_rows,
+    resolve_walters_creators,
+)
 
 DEFAULT_DB_PATH = REPO_ROOT / "data" / "knowledge_engine_v1_4_1" / "artfolio_knowledge_v1_4_1.sqlite3"
 DEFAULT_POOL_INDEX = REPO_ROOT / "data" / "pool" / "pool_index.json"
@@ -893,9 +898,20 @@ def fetch_walters_open_data(max_records: int = 8000) -> list[dict[str, Any]]:
 
     art_resp = requests.get(f"{base}/art.csv", headers=headers, timeout=60)
     art_resp.raise_for_status()
+    creators_resp = requests.get(f"{base}/creators.csv", headers=headers, timeout=60)
+    creators_resp.raise_for_status()
+    rel_resp = requests.get(f"{base}/relationships.csv", headers=headers, timeout=60)
+    rel_resp.raise_for_status()
+
+    csv.field_size_limit(10_000_000)
+    creator_map = load_walters_creator_map_from_rows(csv.DictReader(io.StringIO(creators_resp.text)))
+    rel_rows = list(csv.DictReader(io.StringIO(rel_resp.text)))
+    art_rows = list(csv.DictReader(io.StringIO(art_resp.text)))
+    role_index = build_walters_role_index(creator_map, art_rows, rel_rows)
+
     allowed_tokens = ("painting", "manuscript", "illumination", "miniature", "drawing", "watercolor")
     rows: list[dict[str, Any]] = []
-    for row in csv.DictReader(io.StringIO(art_resp.text)):
+    for row in art_rows:
         obj_id = str(row.get("ObjectID") or "").strip()
         if not obj_id or obj_id not in img_by_obj:
             continue
@@ -913,6 +929,18 @@ def fetch_walters_open_data(max_records: int = 8000) -> list[dict[str, Any]]:
             for x in [row.get("Keywords"), row.get("Description"), row.get("Period"), row.get("Style")]
             if str(x or "").strip()
         ]
+        res = resolve_walters_creators(
+            str(row.get("Creators") or ""),
+            creator_map,
+            role_index=role_index,
+            object_id=obj_id,
+            classification=classification,
+            object_name=obj_name,
+            title=str(row.get("Title") or "").strip(),
+            description=str(row.get("Description") or "").strip(),
+        )
+        raw_culture = str(row.get("Culture") or "").strip()
+        culture = raw_culture or ", ".join(res.culture_attributions)
         rows.append(
             {
                 "canonical_id": f"walters_{obj_id}",
@@ -921,16 +949,16 @@ def fetch_walters_open_data(max_records: int = 8000) -> list[dict[str, Any]]:
                 "museum_name": "The Walters Art Museum",
                 "museum_record_url": str(row.get("ResourceURL") or f"https://art.thewalters.org/detail/{obj_id}/").strip(),
                 "title": str(row.get("Title") or "Untitled").strip(),
-                "artist_name": str(row.get("Creators") or "Unknown Artist").strip() or "Unknown Artist",
+                "artist_name": res.artist_name,
                 "creation_date": str(row.get("DateText") or "").strip(),
                 "artistic_technique_json": json.dumps([medium], ensure_ascii=False),
                 "subjects_json": json.dumps(subjects[:10], ensure_ascii=False),
-                "culture": str(row.get("Culture") or "").strip(),
+                "culture": culture,
                 "movement_style": str(row.get("Style") or "").strip(),
                 "style_or_period": str(row.get("Period") or "").strip(),
                 "classification": classification or "Painting",
-                "cultural_origin": str(row.get("Culture") or "").strip(),
-                "origin_place": str(row.get("Culture") or "").strip(),
+                "cultural_origin": culture,
+                "origin_place": culture,
                 "image_url": img_by_obj[obj_id],
                 "image_width": None,
                 "image_height": None,
