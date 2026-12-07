@@ -25,10 +25,16 @@ New code: `src/library_collectors.py` (one collector per museum) and
 
 **Line 1, `collect`.** Discovery, metadata, normalization, duplicate check, basic licence
 check (CC0 or Public Domain Mark only), art-type classification, research record. New rows
-are always `archive_tier='research_only'`, `image_verified_status='unverified'`.
+are always `archive_tier='research_only'`, `image_verified_status='unverified'`. A public-domain
+record whose rights URI is not recognised keeps fail-closed rights (`rights_state='unverified'`,
+empty `image_license`) and the note `license_uri_unrecognised`.
 
 **Line 2, `verify`.** A ranged read (at most 256 KB) of each image confirms it exists and
-measures its real size; no image is stored and the 4 GB image cache is not touched. Then
+measures its real size; no image is stored and the 4 GB image cache is not touched. The
+probe only talks https to the museum image hosts in `IMAGE_HOST_ALLOWLIST`
+(`src/library_collection.py`), and only when every address the name resolves to is public;
+each redirect hop is checked the same way. Add the host there when a new museum is wired in,
+otherwise its images come back as `url_not_allowed`. Then
 the licence is re-checked, official-record facts are extracted (from the record stored in
 line 1 when possible, otherwise fetched by the existing enrichment code), Wikidata is
 matched by museum ID, and the publish decision is made:

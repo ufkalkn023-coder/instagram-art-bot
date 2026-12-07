@@ -1173,6 +1173,11 @@ def collect(
 # ----------------------------------------------------------------------------- line 2: verify
 
 
+# Image hosts of the collected museums (registrable domains; subdomains match). Probing anything else is refused.
+IMAGE_HOST_ALLOWLIST = ("artic.edu", "clevelandart.org", "metmuseum.org", "micr.io", "rijksmuseum.nl",
+                        "smk.dk", "thewalters.org")
+
+
 def _is_local_host(host: str) -> bool:
     import ipaddress
     if host.lower() in {"localhost"} or host.lower().endswith((".local", ".localhost", ".internal")):
@@ -1181,10 +1186,30 @@ def _is_local_host(host: str) -> bool:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return False
-    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+    return not ip.is_global
 
 
-def probe_image(url: str, *, session: requests.Session | None = None, max_bytes: int = 262_144) -> dict[str, Any]:
+def _host_allowed(host: str, resolve: Callable[[str], list[str]] | None = None) -> bool:
+    """Allowlisted museum host whose every resolved address is public (blocks DNS names pointing inward)."""
+    host = str(host or "").lower().rstrip(".")
+    if not host or _is_local_host(host):
+        return False
+    if not any(host == d or host.endswith("." + d) for d in IMAGE_HOST_ALLOWLIST):
+        return False
+    try:
+        addresses = (resolve or _resolve_host)(host)
+    except OSError:
+        return False
+    return bool(addresses) and not any(_is_local_host(a) for a in addresses)
+
+
+def _resolve_host(host: str) -> list[str]:
+    import socket
+    return sorted({info[4][0] for info in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)})
+
+
+def probe_image(url: str, *, session: requests.Session | None = None, max_bytes: int = 262_144,
+                resolve: Callable[[str], list[str]] | None = None) -> dict[str, Any]:
     """Ranged read of the image head: status, MIME and real pixel size. Nothing is stored."""
     from PIL import ImageFile
 
@@ -1192,7 +1217,7 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
     resp = None
     for _hop in range(4):  # follow redirects by hand so every hop is checked
         parsed = urlparse(str(url or ""))
-        if parsed.scheme != "https" or not parsed.hostname or _is_local_host(parsed.hostname):
+        if parsed.scheme != "https" or not _host_allowed(parsed.hostname or "", resolve):
             if resp is not None:
                 resp.close()
             return {"ok": False, "reason": "url_not_allowed", "transient": False, "bytes": 0, "status": None}

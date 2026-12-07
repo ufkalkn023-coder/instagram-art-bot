@@ -516,10 +516,13 @@ def test_normalizer_rows_fail_closed_without_explicit_rights() -> None:
         == "rejected:rights_unverified"
 
 
-def test_unrecognised_licence_uri_needs_verification() -> None:
+def test_unrecognised_licence_uri_stays_fail_closed() -> None:
     from src.library_collectors import normalize_smk
     cand = normalize_smk(_smk(rights="https://example.org/some-other-terms"))
     assert "license_uri_unrecognised" in cand.notes
+    assert cand.row["rights_state"] == "unverified"
+    assert cand.row["image_license"] == ""
+    assert cand.row["work_copyright_status"] == "unknown"
 
 
 @pytest.mark.parametrize("url", ["http://img.example.org/a.jpg", "https://127.0.0.1/a.jpg",
@@ -537,7 +540,42 @@ def test_probe_checks_every_redirect_hop() -> None:
         def close(self): pass
     class Session:
         def get(self, *a, **k): return Redirect()
-    assert lc.probe_image("https://img.example.org/a.jpg", session=Session())["reason"] == "url_not_allowed"
+    assert lc.probe_image("https://iiif.micr.io/a.jpg", session=Session(),
+                          resolve=lambda h: ["93.184.216.34"])["reason"] == "url_not_allowed"
+
+
+class _NoNetwork:
+    def get(self, *a, **k):
+        raise AssertionError("must not reach the network")
+
+
+def test_probe_refuses_hosts_outside_the_museum_allowlist() -> None:
+    for url in ("https://img.example.org/a.jpg", "https://evilsmk.dk/a.jpg", "https://smk.dk.evil.org/a.jpg"):
+        assert lc.probe_image(url, session=_NoNetwork(), resolve=lambda h: ["93.184.216.34"])["reason"] \
+            == "url_not_allowed"
+
+
+@pytest.mark.parametrize("addresses", [["10.1.2.3"], ["93.184.216.34", "127.0.0.1"], ["169.254.169.254"],
+                                       ["::1"], ["fd00::1"], []])
+def test_probe_refuses_allowlisted_names_resolving_inward(addresses: list[str]) -> None:
+    assert lc.probe_image("https://api.smk.dk/a.jpg", session=_NoNetwork(), resolve=lambda h: addresses)["reason"] \
+        == "url_not_allowed"
+
+
+def test_probe_refuses_unresolvable_host() -> None:
+    def fail(host: str) -> list[str]:
+        raise OSError("no such host")
+    assert lc.probe_image("https://api.smk.dk/a.jpg", session=_NoNetwork(), resolve=fail)["reason"] == "url_not_allowed"
+
+
+def test_probe_reaches_allowlisted_public_host() -> None:
+    class Seen(Exception):
+        pass
+    class Session:
+        def get(self, url, **k):
+            raise Seen(url)
+    with pytest.raises(Seen):
+        lc.probe_image("https://images.metmuseum.org/a.jpg", session=Session(), resolve=lambda h: ["93.184.216.34"])
 
 
 def test_publish_gate_uses_measured_size_over_source_claim(db: Path) -> None:

@@ -339,11 +339,10 @@ def normalize_smk(item: Mapping[str, Any]) -> Candidate | None:
     subjects = subject_terms(item.get("content_subject"))
     license_ = _license_from_uri(_text(item.get("rights")))
     if license_ is None:
-        # public_domain is True but the rights URI is not one we recognise: keep it out of publishing.
-        license_ = "PDM-1.0"
+        # public_domain is True but the rights URI is not one we recognise: leave the rights fail-closed.
         notes.append("license_uri_unrecognised")
     row = _row(
-        **open_rights(license_),  # public_domain is True, checked above
+        **(open_rights(license_) if license_ else {}),  # public_domain is True, checked above
         canonical_id=f"smk_{obj}", museum_code="smk", source_object_id=obj, museum_name="Statens Museum for Kunst",
         museum_record_url=str(item.get("frontend_url") or f"https://open.smk.dk/artwork/image/{obj}"),
         title=smk_pick_title(dict(item)), artist_name=artist or "Unknown Artist",
@@ -538,10 +537,9 @@ def normalize_rijks(aw: Any) -> Candidate | None:
         return None
     license_ = _license_from_uri(aw.license or "")
     notes = [] if license_ else ["license_uri_unrecognised"]
-    license_ = license_ or "PDM-1.0"
     split = split_rijks_artist(aw.artist_name)
     row = _row(
-        **open_rights(license_),  # is_public_domain checked above
+        **(open_rights(license_) if license_ else {}),  # is_public_domain checked above; unknown URI stays fail-closed
         canonical_id=f"rijksmuseum_{aw.source_id}", museum_code="rijksmuseum", source_object_id=aw.source_id,
         museum_name="Rijksmuseum, Amsterdam", museum_record_url=aw.artwork_url or "",
         title=aw.title or "", artist_name=split.artist_name,
