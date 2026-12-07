@@ -613,17 +613,25 @@ def test_bug_unknown_culture_placeholder_bypasses_no_artist_or_culture_gate() ->
     assert decision.quality_class == "needs_verification" and "no_artist_or_culture" in decision.reasons
 
 
-@pytest.mark.xfail(reason="fixed on agy/collection-qa", strict=False)
-def test_bug_smk_drops_secondary_production_attribution_when_primary_is_unknown() -> None:
-    """REAL ENGINE BUG: normalize_smk only inspects production[0], dropping 'Copy after X' in production[1] (smk_KKSgb15902)."""
+def test_smk_secondary_production_attribution_when_primary_is_placeholder() -> None:
+    """normalize_smk falls back to the first real creator in production[] and preserves ATTRIBUTION_ROLES."""
     from src.library_collectors import normalize_smk
 
-    item = {
+    base = {
         "object_number": "KKSgb15902",
         "public_domain": True,
         "image_iiif_id": "https://iiif.smk.dk/x",
         "titles": [{"title": "Skovlandskab med et knækket træ", "language": "dansk"}],
         "artist": ["Ubekendt"],
+        "production_date": [{"start": "1800-01-01", "end": "1899-12-31", "period": "1800-1899"}],
+        "object_names": [{"name": "Drawing"}],
+        "techniques": ["Black chalk and white colour"],
+        "rights": "https://creativecommons.org/publicdomain/mark/1.0/",
+    }
+
+    # Case 1: Ubekendt KKS primary + "copy after" in production[1] (smk_KKSgb15902)
+    copy_after = {
+        **base,
         "production": [
             {"creator": "Ubekendt KKS", "creator_surname": "Ubekendt KKS", "creator_nationality": "Unknown"},
             {
@@ -634,11 +642,33 @@ def test_bug_smk_drops_secondary_production_attribution_when_primary_is_unknown(
                 "creator_nationality": "Dutch",
             },
         ],
-        "production_date": [{"start": "1800-01-01", "end": "1899-12-31", "period": "1800-1899"}],
-        "object_names": [{"name": "Drawing"}],
-        "techniques": ["Black chalk and white colour"],
-        "rights": "https://creativecommons.org/publicdomain/mark/1.0/",
     }
-    cand = normalize_smk(item)
+    cand = normalize_smk(copy_after)
     assert cand is not None
     assert cand.row["artist_name"] == "Copy after Jacob Isaacksz. van Ruisdael"
+
+    # Case 2: "Unknown" primary + printer skipped + "workshop of" kept
+    workshop = {
+        **base,
+        "artist": ["Unknown"],
+        "production": [
+            {"creator": "Unknown", "creator_surname": "Unknown"},
+            {"creator": "Rihel, Theodosius", "creator_forename": "Theodosius", "creator_surname": "Rihel", "creator_role": "printer"},
+            {"creator": "Rembrandt van Rijn", "creator_forename": "Rembrandt", "creator_surname": "van Rijn", "creator_role": "workshop of"},
+        ],
+    }
+    cand2 = normalize_smk(workshop)
+    assert cand2 is not None
+    assert cand2.row["artist_name"] == "Workshop of Rembrandt van Rijn"
+
+    # Case 3: Historical rejected attribution ("earlier ascribed to") is NOT promoted to current artist
+    earlier = {
+        **base,
+        "production": [
+            {"creator": "Ubekendt italiensk", "creator_surname": "Ubekendt italiensk", "creator_nationality": "Italian"},
+            {"creator": "Lauri, Filippo", "creator_forename": "Filippo", "creator_surname": "Lauri", "creator_role": "earlier ascribed to"},
+        ],
+    }
+    cand3 = normalize_smk(earlier)
+    assert cand3 is not None
+    assert cand3.row["artist_name"] == "Unknown Artist"

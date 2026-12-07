@@ -257,30 +257,50 @@ def fetch_cleveland(client: PoliteClient, cursor: Mapping[str, Any], *, segment:
 # ----------------------------------------------------------------------------- SMK
 
 
+_SMK_PLACEHOLDER = ("ubekendt", "unknown", "anonym")
+_SMK_DIRECT_ROLES = frozenset({"artist"})  # a blank role is not proof of authorship
+
+
+def _smk_creator_name(entry: Mapping[str, Any]) -> str:
+    name = " ".join(
+        x for x in (str(entry.get("creator_forename") or "").strip(),
+                    str(entry.get("creator_surname") or "").strip()) if x
+    ) or str(entry.get("creator") or "").strip()
+    return "" if name.lower().startswith(_SMK_PLACEHOLDER) else name
+
+
 def normalize_smk(item: Mapping[str, Any]) -> Candidate | None:
     obj = str(item.get("object_number") or "").strip()
     if not obj or item.get("public_domain") is not True:
         return None
     image = smk_pick_image(dict(item)) or ""
     artist, nationality = smk_pick_artist(dict(item))
-    if artist.strip().lower().startswith(("ubekendt", "anonym")):
+    if artist.strip().lower().startswith(_SMK_PLACEHOLDER):
         artist = "Unknown Artist"
     notes: list[str] = []
     prod = [p for p in item.get("production") or [] if isinstance(p, Mapping)]
     if prod:
-        p0 = prod[0]
-        name = " ".join(x for x in (str(p0.get("creator_forename") or "").strip(),
-                                    str(p0.get("creator_surname") or "").strip()) if x) or str(p0.get("creator") or "").strip()
-        if name.lower().startswith(("ubekendt", "unknown", "anonym")):
-            name = ""  # SMK's "Ubekendt italiensk" is a placeholder, not a name
-        role = str(p0.get("creator_role") or "").strip().lower()
+        primary = prod[0]
+        name = _smk_creator_name(primary)
+        if not name:
+            # SMK often puts a placeholder ("Ubekendt", "Ubekendt KKS") first and the
+            # real attributed/copied creator in a later production entry; skip rejected
+            # historical attributions ("earlier ascribed to") and printers/publishers.
+            for entry in prod[1:]:
+                cand_name = _smk_creator_name(entry)
+                cand_role = str(entry.get("creator_role") or "").strip().lower()
+                if cand_name and (cand_role in ATTRIBUTION_ROLES or cand_role in _SMK_DIRECT_ROLES):
+                    primary = entry
+                    name = cand_name
+                    break
+        role = str(primary.get("creator_role") or "").strip().lower()
         if name and role in ATTRIBUTION_ROLES:
             # Keep the museum's attribution qualifier; "copy after X" is not a work by X.
             artist = f"{ATTRIBUTION_ROLES[role]} {name}"
         elif name and artist.strip().lower() in {"unknown", "unknown artist", ""}:
             artist = name
-        born = str(p0.get("creator_date_of_birth") or "")[:4]
-        died = str(p0.get("creator_date_of_death") or "")[:4]
+        born = str(primary.get("creator_date_of_birth") or "")[:4]
+        died = str(primary.get("creator_date_of_death") or "")[:4]
         dates = [d for d in item.get("production_date") or [] if isinstance(d, Mapping)]
         if dates and born and died and str(dates[0].get("start") or "")[:4] == born and str(dates[0].get("end") or "")[:4] == died:
             notes.append("date_is_artist_lifespan")
