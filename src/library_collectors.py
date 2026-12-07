@@ -258,7 +258,7 @@ def fetch_cleveland(client: PoliteClient, cursor: Mapping[str, Any], *, segment:
 
 
 _SMK_PLACEHOLDER = ("ubekendt", "unknown", "anonym")
-_SMK_DIRECT_ROLES = frozenset({"", "artist"})
+_SMK_DIRECT_ROLES = frozenset({"artist"})  # a blank role is not proof of authorship
 
 
 def _smk_creator_name(entry: Mapping[str, Any]) -> str:
