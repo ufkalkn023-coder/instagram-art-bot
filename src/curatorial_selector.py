@@ -12,6 +12,7 @@ from typing import Any
 
 from PIL import Image
 
+from src.artwork_enrichment import load_enrichment, merge_into_record as merge_enrichment
 from src.editorial_memory import normalize_text
 from src.models import NormalizedArtwork
 from src.museum_pool import (
@@ -1231,6 +1232,15 @@ def _normalize_sqlite_artwork_row(
     return rec
 
 
+def _load_trusted_enrichment(conn: Any, canonical_ids: Sequence[str]) -> dict[str, Any]:
+    """Official-museum and ID-matched enrichment facts; never fatal for loading."""
+    try:
+        return load_enrichment(conn, [c for c in canonical_ids if c])
+    except Exception as exc:  # noqa: BLE001 - enrichment is optional context
+        logger.warning("Artwork enrichment unavailable: %s", exc)
+        return {}
+
+
 def load_archive_publish_ready_artworks(
     library_db: Path,
     *,
@@ -1269,6 +1279,7 @@ def load_archive_publish_ready_artworks(
             sql += " LIMIT ?"
             params.append(int(limit))
         rows = conn.execute(sql, params).fetchall()
+        enrichment = _load_trusted_enrichment(conn, [str(row["canonical_id"]) for row in rows])
     finally:
         conn.close()
 
@@ -1288,6 +1299,7 @@ def load_archive_publish_ready_artworks(
     seen_ids: set[str] = set()
     for row in rows:
         rec = _normalize_sqlite_artwork_row(dict(row))
+        merge_enrichment(rec, enrichment.get(str(row["canonical_id"])))
         cid = _artwork_id(rec)
         if not cid or cid in seen_ids:
             continue
@@ -1418,9 +1430,15 @@ def load_library_candidates_for_topic(
                         params.append(limit)  # type: ignore[arg-type]
                         rows_fetched = list(conn.execute(sql, params))
 
+                enrichment = (
+                    _load_trusted_enrichment(conn, [str(dict(r).get("canonical_id") or "") for r in rows_fetched])
+                    if target_table == "normalized_artworks"
+                    else {}
+                )
                 for row in rows_fetched:
                     if target_table == "normalized_artworks":
                         rec = _normalize_sqlite_artwork_row(dict(row), cache_dirs=cache_dirs)
+                        merge_enrichment(rec, enrichment.get(str(dict(row).get("canonical_id") or "")))
                     else:
                         rec = _to_artwork_dict(dict(row))
                         rec["library_origin"] = "sqlite"

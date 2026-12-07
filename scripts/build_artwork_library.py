@@ -28,6 +28,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.aic_image_policy import AIC_USER_AGENT  # noqa: E402
+from src.artwork_enrichment import ENRICHMENT_FTS_SQL, SCHEMA_SQL as ENRICHMENT_SCHEMA_SQL  # noqa: E402
 from src.museums.smk import (  # noqa: E402
     _pick_artist_and_nationality as smk_pick_artist,
     _pick_creation_date as smk_pick_date,
@@ -78,7 +79,9 @@ CREATE INDEX IF NOT EXISTS idx_artworks_rights ON normalized_artworks (rights_st
 CREATE INDEX IF NOT EXISTS idx_artworks_artist ON normalized_artworks (artist_name);
 """
 
-FTS_REBUILD_SQL = """
+# Trusted enrichment terms (src/artwork_enrichment.py) are indexed in their own
+# column so search finds depicted subjects without touching the raw record columns.
+FTS_REBUILD_SQL = ENRICHMENT_SCHEMA_SQL + """
 DROP TABLE IF EXISTS artworks_fts;
 CREATE VIRTUAL TABLE artworks_fts USING fts5(
     canonical_id UNINDEXED,
@@ -95,20 +98,21 @@ CREATE VIRTUAL TABLE artworks_fts USING fts5(
     origin_place,
     museum_name,
     region,
+    enrichment_terms,
     tokenize='porter unicode61'
 );
 INSERT INTO artworks_fts (
     canonical_id, title, artist_name, creation_date, artistic_technique_json,
     subjects_json, culture, movement_style, style_or_period, classification,
-    cultural_origin, origin_place, museum_name, region
+    cultural_origin, origin_place, museum_name, region, enrichment_terms
 )
 SELECT
     canonical_id, COALESCE(title, ''), COALESCE(artist_name, ''), COALESCE(creation_date, ''),
     COALESCE(artistic_technique_json, ''), COALESCE(subjects_json, ''), COALESCE(culture, ''),
     COALESCE(movement_style, ''), COALESCE(style_or_period, ''), COALESCE(classification, ''),
     COALESCE(cultural_origin, ''), COALESCE(origin_place, ''), COALESCE(museum_name, ''),
-    COALESCE(region, '')
-FROM normalized_artworks;
+    COALESCE(region, ''), """ + ENRICHMENT_FTS_SQL + """
+FROM normalized_artworks n;
 """
 
 UPSERT_SQL = """
