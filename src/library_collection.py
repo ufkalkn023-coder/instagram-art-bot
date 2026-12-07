@@ -20,8 +20,10 @@ duplicates. Per-source cursors, last success, counters, failures and pauses live
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
+import logging
 import re
 import sqlite3
 import time
@@ -42,9 +44,20 @@ from scripts.build_artwork_library import (
 )
 from src import artwork_enrichment as ae
 from src.aic_image_policy import aic_request_headers
-from src.library_collectors import FETCHERS, Candidate, PoliteClient, SourceBlocked, SourceUnavailable, USER_AGENT
+from src.library_collectors import (
+    AIC_API_PAGE_SIZE,
+    FETCHERS,
+    Candidate,
+    PoliteClient,
+    SourceBlocked,
+    SourceUnavailable,
+    USER_AGENT,
+)
+
 from src.quality_filter import MIN_CAROUSEL_HIGH_RES_SHORT_EDGE
 from src.region import infer_region, normalize_region
+
+logger = logging.getLogger(__name__)
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS collection_source_state (
@@ -226,6 +239,18 @@ def open_library(db_path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout = 30000")
     ensure_schema(conn)
     ae.register_sql_functions(conn)
+    return conn
+
+
+def open_readonly(db_path: Path) -> sqlite3.Connection:
+    """Open an artwork library database strictly read-only without schema or file mutations."""
+    resolved = Path(db_path).resolve()
+    if not resolved.is_file():
+        raise FileNotFoundError(f"database not found: {db_path}")
+    uri = f"{resolved.as_uri()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    conn.execute("PRAGMA query_only = ON")
+    conn.execute("PRAGMA busy_timeout = 30000")
     return conn
 
 
@@ -1513,6 +1538,10 @@ def compare_baseline(before: Mapping[str, Mapping[str, Any]], after: Mapping[str
 
 
 def vocabulary_unchanged(base: sqlite3.Connection, other: sqlite3.Connection) -> bool:
+    if not base.execute("SELECT 1 FROM sqlite_master WHERE name='vocabulary_terms'").fetchone():
+        return True
+    if not other.execute("SELECT 1 FROM sqlite_master WHERE name='vocabulary_terms'").fetchone():
+        return base.execute("SELECT COUNT(*) FROM vocabulary_terms").fetchone()[0] == 0
     old = dict(((r[0], r[1]), r[2:]) for r in base.execute("SELECT scheme, term_id, label_en, payload_json FROM vocabulary_terms"))
     for (scheme, term), vals in old.items():
         row = other.execute("SELECT label_en, payload_json FROM vocabulary_terms WHERE scheme=? AND term_id=?",
@@ -1522,14 +1551,199 @@ def vocabulary_unchanged(base: sqlite3.Connection, other: sqlite3.Connection) ->
     return True
 
 
+def check_integrity(baseline_path: Path, db_path: Path) -> dict[str, Any]:
+    """Compare db_path against baseline_path strictly read-only (never modifies either file)."""
+    base = open_readonly(baseline_path)
+    other = open_readonly(db_path)
+    try:
+        before, after = baseline_digest(base), baseline_digest(other)
+        problems = compare_baseline(before, after)
+        if not vocabulary_unchanged(base, other):
+            problems.append("vocabulary_terms: an existing term changed")
+        orphan = (
+            other.execute(
+                "SELECT COUNT(*) FROM collection_items "
+                "WHERE canonical_id NOT IN (SELECT canonical_id FROM normalized_artworks)"
+            ).fetchone()[0]
+            if other.execute("SELECT 1 FROM sqlite_master WHERE name='collection_items'").fetchone()
+            else 0
+        )
+        if orphan:
+            problems.append(f"collection_items without library row: {orphan}")
+        if other.execute("SELECT 1 FROM sqlite_master WHERE name='artworks_fts'").fetchone():
+            fts_missing = other.execute(
+                "SELECT COUNT(*) FROM normalized_artworks "
+                "WHERE canonical_id NOT IN (SELECT canonical_id FROM artworks_fts)"
+            ).fetchone()[0]
+            if fts_missing:
+                problems.append(f"rows missing from search index: {fts_missing}")
+        else:
+            problems.append("artworks_fts table missing")
+        dup = other.execute(
+            "SELECT COUNT(*) FROM (SELECT museum_code, source_object_id FROM normalized_artworks "
+            "GROUP BY 1,2 HAVING COUNT(*) > 1)"
+        ).fetchone()[0]
+        dup_base = base.execute(
+            "SELECT COUNT(*) FROM (SELECT museum_code, source_object_id FROM normalized_artworks "
+            "GROUP BY 1,2 HAVING COUNT(*) > 1)"
+        ).fetchone()[0]
+        if dup > dup_base:
+            problems.append(f"new duplicate source records: {dup - dup_base}")
+        totals = {
+            "baseline_rows": base.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0],
+            "rows": other.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0],
+        }
+    finally:
+        base.close()
+        other.close()
+    return {"ok": not problems, "problems": problems, "baseline": before, "checked": after, **totals}
+
+
+def migrate_aic_cursor(
+    conn: sqlite3.Connection,
+    *,
+    offset: int,
+    limit: int = AIC_API_PAGE_SIZE,
+    stream: str = "aic:all",
+    apply: bool = False,
+    diff_csv: Path | None = None,
+) -> dict[str, Any]:
+    """Explicit, logged, idempotent migration of a legacy AIC page cursor to an offset cursor.
+
+    Rewrites ``{"page": ..., ...}`` to ``{"offset": N, "limit": <fixed>}`` only when given
+    a verified non-negative ``offset`` and only when the existing cursor is still legacy
+    (contains ``"page"`` and not ``"offset"``). Dry-run by default (``apply=False``).
+    """
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError(f"offset must be a non-negative integer, got {offset!r}")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError(f"limit must be a positive integer, got {limit!r}")
+    if not stream or not stream.startswith("aic:"):
+        raise ValueError(f"stream must be an AIC stream (e.g. 'aic:all'), got {stream!r}")
+
+    has_state = bool(
+        conn.execute("SELECT 1 FROM sqlite_master WHERE name='collection_source_state'").fetchone()
+    )
+    row = (
+        conn.execute(
+            "SELECT cursor_json, status, scanned, accepted, requests, updated_at "
+            "FROM collection_source_state WHERE stream=?",
+            (stream,),
+        ).fetchone()
+        if has_state
+        else None
+    )
+    target_cursor = {"offset": offset, "limit": limit}
+    ts = utc_now()
+    if row is None:
+        result: dict[str, Any] = {
+            "stream": stream,
+            "action": "missing",
+            "changed": False,
+            "applied": False,
+            "old_cursor": None,
+            "new_cursor": target_cursor,
+            "scanned": None,
+            "accepted": None,
+            "requests": None,
+            "updated_at": None,
+            "timestamp": ts,
+        }
+    else:
+        raw_cursor, status, scanned, accepted, reqs, updated_at = row
+        old_cursor = json.loads(raw_cursor or "{}")
+        if old_cursor == target_cursor:
+            action = "noop_already_migrated"
+            changed = False
+            applied = False
+        elif "offset" in old_cursor or "page" not in old_cursor:
+            action = "skipped_non_legacy"
+            changed = False
+            applied = False
+        else:
+            changed = True
+            if apply:
+                with conn:
+                    conn.execute(
+                        "UPDATE collection_source_state SET cursor_json=?, updated_at=? WHERE stream=?",
+                        (json.dumps(target_cursor), ts, stream),
+                    )
+                action = "migrated"
+                applied = True
+                updated_at = ts
+            else:
+                action = "dry_run"
+                applied = False
+        result = {
+            "stream": stream,
+            "action": action,
+            "changed": changed,
+            "applied": applied,
+            "status": status,
+            "old_cursor": old_cursor,
+            "new_cursor": target_cursor if changed else old_cursor,
+            "scanned": scanned,
+            "accepted": accepted,
+            "requests": reqs,
+            "updated_at": updated_at,
+            "timestamp": ts,
+        }
+    logger.info(
+        "migrate_aic_cursor stream=%s action=%s applied=%s old=%s new=%s",
+        stream,
+        result["action"],
+        result["applied"],
+        json.dumps(result["old_cursor"]),
+        json.dumps(result["new_cursor"]),
+    )
+    if diff_csv is not None:
+        diff_path = Path(diff_csv)
+        diff_path.parent.mkdir(parents=True, exist_ok=True)
+        with diff_path.open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(
+                fh,
+                fieldnames=(
+                    "stream",
+                    "action",
+                    "changed",
+                    "applied",
+                    "old_cursor_json",
+                    "new_cursor_json",
+                    "scanned",
+                    "accepted",
+                    "requests",
+                    "timestamp",
+                ),
+            )
+            writer.writeheader()
+            writer.writerow(
+                {
+                    "stream": stream,
+                    "action": result["action"],
+                    "changed": result["changed"],
+                    "applied": result["applied"],
+                    "old_cursor_json": json.dumps(result["old_cursor"], sort_keys=True),
+                    "new_cursor_json": json.dumps(result["new_cursor"], sort_keys=True),
+                    "scanned": result["scanned"],
+                    "accepted": result["accepted"],
+                    "requests": result["requests"],
+                    "timestamp": ts,
+                }
+            )
+        result["diff_csv"] = str(diff_path)
+    return result
+
+
 def backup_database(db_path: Path, target: Path) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
-    src = sqlite3.connect(db_path)
+    src = open_readonly(db_path)
     dst = sqlite3.connect(target)
-    with dst:
-        src.backup(dst)
-    src.close()
-    dst.close()
+    try:
+        with dst:
+            src.backup(dst)
+    finally:
+        src.close()
+        dst.close()
     return target
 
 
