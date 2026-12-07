@@ -1219,6 +1219,10 @@ def _normalize_sqlite_artwork_row(
         quality_score=float(rec.get("curator_score") or rec.get("quality_score") or 70.0),
         library_origin="sqlite",
     )
+    # Cultural context for cross-cultural balance (never shown to viewers as-is).
+    for key in ("region", "culture", "cultural_origin"):
+        if rec.get(key) and not str(rec.get(key)).strip().lower() == "unknown":
+            rec.setdefault(f"context_{key}", str(rec[key]).strip())
     if cache_dirs and not rec.get("local_path") and not rec.get("image_path"):
         cached_path = _find_cached_image_path(cid, cache_dirs)
         if cached_path is not None:
@@ -1717,7 +1721,10 @@ def _finalize_curatorial_selection(
     if primaries:
         cover = max(
             primaries,
-            key=lambda it: (cover_suitability(it, assess_artwork_relevance(it, profile)), -primaries.index(it)),
+            key=lambda it: (
+                cover_suitability(it, assess_artwork_relevance(it, profile), profile),
+                -primaries.index(it),
+            ),
         )
         primaries.remove(cover)
         cover["cover_selection_reason_en"] = (
@@ -1912,6 +1919,19 @@ def select_artworks_for_topic(
     seen_ordered_ids: set[str] = set()
     seen_ordered_urls: set[str] = set()
 
+    # Comparative and cross-cultural topics must actually compare: no single region
+    # may fill more than half of the carousel while other regions have candidates.
+    category = str(topic.get("category") or "").strip().lower()
+    balance_regions = category in {"comparative_art", "cross_cultural_dialogue"} and not is_artist_focus
+    region_cap = max(1, -(-int(effective_target) // 2)) if balance_regions else 0
+    region_counts: Counter[str] = Counter()
+
+    def _region(item: Mapping[str, Any]) -> str:
+        return str(
+            item.get("context_region") or item.get("region") or item.get("context_culture")
+            or item.get("culture") or item.get("museum") or ""
+        ).strip().lower()
+
     for tier_rank in (0, 1):
         deferred = []
         for _, item in qualified:
@@ -1929,8 +1949,12 @@ def select_artworks_for_topic(
             if not is_artist_focus and artist_counts[norm_artist] >= 1:
                 deferred.append(item)
                 continue
+            if balance_regions and region_counts[_region(item)] >= region_cap:
+                deferred.append(item)
+                continue
             ordered_candidates.append(item)
             artist_counts[norm_artist] += 1
+            region_counts[_region(item)] += 1
         # Same-artist works wait until every other artist in the tier had a turn,
         # but they still rank above every work of a weaker tier.
         ordered_candidates.extend(deferred)

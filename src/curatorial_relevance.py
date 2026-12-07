@@ -338,16 +338,22 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
     if anchor_source == "query":
         solo: set[str] = set()
         multi: list[tuple[str, ...]] = []
+        partners = {m for m in modifiers if m not in _AMBIGUOUS_TERMS}
         for toks in query_phrases:
             present = tuple(dict.fromkeys(a for a in anchors if any(_same_term(a, t) for t in toks)))
-            if len(present) == 1:
+            if not present:
+                continue
+            # A specific partner word in the same query narrows the anchor:
+            # "Paris Commune" is about the Commune, not any view of Paris.
+            mates = tuple(dict.fromkeys(m for m in partners if any(_same_term(m, t) for t in toks)))
+            if len(present) == 1 and not mates:
                 solo.add(present[0])
-            elif len(present) > 1:
-                multi.append(present)
+            elif len(present) + len(mates) > 1:
+                multi.append(present + mates)
         for group in multi:
             if not all(member in solo for member in group) and group not in groups:
                 groups.append(group)
-        compound_only = frozenset(a for g in groups for a in g if a not in solo)
+        compound_only = frozenset(a for g in groups for a in g if a in anchors and a not in solo)
     else:
         compound_only = frozenset()
     year_range = criteria.get("year_range")
@@ -550,12 +556,19 @@ def assess_artwork_relevance(
         ]
         return max(vals) if vals else 0.0
 
-    anchor_hits = _apply_anchor_groups(profile, anchor_hits)
+    if profile.anchor_groups:
+        partner_terms = [m for g in profile.anchor_groups for m in g if m not in profile.anchor_terms]
+        partner_hits, _ = _collect_hits(fields, partner_terms, filter_names=filter_names)
+        anchor_hits = _apply_anchor_groups(profile, {**partner_hits, **anchor_hits})
+        anchor_hits = {t: fs for t, fs in anchor_hits.items() if t in profile.anchor_terms}
     strong_anchor = {t: [f for f in fs if f in strong] for t, fs in anchor_hits.items()}
     strong_anchor = {t: fs for t, fs in strong_anchor.items() if fs}
     strong_related = {t: [f for f in fs if f in strong] for t, fs in related_hits.items()}
     strong_related = {t: fs for t, fs in strong_related.items() if fs}
     generic_title = {t for t, fs in generic_hits.items() if fs}
+    # "Still Life" is one genre label, not two independent visual cues.
+    if {"still", "life"} <= generic_title:
+        generic_title.discard("life")
 
     tier = REJECTED
     strength = 0.0
@@ -689,13 +702,21 @@ def required_primary_count(total: int) -> int:
     return min(total, max(MIN_PRIMARY_WORKS, math.ceil(total * MIN_PRIMARY_SHARE)))
 
 
-def cover_suitability(artwork: Mapping[str, Any], assessment: RelevanceAssessment) -> float:
+def cover_suitability(
+    artwork: Mapping[str, Any],
+    assessment: RelevanceAssessment,
+    profile: TopicProfile | None = None,
+) -> float:
     """Rank cover candidates: topical accuracy first, then story power, then image quality."""
     if assessment.tier != PRIMARY:
         return -1.0
     score = 10.0 * assessment.strength
     title_terms = [t for t, fs in assessment.anchor_hits.items() if "title" in fs]
     score += 3.0 * min(2, len(title_terms))
+    # The work that names the topic's lead subject ("Socrates" before "philosophers")
+    # tells the story best.
+    if profile is not None and profile.anchor_terms and profile.anchor_terms[0] in title_terms:
+        score += 4.0
     w = int(artwork.get("image_width") or 0)
     h = int(artwork.get("image_height") or 0)
     if min(w, h) >= 1600:

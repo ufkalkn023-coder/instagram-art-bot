@@ -271,3 +271,44 @@ def test_compound_anchor_requires_all_members() -> None:
     # Phase 3 production run picked these through the bare word "son".
     assert assess_artwork_relevance(_work("p2", "The Artist's Son, Paul"), profile).tier == REJECTED
     assert assess_artwork_relevance(_work("p3", "Christopher Columbus and His Son at La Rabida"), profile).tier == REJECTED
+
+
+def test_anchor_narrowed_by_query_partner_is_not_a_generic_place_match() -> None:
+    topic = {
+        "topic_id": "event_siege_of_paris_1871",
+        "title_en": "Winter of 1870-1871: The Siege of Paris in Prints",
+        "category": "historical_event",
+        "selection_criteria": {"search_queries": ["Siege of Paris 1871", "Paris Commune print"]},
+    }
+    profile = build_topic_profile(topic)
+    # Phase 3 production run picked plain Paris views through the bare word "Paris".
+    assert assess_artwork_relevance(_work("s1", "Pont Neuf, Paris"), profile).tier == REJECTED
+    assert assess_artwork_relevance(_work("s2", "The Siege of Paris"), profile).tier == PRIMARY
+    assert assess_artwork_relevance(_work("s3", "Barricade of the Paris Commune"), profile).tier == PRIMARY
+
+
+def test_cross_cultural_topic_does_not_let_one_region_fill_the_carousel() -> None:
+    topic = {
+        "topic_id": "compare_flowers_across_cultures",
+        "title_en": "How Different Cultures Painted the Same Subject: Flowers",
+        "category": "cross_cultural_dialogue",
+        "selection_criteria": {"search_queries": ["flower still life"], "required_keywords": ["flower"]},
+    }
+    dutch = [_work(f"nl_{i}", f"Still Life with Flowers {i}", artist=f"Dutch Painter {i}", context_region="europe",
+                   quality_score=99.0) for i in range(6)]
+    asian = [_work(f"jp_{i}", f"Flowers of the Four Seasons {i}", artist=f"Japanese Painter {i}",
+                   context_region="east_asia", quality_score=80.0) for i in range(3)]
+    result = select_artworks_for_topic(topic, candidates=[*dutch, *asian], min_works=6, target_works=6)
+    assert result.sufficient is True
+    regions = [item["context_region"] for item in result.selected]
+    assert regions.count("europe") == 3 and regions.count("east_asia") == 3
+
+
+def test_still_life_genre_label_is_one_cue_not_two() -> None:
+    topic = {
+        "topic_id": "motif_shells_and_corals",
+        "title_en": "Spiral Geometry: Seashells in Still Life and Prints",
+        "category": "shared_motif",
+        "selection_criteria": {"search_queries": ["seashell still life", "shell print"]},
+    }
+    assert assess_artwork_relevance(_work("f", "Still Life with Flowers"), topic).tier == REJECTED
