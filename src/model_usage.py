@@ -12,8 +12,10 @@ Every Gemini call in the copy path (cover headline, caption) asks the active
   at the published rate) still fits. Calls without a bound are refused under that cap.
 
 Each call (allowed, skipped or failed) is recorded with model, purpose, token counts
-from the response's ``usage_metadata`` and an estimated cost. Outside an active guard
-(``use_guard``) calls are not limited, which keeps manual Studio behaviour unchanged.
+from the response's ``usage_metadata`` and an estimated cost. No call runs unguarded:
+outside an active guard (``use_guard``) each call gets a one-call guard on the shared
+default ledger (``default_ledger_path``) and the default monthly cap, so manual Studio,
+Cover Lab and CLI calls count against the same monthly budget as autonomous runs.
 
 Prices are estimates for cost reporting only; they never authorise a call.
 """
@@ -21,6 +23,7 @@ Prices are estimates for cost reporting only; they never authorise a call.
 from __future__ import annotations
 
 import json
+import os
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -51,6 +54,27 @@ IMAGE_TOKEN_BOUND = 1300
 
 CIRCUIT_REASONS = frozenset({"model_quota", "model_unavailable", "model_timeout"})
 
+# Owner decision (Artfolio 1.0 closure, 2026-12-07): default monthly model budget is 5 USD.
+DEFAULT_MONTHLY_COST_CAP_USD = 5.0
+DEFAULT_MAX_CALLS_PER_PACKAGE = 2
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def default_ledger_path() -> Path:
+    """Shared usage ledger; the same file AutonomousProducer uses by default."""
+    override = os.environ.get("ARTFOLIO_MODEL_USAGE_LEDGER")
+    return Path(override) if override else _REPO_ROOT / "data" / "production" / "model_usage.jsonl"
+
+
+def default_monthly_cap_usd() -> float:
+    raw = os.environ.get("ARTFOLIO_MODEL_MONTHLY_CAP_USD")
+    try:
+        value = float(raw) if raw else DEFAULT_MONTHLY_COST_CAP_USD
+    except ValueError:
+        value = DEFAULT_MONTHLY_COST_CAP_USD
+    # The cap can be lowered, never disabled or raised above the default without a code change.
+    return value if 0.0 <= value <= DEFAULT_MONTHLY_COST_CAP_USD else DEFAULT_MONTHLY_COST_CAP_USD
+
 
 def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int) -> tuple[float, bool]:
     in_rate, out_rate, confirmed = MODEL_PRICES_PER_MTOK.get(model, UNKNOWN_MODEL_PRICE)
@@ -76,8 +100,8 @@ def usage_tokens(response: Any) -> tuple[int, int]:
 
 @dataclass
 class ModelBudget:
-    max_calls_per_package: int = 2
-    monthly_cost_cap_usd: float = 5.0
+    max_calls_per_package: int = DEFAULT_MAX_CALLS_PER_PACKAGE
+    monthly_cost_cap_usd: float = DEFAULT_MONTHLY_COST_CAP_USD
     ledger_path: Path | None = None
     run_cost_cap_usd: float | None = None
     max_calls_per_run: int | None = None
@@ -207,6 +231,19 @@ def active_guard() -> ModelCallGuard | None:
     return _ACTIVE.get()
 
 
+def default_budget(*, max_calls_per_package: int = DEFAULT_MAX_CALLS_PER_PACKAGE) -> ModelBudget:
+    return ModelBudget(
+        max_calls_per_package=max_calls_per_package,
+        monthly_cost_cap_usd=default_monthly_cap_usd(),
+        ledger_path=default_ledger_path(),
+    )
+
+
+def default_guard(*, max_calls_per_package: int = DEFAULT_MAX_CALLS_PER_PACKAGE) -> ModelCallGuard:
+    """A guard on the shared ledger and default monthly cap (Studio actions, CLI tools)."""
+    return ModelCallGuard(default_budget(max_calls_per_package=max_calls_per_package))
+
+
 @contextmanager
 def use_guard(guard: ModelCallGuard) -> Iterator[ModelCallGuard]:
     token = _ACTIVE.set(guard)
@@ -238,41 +275,40 @@ def guarded_call(
     give the call's worst-case cost, which a per-run USD cap needs before it lets the call
     through. Exceptions propagate after being recorded with their classified reason.
     """
-    guard = _ACTIVE.get()
+    # Never unguarded: without an active guard this one call gets its own one-call guard
+    # on the shared ledger, so the monthly cap and the usage record still apply.
+    guard = _ACTIVE.get() or default_guard(max_calls_per_package=1)
     call: dict[str, Any] = {"skip": None, "response": None, "outcome": "ok", "reason": None}
     worst_case: float | None = None
     if input_tokens is not None and max_output_tokens is not None:
         worst_case, _ = estimate_cost_usd(model, input_tokens, max_output_tokens)
-    if guard is not None:
-        call["skip"] = guard.check(purpose, model, worst_case_usd=worst_case)
-        if call["skip"]:
-            yield call
-            return
+    call["skip"] = guard.check(purpose, model, worst_case_usd=worst_case)
+    if call["skip"]:
+        yield call
+        return
     started = time.perf_counter()
     try:
         yield call
     except Exception as error:
-        if guard is not None:
-            guard.record(
-                purpose=purpose,
-                model=model,
-                outcome="error",
-                response=call["response"],
-                latency_s=time.perf_counter() - started,
-                reason=classify_model_error(error),
-                worst_case_usd=worst_case,
-            )
-        raise
-    if guard is not None:
         guard.record(
             purpose=purpose,
             model=model,
-            outcome=call["outcome"],
+            outcome="error",
             response=call["response"],
             latency_s=time.perf_counter() - started,
-            reason=call["reason"],
+            reason=classify_model_error(error),
             worst_case_usd=worst_case,
         )
+        raise
+    guard.record(
+        purpose=purpose,
+        model=model,
+        outcome=call["outcome"],
+        response=call["response"],
+        latency_s=time.perf_counter() - started,
+        reason=call["reason"],
+        worst_case_usd=worst_case,
+    )
 
 
 def classify_model_error(error: BaseException) -> str:

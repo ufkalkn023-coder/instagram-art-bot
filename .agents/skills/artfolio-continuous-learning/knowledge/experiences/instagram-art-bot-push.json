@@ -2195,6 +2195,130 @@
         "workflows",
         "go-live"
       ]
+    },
+    {
+      "recorded_at": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10",
+        "google-genai": "2.17.0"
+      },
+      "occurrences": 1,
+      "last_verified": "2026-12-07",
+      "status": "VERIFIED",
+      "superseded_by": null,
+      "confidence": 0.9,
+      "preconditions": [
+        "Run in /Users/ufuk/Developer/instagram-art-bot-push with .venv (Python 3.10)"
+      ],
+      "failed_approaches": [
+        "Trusting the stored production.editorial_status label at approval: it is stale after edits and hides a template caption behind needs_research"
+      ],
+      "source_refs": [
+        "Artfolio 1.0 closure commit on refactor/artfolio-carousel-core"
+      ],
+      "related_ids": [
+        "EXP-BOT-054"
+      ],
+      "id": "EXP-BOT-058",
+      "title": "Publish gate recomputes readiness at approval; every Gemini call runs under the budget guard",
+      "component": "studio approval / model budget",
+      "file_paths": [
+        "src/publish_gate.py",
+        "src/studio/service.py",
+        "scripts/studio.py",
+        "src/model_usage.py",
+        "src/editorial_quality_gate.py"
+      ],
+      "task_type": "safety",
+      "category": "regression-rule",
+      "symptoms": [
+        "Studio could approve and queue template-caption (awaiting_model) packages",
+        "Studio 'Gemini metni kullan', cover alignment and 5 legacy call sites called Gemini with no ledger row or monthly cap",
+        "Off-topic packages still paid for headline and caption calls before the editorial gate blocked them"
+      ],
+      "error_signature": "approve_package queued a package whose copy_origin was offline_template",
+      "root_cause": "approve_package checked only preflight and the editorial gate; guarded_call enforced limits only inside use_guard; model calls ran before caption-independent editorial checks.",
+      "verified_solution": "evaluate_publish_gate (src/publish_gate.py) runs inside approve_package after fresh preflight + editorial gate and blocks technical_failed, editorial_blocked and awaiting_model (template copy without model or manual copy), each condition evaluated separately; build_studio_on_approve refuses a manifest without publish_gate.passed. Manual edits (edit_copy, update_style caption/headline) set manual_copy.revalidated=false; approval re-validates and sets it true. guarded_call falls back to a one-call default guard on data/production/model_usage.jsonl (ARTFOLIO_MODEL_USAGE_LEDGER overrides; cap 5 USD, env may only lower it); Studio actions use @_model_budgeted (reuses an outer AutonomousProducer guard). caption_independent_blockers runs before model copy in _finalize_draft and skips the model (fallback_reason model_skipped_precheck).",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q -p no:cacheprovider tests/test_release_closure_gates.py"
+      ],
+      "verification_method": "Full suite 2473 passed / 16 skipped locally; new closure tests cover each blocked status, stale labels, manual copy re-validation, ledger + cap outside guards, Studio guard reuse, cover alignment refusal over budget, precheck",
+      "test_results": "tests/test_release_closure_gates.py 20 passed",
+      "preventive_control": "conftest isolates ARTFOLIO_MODEL_USAGE_LEDGER per test; any new generate_content call must sit inside guarded_call",
+      "regression_test": "tests/test_release_closure_gates.py",
+      "tags": [
+        "gemini",
+        "budget",
+        "publish-gate",
+        "studio",
+        "closure"
+      ]
+    },
+    {
+      "recorded_at": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "occurrences": 1,
+      "last_verified": "2026-12-07",
+      "status": "PARTIAL",
+      "superseded_by": null,
+      "confidence": 0.8,
+      "preconditions": [
+        "Artfolio 1.0 closed 2026-12-07: local controlled draft production only, no automatic live publishing"
+      ],
+      "failed_approaches": [],
+      "source_refs": [
+        "Phase 10 final audit",
+        "Artfolio 1.0 closure commit"
+      ],
+      "related_ids": [
+        "EXP-BOT-039",
+        "EXP-BOT-054",
+        "EXP-BOT-058"
+      ],
+      "id": "EXP-BOT-059",
+      "title": "Open editorial, visual and technical items left after the Artfolio 1.0 closure",
+      "component": "release backlog",
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "src/editorial_quality_gate.py",
+        "data/curatorial_topic_pool.json",
+        "src/model_usage.py",
+        "scripts/studio.py"
+      ],
+      "task_type": "backlog",
+      "category": "known-gaps",
+      "symptoms": [
+        "Editorial: topic fit is the main accuracy risk (independent review of 36 works: 35/36 metadata correct, 8 off-topic, 6 in the blocked Russian topic)",
+        "Editorial: 9 topics anchor only on title-head words; topic-pool TR titles lack diacritics; AIC source typos (Brige, woodblcok) pass through; title_content_alignment blocks template headlines ending at a colon",
+        "Editorial: secondary-motif demotion gaps on non-English, place-name and prose-named titles (EXP-BOT-039)",
+        "Visual: packages without a Cover Lab cover fall back to the legacy renderer (fallback reason cover:legacy_renderer)",
+        "Technical: layout capacity and slide preflight still run after model copy, so a layout failure can waste a paid call (EXP-BOT-054); the caption-independent editorial precheck now runs first",
+        "Technical: model circuit breaker is per process; monthly cap 5 USD fits 4/day (about 4.3 USD) but not 6/day (about 6.5 USD)",
+        "Technical: Studio default guard allows 2 model calls per action; extra calls fall back to template copy, which the publish gate then blocks as awaiting_model",
+        "Technical: PreparedFeedQueue has no gate of its own; only the Studio approve path (approve_package + build_studio_on_approve) enforces the publish gate",
+        "Release: instagram_bot.yml and prepare_feed_queue.yml stay scheduled (feed publishing stalled on purpose by SHA mismatch); main.py engagement runtime wiring and Story modules were removed on this branch, 3 restored tests are skipped for that reason"
+      ],
+      "error_signature": "n/a (backlog record)",
+      "root_cause": "Items intentionally left out of the bounded 1.0 safety closure (no new features or architecture work).",
+      "verified_solution": "Not solved. Recorded so a future, owner-approved phase can pick them up. Do not start them without explicit approval.",
+      "working_commands": [
+        "python3 .agents/skills/artfolio-continuous-learning/scripts/cl_cli.py preflight --cwd \"$PWD\" --task \"<task>\""
+      ],
+      "verification_method": "Each item observed in Phase 9/10 audits or in the closure regression audit on 2026-12-07",
+      "test_results": "n/a",
+      "preventive_control": "Publish gate keeps template and editorially blocked packages out of the queue while these stay open",
+      "regression_test": "tests/test_release_closure_gates.py",
+      "tags": [
+        "backlog",
+        "topic-fit",
+        "cover",
+        "budget",
+        "release"
+      ]
     }
   ]
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import io
 import json
@@ -46,7 +47,9 @@ from src.editorial_preference_suggestions import suggest_editorial_preferences
 from src.editorial_quality_gate import evaluate_editorial_quality
 from src.editorial_story_similarity import detect_story_similarity
 from src.grid_preview import render_instagram_grid
+from src.model_usage import active_guard, default_guard, use_guard
 from src.production_metrics import stage
+from src.publish_gate import evaluate_publish_gate
 from src.studio.review_feedback import StudioReviewFeedback, normalize_rejection_reasons
 from src.studio.cover_lab_adapter import (
     COVER_ENGINE_COVER_LAB,
@@ -102,6 +105,53 @@ def _inner_palette_hex(name: str | None) -> str | None:
     r, g, b = palette.background
     return f"#{r:02X}{g:02X}{b:02X}"
 
+
+
+def _model_budgeted(method):
+    """Run a Studio action under the shared model budget (ledger, monthly cap, call limits).
+
+    Reuses an active guard (AutonomousProducer); otherwise a fresh guard per action on the
+    shared default ledger, so the Studio "Gemini metni kullan" path can never call a model
+    outside the budget protection.
+    """
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        if active_guard() is not None:
+            return method(self, *args, **kwargs)
+        with use_guard(default_guard()):
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
+def _start_model_package() -> None:
+    guard = active_guard()
+    if guard is not None:
+        guard.start_package()
+
+
+def _mark_manual_copy(manifest: dict[str, Any], fields: list[str]) -> None:
+    """Hand-written viewer copy is never ready until approval re-validates it."""
+    manifest["manual_copy"] = {"edited_at": _utc_now_iso(), "fields": fields, "revalidated": False}
+
+
+def _record_model_copy(manifest: dict[str, Any], *, used_model: bool, requested: bool, fallback: str | None) -> None:
+    """A caption regeneration replaces earlier copy; keep the model audit truthful."""
+    manifest.pop("manual_copy", None)
+    audit = manifest.get("selection_audit")
+    if not isinstance(audit, dict):
+        audit = {}
+        manifest["selection_audit"] = audit
+    model = dict(audit.get("model") or {})
+    model.update({
+        "requested": requested,
+        "used": used_model,
+        "provider": "existing_gemini" if requested else None,
+        "fallback_reason": None if used_model else (fallback or "model_not_used"),
+    })
+    audit["model"] = model
+    audit["copy_origin"] = "existing_gemini" if used_model else "offline_template"
 
 class CarouselStudioService:
     """File-backed state and atomic operations for the local Carousel Studio."""
@@ -591,6 +641,7 @@ class CarouselStudioService:
         fingerprint = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
         return fingerprint, paths
 
+    @_model_budgeted
     def assess_cover_alignment(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         if payload.get("use_gemini") is not True:
             raise StudioError(400, "Editoryal inceleme için Gemini kullanımı gerekli.")
@@ -854,6 +905,7 @@ class CarouselStudioService:
                 shutil.rmtree(pkg_dir, ignore_errors=True)
             raise
 
+    @_model_budgeted
     def generate_drafts(
         self,
         *,
@@ -883,6 +935,7 @@ class CarouselStudioService:
                             seen_ids.add(str(art[key]).strip())
             generated: list[dict[str, Any]] = []
             for _ in range(count):
+                _start_model_package()
                 pkg = self._create_draft_package(
                     use_gemini=use_gemini,
                     theme_title=theme_title,
@@ -1387,6 +1440,26 @@ class CarouselStudioService:
                     },
                 )
 
+            # Publish-queue gate (owner decision 2026-12-07): recomputed from the fresh
+            # preflight and editorial results above, never from stored status labels.
+            gate = evaluate_publish_gate(manifest)
+            manifest["publish_gate"] = {**gate, "checked_at": _utc_now_iso()}
+            if not gate["passed"]:
+                manifest["sync_ready"] = False
+                _atomic_write_json(self._manifest_path(package_id), manifest)
+                raise StudioError(
+                    422,
+                    "Publish gate blocked this package.",
+                    payload={
+                        "error": "Publish gate blocked this package.",
+                        "publish_gate": manifest["publish_gate"],
+                        "violations": [f"editorial_status:{status}" for status in gate["blocking_statuses"]],
+                    },
+                )
+            if isinstance(manifest.get("manual_copy"), dict):
+                manifest["manual_copy"]["revalidated"] = True
+                manifest["manual_copy"]["revalidated_at"] = manifest["publish_gate"]["checked_at"]
+
             manifest["status"] = "approved"
             manifest["sync_ready"] = True
             manifest["approved_at"] = _utc_now_iso()
@@ -1446,6 +1519,7 @@ class CarouselStudioService:
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return manifest
 
+    @_model_budgeted
     def reject_package(
         self,
         package_id: str,
@@ -1685,6 +1759,10 @@ class CarouselStudioService:
             skip_slide_render = not cover_changed and not inner_changed
             render_inner_indices: set[int] | None = None if inner_changed else set()
 
+            if has_caption or has_headline:
+                # The edited copy is stored by the rerender below; flag it first so a
+                # failed rerender cannot leave edited copy without the re-validation flag.
+                _mark_manual_copy(manifest, [k for k, on in (("headline", has_headline), ("caption", has_caption)) if on])
             return self._atomic_rerender_package(
                 package_id,
                 artworks=copy.deepcopy(manifest.get("artworks", [])),
@@ -1720,6 +1798,7 @@ class CarouselStudioService:
             raise StudioError(400, str(error)) from error
         return {"engine": engine, **selection}
 
+    @_model_budgeted
     def regenerate_package(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             manifest = self._load_manifest(package_id)
@@ -1787,8 +1866,13 @@ class CarouselStudioService:
                     "fields": [k for k in ("headline", "caption", "caption_tr") if payload.get(k) is not None],
                     "origin": "user",
                 })
+                viewer_fields = [k for k in ("headline", "caption") if payload.get(k) is not None]
+                if viewer_fields:
+                    _mark_manual_copy(edited, viewer_fields)
                 _atomic_write_json(self._manifest_path(package_id), edited)
                 result["user_edits"] = edited["user_edits"]
+                if "manual_copy" in edited:
+                    result["manual_copy"] = edited["manual_copy"]
                 return result
 
             if mode == "cover_only":
@@ -1839,7 +1923,7 @@ class CarouselStudioService:
                     allow_gemini=use_gemini,
                     headline_editor=manifest.get("cover_headline_editor"),
                 )
-                return self._atomic_rerender_package(
+                result = self._atomic_rerender_package(
                     package_id,
                     artworks=artworks,
                     cover_template=current_cover,  # type: ignore[arg-type]
@@ -1851,6 +1935,15 @@ class CarouselStudioService:
                     caption_tr_override=caption_result.caption_tr,
                     skip_slide_render=True,
                 )
+                regenerated = self._load_manifest(package_id)
+                _record_model_copy(
+                    regenerated,
+                    used_model=bool(caption_result.used_gemini),
+                    requested=use_gemini,
+                    fallback=caption_result.model_fallback_reason,
+                )
+                _atomic_write_json(self._manifest_path(package_id), regenerated)
+                return self._public_package(regenerated)
 
             if mode == "single_slide":
                 slide_index = payload.get("slide_index")

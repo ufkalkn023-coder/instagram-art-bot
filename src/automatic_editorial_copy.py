@@ -14,6 +14,7 @@ from src import gemini_ai
 from src.editorial_brief import EditorialBrief, EditorialNote, validate_editorial_brief
 from src.editorial_copy import check_copy, validate_editorial_copy
 from src.editorial_v2 import StrictModel, _normalized
+from src.model_usage import guarded_call, input_token_bound
 
 logger = logging.getLogger(__name__)
 PROTOCOL = 'artfolio-automatic-copy-v1'
@@ -77,16 +78,25 @@ def generate_automatic_brief(sources, *, theme_title):
                          types.Part.from_bytes(data=buffer.getvalue(), mime_type='image/jpeg')])
     client = None
     try:
-        client = gemini_ai._create_client(os.environ['GOOGLE_GEMINI_API_KEY'])
-        response = client.models.generate_content(
-            model=gemini_ai.config.GEMINI_MODEL, contents=contents,
-            # Strict objects need JSON Schema; OpenAPI Schema lacks additionalProperties.
-            config=types.GenerateContentConfig(
-                response_mime_type='application/json', response_json_schema=AutomaticCopy.model_json_schema(),
-                thinking_config=types.ThinkingConfig(thinking_level='MEDIUM'),
-                max_output_tokens=4096,
-            ),
-        )
+        with guarded_call(
+            'automatic_editorial', gemini_ai.config.GEMINI_MODEL,
+            input_tokens=input_token_bound(prompt + json.dumps(metadata, ensure_ascii=False), images=len(sources)),
+            max_output_tokens=4096,
+        ) as call:
+            if call['skip']:
+                logger.warning('automatic_editorial_model_skipped reason=%s', call['skip'])
+                raise AutomaticEditorialUnavailable('AUTOMATIC_EDITORIAL_MODEL_BUDGET_BLOCKED')
+            client = gemini_ai._create_client(os.environ['GOOGLE_GEMINI_API_KEY'])
+            response = client.models.generate_content(
+                model=gemini_ai.config.GEMINI_MODEL, contents=contents,
+                # Strict objects need JSON Schema; OpenAPI Schema lacks additionalProperties.
+                config=types.GenerateContentConfig(
+                    response_mime_type='application/json', response_json_schema=AutomaticCopy.model_json_schema(),
+                    thinking_config=types.ThinkingConfig(thinking_level='MEDIUM'),
+                    max_output_tokens=4096,
+                ),
+            )
+            call['response'] = response
         text = response.text or ''
         if len(text.encode('utf-8')) > 30_000:
             raise ValueError('Editorial response exceeds its byte limit')

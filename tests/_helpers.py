@@ -145,3 +145,17 @@ def single_runtime(monkeypatch, tmp_path, *, phase="success"):
     monkeypatch.setattr(instagram_poster.requests, "get", lambda *_, **__: FakeResponse(200, {"status_code": "FINISHED"}))
     monkeypatch.setattr(instagram_poster.time, "sleep", lambda _: None)
     return store, client, requests_sent, artwork
+
+
+# Studio stub drafts stand for model-written copy; the publish gate (2026-12-07) keeps
+# template-only copy (awaiting_model) out of the queue, so stubs say which copy they carry.
+MODEL_COPY_AUDIT = {"model": {"requested": True, "used": True, "provider": "existing_gemini"},
+                    "research": {"sufficient": True}, "copy_origin": "existing_gemini"}
+
+
+def confirm_manual_copy(service, package: dict) -> dict:
+    """Simulate a reviewer rewriting the template caption (manual copy, re-validated on approve)."""
+    return service.regenerate_package(
+        package["id"],
+        {"mode": "edit_copy", "revision": package.get("revision", 1), "caption": package["caption"]},
+    )

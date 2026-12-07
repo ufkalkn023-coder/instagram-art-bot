@@ -741,11 +741,21 @@ def _generate_bundle_with_gemini(
         f"Include closing question: {include_closing_question}\n"
         f"Artworks: {json.dumps(artwork_summary, ensure_ascii=True)}"
     )
-    response = client.models.generate_content(
-        model=CAPTION_GEMINI_MODEL,
-        contents=prompt,
-        config=_caption_generation_config(),
-    )
+    with guarded_call(
+        "caption_bundle",
+        CAPTION_GEMINI_MODEL,
+        input_tokens=input_token_bound(prompt),
+        max_output_tokens=CAPTION_MAX_OUTPUT_TOKENS,
+    ) as call:
+        if call["skip"]:
+            logger.info("carousel_copy_bundle_model_skipped reason=%s", call["skip"])
+            return None
+        response = client.models.generate_content(
+            model=CAPTION_GEMINI_MODEL,
+            contents=prompt,
+            config=_caption_generation_config(),
+        )
+        call["response"] = response
     raw_text = getattr(response, "text", "") or ""
     match = re.search(r"\{.*\}", raw_text, re.S)
     if not match:

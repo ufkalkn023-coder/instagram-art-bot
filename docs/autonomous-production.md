@@ -43,8 +43,9 @@ Every status still needs explicit approval. Fallbacks are listed in
 
 ## Schedule
 
-4 slots a day by default (`--per-day 4`, same slot boundaries as the existing
-`auto_generate_carousel.yml`), up to 6 (`--per-day 6`). `day` is a catch-up command: it
+4 slots a day by default (`--per-day 4`, same slot boundaries as
+`auto_generate_carousel.yml`, whose schedule is disabled since the 1.0 closure; it runs
+only by manual dispatch), up to 6 (`--per-day 6`). `day` is a catch-up command: it
 runs every slot of the day up to the current hour that has not completed, sequentially,
 with a cooldown between renders. No scheduler is installed by this repository; wiring
 `run_production.py day` to launchd or cron is a separate, approved step.

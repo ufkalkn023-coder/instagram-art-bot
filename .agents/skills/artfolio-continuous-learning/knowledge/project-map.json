@@ -7,16 +7,17 @@
     "active_branch": "refactor/artfolio-carousel-core (local, unpushed; never push or merge without approval)",
     "architecture": "scripts/run_production.py (AutonomousProducer: pool topic ranking, per-slot ledger data/production/runs) -> scripts/studio.py generator -> curatorial_selector -> editorial_research_context -> carousel_copy + cover_headline_editor -> Cover Lab covers -> data/studio packages (draft, review_required)",
     "databases": "data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3 (51,206 works, artwork_facts 31,788 sourced facts); Cover Lab home .worktrees/cover-lab-v1 (design_library.sqlite3, second_brain_state.json) unless ARTFOLIO_COVER_LAB_HOME is set",
-    "completed_phases": "1 agent memory, 2-4 curation and Studio, 5 enrichment, 6/6.1 design library (83 compositions), 7 (approved 2026-12-07) research context + feedback origin/retract + alternative-cover exploration; 8 (approved 2026-12-07) autonomous slot production + Studio feedback routing; 9 (approved 2026-12-07) image cache policy, model call guard, memory and browser release; 10 (2026-12-07, awaiting owner review) final audit: run model budget, known-bug sweep, real 6-carousel Gemini test, 56-slot simulation, backup + restore rehearsal, docs/ARTFOLIO_1_0_GUIDE.md",
+    "completed_phases": "1 agent memory, 2-4 curation and Studio, 5 enrichment, 6/6.1 design library (83 compositions), 7 (approved 2026-12-07) research context + feedback origin/retract + alternative-cover exploration; 8 (approved 2026-12-07) autonomous slot production + Studio feedback routing; 9 (approved 2026-12-07) image cache policy, model call guard, memory and browser release; 10 (accepted 2026-12-07) final audit: run model budget, known-bug sweep, real 6-carousel Gemini test, 56-slot simulation, backup + restore rehearsal, docs/ARTFOLIO_1_0_GUIDE.md; 1.0 closure (2026-12-07): owner accepted local controlled draft production, NOT automatic live publishing",
     "known_problems": [
-      "Release: auto_generate_carousel.yml exists only on this branch (not on origin/main); merging would activate it 4x daily and would delete instagram_insights.yml, instagram_reels.yml and feed_weekly_report.yml that main still has. Decide per workflow before any merge.",
+      "Release (decided 2026-12-07): auto_generate_carousel.yml schedule removed (manual dispatch only); Insights, Reels and weekly report code + workflows restored on this branch so a merge no longer deletes them; Reels workflow has no schedule (closed). instagram_bot.yml and prepare_feed_queue.yml remain scheduled. Merge/push still needs owner approval.",
       "Feed publishing paused on purpose (SHA mismatch, approved SHA 79d04a3); scheduler runs green without publishing.",
-      "Topic fit, not metadata, is the main accuracy risk: independent review of 36 works found 35/36 metadata correct, but 8 off-topic (6 in the blocked Russian topic). Template (no-model) captions over-promise and must be gated like editorial_blocked.",
-      "Model calls happen before deterministic layout/preflight checks (a failure afterwards wastes paid calls); Studio 'Gemini metni kullan' runs outside the model guard (no ledger, no cap); model circuit breaker is per process (image host circuit persists).",
-      "Monthly model cap default 5 USD (code only): 4/day needs about 4.3 USD/month, 6/day about 6.5 USD/month, so 6/day hits the cap.",
-      "9 topics anchor only on title-head words; topic-pool TR titles lack diacritics; title_content_alignment blocks template headlines that end at a colon; AIC source typos (Brige, woodblcok) pass through."
+      "Topic fit, not metadata, is the main accuracy risk (8/36 off-topic in independent review). Open editorial/visual/technical backlog: EXP-BOT-059.",
+      "Layout capacity/preflight still run after model copy (EXP-BOT-054 partial); caption-independent editorial precheck now runs before model calls.",
+      "Monthly model cap 5 USD (owner decision): fits 4/day (about 4.3 USD), not 6/day (about 6.5 USD)."
     ],
     "verified_decisions": [
+      "Publish gate (src/publish_gate.py): approval recomputes readiness after fresh preflight + editorial gate; technical_failed, editorial_blocked and awaiting_model never reach the queue; hand-edited copy needs that re-validation; build_studio_on_approve refuses packages without publish_gate.passed",
+      "Every Gemini call runs under guarded_call: active guard or a one-call default guard on data/production/model_usage.jsonl, 5 USD monthly cap (env can only lower it); Studio actions use @_model_budgeted",
       "Studio approval is not a cover like; reject writes a Second Brain dislike only for reason cover_design; editorial_memory.json gets one entry per approved package",
       "Second Brain derived rules carry provenance; retraction removes only rules that feedback alone created",
       "Autonomous runs never approve/queue/publish; slot ledger makes reruns no-ops, max 3 topic attempts, 14-day failed-topic cooldown",
@@ -28,7 +29,7 @@
     ],
     "user_preferences": "Turkish to the user, English viewer copy, zero em-dashes, no AFM audio, no new paid APIs, no fabricated QA scores; run cl_cli.py preflight before meaningful work",
     "security": "Never read or commit .env/tokens; no git push, deploy, publishing or paid API calls without explicit approval",
-    "next_task": "Phase 10 report delivered 2026-12-07; wait for the owner's decision. No push, merge, scheduler activation or publishing without explicit approval. The approved 12-call / 0.25 USD paid budget is used up (0.216 USD)."
+    "next_task": "Artfolio 1.0 closed 2026-12-07 (local commit on refactor/artfolio-carousel-core). Do not start new development on your own. No push, merge, deploy, scheduler activation, publishing or paid model calls without explicit owner approval."
   },
   "hardware_profile": {
     "device": "Apple MacBook Air M2 (Mac14,2)",

@@ -947,3 +947,37 @@ def calibrate_editorial_dimensions(
     if low:
         reasons.append("weak_dimensions: " + ", ".join(f"{k}={dims[k]:.2f}" for k in low))
     return dims, reasons
+
+
+# Checks that depend only on the topic and the selected works, never on caption or
+# headline text. If one fails, the package is editorially blocked whatever the model
+# writes, so a paid copy call for it is wasted (Artfolio 1.0 closure, 2026-12-07).
+CAPTION_INDEPENDENT_CHECKS: tuple[str, ...] = (
+    "topic_interest",
+    "artwork_topic_relevance",
+    "cover_topic_relevance",
+    "narrative_coherence",
+    "curatorial_cohesion",
+    "no_duplicate_artworks",
+    "metadata_integrity",
+    "source_sufficiency",
+)
+
+
+def caption_independent_blockers(
+    topic: Mapping[str, Any],
+    artworks: Sequence[Mapping[str, Any]],
+    *,
+    cover_artwork: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """Names of failed checks that no caption or headline can fix (deterministic, offline)."""
+    report = evaluate_editorial_quality(
+        topic=topic,
+        artworks=artworks,
+        caption_en="",
+        cover_family="hero_triptych",
+        palette="light",
+        cover_headline=None,
+        cover_artwork=cover_artwork,
+    )
+    return [name for name in CAPTION_INDEPENDENT_CHECKS if report.checks.get(name) is False]

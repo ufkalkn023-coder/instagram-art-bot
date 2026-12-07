@@ -22,6 +22,7 @@ from src.carousel_studio_server import (
     StudioError,
     create_studio_server,
 )
+from tests._helpers import confirm_manual_copy
 
 
 def _make_valid_image(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (1200, 1500)) -> Path:
@@ -250,7 +251,9 @@ def test_studio_automatic_generation_uses_sqlite_publish_ready_archive_and_6_sli
         assert draft["selection_audit"]["copy_origin"] == "offline_template"
         assert draft["preflight"]["passed"] is True
 
-        # Approval flow must still work cleanly on 6-slide archive drafts
+        # Approval flow must still work cleanly on 6-slide archive drafts once a reviewer
+        # replaces the offline template copy (publish gate blocks awaiting_model).
+        confirm_manual_copy(service, draft)
         approved = service.approve_package(draft["id"])
         assert approved["status"] == "approved"
     finally:

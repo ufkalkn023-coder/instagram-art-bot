@@ -17,6 +17,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from src.editorial_design import CoverStyle, _validate_focus
+from src.model_usage import guarded_call, input_token_bound
 from src.models import NormalizedArtwork
 from src.rights_policy import RightsPolicyMode, is_rights_eligible
 
@@ -281,18 +282,27 @@ class GeminiEditorialProvider:
                     types.Part.from_bytes(data=payload, mime_type="image/jpeg"),
                 ]
             )
-        self.calls += 1
         try:
-            response = self.client.models.generate_content(
-                model=MODEL,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_json_schema=CandidateResponse.model_json_schema(),
-                    thinking_config=types.ThinkingConfig(thinking_level="MEDIUM"),
-                    max_output_tokens=8192,
-                ),
-            )
+            with guarded_call(
+                "editorial_candidates",
+                MODEL,
+                input_tokens=input_token_bound(prompt, images=len(payloads)),
+                max_output_tokens=8192,
+            ) as call:
+                if call["skip"]:
+                    raise EditorialProviderUnavailable(call["skip"])
+                self.calls += 1
+                response = self.client.models.generate_content(
+                    model=MODEL,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_json_schema=CandidateResponse.model_json_schema(),
+                        thinking_config=types.ThinkingConfig(thinking_level="MEDIUM"),
+                        max_output_tokens=8192,
+                    ),
+                )
+                call["response"] = response
             response_text = response.text or ""
             if len(response_text.encode("utf-8")) > 100_000:
                 raise ValueError("Response exceeds byte limit")

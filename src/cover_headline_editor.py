@@ -289,6 +289,10 @@ class CoverAlignmentError(Exception):
     """The model could not produce an assessment of the exact rendered draft."""
 
 
+class CoverAlignmentBudgetBlocked(Exception):
+    """The model budget guard refused the alignment call (reason in args[0])."""
+
+
 def extract_artwork_identity(artwork: Mapping[str, Any], *, fallback_index: int | None = None) -> str:
     """Return the stable artwork identifier used across Studio and grounding records."""
     for key in ("canonical_id", "artwork_id", "id"):
@@ -473,20 +477,30 @@ def review_cover_alignment(
 
     model = gemini_ai.config.COVER_HEADLINE_GEMINI_MODEL
     active_client = client
+    text_parts = [part for part in contents if isinstance(part, str)]
     try:
-        if active_client is None:
-            active_client = gemini_ai._create_client(api_key or "")
-        response = active_client.models.generate_content(
-            model=model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_json_schema=_GeminiAlignmentOutput.model_json_schema(),
-                temperature=0.3,
-                thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MEDIUM),
-                max_output_tokens=HEADLINE_MAX_OUTPUT_TOKENS,
-            ),
-        )
+        with guarded_call(
+            "cover_alignment",
+            model,
+            input_tokens=input_token_bound("".join(text_parts), images=len(sequence)),
+            max_output_tokens=HEADLINE_MAX_OUTPUT_TOKENS,
+        ) as call:
+            if call["skip"]:
+                raise CoverAlignmentBudgetBlocked(call["skip"])
+            if active_client is None:
+                active_client = gemini_ai._create_client(api_key or "")
+            response = active_client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_json_schema=_GeminiAlignmentOutput.model_json_schema(),
+                    temperature=0.3,
+                    thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MEDIUM),
+                    max_output_tokens=HEADLINE_MAX_OUTPUT_TOKENS,
+                ),
+            )
+            call["response"] = response
         result = _GeminiAlignmentOutput.model_validate_json(response.text or "")
         numbers = {item.slide_number for item in result.slides}
         if len(numbers) != len(result.slides) or max(numbers) > len(sequence):
@@ -497,6 +511,9 @@ def review_cover_alignment(
             raise ValueError("No supporting inner slide")
         if result.verdict == "revise" and not result.recommendation_tr.strip():
             raise ValueError("Missing actionable recommendation")
+    except CoverAlignmentBudgetBlocked as exc:
+        logger.warning("cover_alignment_model_skipped reason=%s", exc)
+        raise CoverAlignmentError(f"Model bütçe koruması çağrıyı engelledi ({exc}).") from exc
     except Exception as exc:
         logger.warning("cover_alignment_failed error=%s", type(exc).__name__)
         raise CoverAlignmentError("Gemini geçerli bir editoryal inceleme döndürmedi.") from exc

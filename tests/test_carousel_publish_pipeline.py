@@ -753,6 +753,7 @@ def test_end_to_end_studio_composite_3_work_4_slide_to_queue_publish_and_history
     from PIL import Image as PILImage
     from scripts.studio import build_studio_draft_generator, build_studio_on_approve
     from src.carousel_studio_server import CarouselStudioService
+    from tests._helpers import confirm_manual_copy
 
     store_doc: dict = {
         "posted_artworks": [],
@@ -827,6 +828,7 @@ def test_end_to_end_studio_composite_3_work_4_slide_to_queue_publish_and_history
     draft = service.generate_drafts(count=1, use_gemini=False)[0]
     assert len(draft["artworks"]) == 3
     assert len(draft["slides"]) == 4
+    confirm_manual_copy(service, draft)
     service.approve_package(draft["id"])
 
     published_urls: list[list[str]] = []

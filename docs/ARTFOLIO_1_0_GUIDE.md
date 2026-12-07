@@ -101,6 +101,10 @@ Edit **Başlık (EN)** and **Caption (EN)**, then **Başlık ve caption'ı kayde
 Caption'ı Yenile** regenerates only the caption. Keep viewer copy in English, without
 em-dashes, and within 2,200 characters (preflight rejects longer captions).
 
+A hand-edited headline or caption marks the package "manual copy, re-validation required".
+It counts as ready only when approval re-runs preflight and the editorial gate on the
+edited text and both pass.
+
 ## 7. Feedback and approval
 
 - **Kapak tasarımını beğendim / beğenmedim** records a cover vote for the Second Brain.
@@ -111,6 +115,10 @@ em-dashes, and within 2,200 characters (preflight rejects longer captions).
 - **R2 Kuyruğu İçin Onayla** approves the package. It is written to the local queue
   (`--queue-dir`) and to R2 only when the Studio was started with `--r2`. Approval adds one
   entry to `data/editorial_memory.json`. Approval does not publish.
+- Publish gate: approval re-runs preflight and the editorial gate, then refuses (HTTP 422)
+  any package that is `technical_failed`, `editorial_blocked` or `awaiting_model` (template
+  copy with neither model copy nor hand-edited copy). Stored status labels are not trusted.
+  Such a package never reaches the queue.
 
 ## 8. Model budget
 
@@ -123,7 +131,13 @@ em-dashes, and within 2,200 characters (preflight rejects longer captions).
   fits. There are no automatic retries.
 - Measured in Phase 10: about 0.036 USD per carousel (headline about 0.034, caption about
   0.002) at paid-tier prices.
-- Studio clicks with **Gemini metni kullan** are not logged or capped by this guard.
+- Every other model call (Studio **Gemini metni kullan**, **Gemini ile incele**, caption
+  regeneration, CLI tools) is also logged to the same ledger and counts against the same
+  5 USD monthly cap. Studio uses 2 calls per package per action. `ARTFOLIO_MODEL_MONTHLY_CAP_USD`
+  can lower the cap, never raise it.
+- Before paying for copy, generation runs the caption-independent editorial checks (topic
+  fit, cover fit, coherence, metadata, sources). If one fails, the model is skipped
+  (`model_skipped_precheck`) because no copy could rescue the package.
 
 ## 9. Backup and recovery
 

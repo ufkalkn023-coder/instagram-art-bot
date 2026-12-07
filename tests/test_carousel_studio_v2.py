@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import io
 import json
 import threading
@@ -12,6 +13,7 @@ from PIL import Image
 from src.carousel_copy import build_curatorial_caption_bundle
 from src.carousel_studio_server import CarouselStudioService, create_studio_server
 from src.curatorial_topics import V2_COVER_FAMILIES, V2_PALETTES
+from tests._helpers import MODEL_COPY_AUDIT
 from tests.test_carousel_studio_server import (
     _extract_csrf_token,
     _make_source_image,
@@ -139,6 +141,8 @@ def _make_v2_generator(root: Path, *, topic: dict | None = None):
             "caption_tr": copy_res.caption_tr,
             "cover_template": active_topic.get("cover_family", "timeline_cover"),
             "palette": active_topic.get("palette", "midnight_blue"),
+            # Regeneration-mechanics stub: stands for model-written copy (publish gate).
+            "selection_audit": copy.deepcopy(MODEL_COPY_AUDIT),
         }
 
     return _gen, calls

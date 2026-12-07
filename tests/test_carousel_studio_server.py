@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import http.client
 import json
 import re
@@ -15,6 +16,7 @@ from PIL import Image
 from src import gemini_ai
 from src.carousel_copy import CarouselCopyBundle
 from src.carousel_studio_server import CarouselStudioService, StudioError, create_studio_server
+from tests._helpers import MODEL_COPY_AUDIT, confirm_manual_copy
 
 
 def _make_source_image(path: Path, color: tuple[int, int, int], size: tuple[int, int] = (600, 750)) -> Path:
@@ -178,6 +180,7 @@ def _make_stub_generator(source_root: Path):
             "artworks": artworks,
             "copy_bundle": _make_valid_bundle(headline),
             "topic": _approvable_period_topic(),
+            "selection_audit": copy.deepcopy(MODEL_COPY_AUDIT),
         }
 
     return generator, calls
@@ -775,8 +778,20 @@ def test_scripts_studio_real_generator_offline_and_on_approve_queue_wiring(tmp_p
     assert draft["preflight"]["passed"] is True
     assert len(draft["slides"]) == len(draft["artworks"]) + 1
 
+    # Publish gate: an offline template caption (awaiting_model) never reaches the queue.
+    with pytest.raises(StudioError) as blocked:
+        service.approve_package(draft["id"])
+    assert blocked.value.payload["publish_gate"]["blocking_statuses"] == ["awaiting_model"]
+    assert PreparedFeedQueue(queue_dir).claim_approved_or_fallback(protected_ids=set(), owner="gate") is None
+
+    # A reviewer's hand-written copy is accepted only after approval re-validates it.
+    edited = confirm_manual_copy(service, service.get_package(draft["id"]))
+    assert edited["manual_copy"]["revalidated"] is False
     approved = service.approve_package(draft["id"])
     assert approved["status"] == "approved"
+    stored = json.loads((tmp_path / "studio" / "packages" / draft["id"] / "manifest.json").read_text())
+    assert stored["manual_copy"]["revalidated"] is True
+    assert stored["publish_gate"]["editorial_status"] == "manual_copy_revalidated"
 
     queue = PreparedFeedQueue(queue_dir)
     claim = queue.claim_approved_or_fallback(protected_ids=set(), owner="studio-test")
@@ -788,7 +803,6 @@ def test_scripts_studio_real_generator_offline_and_on_approve_queue_wiring(tmp_p
 
     # Verify --r2 wiring via r2_queue_factory + offline pool/fetcher error resilience
     from scripts.studio import parse_args
-    from src.carousel_studio_server import StudioError
     from tests.test_r2_feed_queue import MemoryS3
     from src.publication_state import StateConfiguration
     from src.r2_feed_queue import R2PreparedFeedQueue
@@ -820,6 +834,7 @@ def test_scripts_studio_real_generator_offline_and_on_approve_queue_wiring(tmp_p
         on_approve=r2_on_approve,
     )
     draft_r2 = service_r2.generate_drafts(count=1, use_gemini=False)[0]
+    confirm_manual_copy(service_r2, draft_r2)
     approved_r2 = service_r2.approve_package(draft_r2["id"])
     assert approved_r2["status"] == "approved"
     remote_check = R2PreparedFeedQueue(
@@ -1132,6 +1147,7 @@ def test_cover_history_http_endpoints_ui_and_approval_boundary(tmp_path: Path) -
             "cover_template": "classic_dark",
             "palette": "charcoal",
             "slide_style": "artfolio_gallery",
+            "selection_audit": copy.deepcopy(MODEL_COPY_AUDIT),
         },
         on_approve=lambda manifest, pkg_dir: approved_calls.append(
             {"slides": list(manifest["slides"]), "cover_template": manifest["cover_template"]}
@@ -1315,7 +1331,7 @@ def test_story_similarity_empty_history_warning_and_non_blocking_approval(tmp_pa
     def generator(use_gemini: bool = False, theme_title: str = "", exclude_ids: set[str] | None = None) -> dict:
         spec = draft_specs[calls["n"]]
         calls["n"] += 1
-        return spec
+        return {**spec, "selection_audit": copy.deepcopy(MODEL_COPY_AUDIT)}
 
     service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
 
@@ -1397,7 +1413,7 @@ def test_story_similarity_same_artist_and_artwork_alone_do_not_warn(tmp_path: Pa
     def generator(use_gemini: bool = False, theme_title: str = "", exclude_ids: set[str] | None = None) -> dict:
         spec = draft_specs[calls["n"]]
         calls["n"] += 1
-        return spec
+        return {**spec, "selection_audit": copy.deepcopy(MODEL_COPY_AUDIT)}
 
     service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
     service.generate_drafts(count=1, use_gemini=False)
@@ -1566,7 +1582,7 @@ def test_story_similarity_http_server_and_ui_integration(tmp_path: Path) -> None
     def generator(use_gemini: bool = False, theme_title: str = "", exclude_ids: set[str] | None = None) -> dict:
         spec = specs[idx_state["i"]]
         idx_state["i"] += 1
-        return spec
+        return {**spec, "selection_audit": copy.deepcopy(MODEL_COPY_AUDIT)}
 
     service = CarouselStudioService(tmp_path / "studio", draft_generator=generator)
     server, thread = _start_test_server(service)

@@ -51,6 +51,15 @@ def _isolated_cover_lab_home(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_model_usage_ledger(monkeypatch, tmp_path_factory):
+    """Every model call is ledgered; never let tests write the real data/production ledger."""
+    monkeypatch.setenv(
+        "ARTFOLIO_MODEL_USAGE_LEDGER", str(tmp_path_factory.mktemp("model_usage") / "model_usage.jsonl")
+    )
+    monkeypatch.delenv("ARTFOLIO_MODEL_MONTHLY_CAP_USD", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _isolated_image_host_gate(monkeypatch):
     """Per-host image politeness and circuit state is process-global; reset it per test."""
     from src import image_cache_policy

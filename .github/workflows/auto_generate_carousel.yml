@@ -1,9 +1,9 @@
-name: Auto Generate Artfolio Carousel Draft (4x Daily)
+name: Generate Artfolio Carousel Draft (manual only)
 
+# Automatic schedule disabled by owner decision (Artfolio 1.0 closure, 2026-12-07).
+# Accepted for controlled local draft production only, not for automatic runs.
+# Do not re-add a schedule trigger without explicit owner approval.
 "on":
-  schedule:
-    # 4 times daily UTC: 05:00, 11:00, 17:00, 23:00 (08:00, 14:00, 20:00, 02:00 TRT)
-    - cron: "0 5,11,17,23 * * *"
   workflow_dispatch:
     inputs:
       topic_id:

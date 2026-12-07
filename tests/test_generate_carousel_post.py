@@ -469,6 +469,7 @@ def test_automatic_mode_recovers_from_controlled_403_with_consistent_caption_sou
     from src import museum_pool
     from src.carousel_copy import CarouselCopyBundle, CuratorialCaptionResult
     from src.carousel_studio_server import CarouselStudioService, render_studio_html
+    from tests._helpers import confirm_manual_copy
 
     # 10 distinct rows so titles and IDs are unique across primaries + fallbacks + extra
     rows = _sample_rows(10)
@@ -586,6 +587,7 @@ def test_automatic_mode_recovers_from_controlled_403_with_consistent_caption_sou
     assert "Yedek Eser Değişimleri" in html
     status_payload = svc.get_status()
     assert len(status_payload["packages"][0]["selection_audit"]["replacements"]) == 2
+    confirm_manual_copy(svc, pkg)
     approved = svc.approve_package(pkg["id"])
     assert approved["status"] == "approved"
     assert approved["selection_audit"]["replacements"] == replacements

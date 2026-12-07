@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from PIL import Image
 
 from src.carousel_copy import CarouselCopyBundle
 from src.carousel_studio_server import CarouselStudioService, StudioError
+from tests._helpers import MODEL_COPY_AUDIT
 from src.studio.cover_lab_adapter import (
     COVER_ENGINE_COVER_LAB,
     COVER_ENGINE_LEGACY,
@@ -141,6 +143,7 @@ def _service(
         "cover_template": "classic_dark" if with_cover else "hero_triptych",
         "palette": "charcoal" if with_cover else "light",
         "slide_style": "artfolio_gallery" if with_cover else "auto",
+        "selection_audit": copy.deepcopy(MODEL_COPY_AUDIT),
     }
     if with_cover:
         draft["cover_artwork"] = cover

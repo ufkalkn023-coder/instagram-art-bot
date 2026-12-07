@@ -33,6 +33,7 @@ from src.carousel_design import (  # noqa: E402
     choose_palette_for_artworks,
 )
 from src.carousel_preflight import MAX_CAROUSEL_ARTWORKS, MIN_CAROUSEL_ARTWORKS  # noqa: E402
+from src.editorial_quality_gate import caption_independent_blockers  # noqa: E402
 from src.carousel_studio_server import (  # noqa: E402
     DEFAULT_STUDIO_DIR,
     DEFAULT_STUDIO_PORT,
@@ -493,6 +494,16 @@ def build_studio_draft_generator(
                 research_context,
             )
 
+        precheck_blockers: list[str] = []
+        if use_gemini:
+            # Deterministic pre-model check: never pay for copy on a package that the
+            # editorial gate will block on topic/artwork grounds whatever the copy says.
+            with stage("pre_model_check"):
+                precheck_blockers = caption_independent_blockers(
+                    topic_copy, inner_artworks, cover_artwork=cover_artwork
+                )
+            if precheck_blockers:
+                use_gemini = False
         with stage("headline"):
             headline_editor = (
                 generate_cover_headline(
@@ -561,12 +572,18 @@ def build_studio_draft_generator(
         )
         selection_audit["research"] = research_lineage(research_context)
         selection_audit["model"] = {
-            "requested": bool(use_gemini),
+            "requested": bool(use_gemini or precheck_blockers),
             "used": bool(copy_result.used_gemini),
-            "provider": "existing_gemini" if use_gemini else None,
-            "fallback_reason": None if copy_result.used_gemini else copy_result.model_fallback_reason,
+            "provider": "existing_gemini" if (use_gemini or precheck_blockers) else None,
+            "fallback_reason": (
+                "model_skipped_precheck"
+                if precheck_blockers
+                else None if copy_result.used_gemini else copy_result.model_fallback_reason
+            ),
             "headline_status": (headline_editor or {}).get("status") if headline_editor else "not_requested",
         }
+        if precheck_blockers:
+            selection_audit["model"]["precheck_blockers"] = precheck_blockers
         selection_audit["curatorial"] = _curatorial_audit(
             selection,
             cover_artwork=cover_artwork,
@@ -987,6 +1004,11 @@ def build_studio_on_approve(
     """Build an on_approve callback writing approved Studio carousels into PreparedFeedQueue (and R2 if enabled)."""
 
     def _on_approve(manifest: dict[str, Any], package_dir: Path) -> None:
+        # Defense in depth: only a package whose fresh publish gate passed may be queued
+        # (awaiting_model, editorial_blocked and technical_failed never reach the queue).
+        gate = manifest.get("publish_gate")
+        if not isinstance(gate, dict) or gate.get("passed") is not True:
+            raise StudioError(422, "Queue approval refused: publish gate has not passed for this package.")
         slides_dir = package_dir / "slides"
         slide_paths = tuple(str(slides_dir / name) for name in manifest.get("slides", []))
         artworks = tuple(_normalize_studio_artwork(art) for art in manifest.get("artworks", []))
