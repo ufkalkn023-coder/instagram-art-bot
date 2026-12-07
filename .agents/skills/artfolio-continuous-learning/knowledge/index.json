@@ -1198,6 +1198,57 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-060",
+      "shard": "instagram-art-bot-push",
+      "title": "Incremental museum collection: staged additive merge into the artwork library",
+      "project": "instagram-art-bot-push",
+      "category": "data-pipeline",
+      "status": "VERIFIED",
+      "tags": [
+        "museum",
+        "collection",
+        "sqlite",
+        "incremental",
+        "merge",
+        "integrity",
+        "met",
+        "walters",
+        "rijksmuseum",
+        "smk"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py",
+        "scripts/collect_artwork_library.py",
+        "docs/LIBRARY_COLLECTION.md",
+        "tests/test_library_collection.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-061",
+      "shard": "instagram-art-bot-push",
+      "title": "Renormalizing collected rows: keep line 2 measurements and exclusions, keep classification precedence",
+      "project": "instagram-art-bot-push",
+      "category": "data-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "renormalize",
+        "idempotent",
+        "classification",
+        "museum",
+        "collection",
+        "regex"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

@@ -2319,6 +2319,129 @@
         "budget",
         "release"
       ]
+    },
+    {
+      "id": "EXP-BOT-060",
+      "recorded_at": "2026-12-07",
+      "last_verified": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "occurrences": 1,
+      "status": "VERIFIED",
+      "superseded_by": null,
+      "confidence": 0.9,
+      "title": "Incremental museum collection: staged additive merge into the artwork library",
+      "component": "library collection",
+      "task_type": "data-ingestion",
+      "category": "data-pipeline",
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py",
+        "scripts/collect_artwork_library.py",
+        "docs/LIBRARY_COLLECTION.md",
+        "tests/test_library_collection.py"
+      ],
+      "preconditions": [
+        "Library DB data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3",
+        "No paid APIs; never retry 403/429"
+      ],
+      "symptoms": [
+        "Library stuck at 51,206 works; one-off build scripts could not grow it without rebuilding"
+      ],
+      "error_signature": "n/a",
+      "root_cause": "No per-source cursor state, no additive write path and no integrity proof for existing rows.",
+      "verified_solution": "Line 1 collect (per-stream cursors, one page plus cursor per transaction, ON CONFLICT DO NOTHING, updates only for ids in collection_items) and line 2 verify (ranged image probe, open license, 1080 px, enrichment). Work on a copy, prove pre-existing rows unchanged with a SHA-256 baseline digest, then merge only qualified collection-owned rows with --backup. Source facts: Met v1 search returns 410, use v1.1 search then v1 object; Walters CSV Creators holds numeric ids ('4182|4523'), never names; Rijksmuseum appends '(signed by artist)' and '(mentioned on object)' to names; SMK uses 'Ubekendt ...' placeholders and creator_role 'copy after'/'attributed to'.",
+      "working_commands": [
+        ".venv/bin/python scripts/collect_artwork_library.py copy --to data/knowledge_engine_v1_4_1/staging/run.sqlite3",
+        ".venv/bin/python scripts/collect_artwork_library.py collect --db <staging> --target 1000",
+        ".venv/bin/python scripts/collect_artwork_library.py verify --db <staging> --limit 150",
+        ".venv/bin/python scripts/collect_artwork_library.py integrity --baseline <prod> --db <staging>",
+        ".venv/bin/python scripts/collect_artwork_library.py merge --staging <staging> --backup"
+      ],
+      "verification_method": "Pilot 2026-12-07: 1,028 qualified works merged (51,206 -> 52,234; facts 31,788 -> 33,606); integrity ok on staging and on production vs backup; Second Brain checksums unchanged; Studio FTS topic search returns new rows.",
+      "test_results": "tests/test_library_collection.py 49 passed; full suite 2522 passed, 16 skipped",
+      "preventive_control": "merge refuses when the integrity check reports any problem; status is read-only",
+      "regression_test": "tests/test_library_collection.py",
+      "failed_approaches": [
+        "Breaking mid-page to hit a target skipped records; always process whole pages and size pages to the remaining quota"
+      ],
+      "source_refs": [
+        "commit 2e1f6c7"
+      ],
+      "related_ids": [
+        "EXP-BOT-059"
+      ],
+      "tags": [
+        "museum",
+        "collection",
+        "sqlite",
+        "incremental",
+        "merge",
+        "integrity",
+        "met",
+        "walters",
+        "rijksmuseum",
+        "smk"
+      ]
+    },
+    {
+      "id": "EXP-BOT-061",
+      "recorded_at": "2026-12-07",
+      "last_verified": "2026-12-07",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "occurrences": 1,
+      "status": "VERIFIED",
+      "superseded_by": null,
+      "confidence": 0.9,
+      "title": "Renormalizing collected rows: keep line 2 measurements and exclusions, keep classification precedence",
+      "component": "library collection",
+      "task_type": "bugfix",
+      "category": "data-quality",
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py"
+      ],
+      "preconditions": [
+        "Collected rows keep their raw record under collect:<museum> or museum:<museum> in artwork_source_records"
+      ],
+      "symptoms": [
+        "renormalize reset 29 verified rows on a second run",
+        "verify overwrote low_quality_excluded with broken_image/research_only",
+        "historical photographs rejected as out of scope ('glass plate negative' matched 'glass')",
+        "Rijksmuseum renormalize crashed: museum: raw was the official payload, not the line 1 record"
+      ],
+      "error_signature": "AttributeError: 'types.SimpleNamespace' object has no attribute 'image_url'",
+      "root_cause": "Line 2 fills image_width/height/aspect_ratio when the source omits them, which looked like a metadata change; rejected rows got verify_status NULL so line 2 picked them again; exclusion regex ran on classification plus medium; line 2 stores a different official payload under museum:<code>.",
+      "verified_solution": "Compare and update every column except measured ones (set those with COALESCE(col, ?)); mark rejected rows verify_status='excluded' and select only non-rejected rows for line 2; a decisive museum classification wins over the medium, books/incunabula/wallpaper always out; read collect:<museum> before museum:<museum>; carry possible_match reasons forward and reopen an older publish verdict when a twin names the row. Run renormalize twice: the second run must report 0 changes.",
+      "working_commands": [
+        ".venv/bin/python scripts/collect_artwork_library.py renormalize --db <staging>"
+      ],
+      "verification_method": "Pilot staging: second and third renormalize runs reported changed=0, now_rejected=0; excluded rows stay out of line 2.",
+      "test_results": "tests/test_library_collection.py 49 passed",
+      "preventive_control": "Idempotency assertions in the renormalize tests",
+      "regression_test": "tests/test_library_collection.py::test_renormalize_keeps_verification_when_only_measured_size_differs",
+      "failed_approaches": [
+        "Excluding on classification plus medium (head of the type hint) for every source"
+      ],
+      "source_refs": [
+        "commit 2e1f6c7"
+      ],
+      "related_ids": [
+        "EXP-BOT-060"
+      ],
+      "tags": [
+        "renormalize",
+        "idempotent",
+        "classification",
+        "museum",
+        "collection",
+        "regex"
+      ]
     }
   ]
 }
