@@ -103,7 +103,16 @@ overridden with `--budgets budgets.json`:
 ```
 
 `--max-source-share` (default 0.35) and `--max-type-share` (default 0.40) stop one museum or
-one art type from filling a run.
+one art type from filling a run. `CollectConfig` also enforces cumulative, library-aware quotas
+across four axes (`museum`, `art_type`, `century_bucket`, `region`), computed against both
+`collection_items` and active `normalized_artworks` (`cumulative_quotas=True`,
+`max_century_share=0.35`, `max_region_share=0.45`, `overrepresented_floor_share=0.10`), with
+deficit-weighted stream scheduling and per-candidate enforcement so a large page never overshoots
+its cap. Quality-accepted candidates blocked by a quota or target cap are persisted in
+`collection_deferred` (atomically with the page cursor) and drained first on later runs once
+quota opens up, so no accepted record is ever silently dropped. Quality gates
+(`classify_candidate` and line 2 `verify`) are unchanged. Use
+`library_collection.plan_quotas(conn, config)` for a read-only dry-run quota preview.
 
 ## Commands
 
