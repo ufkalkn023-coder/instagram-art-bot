@@ -194,7 +194,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--date", default=None, help="UTC date (default: today)")
         p.add_argument("--studio-dir", type=Path, default=ROOT / "data" / "studio")
         p.add_argument("--production-dir", type=Path, default=DEFAULT_PRODUCTION_DIR)
-        p.add_argument("--editorial-memory", type=Path, default=ROOT / "data" / "editorial_memory.json")
+        p.add_argument("--editorial-memory", type=Path,
+                       default=Path(os.environ.get("ARTFOLIO_EDITORIAL_MEMORY") or ROOT / "data" / "editorial_memory.json"))
         if name == "slot":
             p.add_argument("--slot", type=int, default=None)
             p.add_argument("--retry-failed", action="store_true")

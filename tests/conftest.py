@@ -44,3 +44,7 @@ def _isolated_aic_image_policy():
 def _isolated_cover_lab_home(monkeypatch, tmp_path_factory):
     """Never let tests read or write the real Cover Lab Second Brain or Design Library."""
     monkeypatch.setenv("ARTFOLIO_COVER_LAB_HOME", str(tmp_path_factory.mktemp("cover_lab_home")))
+    # Studio approvals write editorial memory; keep the real data/editorial_memory.json untouched.
+    monkeypatch.setenv(
+        "ARTFOLIO_EDITORIAL_MEMORY", str(tmp_path_factory.mktemp("editorial_memory") / "editorial_memory.json")
+    )

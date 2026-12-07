@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import webbrowser
 from collections.abc import Callable, Sequence
@@ -1094,8 +1095,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--editorial-memory",
         type=Path,
-        default=ROOT / "data" / "editorial_memory.json",
-        help="Editorial memory written once per approved package (anti-repetition)",
+        default=Path(os.environ.get("ARTFOLIO_EDITORIAL_MEMORY") or ROOT / "data" / "editorial_memory.json"),
+        help="Editorial memory written once per approved package (env ARTFOLIO_EDITORIAL_MEMORY)",
     )
     parser.add_argument(
         "--no-review-memory",
