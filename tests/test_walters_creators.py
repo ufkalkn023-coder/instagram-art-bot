@@ -14,9 +14,12 @@ if str(REPO_ROOT) not in sys.path:
 from scripts.build_artwork_library import FTS_REBUILD_SQL, SCHEMA_SQL  # noqa: E402
 from scripts.fix_walters_creators import run_migration  # noqa: E402
 from src import artwork_enrichment as ae  # noqa: E402
+from src.library_collectors import PoliteClient, fetch_walters, normalize_walters  # noqa: E402
 from src.walters_creators import (  # noqa: E402
     WaltersCreator,
     build_walters_role_index,
+    get_cached_walters_creator_map,
+    get_cached_walters_role_index,
     load_walters_creator_map_from_rows,
     resolve_walters_creators,
 )
@@ -301,3 +304,87 @@ def test_migration_dry_run_apply_idempotency_and_fts(tmp_path: Path) -> None:
     )
     assert rerun["rows_to_update"] == 0
     assert rerun["facts_inserted"] == 0
+
+
+def test_collector_fetch_walters_streaming_and_per_process_cache(tmp_path: Path) -> None:
+    creators_csv = tmp_path / "walters_creators.csv"
+    rel_csv = tmp_path / "walters_relationships.csv"
+    art_csv = tmp_path / "walters_art.csv"
+
+    with creators_csv.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["id", "sort_name", "name", "CreatorURL", "gender", "biography", "date", "CreatorArt"])
+        w.writeheader()
+        w.writerow({"id": "7768", "sort_name": "Firdawsi", "name": "Firdawsi", "CreatorURL": "", "gender": "", "biography": "", "date": " (Persian, died 1020)", "CreatorArt": ""})
+        w.writerow({"id": "7994", "sort_name": "al-Ustadi", "name": "Muhammad Mirak ibn Mir Muhammad al-Husayni al-Ustadi", "CreatorURL": "", "gender": "", "biography": "", "date": "", "CreatorArt": ""})
+        w.writerow({"id": "6264", "sort_name": "Ethiopian", "name": "Ethiopian", "CreatorURL": "", "gender": "", "biography": "", "date": "", "CreatorArt": ""})
+        w.writerow({"id": "6741", "sort_name": "Abbasi", "name": "Riza 'Abbasi", "CreatorURL": "", "gender": "", "biography": "", "date": "", "CreatorArt": ""})
+
+    with rel_csv.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["id", "art1", "art2", "relationship1", "relationship2"])
+        w.writeheader()
+        w.writerow({"id": "1", "art1": "7066", "art2": "78", "relationship1": "Book", "relationship2": "Part of a Book"})
+
+    with art_csv.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["ObjectID", "Classification", "ObjectName", "Title", "Description", "Creators", "Images", "DateText", "Medium", "Keywords", "Culture", "Style", "Period", "Dynasty", "ResourceURL"])
+        w.writeheader()
+        w.writerow({
+            "ObjectID": "7066", "Classification": "Painting", "ObjectName": "illuminated manuscripts",
+            "Title": "Book of Kings (Shahnama)",
+            "Description": "<p>Copy of Firdawsi's Shahnamah (Book of kings) was written by Muhammad Mirak ibn Mir Muhammad al-Husayni al-Ustadi in 1618.</p>",
+            "Creators": "7768|7994", "Images": "7066.jpg", "DateText": "1618", "Medium": "ink", "Keywords": "",
+            "Culture": "Islamic", "Style": "", "Period": "", "Dynasty": "", "ResourceURL": "https://art.thewalters.org/detail/7066/",
+        })
+        w.writerow({
+            "ObjectID": "78", "Classification": "Painting", "ObjectName": "illuminated manuscripts; folios (leaves)",
+            "Title": "Bahram Gur Hunts", "Description": "<p>Folio from W.602.</p>",
+            "Creators": "7768|7994", "Images": "78.jpg", "DateText": "1618", "Medium": "ink", "Keywords": "",
+            "Culture": "Islamic", "Style": "", "Period": "", "Dynasty": "", "ResourceURL": "https://art.thewalters.org/detail/78/",
+        })
+        w.writerow({
+            "ObjectID": "20", "Classification": "Painting", "ObjectName": "illuminated manuscripts",
+            "Title": "Gospel", "Description": "",
+            "Creators": "6264", "Images": "20.jpg", "DateText": "1500", "Medium": "tempera", "Keywords": "",
+            "Culture": "", "Style": "", "Period": "", "Dynasty": "", "ResourceURL": "",
+        })
+        w.writerow({
+            "ObjectID": "10", "Classification": "Painting & Drawing", "ObjectName": "paintings",
+            "Title": "Youth Kneeling", "Description": "",
+            "Creators": "6741|999999", "Images": "10.jpg", "DateText": "1600", "Medium": "gouache", "Keywords": "",
+            "Culture": "", "Style": "", "Period": "", "Dynasty": "", "ResourceURL": "",
+        })
+
+    # Module-level cache reuses objects across calls and invalidates on mtime change
+    cmap1 = get_cached_walters_creator_map(creators_csv)
+    cmap2 = get_cached_walters_creator_map(creators_csv)
+    assert cmap1 is cmap2
+
+    ridx1 = get_cached_walters_role_index(art_csv, creators_csv, rel_csv)
+    ridx2 = get_cached_walters_role_index(art_csv, creators_csv, rel_csv)
+    assert ridx1 is ridx2
+
+    client = PoliteClient()
+    p1 = fetch_walters(client, {}, segment="all", page_size=2, csv_path=art_csv, creators_csv=creators_csv, relationships_csv=rel_csv)
+    p2 = fetch_walters(client, p1.next_cursor, segment="all", page_size=2, csv_path=art_csv, creators_csv=creators_csv, relationships_csv=rel_csv)
+    assert not p1.exhausted and p2.exhausted
+    by_id = {c.row["canonical_id"]: c for c in (p1.candidates + p2.candidates)}
+
+    # Author/scribe-only folio resolves to Unknown Artist and retains creator_id identifiers
+    assert by_id["walters_78"].row["artist_name"] == "Unknown Artist"
+    assert ("walters_creator_id", "7768", "Firdawsi (author)") in by_id["walters_78"].identifiers
+    assert ("walters_creator_id", "7994", "Muhammad Mirak ibn Mir Muhammad al-Husayni al-Ustadi (scribe)") in by_id["walters_78"].identifiers
+    assert "artist_id_unresolved" not in by_id["walters_78"].notes
+
+    # Culture-only row fills empty culture
+    assert by_id["walters_20"].row["artist_name"] == "Unknown Artist"
+    assert by_id["walters_20"].row["culture"] == "Ethiopian"
+    assert by_id["walters_20"].identifiers == [("walters_creator_id", "6264", "Ethiopian (cultural attribution)")]
+
+    # Mixed resolved + unresolved ID flags artist_id_unresolved while keeping resolved name
+    assert by_id["walters_10"].row["artist_name"] == "Riza 'Abbasi"
+    assert "artist_id_unresolved" in by_id["walters_10"].notes
+    assert ("walters_creator_id", "999999", "creator name not in cached art.csv") in by_id["walters_10"].identifiers
+
+    # normalize_walters fallback when creators CSV is not passed / absent
+    fallback = normalize_walters({"ObjectID": "5", "Images": "5.jpg", "Creators": "6741", "Title": "T"})
+    assert fallback is not None and fallback.row["artist_name"] == "Unknown Artist"
+    assert "artist_id_unresolved" in fallback.notes

@@ -220,6 +220,34 @@ def load_walters_creator_map(csv_path: Path) -> dict[str, WaltersCreator]:
         return load_walters_creator_map_from_rows(csv.DictReader(fh))
 
 
+_CREATOR_MAP_CACHE: dict[tuple[str, int], dict[str, WaltersCreator]] = {}
+_ROLE_INDEX_CACHE: dict[
+    tuple[tuple[str, int], tuple[str, int], tuple[str, int] | None],
+    WaltersRoleIndex,
+] = {}
+
+
+def _file_cache_key(path: Path) -> tuple[str, int] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (str(path.resolve()), st.st_mtime_ns)
+
+
+def get_cached_walters_creator_map(csv_path: Path) -> dict[str, WaltersCreator] | None:
+    """Return a module-cached creator map keyed by ``(resolved_path, mtime_ns)``, or ``None`` if absent."""
+    key = _file_cache_key(csv_path)
+    if key is None:
+        return None
+    cached = _CREATOR_MAP_CACHE.get(key)
+    if cached is not None:
+        return cached
+    loaded = load_walters_creator_map(csv_path)
+    _CREATOR_MAP_CACHE[key] = loaded
+    return loaded
+
+
 def load_parent_book_map_from_rows(rows: Iterable[Mapping[str, Any]]) -> dict[str, list[str]]:
     """Map child/folio ObjectID -> parent book/parent ObjectIDs from relationships.csv."""
     parents: dict[str, list[str]] = defaultdict(list)
@@ -648,6 +676,91 @@ def infer_role_from_object_metadata(
     return "unspecified"
 
 
+class _RoleIndexAccumulator:
+    """Incremental accumulator for building ``WaltersRoleIndex`` without retaining CSV rows."""
+
+    def __init__(self, creator_map: Mapping[str, WaltersCreator]) -> None:
+        self.creator_map = creator_map
+        self.creator_hits: dict[str, Counter[str]] = defaultdict(Counter)
+        self.creator_is_ms: dict[str, bool] = {}
+        self.obj_creator_roles: dict[tuple[str, str], str] = {}
+        self.alias_cache: dict[str, list[str]] = {}
+        self.parent_hit_cache: dict[tuple[str, str, bool], Counter[str]] = {}
+
+    def process_row(
+        self,
+        oid: str,
+        raw_creators: str,
+        cls: str,
+        oname: str,
+        own_text: str,
+        parent_ids: Iterable[str],
+        get_parent_text: Any,
+    ) -> None:
+        if not raw_creators or not CREATOR_ID_PATTERN.match(raw_creators):
+            return
+        is_ms = _is_manuscript_record(cls, oname)
+        pids = list(parent_ids)
+        for cid in [p.strip() for p in re.split(r"[|;,]", raw_creators) if p.strip()]:
+            creator = self.creator_map.get(cid)
+            if creator is None:
+                continue
+            bare, _, _ = _split_attribution_and_evidence(creator.name)
+            if bare in CULTURE_ANONYMOUS_NAMES:
+                continue
+            self.creator_is_ms[cid] = self.creator_is_ms.get(cid, False) or is_ms
+            struct = _structural_creator_role(creator, is_manuscript=is_ms)
+            if struct is not None:
+                self.obj_creator_roles[(oid, cid)] = struct
+                self.creator_hits[cid][struct] += 1
+                continue
+            aliases = self.alias_cache.get(cid)
+            if aliases is None:
+                aliases = _name_aliases(creator)
+                self.alias_cache[cid] = aliases
+            local_hits: Counter[str] = _match_roles_in_text(
+                creator, own_text, is_manuscript=is_ms, aliases=aliases
+            )
+            for pid in pids:
+                pkey = (pid, cid, is_ms)
+                phits = self.parent_hit_cache.get(pkey)
+                if phits is None:
+                    ptext = get_parent_text(pid)
+                    phits = (
+                        _match_roles_in_text(creator, ptext, is_manuscript=is_ms, aliases=aliases)
+                        if ptext
+                        else Counter()
+                    )
+                    self.parent_hit_cache[pkey] = phits
+                local_hits.update(phits)
+            if local_hits:
+                self.creator_hits[cid].update(local_hits)
+                picked_local = _pick_best_role(local_hits)
+                if picked_local:
+                    self.obj_creator_roles[(oid, cid)] = picked_local
+
+    def finalize(self) -> WaltersRoleIndex:
+        creator_roles: dict[str, str] = {}
+        for cid, creator in self.creator_map.items():
+            bare, _, _ = _split_attribution_and_evidence(creator.name)
+            if bare in CULTURE_ANONYMOUS_NAMES:
+                continue
+            is_ms = self.creator_is_ms.get(cid, False)
+            struct = _structural_creator_role(creator, is_manuscript=is_ms)
+            if struct is not None:
+                creator_roles[cid] = struct
+                continue
+            picked = _pick_best_role(self.creator_hits.get(cid, Counter()))
+            if picked is not None:
+                creator_roles[cid] = picked
+        pruned_obj_roles = {
+            key: role
+            for key, role in self.obj_creator_roles.items()
+            if role != creator_roles.get(key[1])
+        }
+        return WaltersRoleIndex(creator_roles=creator_roles, object_creator_roles=pruned_obj_roles)
+
+
 def build_walters_role_index(
     creator_map: Mapping[str, WaltersCreator],
     art_rows: Iterable[Mapping[str, Any]] = (),
@@ -661,81 +774,100 @@ def build_walters_role_index(
         if oid:
             art_by_id[oid] = row
 
-    creator_hits: dict[str, Counter[str]] = defaultdict(Counter)
-    creator_is_ms: dict[str, bool] = {}
-    obj_creator_roles: dict[tuple[str, str], str] = {}
     cleaned_text_cache: dict[str, str] = {}
-    alias_cache: dict[str, list[str]] = {}
-    parent_hit_cache: dict[tuple[str, str, bool], Counter[str]] = {}
 
     def _get_text(obj_id: str) -> str:
         if obj_id not in cleaned_text_cache:
-            row = art_by_id[obj_id]
-            title = str(row.get("Title") or "").strip()
-            desc = _strip_official_html(str(row.get("Description") or ""))
-            cleaned_text_cache[obj_id] = f"{title}. {desc}".strip(". ")
+            row = art_by_id.get(obj_id)
+            if row is None:
+                cleaned_text_cache[obj_id] = ""
+            else:
+                title = str(row.get("Title") or "").strip()
+                desc = _strip_official_html(str(row.get("Description") or ""))
+                cleaned_text_cache[obj_id] = f"{title}. {desc}".strip(". ")
         return cleaned_text_cache[obj_id]
 
+    acc = _RoleIndexAccumulator(creator_map)
     for oid, row in art_by_id.items():
-        raw_creators = str(row.get("Creators") or "").strip()
-        if not raw_creators or not CREATOR_ID_PATTERN.match(raw_creators):
-            continue
-        cls = str(row.get("Classification") or "").strip()
-        oname = str(row.get("ObjectName") or "").strip()
-        is_ms = _is_manuscript_record(cls, oname)
-        own_text = _get_text(oid)
-        pids = [pid for pid in parent_map.get(oid, ()) if pid in art_by_id]
+        acc.process_row(
+            oid=oid,
+            raw_creators=str(row.get("Creators") or "").strip(),
+            cls=str(row.get("Classification") or "").strip(),
+            oname=str(row.get("ObjectName") or "").strip(),
+            own_text=_get_text(oid),
+            parent_ids=(pid for pid in parent_map.get(oid, ()) if pid in art_by_id),
+            get_parent_text=_get_text,
+        )
+    return acc.finalize()
 
-        for cid in [p.strip() for p in re.split(r"[|;,]", raw_creators) if p.strip()]:
-            creator = creator_map.get(cid)
-            if creator is None:
+
+def build_walters_role_index_from_files(
+    creator_map: Mapping[str, WaltersCreator],
+    art_csv: Path,
+    relationships_csv: Path | None = None,
+) -> WaltersRoleIndex:
+    """Stream ``art.csv`` and ``relationships.csv`` with minimal memory to build ``WaltersRoleIndex``."""
+    csv.field_size_limit(10_000_000)
+    parent_map = (
+        load_parent_book_map(relationships_csv)
+        if relationships_csv is not None and relationships_csv.is_file()
+        else {}
+    )
+    needed_parents = {pid for pids in parent_map.values() for pid in pids}
+    parent_texts: dict[str, str] = {}
+
+    if needed_parents:
+        with art_csv.open(encoding="utf-8", errors="replace", newline="") as fh:
+            for row in csv.DictReader(fh):
+                oid = str(row.get("ObjectID") or "").strip()
+                if oid in needed_parents:
+                    title = str(row.get("Title") or "").strip()
+                    desc = _strip_official_html(str(row.get("Description") or ""))
+                    parent_texts[oid] = f"{title}. {desc}".strip(". ")
+
+    acc = _RoleIndexAccumulator(creator_map)
+    with art_csv.open(encoding="utf-8", errors="replace", newline="") as fh:
+        for row in csv.DictReader(fh):
+            oid = str(row.get("ObjectID") or "").strip()
+            raw_creators = str(row.get("Creators") or "").strip()
+            if not oid or not raw_creators or not CREATOR_ID_PATTERN.match(raw_creators):
                 continue
-            bare, _, _ = _split_attribution_and_evidence(creator.name)
-            if bare in CULTURE_ANONYMOUS_NAMES:
-                continue
-            creator_is_ms[cid] = creator_is_ms.get(cid, False) or is_ms
-            struct = _structural_creator_role(creator, is_manuscript=is_ms)
-            if struct is not None:
-                obj_creator_roles[(oid, cid)] = struct
-                creator_hits[cid][struct] += 1
-                continue
-            aliases = alias_cache.get(cid)
-            if aliases is None:
-                aliases = _name_aliases(creator)
-                alias_cache[cid] = aliases
-            local_hits: Counter[str] = _match_roles_in_text(
-                creator, own_text, is_manuscript=is_ms, aliases=aliases
+            title = str(row.get("Title") or "").strip()
+            desc = _strip_official_html(str(row.get("Description") or ""))
+            own_text = f"{title}. {desc}".strip(". ")
+            acc.process_row(
+                oid=oid,
+                raw_creators=raw_creators,
+                cls=str(row.get("Classification") or "").strip(),
+                oname=str(row.get("ObjectName") or "").strip(),
+                own_text=own_text,
+                parent_ids=parent_map.get(oid, ()),
+                get_parent_text=lambda pid: parent_texts.get(pid, ""),
             )
-            for pid in pids:
-                pkey = (pid, cid, is_ms)
-                phits = parent_hit_cache.get(pkey)
-                if phits is None:
-                    phits = _match_roles_in_text(
-                        creator, _get_text(pid), is_manuscript=is_ms, aliases=aliases
-                    )
-                    parent_hit_cache[pkey] = phits
-                local_hits.update(phits)
-            if local_hits:
-                creator_hits[cid].update(local_hits)
-                picked_local = _pick_best_role(local_hits)
-                if picked_local:
-                    obj_creator_roles[(oid, cid)] = picked_local
+    return acc.finalize()
 
-    creator_roles: dict[str, str] = {}
-    for cid, creator in creator_map.items():
-        bare, _, _ = _split_attribution_and_evidence(creator.name)
-        if bare in CULTURE_ANONYMOUS_NAMES:
-            continue
-        is_ms = creator_is_ms.get(cid, False)
-        struct = _structural_creator_role(creator, is_manuscript=is_ms)
-        if struct is not None:
-            creator_roles[cid] = struct
-            continue
-        picked = _pick_best_role(creator_hits.get(cid, Counter()))
-        if picked is not None:
-            creator_roles[cid] = picked
 
-    return WaltersRoleIndex(creator_roles=creator_roles, object_creator_roles=obj_creator_roles)
+def get_cached_walters_role_index(
+    art_csv: Path,
+    creators_csv: Path,
+    relationships_csv: Path | None = None,
+) -> WaltersRoleIndex | None:
+    """Return a module-cached ``WaltersRoleIndex`` keyed by file paths and mtimes."""
+    art_key = _file_cache_key(art_csv)
+    creators_key = _file_cache_key(creators_csv)
+    if art_key is None or creators_key is None:
+        return None
+    rel_key = _file_cache_key(relationships_csv) if relationships_csv is not None else None
+    cache_key = (art_key, creators_key, rel_key)
+    cached = _ROLE_INDEX_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    creator_map = get_cached_walters_creator_map(creators_csv)
+    if creator_map is None:
+        return None
+    built = build_walters_role_index_from_files(creator_map, art_csv, relationships_csv)
+    _ROLE_INDEX_CACHE[cache_key] = built
+    return built
 
 
 def resolve_walters_creators(

@@ -44,11 +44,20 @@ from src.museums.smk import (
 from src.artwork_enrichment import is_curation_term
 from src.attribution import split_rijks_artist
 from src.source_health import classify_exception, classify_http_failure
+from src.walters_creators import (
+    WaltersCreator,
+    WaltersRoleIndex,
+    get_cached_walters_creator_map,
+    get_cached_walters_role_index,
+    resolve_walters_creators,
+)
 
 USER_AGENT = "ArtfolioLibraryCollector/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_CACHE_DIR = ROOT / "data" / "knowledge_engine_v1_4_1" / "source_cache"
 WALTERS_CSV = SOURCE_CACHE_DIR / "walters_art.csv"
+WALTERS_CREATORS_CSV = SOURCE_CACHE_DIR / "walters_creators.csv"
+WALTERS_RELATIONSHIPS_CSV = SOURCE_CACHE_DIR / "walters_relationships.csv"
 WALTERS_IMAGE_BASE = "https://art.thewalters.org/images/raw/"
 
 # Minimum seconds between requests per host (stricter than or equal to the enrichment pacer).
@@ -603,7 +612,12 @@ def fetch_rijksmuseum(client: PoliteClient, cursor: Mapping[str, Any], *, segmen
 # ----------------------------------------------------------------------------- Walters (local CSV)
 
 
-def normalize_walters(r: Mapping[str, str]) -> Candidate | None:
+def normalize_walters(
+    r: Mapping[str, str],
+    *,
+    creator_map: Mapping[str, WaltersCreator] | None = None,
+    role_index: WaltersRoleIndex | None = None,
+) -> Candidate | None:
     oid = str(r.get("ObjectID") or "").strip()
     images = [p.strip() for p in str(r.get("Images") or "").split("|") if p.strip()]
     if not oid or not images:
@@ -612,14 +626,44 @@ def normalize_walters(r: Mapping[str, str]) -> Candidate | None:
     notes: list[str] = []
     identifiers: list[tuple[str, str, str]] = []
     artist = "Unknown Artist"
-    if is_creator_id(creator):
+    culture = str(r.get("Culture") or "").strip()
+    if creator_map is None:
+        creator_map = get_cached_walters_creator_map(WALTERS_CREATORS_CSV)
+    if creator_map is not None:
+        res = resolve_walters_creators(
+            creator,
+            creator_map,
+            role_index=role_index,
+            object_id=oid,
+            classification=str(r.get("Classification") or "").strip(),
+            object_name=str(r.get("ObjectName") or "").strip(),
+            title=str(r.get("Title") or "").strip(),
+            description=str(r.get("Description") or "").strip(),
+        )
+        artist = res.artist_name
+        if not culture and res.culture_attributions:
+            culture = ", ".join(res.culture_attributions)
+        prod_by_id = {p.creator_id: p for p in res.producers if p.creator_id}
+        unresolved = set(res.unresolved_ids)
+        for cid_ in res.creator_ids:
+            if cid_ in prod_by_id:
+                prod = prod_by_id[cid_]
+                identifiers.append(("walters_creator_id", cid_, f"{prod.name} ({prod.role})"))
+            elif cid_ in unresolved:
+                identifiers.append(("walters_creator_id", cid_, "creator name not in cached art.csv"))
+            else:
+                rec = creator_map.get(cid_)
+                label = rec.name if rec and rec.name else cid_
+                identifiers.append(("walters_creator_id", cid_, f"{label} (cultural attribution)"))
+        if res.unresolved_ids:
+            notes.append("artist_id_unresolved")
+    elif is_creator_id(creator):
         # The open-data CSV holds creator ids, not names; never publish an id as a name.
         for cid_ in [c.strip() for c in re.split(r"[|;,]", creator) if c.strip()]:
             identifiers.append(("walters_creator_id", cid_, "creator name not in cached art.csv"))
         notes.append("artist_id_unresolved")
     elif creator:
         artist = creator
-    culture = str(r.get("Culture") or "").strip()
     row = _row(
         # The Walters releases its whole open-data image set as CC0; the CSV has no per-record column.
         **open_rights("CC0-1.0"),
@@ -638,11 +682,27 @@ def normalize_walters(r: Mapping[str, str]) -> Candidate | None:
                      official_payload=True)
 
 
-def fetch_walters(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int,
-                  csv_path: Path | None = None) -> PageResult:
+def fetch_walters(
+    client: PoliteClient,
+    cursor: Mapping[str, Any],
+    *,
+    segment: str,
+    page_size: int,
+    csv_path: Path | None = None,
+    creators_csv: Path | None = None,
+    relationships_csv: Path | None = None,
+) -> PageResult:
     path = csv_path or WALTERS_CSV
     if not path.is_file():
         raise SourceUnavailable(f"local file missing: {path}")
+    c_path = creators_csv or WALTERS_CREATORS_CSV
+    r_path = relationships_csv or WALTERS_RELATIONSHIPS_CSV
+    creator_map = get_cached_walters_creator_map(c_path)
+    role_index = (
+        get_cached_walters_role_index(path, c_path, r_path)
+        if creator_map is not None
+        else None
+    )
     start = int(cursor.get("row") or 0)
     csv.field_size_limit(10_000_000)
     cands: list[Candidate] = []
@@ -654,7 +714,7 @@ def fetch_walters(client: PoliteClient, cursor: Mapping[str, Any], *, segment: s
             if idx < start or scanned >= page_size:
                 continue
             scanned += 1
-            cand = normalize_walters(rec)
+            cand = normalize_walters(rec, creator_map=creator_map, role_index=role_index)
             if cand:
                 cands.append(cand)
     nxt = start + scanned
