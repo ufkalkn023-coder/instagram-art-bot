@@ -21,7 +21,6 @@ duplicates. Per-source cursors, last success, counters, failures and pauses live
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import re
 import sqlite3
@@ -45,7 +44,7 @@ from src import artwork_enrichment as ae
 from src.aic_image_policy import aic_request_headers
 from src.library_collectors import FETCHERS, Candidate, PoliteClient, SourceBlocked, SourceUnavailable, USER_AGENT
 from src.quality_filter import MIN_CAROUSEL_HIGH_RES_SHORT_EDGE
-from src.region import infer_region
+from src.region import infer_region, normalize_region
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS collection_source_state (
@@ -101,9 +100,25 @@ CREATE TABLE IF NOT EXISTS collection_failures (
     last_at TEXT NOT NULL,
     PRIMARY KEY (stream, item_ref, line)
 );
+CREATE TABLE IF NOT EXISTS collection_deferred (
+    canonical_id TEXT PRIMARY KEY,
+    museum_code TEXT NOT NULL,
+    stream TEXT NOT NULL,
+    art_type TEXT NOT NULL,
+    century_bucket TEXT NOT NULL,
+    region TEXT NOT NULL,
+    blocked_by TEXT NOT NULL,
+    candidate_json TEXT NOT NULL,
+    decision_json TEXT NOT NULL,
+    deferred_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_collection_deferred_lookup
+    ON collection_deferred (museum_code, art_type, century_bucket, region, deferred_at);
 """
 
-COLLECTION_TABLES = ("collection_source_state", "collection_runs", "collection_items", "collection_failures")
+COLLECTION_TABLES = (
+    "collection_source_state", "collection_runs", "collection_items", "collection_failures", "collection_deferred",
+)
 OPEN_LICENSES = frozenset({"CC0-1.0", "PDM-1.0"})
 MIN_KNOWN_SHORT_EDGE = 600          # existing library prune rule
 QUALITY_FLOOR = 60.0                # existing verify_archive_quality floor
@@ -114,6 +129,23 @@ LOCK_FILENAME = "collection.lock"
 
 ART_TYPES = ("painting", "drawing", "watercolor", "print", "miniature", "manuscript_illumination",
              "sculpture", "photograph")
+CENTURY_BUCKETS = ("pre_15c", "15c_16c", "17c_18c", "19c", "20c_plus", "unknown")
+EXCLUDED_ARCHIVE_TIERS = frozenset({"low_quality_excluded", "broken_image", "duplicate_shadow"})
+
+
+def century_bucket(century: int | None) -> str:
+    """Group integer centuries into six coarse historical buckets for diversity quotas."""
+    if century is None:
+        return "unknown"
+    if century <= 14:
+        return "pre_15c"
+    if century <= 16:
+        return "15c_16c"
+    if century <= 18:
+        return "17c_18c"
+    if century == 19:
+        return "19c"
+    return "20c_plus"
 
 
 @dataclass(frozen=True)
@@ -122,6 +154,7 @@ class Stream:
     segment: str
     page_size: int
     art_type: str | None = None  # dominant type when the source filters by type; None = mixed
+    region_hint: str | None = None  # optional hint for geographically focused streams (e.g. Met departments)
 
     @property
     def stream_id(self) -> str:
@@ -141,12 +174,12 @@ STREAMS: tuple[Stream, ...] = (
     Stream("smk", "Sculpture", 100, "sculpture"),
     Stream("aic", "all", 100),
     Stream("walters", "all", 500),
-    Stream("met", "11", 25, "painting"),    # European Paintings
-    Stream("met", "6", 25),                 # Asian Art
-    Stream("met", "14", 25),                # Islamic Art
-    Stream("met", "9", 25),                 # Drawings and Prints
-    Stream("met", "19", 25, "photograph"),  # Photographs
-    Stream("met", "5", 25),                 # Arts of Africa, Oceania, and the Americas
+    Stream("met", "11", 25, "painting", "europe"),          # European Paintings
+    Stream("met", "6", 25, None, "east_asia"),              # Asian Art
+    Stream("met", "14", 25, None, "middle_east_north_africa"),  # Islamic Art
+    Stream("met", "9", 25),                                 # Drawings and Prints
+    Stream("met", "19", 25, "photograph"),                  # Photographs
+    Stream("met", "5", 25, None, "sub_saharan_africa"),     # Arts of Africa, Oceania, and the Americas
     Stream("rijksmuseum", "painting", 10, "painting"),
     Stream("rijksmuseum", "drawing", 10, "drawing"),
     Stream("rijksmuseum", "print", 10, "print"),
@@ -253,6 +286,16 @@ def classify_art_type(type_hint: str) -> str | None:
 _NUMERIC_NAME = re.compile(r"^[\d\s|;,]*\d[\d\s|;,]*$")
 _YEAR_PAIR = re.compile(r"(?<!\d)(\d{4})\s*[/–-]\s*(\d{4})(?!\d)")
 _YEAR = re.compile(r"(?<!\d)(\d{3,4})(?!\d)")
+_PLACEHOLDER_VALUES = frozenset({
+    "", "unknown", "unknown artist", "anonymous", "anonym", "unidentified",
+    "ubekendt", "n/a", "na", "none", "null", "?", "-", "--", "not known", "not applicable",
+})
+_PLACEHOLDER_PREFIXES = ("unknown ", "anonymous ", "unidentified ", "ubekendt ")
+
+
+def _is_placeholder(value: Any) -> bool:
+    text = str(value or "").strip().lower()
+    return text in _PLACEHOLDER_VALUES or text.startswith(_PLACEHOLDER_PREFIXES)
 
 
 def first_year(text: str) -> int | None:
@@ -306,8 +349,12 @@ def classify_candidate(cand: Candidate) -> Decision:
     pair = _YEAR_PAIR.search(str(row.get("creation_date") or ""))
     if pair and int(pair.group(2)) < int(pair.group(1)):
         reasons.append("date_inconsistent")
-    artist_unknown = row["artist_name"].lower() in {"unknown artist", "unknown", "anonymous", ""}
-    if artist_unknown and not (row.get("culture") or row.get("cultural_origin") or row.get("origin_place")):
+    artist_unknown = _is_placeholder(row.get("artist_name"))
+    has_culture = any(
+        not _is_placeholder(row.get(k))
+        for k in ("culture", "cultural_origin", "origin_place")
+    )
+    if artist_unknown and not has_culture:
         reasons.append("no_artist_or_culture")
     blocking = [r for r in reasons if not r.startswith("editorial:")]  # editorial notes never block metadata
     quality = "needs_verification" if blocking else "research_ready"
@@ -445,7 +492,10 @@ def write_candidate(conn: sqlite3.Connection, cand: Candidate, decision: Decisio
     )
 
 
-# ----------------------------------------------------------------------------- line 1 run
+# ----------------------------------------------------------------------------- line 1 run & diversity quotas
+
+DEFAULT_MAX_CENTURY_SHARE = 0.35
+DEFAULT_MAX_REGION_SHARE = 0.45
 
 
 @dataclass
@@ -454,8 +504,200 @@ class CollectConfig:
     budgets: Mapping[str, SourceBudget] = field(default_factory=lambda: dict(DEFAULT_BUDGETS))
     max_source_share: float = 0.35
     max_type_share: float = 0.40
+    max_century_share: float | None = None
+    max_region_share: float | None = None
+    cumulative_quotas: bool = True
+    overrepresented_floor_share: float = 0.10
+    max_saturated_pages: int = 2
     sources: tuple[str, ...] | None = None
     max_runtime_s: float | None = None
+
+    def __post_init__(self) -> None:
+        # When callers explicitly disable both legacy share caps (1.0 / 1.0) without
+        # specifying century/region caps, keep century/region uncapped too so existing
+        # uncapped callers and tests keep working; otherwise default to 0.35 / 0.45.
+        uncapped = self.max_source_share >= 1.0 and self.max_type_share >= 1.0
+        if self.max_century_share is None:
+            self.max_century_share = 1.0 if uncapped else DEFAULT_MAX_CENTURY_SHARE
+        if self.max_region_share is None:
+            self.max_region_share = 1.0 if uncapped else DEFAULT_MAX_REGION_SHARE
+
+
+@dataclass
+class LibraryComposition:
+    """Active library and cumulative collected counts across museum, type, century bucket, and region."""
+
+    library_total: int = 0
+    collected_total: int = 0
+    library_by_dim: dict[str, Counter[str]] = field(
+        default_factory=lambda: {d: Counter() for d in ("museum", "art_type", "century_bucket", "region")}
+    )
+    collected_by_dim: dict[str, Counter[str]] = field(
+        default_factory=lambda: {d: Counter() for d in ("museum", "art_type", "century_bucket", "region")}
+    )
+
+
+def _row_art_type(classification: str | None, technique_json: str | None) -> str:
+    cls = str(classification or "").strip()
+    tech = ""
+    if technique_json:
+        try:
+            parsed = json.loads(technique_json)
+            tech = " ".join(str(x) for x in parsed) if isinstance(parsed, list) else str(parsed)
+        except (TypeError, ValueError):
+            tech = str(technique_json)
+    return classify_art_type(f"{cls} | {tech}") or "other"
+
+
+def library_composition(conn: sqlite3.Connection) -> LibraryComposition:
+    """Compute current active library and cumulative collected composition without modifying the DB."""
+    comp = LibraryComposition()
+    has_items = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE name='collection_items'").fetchone())
+    col_types: dict[str, str] = {}
+    if has_items:
+        col_types = {
+            r[0]: r[1]
+            for r in conn.execute(
+                "SELECT canonical_id, art_type FROM collection_items WHERE quality_class NOT LIKE 'rejected:%'"
+            )
+        }
+    excluded = tuple(sorted(EXCLUDED_ARCHIVE_TIERS))
+    marks = ",".join("?" * len(excluded))
+    rows = conn.execute(
+        f"SELECT canonical_id, museum_code, classification, artistic_technique_json, century, region "
+        f"FROM normalized_artworks WHERE COALESCE(archive_tier, '') NOT IN ({marks})",
+        excluded,
+    )
+    for cid, museum_code, classification, tech_json, century, region in rows:
+        museum = str(museum_code or "unknown").strip() or "unknown"
+        atype = col_types[cid] if cid in col_types else _row_art_type(classification, tech_json)
+        cb = century_bucket(century if isinstance(century, int) else None)
+        reg = normalize_region(region)
+        comp.library_total += 1
+        comp.library_by_dim["museum"][museum] += 1
+        comp.library_by_dim["art_type"][atype] += 1
+        comp.library_by_dim["century_bucket"][cb] += 1
+        comp.library_by_dim["region"][reg] += 1
+        if cid in col_types:
+            comp.collected_total += 1
+            comp.collected_by_dim["museum"][museum] += 1
+            comp.collected_by_dim["art_type"][atype] += 1
+            comp.collected_by_dim["century_bucket"][cb] += 1
+            comp.collected_by_dim["region"][reg] += 1
+    return comp
+
+
+class QuotaTracker:
+    """Cumulative, library-aware quota enforcement across museum, type, century bucket, and region.
+
+    Quality gates (classify_candidate / verify) are untouched; this only bounds selection volume
+    and prioritizes underrepresented streams.
+    """
+
+    DIMS = ("museum", "art_type", "century_bucket", "region")
+
+    def __init__(self, config: CollectConfig, composition: LibraryComposition):
+        self.config = config
+        self.composition = composition
+        self.max_shares: dict[str, float] = {
+            "museum": config.max_source_share,
+            "art_type": config.max_type_share,
+            "century_bucket": config.max_century_share,
+            "region": config.max_region_share,
+        }
+        self.accepted_by_dim: dict[str, Counter[str]] = {d: Counter() for d in self.DIMS}
+        self.accepted_total = 0
+
+    def cap_for(self, dim: str, key: str) -> int:
+        """Maximum new items allowed in this run for ``(dim, key)``."""
+        target = max(0, int(self.config.target))
+        share = self.max_shares[dim]
+        if share >= 1.0 or target == 0:
+            return target
+        run_cap = max(1, int(target * share))
+        if not self.config.cumulative_quotas:
+            return run_cap
+        col_post = self.composition.collected_total + target
+        cum_col_cap = max(0, int(col_post * share) - self.composition.collected_by_dim[dim][key])
+        lib_post = self.composition.library_total + target
+        lib_headroom = int(lib_post * share) - self.composition.library_by_dim[dim][key]
+        floor_share = max(0.0, min(share, self.config.overrepresented_floor_share))
+        lib_cap = max(int(target * floor_share), lib_headroom)
+        return min(run_cap, cum_col_cap, lib_cap)
+
+    def remaining(self, dim: str, key: str) -> int:
+        return max(0, self.cap_for(dim, key) - self.accepted_by_dim[dim][key])
+
+    def check(self, *, museum: str, art_type: str, century_b: str, region: str) -> str | None:
+        """Return ``'<dim>:<key>'`` if any quota is exhausted, else ``None``."""
+        for dim, key in (("museum", museum), ("art_type", art_type), ("century_bucket", century_b), ("region", region)):
+            if self.remaining(dim, key) <= 0:
+                return f"{dim}:{key}"
+        return None
+
+    def record(self, *, museum: str, art_type: str, century_b: str, region: str) -> None:
+        self.accepted_total += 1
+        self.accepted_by_dim["museum"][museum] += 1
+        self.accepted_by_dim["art_type"][art_type] += 1
+        self.accepted_by_dim["century_bucket"][century_b] += 1
+        self.accepted_by_dim["region"][region] += 1
+
+    def _current_share(self, dim: str, key: str, *, use_library: bool) -> float:
+        if use_library:
+            denom = self.composition.library_total + self.accepted_total
+            num = self.composition.library_by_dim[dim][key] + self.accepted_by_dim[dim][key]
+        else:
+            denom = self.composition.collected_total + self.accepted_total
+            num = self.composition.collected_by_dim[dim][key] + self.accepted_by_dim[dim][key]
+        return (num / denom) if denom > 0 else 0.0
+
+    def stream_priority(self, stream: Stream, *, fetches: int, empty_fetches: int) -> float:
+        """Higher score = more underrepresented stream right now; decays with fetches for fairness."""
+        m_share_cap = self.max_shares["museum"]
+        t_share_cap = self.max_shares["art_type"]
+        m_def = max(0.0, m_share_cap - self._current_share("museum", stream.source, use_library=True))
+        m_def += max(0.0, m_share_cap - self._current_share("museum", stream.source, use_library=False))
+        if stream.art_type:
+            t_def = max(0.0, t_share_cap - self._current_share("art_type", stream.art_type, use_library=True))
+            t_def += max(0.0, t_share_cap - self._current_share("art_type", stream.art_type, use_library=False))
+        else:
+            t_def = t_share_cap * 0.5
+        r_bonus = 0.0
+        if stream.region_hint and self.remaining("region", stream.region_hint) > 0:
+            r_share_cap = self.max_shares["region"]
+            r_bonus = max(0.0, r_share_cap - self._current_share("region", stream.region_hint, use_library=True)) * 0.5
+        base = max(0.01, m_def + t_def + r_bonus)
+        return base / (1.0 + fetches + 2.0 * empty_fetches)
+
+    def summary(self, sources: Iterable[str]) -> dict[str, Any]:
+        """Compact snapshot of computed caps and accepted counts for run reporting / dry-run planning."""
+        return {
+            "cumulative_quotas": self.config.cumulative_quotas,
+            "library_total_start": self.composition.library_total,
+            "collected_total_start": self.composition.collected_total,
+            "caps": {
+                "museum": {s: self.cap_for("museum", s) for s in sorted(set(sources))},
+                "art_type": {t: self.cap_for("art_type", t) for t in ART_TYPES},
+                "century_bucket": {c: self.cap_for("century_bucket", c) for c in CENTURY_BUCKETS},
+                "region": {
+                    r: self.cap_for("region", r)
+                    for r in sorted(
+                        set(self.composition.library_by_dim["region"])
+                        | set(self.composition.collected_by_dim["region"])
+                        | {"europe", "east_asia", "south_southeast_asia", "middle_east_north_africa",
+                           "sub_saharan_africa", "north_america", "latin_america_caribbean", "oceania", "unknown"}
+                    )
+                },
+            },
+        }
+
+
+def plan_quotas(conn: sqlite3.Connection, config: CollectConfig) -> dict[str, Any]:
+    """Dry-run quota plan against the current database (read-only, no network)."""
+    comp = library_composition(conn)
+    tracker = QuotaTracker(config, comp)
+    sources = config.sources or tuple(sorted({s.source for s in STREAMS if s.page_size > 0}))
+    return tracker.summary(sources)
 
 
 def _rss_mb() -> float:
@@ -481,6 +723,156 @@ def finish_run(conn: sqlite3.Connection, run_id: str, status: str, stats: Mappin
     conn.commit()
 
 
+def _serialize_candidate(cand: Candidate) -> str:
+    return json.dumps(
+        {
+            "row": cand.row,
+            "raw": cand.raw,
+            "raw_ref": cand.raw_ref,
+            "type_hint": cand.type_hint,
+            "official_payload": cand.official_payload,
+            "identifiers": [list(i) for i in cand.identifiers],
+            "notes": list(cand.notes),
+        },
+        ensure_ascii=False,
+        default=str,
+    )
+
+
+def _deserialize_candidate(payload: str) -> Candidate:
+    d = json.loads(payload)
+    return Candidate(
+        row=dict(d["row"]),
+        raw=d.get("raw"),
+        raw_ref=str(d.get("raw_ref") or ""),
+        type_hint=str(d.get("type_hint") or ""),
+        official_payload=bool(d.get("official_payload", False)),
+        identifiers=[(str(a), str(b), str(c)) for a, b, c in d.get("identifiers") or []],
+        notes=list(d.get("notes") or []),
+    )
+
+
+def _serialize_decision(decision: Decision) -> str:
+    return json.dumps(
+        {
+            "quality_class": decision.quality_class,
+            "art_type": decision.art_type,
+            "reasons": list(decision.reasons),
+            "score": decision.score,
+        },
+        ensure_ascii=False,
+    )
+
+
+def _deserialize_decision(payload: str) -> Decision:
+    d = json.loads(payload)
+    return Decision(
+        accepted=True,
+        quality_class=str(d["quality_class"]),
+        art_type=d.get("art_type"),
+        reasons=list(d.get("reasons") or []),
+        score=float(d.get("score") or 0.0),
+    )
+
+
+def _defer_candidate(
+    conn: sqlite3.Connection,
+    cand: Candidate,
+    decision: Decision,
+    *,
+    stream: str,
+    century_b: str,
+    region: str,
+    blocked_by: str,
+) -> None:
+    """Persist a quality-accepted candidate blocked by target/quota so a later run drains it without loss."""
+    conn.execute(
+        "INSERT OR IGNORE INTO collection_deferred "
+        "(canonical_id, museum_code, stream, art_type, century_bucket, region, blocked_by, "
+        "candidate_json, decision_json, deferred_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (
+            cand.row["canonical_id"],
+            cand.row["museum_code"],
+            stream,
+            decision.art_type or "other",
+            century_b,
+            region,
+            blocked_by,
+            _serialize_candidate(cand),
+            _serialize_decision(decision),
+            utc_now(),
+        ),
+    )
+
+
+def _drain_deferred(
+    conn: sqlite3.Connection,
+    config: CollectConfig,
+    quotas: QuotaTracker,
+    *,
+    run_id: str,
+    stats: Counter,
+    by_source: dict[str, Counter],
+    by_type: Counter,
+    by_century: Counter,
+    by_region: Counter,
+    timing: Counter,
+) -> None:
+    """Drain eligible previously-deferred candidates before fetching any new pages."""
+    rows = conn.execute(
+        "SELECT canonical_id, museum_code, stream, art_type, century_bucket, region, candidate_json, decision_json "
+        "FROM collection_deferred ORDER BY deferred_at, canonical_id"
+    ).fetchall()
+    if not rows:
+        return
+    drained_ids: list[str] = []
+    with conn:
+        for cid, museum_code, stream_id, art_type, cent_b, reg, cand_json, dec_json in rows:
+            if config.sources and museum_code not in config.sources:
+                continue
+            budget = config.budgets.get(museum_code)
+            if budget is None:
+                continue
+            cand = _deserialize_candidate(cand_json)
+            decision = _deserialize_decision(dec_json)
+            dedup_key = _make_dedup_key(cand.row.get("artist_name") or "", cand.row.get("title") or "")
+            kind, other = _duplicate_reason(conn, cand.row, dedup_key)
+            if kind == "duplicate":
+                conn.execute("DELETE FROM collection_deferred WHERE canonical_id=?", (cid,))
+                stats["duplicates"] += 1
+                continue
+            if stats["accepted"] >= config.target:
+                break
+            src = by_source[museum_code]
+            if src["accepted"] >= budget.max_accepted:
+                continue
+            if quotas.check(museum=museum_code, art_type=art_type, century_b=cent_b, region=reg) is not None:
+                continue
+            if kind == "possible":
+                tag = f"possible_match:{other}"
+                if tag not in decision.reasons:
+                    decision.reasons.append(tag)
+                decision.quality_class = "needs_verification"
+            t2 = time.perf_counter()
+            write_candidate(conn, cand, decision, stream=stream_id, run_id=run_id)
+            timing["db_write_s"] += time.perf_counter() - t2
+            conn.execute("DELETE FROM collection_deferred WHERE canonical_id=?", (cid,))
+            conn.execute(
+                "UPDATE collection_source_state SET accepted=accepted+1, last_run_id=?, updated_at=? WHERE stream=?",
+                (run_id, utc_now(), stream_id),
+            )
+            quotas.record(museum=museum_code, art_type=art_type, century_b=cent_b, region=reg)
+            stats["accepted"] += 1
+            stats["deferred_drained"] += 1
+            stats[f"class:{decision.quality_class}"] += 1
+            src["accepted"] += 1
+            by_type[decision.art_type] += 1
+            by_century[cent_b] += 1
+            by_region[reg] += 1
+            drained_ids.append(cid)
+        refresh_fts(conn, drained_ids)
+
+
 def collect(
     conn: sqlite3.Connection,
     config: CollectConfig,
@@ -493,15 +885,33 @@ def collect(
 ) -> dict[str, Any]:
     client = client or PoliteClient()
     fetchers = fetchers or FETCHERS
-    run_id = start_run(conn, "collect", {"target": config.target, "sources": config.sources})
+    comp = library_composition(conn)
+    quotas = QuotaTracker(config, comp)
+    run_id = start_run(
+        conn,
+        "collect",
+        {
+            "target": config.target,
+            "sources": config.sources,
+            "max_source_share": config.max_source_share,
+            "max_type_share": config.max_type_share,
+            "max_century_share": config.max_century_share,
+            "max_region_share": config.max_region_share,
+            "cumulative_quotas": config.cumulative_quotas,
+            "overrepresented_floor_share": config.overrepresented_floor_share,
+        },
+    )
     t_start = time.perf_counter()
     timing = Counter()
     stats: Counter = Counter()
     by_source: dict[str, Counter] = defaultdict(Counter)
     by_type: Counter = Counter()
+    by_century: Counter = Counter()
+    by_region: Counter = Counter()
+    stream_fetches: Counter = Counter()
+    stream_empty: Counter = Counter()
+    stream_saturated: Counter = Counter()
     status = "completed"
-    source_cap = max(1, int(config.target * config.max_source_share))
-    type_cap = max(1, int(config.target * config.max_type_share))
 
     active: list[Stream] = []
     for s in streams:
@@ -521,121 +931,204 @@ def collect(
             continue
         active.append(s)
     conn.commit()
-    # Interleave sources (cleveland, smk, aic, ... then their next segments) so a small
-    # target is not filled by whichever source happens to be listed first.
-    by_src: dict[str, list[Stream]] = defaultdict(list)
-    for s in active:
-        by_src[s.source].append(s)
-    active = [grp[i] for i in range(max((len(g) for g in by_src.values()), default=0))
-              for grp in by_src.values() if i < len(grp)]
+    stream_order = {s.stream_id: idx for idx, s in enumerate(active)}
 
     try:
+        _drain_deferred(
+            conn,
+            config,
+            quotas,
+            run_id=run_id,
+            stats=stats,
+            by_source=by_source,
+            by_type=by_type,
+            by_century=by_century,
+            by_region=by_region,
+            timing=timing,
+        )
         while active and stats["accepted"] < config.target:
-            progressed = False
-            for s in list(active):
-                if should_stop():
-                    status = "stopped"
-                    raise StopIteration
-                if config.max_runtime_s and time.perf_counter() - t_start > config.max_runtime_s:
-                    status = "time_budget"
-                    raise StopIteration
+            # Drop streams whose source budget, museum quota, or dominant art-type quota is exhausted.
+            eligible: list[Stream] = []
+            for s in active:
                 budget = config.budgets[s.source]
                 src = by_source[s.source]
-                if (src["accepted"] >= min(budget.max_accepted, source_cap)
-                        or (budget.max_requests and src["requests"] >= budget.max_requests)
-                        or (s.art_type and by_type[s.art_type] >= type_cap)
-                        or stats["accepted"] >= config.target):
-                    active.remove(s)
+                if (
+                    src["accepted"] >= budget.max_accepted
+                    or quotas.remaining("museum", s.source) <= 0
+                    or (budget.max_requests and src["requests"] >= budget.max_requests)
+                    or (s.art_type and quotas.remaining("art_type", s.art_type) <= 0)
+                    or (s.region_hint and quotas.remaining("region", s.region_hint) <= 0)
+                ):
                     continue
-                st = load_state(conn, s)
-                req0 = client.requests
-                t0 = time.perf_counter()
-                page = None
-                blocked: SourceBlocked | None = None
-                try:
-                    # Ask for no more than the remaining quota needs: smaller pages, never skipped records.
-                    room = min(budget.max_accepted, source_cap) - src["accepted"]
-                    room = min(room, config.target - stats["accepted"])
-                    size = max(5, min(s.page_size, room * 2))
-                    page = fetchers[s.source](client, st["cursor"], segment=s.segment, page_size=size)
-                except SourceBlocked as error:
-                    blocked = error
-                    page = getattr(error, "partial", None)
-                except SourceUnavailable as why:
-                    _set_status(conn, s, "unavailable", str(why))
-                    conn.commit()
-                    active.remove(s)
-                    continue
-                timing["fetch_s"] += time.perf_counter() - t0
-                used = client.requests - req0
-                src["requests"] += used
-                stats["requests"] += used
-
-                t1 = time.perf_counter()
-                with conn:  # one transaction: rows + cursor
-                    counts = Counter()
-                    page_ids: list[str] = []
-                    if page is not None:
-                        # The whole page is processed even past the target: the cursor moves
-                        # past the page, so stopping half-way would silently skip records.
-                        for cand in page.candidates:
-                            decision = classify_candidate(cand)
-                            if not decision.accepted:
-                                counts["rejected"] += 1
-                                stats[decision.quality_class] += 1
-                                continue
-                            dedup_key = _make_dedup_key(cand.row.get("artist_name") or "", cand.row.get("title") or "")
-                            kind, other = _duplicate_reason(conn, cand.row, dedup_key)
-                            if kind == "duplicate":
-                                counts["duplicates"] += 1
-                                stats["duplicates"] += 1
-                                continue
-                            if kind == "possible":
-                                decision.reasons.append(f"possible_match:{other}")
-                                decision.quality_class = "needs_verification"
-                            t2 = time.perf_counter()
-                            write_candidate(conn, cand, decision, stream=s.stream_id, run_id=run_id)
-                            timing["db_write_s"] += time.perf_counter() - t2
-                            counts["accepted"] += 1
-                            stats["accepted"] += 1
-                            stats[f"class:{decision.quality_class}"] += 1
-                            src["accepted"] += 1
-                            by_type[decision.art_type] += 1
-                            page_ids.append(cand.row["canonical_id"])
-                        refresh_fts(conn, page_ids)
-                        scanned = page.scanned
-                        stats["scanned"] += scanned
-                        src["scanned"] += scanned
-                        counts["scanned"] = scanned
-                        conn.execute(
-                            "UPDATE collection_source_state SET cursor_json=?, last_success_at=?, last_run_id=?, "
-                            "scanned=scanned+?, accepted=accepted+?, duplicates=duplicates+?, rejected=rejected+?, "
-                            "requests=requests+?, updated_at=? WHERE stream=?",
-                            (json.dumps(page.next_cursor), utc_now(), run_id, counts["scanned"], counts["accepted"],
-                             counts["duplicates"], counts["rejected"], used, utc_now(), s.stream_id),
-                        )
-                        if page.exhausted and blocked is None:
-                            _set_status(conn, s, "exhausted", "source reports no further records")
-                        elif blocked is None and st["status"] != "active":
-                            _set_status(conn, s, "active", None)
-                    if blocked is not None:
-                        until = (now() + pause_for(blocked.category, blocked.retry_after)).strftime("%Y-%m-%dT%H:%M:%SZ")
-                        _set_status(conn, s, "paused", f"{blocked.category} HTTP {blocked.status}", until)
-                        conn.execute("UPDATE collection_source_state SET failures=failures+1 WHERE stream=?", (s.stream_id,))
-                        record_failure(conn, s.stream_id, json.dumps(st["cursor"]), "collect", blocked.category,
-                                       f"HTTP {blocked.status}")
-                        stats[f"paused:{blocked.category}"] += 1
-                timing["process_s"] += time.perf_counter() - t1
-                if blocked is not None or (page is not None and page.exhausted):
-                    active.remove(s)
-                    # A refusal pauses every stream of that host's source, not only this one.
-                    if blocked is not None and blocked.category in {"HTTP_BLOCKED", "RATE_LIMITED", "CLOUDFLARE_CHALLENGE"}:
-                        for other in [o for o in active if o.source == s.source]:
-                            active.remove(other)
-                if page is not None and (page.scanned or page.candidates):
-                    progressed = True
-            if not progressed:
+                eligible.append(s)
+            active = eligible
+            if not active:
                 break
+            if should_stop():
+                status = "stopped"
+                raise StopIteration
+            if config.max_runtime_s and time.perf_counter() - t_start > config.max_runtime_s:
+                status = "time_budget"
+                raise StopIteration
+
+            # Pick the most underrepresented eligible stream; ties break deterministically by STREAMS order.
+            s = max(
+                active,
+                key=lambda strm: (
+                    quotas.stream_priority(
+                        strm,
+                        fetches=stream_fetches[strm.stream_id],
+                        empty_fetches=stream_empty[strm.stream_id],
+                    ),
+                    -stream_order[strm.stream_id],
+                ),
+            )
+            budget = config.budgets[s.source]
+            src = by_source[s.source]
+            st = load_state(conn, s)
+            req0 = client.requests
+            t0 = time.perf_counter()
+            page = None
+            blocked: SourceBlocked | None = None
+            try:
+                room = min(
+                    budget.max_accepted - src["accepted"],
+                    quotas.remaining("museum", s.source),
+                    config.target - stats["accepted"],
+                )
+                if s.art_type:
+                    room = min(room, quotas.remaining("art_type", s.art_type))
+                if s.art_type is not None:
+                    size = max(1, min(s.page_size, room))
+                else:
+                    size = max(5, min(s.page_size, room * 2))
+                page = fetchers[s.source](client, st["cursor"], segment=s.segment, page_size=size)
+            except SourceBlocked as error:
+                blocked = error
+                page = getattr(error, "partial", None)
+            except SourceUnavailable as why:
+                _set_status(conn, s, "unavailable", str(why))
+                conn.commit()
+                active.remove(s)
+                continue
+            timing["fetch_s"] += time.perf_counter() - t0
+            used = client.requests - req0
+            src["requests"] += used
+            stats["requests"] += used
+            stream_fetches[s.stream_id] += 1
+
+            t1 = time.perf_counter()
+            with conn:  # one transaction: rows + cursor
+                counts = Counter()
+                page_ids: list[str] = []
+                if page is not None:
+                    for cand in page.candidates:
+                        decision = classify_candidate(cand)
+                        if not decision.accepted:
+                            counts["rejected"] += 1
+                            stats[decision.quality_class] += 1
+                            continue
+                        dedup_key = _make_dedup_key(cand.row.get("artist_name") or "", cand.row.get("title") or "")
+                        kind, other = _duplicate_reason(conn, cand.row, dedup_key)
+                        if kind == "duplicate":
+                            counts["duplicates"] += 1
+                            stats["duplicates"] += 1
+                            continue
+                        vals = row_values(cand, decision)
+                        cent_b = century_bucket(vals.get("century"))
+                        reg = normalize_region(vals.get("region"))
+                        blocked_by: str | None = None
+                        if stats["accepted"] >= config.target:
+                            blocked_by = "target"
+                        elif src["accepted"] >= budget.max_accepted:
+                            blocked_by = f"budget:{s.source}"
+                        else:
+                            blocked_by = quotas.check(
+                                museum=cand.row["museum_code"],
+                                art_type=decision.art_type or "other",
+                                century_b=cent_b,
+                                region=reg,
+                            )
+                        if blocked_by is not None:
+                            _defer_candidate(
+                                conn,
+                                cand,
+                                decision,
+                                stream=s.stream_id,
+                                century_b=cent_b,
+                                region=reg,
+                                blocked_by=blocked_by,
+                            )
+                            counts["deferred"] += 1
+                            stats["deferred"] += 1
+                            stats[f"deferred:{blocked_by}"] += 1
+                            continue
+                        if kind == "possible":
+                            decision.reasons.append(f"possible_match:{other}")
+                            decision.quality_class = "needs_verification"
+                        t2 = time.perf_counter()
+                        write_candidate(conn, cand, decision, stream=s.stream_id, run_id=run_id)
+                        timing["db_write_s"] += time.perf_counter() - t2
+                        quotas.record(
+                            museum=cand.row["museum_code"],
+                            art_type=decision.art_type or "other",
+                            century_b=cent_b,
+                            region=reg,
+                        )
+                        counts["accepted"] += 1
+                        stats["accepted"] += 1
+                        stats[f"class:{decision.quality_class}"] += 1
+                        src["accepted"] += 1
+                        by_type[decision.art_type] += 1
+                        by_century[cent_b] += 1
+                        by_region[reg] += 1
+                        page_ids.append(cand.row["canonical_id"])
+                    refresh_fts(conn, page_ids)
+                    scanned = page.scanned
+                    stats["scanned"] += scanned
+                    src["scanned"] += scanned
+                    counts["scanned"] = scanned
+                    conn.execute(
+                        "UPDATE collection_source_state SET cursor_json=?, last_success_at=?, last_run_id=?, "
+                        "scanned=scanned+?, accepted=accepted+?, duplicates=duplicates+?, rejected=rejected+?, "
+                        "requests=requests+?, updated_at=? WHERE stream=?",
+                        (json.dumps(page.next_cursor), utc_now(), run_id, counts["scanned"], counts["accepted"],
+                         counts["duplicates"], counts["rejected"], used, utc_now(), s.stream_id),
+                    )
+                    if page.exhausted and blocked is None:
+                        _set_status(conn, s, "exhausted", "source reports no further records")
+                    elif blocked is None and st["status"] != "active":
+                        _set_status(conn, s, "active", None)
+                if blocked is not None:
+                    until = (now() + pause_for(blocked.category, blocked.retry_after)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    _set_status(conn, s, "paused", f"{blocked.category} HTTP {blocked.status}", until)
+                    conn.execute("UPDATE collection_source_state SET failures=failures+1 WHERE stream=?", (s.stream_id,))
+                    record_failure(conn, s.stream_id, json.dumps(st["cursor"]), "collect", blocked.category,
+                                   f"HTTP {blocked.status}")
+                    stats[f"paused:{blocked.category}"] += 1
+            timing["process_s"] += time.perf_counter() - t1
+
+            if counts["accepted"] == 0:
+                stream_empty[s.stream_id] += 1
+            if counts["accepted"] == 0 and counts["deferred"] > 0:
+                stream_saturated[s.stream_id] += 1
+            else:
+                stream_saturated[s.stream_id] = 0
+
+            if blocked is not None or (page is not None and page.exhausted):
+                active.remove(s)
+                # A refusal pauses every stream of that host's source, not only this one.
+                if blocked is not None and blocked.category in {"HTTP_BLOCKED", "RATE_LIMITED", "CLOUDFLARE_CHALLENGE"}:
+                    for other in [o for o in active if o.source == s.source]:
+                        active.remove(other)
+            elif (
+                config.max_saturated_pages > 0
+                and stream_saturated[s.stream_id] >= config.max_saturated_pages
+            ):
+                active.remove(s)
+                stats["streams_quota_saturated"] += 1
+            elif page is None or (not page.scanned and not page.candidates):
+                active.remove(s)
     except StopIteration:
         pass
     except KeyboardInterrupt:
@@ -643,6 +1136,8 @@ def collect(
     stats_out = {
         "run_id": run_id, "status": status, **dict(stats),
         "by_source": {k: dict(v) for k, v in by_source.items()}, "by_type": dict(by_type),
+        "by_century": dict(by_century), "by_region": dict(by_region),
+        "quotas": quotas.summary(by_source.keys() or [s.source for s in streams if s.page_size > 0]),
         "http_bytes": client.bytes, "elapsed_s": round(time.perf_counter() - t_start, 2),
         "timing_s": {k: round(v, 2) for k, v in timing.items()}, "peak_rss_mb": _rss_mb(),
     }
@@ -1062,6 +1557,15 @@ def merge_into(prod: sqlite3.Connection, staging_path: Path) -> dict[str, int]:
         prod.execute("INSERT OR IGNORE INTO main.collection_runs SELECT * FROM s.collection_runs")
         prod.execute("INSERT OR REPLACE INTO main.collection_source_state SELECT * FROM s.collection_source_state")
         prod.execute("INSERT OR REPLACE INTO main.collection_failures SELECT * FROM s.collection_failures")
+        if prod.execute("SELECT 1 FROM s.sqlite_master WHERE name='collection_deferred'").fetchone():
+            prod.execute(
+                "INSERT OR IGNORE INTO main.collection_deferred SELECT * FROM s.collection_deferred "
+                "WHERE canonical_id NOT IN (SELECT canonical_id FROM main.normalized_artworks)"
+            )
+            prod.execute(
+                "DELETE FROM main.collection_deferred "
+                "WHERE canonical_id IN (SELECT canonical_id FROM main.normalized_artworks)"
+            )
         ids = [r[0] for r in prod.execute("SELECT canonical_id FROM temp.merge_ids")]
         refresh_fts(prod, ids)
         prod.execute("DROP TABLE temp.merge_ids")
@@ -1091,8 +1595,14 @@ def status_report(conn: sqlite3.Connection) -> dict[str, Any]:
         "SELECT museum_code, art_type, COUNT(*) FROM collection_items GROUP BY 1,2 ORDER BY 1,2")]
     runs = [dict(zip(("run_id", "line", "status", "started_at", "finished_at"), r)) for r in conn.execute(
         "SELECT run_id, line, status, started_at, finished_at FROM collection_runs ORDER BY started_at DESC LIMIT 5")]
+    deferred_pending = (
+        conn.execute("SELECT COUNT(*) FROM collection_deferred").fetchone()[0]
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='collection_deferred'").fetchone()
+        else 0
+    )
     return {"library_total": conn.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0],
             "collected_total": sum(items.values()), "quality_class": items, "verify_status": verified,
             "archive_tier_of_collected": tiers, "by_museum_type": by_museum_type, "streams": streams,
             "recent_runs": runs,
+            "deferred_pending": deferred_pending,
             "open_failures": conn.execute("SELECT COUNT(*) FROM collection_failures").fetchone()[0]}

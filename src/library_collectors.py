@@ -360,17 +360,64 @@ def normalize_aic(item: Mapping[str, Any], iiif_base: str = "https://www.artic.e
                      official_payload=True)
 
 
+AIC_API_PAGE_SIZE = 100  # fixed API limit so (page, limit) maps deterministically to absolute offsets
+
+
 def fetch_aic(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
-    page = int(cursor.get("page") or 1)
+    """Fetch up to ``page_size`` records starting at an absolute ``offset``.
+
+    AIC's listing endpoint paginates by 1-based ``page`` and ``limit``, so changing
+    ``limit`` between calls shifts page boundaries and skips or repeats records. We
+    always request a fixed API limit (``AIC_API_PAGE_SIZE``) and slice locally using an
+    absolute ``offset`` cursor, translating legacy ``{"page": n}`` cursors via
+    ``(n - 1) * limit``.
+    """
+    api_limit = max(1, int(cursor.get("limit") or AIC_API_PAGE_SIZE))
+    if "offset" in cursor:
+        offset = max(0, int(cursor.get("offset") or 0))
+    elif "page" in cursor:
+        legacy_page = max(1, int(cursor.get("page") or 1))
+        offset = (legacy_page - 1) * api_limit
+    else:
+        offset = 0
+
+    want = max(1, int(page_size))
+    api_page = (offset // api_limit) + 1
+    in_page = offset % api_limit
     url = "https://api.artic.edu/api/v1/artworks"
-    payload = client.get_json(url, params={"page": page, "limit": page_size, "fields": AIC_LIST_FIELDS},
-                              headers=aic_request_headers(url, {"User-Agent": USER_AGENT}))
+    payload = client.get_json(
+        url,
+        params={"page": api_page, "limit": api_limit, "fields": AIC_LIST_FIELDS},
+        headers=aic_request_headers(url, {"User-Agent": USER_AGENT}),
+    )
     batch = [i for i in payload.get("data") or [] if isinstance(i, Mapping)]
     iiif = str((payload.get("config") or {}).get("iiif_url") or "https://www.artic.edu/iiif/2")
-    total_pages = int((payload.get("pagination") or {}).get("total_pages") or 0)
-    cands = [c for c in (normalize_aic(i, iiif) for i in batch) if c]
-    return PageResult(cands, {"page": page + 1, "total_pages": total_pages},
-                      exhausted=not batch or page >= total_pages, scanned=len(batch))
+    pag = payload.get("pagination") or {}
+    total_pages = int(pag.get("total_pages") or 0)
+    total = int(pag.get("total") or 0)
+
+    if not batch or in_page >= len(batch):
+        return PageResult(
+            [],
+            {"offset": offset, "limit": api_limit, "total": total, "total_pages": total_pages},
+            exhausted=True,
+            scanned=0,
+        )
+
+    take = batch[in_page : in_page + want]
+    cands = [c for c in (normalize_aic(i, iiif) for i in take) if c]
+    next_offset = offset + len(take)
+    end_of_batch = in_page + len(take) >= len(batch)
+    exhausted = (
+        (total > 0 and next_offset >= total)
+        or (end_of_batch and ((total_pages > 0 and api_page >= total_pages) or len(batch) < api_limit))
+    )
+    return PageResult(
+        cands,
+        {"offset": next_offset, "limit": api_limit, "total": total, "total_pages": total_pages},
+        exhausted=exhausted,
+        scanned=len(take),
+    )
 
 
 # ----------------------------------------------------------------------------- Met

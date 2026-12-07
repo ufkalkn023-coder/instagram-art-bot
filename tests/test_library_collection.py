@@ -80,7 +80,13 @@ def _pages(pages: dict[int, list[Candidate]]):
 
 
 STREAM = (lc.Stream("cleveland", "Painting", 10, "painting"),)
-CONFIG = lc.CollectConfig(target=100, max_source_share=1.0, max_type_share=1.0)
+CONFIG = lc.CollectConfig(
+    target=100,
+    max_source_share=1.0,
+    max_type_share=1.0,
+    max_century_share=1.0,
+    max_region_share=1.0,
+)
 
 
 # ----------------------------------------------------------------------------- classification
@@ -225,8 +231,18 @@ def test_source_and_type_quotas_limit_concentration(db: Path) -> None:
     many = {0: [_cand(str(100 + i), title=f"Work {i}") for i in range(10)],
             1: [_cand(str(200 + i), title=f"Other {i}") for i in range(10)]}
     conn = lc.open_library(db)
-    stats = lc.collect(conn, lc.CollectConfig(target=20, max_source_share=0.5, max_type_share=1.0),
-                       fetchers={"cleveland": _pages(many)}, streams=STREAM)
+    stats = lc.collect(
+        conn,
+        lc.CollectConfig(
+            target=20,
+            max_source_share=0.5,
+            max_type_share=1.0,
+            max_century_share=1.0,
+            max_region_share=1.0,
+        ),
+        fetchers={"cleveland": _pages(many)},
+        streams=STREAM,
+    )
     assert stats["accepted"] == 10  # a page is finished, then the 50% source share stops the stream
     conn.close()
 
