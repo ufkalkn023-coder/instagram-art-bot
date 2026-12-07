@@ -7,3 +7,7 @@ botocore==1.43.67
 google-genai==2.17.0
 pydantic==2.12.5
 numpy==2.2.6
+# Cover Lab renderer (headless Chromium; run `python -m playwright install chromium` once).
+playwright==1.57.0
+# Cover Lab artwork analysis. 1.15.x macOS wheels fail to load on this dyld (zero-fill __thread_bss), so stay on 1.14.x.
+scipy==1.14.1
