@@ -6,6 +6,7 @@ import json
 import logging
 import random
 import re
+import time
 import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -17,6 +18,19 @@ import requests
 from PIL import Image
 
 from src.aic_image_policy import aic_request_headers
+from src.image_cache_policy import (
+    HOST_GATE,
+    WORKING_MAX_EDGE,
+    forget_failure,
+    host_open_persisted,
+    persist_host_open,
+    is_retryable_status,
+    quarantine,
+    recent_failure,
+    remember_failure,
+    retry_after_seconds,
+)
+from src.production_metrics import count
 from src.artwork_intelligence import validate_artwork_resolution
 from src.quality_filter import (
     ALLOW_UNFILTERED_ARTWORKS,
@@ -538,12 +552,24 @@ def ensure_carousel_pool_supply(
     }
 
 
+MAX_IMAGE_BYTES = 80_000_000
+IMAGE_CONNECT_TIMEOUT_S = 6.0
+MAX_RETRY_AFTER_S = 5.0
+IMAGE_TOTAL_DEADLINE_S = 45.0
+
+
 def download_verified_image_with_reason(
     url: str,
     dest: Path,
     timeout: int = 20,
 ) -> tuple[bool, int, int, str | None]:
-    """Download a museum image from its official URL and report exact failure reasons without bypassing blocks."""
+    """Download a museum image from its official URL and report exact failure reasons without bypassing blocks.
+
+    Phase 9: a URL that failed recently is not requested again (see image_cache_policy);
+    requests go through the per-host gate; one bounded retry only for a fast transient
+    status (429/5xx) whose Retry-After is at most a few seconds; a corrupt cached file is
+    quarantined, not deleted.
+    """
     if dest.is_file() and dest.stat().st_size > 12_000:
         try:
             with Image.open(dest) as im:
@@ -552,20 +578,93 @@ def download_verified_image_with_reason(
                 if min(w, h) >= 600 and 0.35 <= (w / max(1, h)) <= 2.85:
                     return True, w, h, None
         except Exception:
-            dest.unlink(missing_ok=True)
+            quarantine(dest, "unreadable_cached_image")
 
+    cache_dir = dest.parent
+    remembered = recent_failure(cache_dir, url)
+    if remembered is not None:
+        count("image_fetch_skipped_recent_failure")
+        return False, 0, 0, remembered  # same reason the audit saw first; counted as a skip
+
+    if HOST_GATE.is_open(url) or host_open_persisted(cache_dir, url):
+        count("image_fetch_skipped_host_circuit")
+        return False, 0, 0, "host_unavailable: circuit_open"
+
+    ok, w, h, reason = _fetch_once(url, dest, timeout=timeout)
+    if not ok and reason and reason.startswith("retry_after:"):
+        _, wait_s, status = reason.split(":", 2)
+        count("image_http_retries")
+        time.sleep(float(wait_s))
+        ok, w, h, reason = _fetch_once(url, dest, timeout=timeout)
+        if not ok and reason and reason.startswith("retry_after:"):
+            reason = f"HTTP {reason.split(':', 2)[2]}"
+    transient = bool(reason) and (
+        reason.startswith("request_error")
+        or (reason.startswith("HTTP ") and reason[5:].isdigit() and is_retryable_status(int(reason[5:])))
+    )
+    if HOST_GATE.report(url, transient_failure=transient):
+        persist_host_open(cache_dir, url)
+    if ok:
+        forget_failure(cache_dir, url)
+    elif reason:
+        remember_failure(cache_dir, url, reason)
+    return ok, w, h, reason
+
+
+def _fetch_once(url: str, dest: Path, *, timeout: float) -> tuple[bool, int, int, str | None]:
     headers = aic_request_headers(
         url,
         {"User-Agent": "ArtfolioLocalRehearsal/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"},
     )
     tmp = dest.with_suffix(".tmp.jpg")
+    host = HOST_GATE.acquire(url)
     try:
-        resp = requests.get(url, headers=headers, timeout=timeout)
-        if resp.status_code != 200:
-            return False, 0, 0, f"HTTP {resp.status_code}"
-        if len(resp.content) < 12_000:
+        count("image_http_requests")
+        resp = requests.get(
+            url,
+            headers=headers,
+            timeout=(min(IMAGE_CONNECT_TIMEOUT_S, float(timeout)), float(timeout)),
+            stream=True,
+        )
+        try:
+            count(f"image_http_status_{resp.status_code}")
+            if resp.status_code != 200:
+                if is_retryable_status(resp.status_code):
+                    wait_s = retry_after_seconds(resp.headers)
+                    if resp.status_code == 429:
+                        HOST_GATE.back_off(url, wait_s)
+                    # Only explicit back-off signals are retried; a 522/524 already took
+                    # the origin timeout to arrive, so repeating it doubles the wait.
+                    if resp.status_code in (429, 503) and wait_s <= MAX_RETRY_AFTER_S:
+                        return False, 0, 0, f"retry_after:{wait_s}:{resp.status_code}"
+                return False, 0, 0, f"HTTP {resp.status_code}"
+            size = 0
+            chunks = (
+                resp.iter_content(chunk_size=256 * 1024)
+                if hasattr(resp, "iter_content")
+                else iter((resp.content,))
+            )
+            deadline = time.monotonic() + IMAGE_TOTAL_DEADLINE_S
+            with tmp.open("wb") as fh:
+                for chunk in chunks:
+                    if time.monotonic() > deadline:  # a trickling server cannot hold the slot
+                        fh.close()
+                        tmp.unlink(missing_ok=True)
+                        count("image_http_error_TotalDeadline")
+                        return False, 0, 0, "request_error: TotalDeadline"
+                    size += len(chunk)
+                    if size > MAX_IMAGE_BYTES:
+                        fh.close()
+                        tmp.unlink(missing_ok=True)
+                        return False, 0, 0, "invalid_image_too_large"
+                    fh.write(chunk)
+        finally:
+            if hasattr(resp, "close"):
+                resp.close()
+        count("image_http_bytes", size)
+        if size < 12_000:
+            tmp.unlink(missing_ok=True)
             return False, 0, 0, "invalid_image_too_small"
-        tmp.write_bytes(resp.content)
         with Image.open(tmp) as im:
             im.load()
             w, h = im.size
@@ -576,7 +675,15 @@ def download_verified_image_with_reason(
             if ratio < 0.35 or ratio > 2.85:
                 tmp.unlink(missing_ok=True)
                 return False, 0, 0, f"invalid_image_aspect_ratio_{w}x{h}"
-            if im.mode != "RGB":
+            if max(w, h) > WORKING_MAX_EDGE:
+                # Same ceiling Cover Lab uses for its downloads; outputs never need more.
+                work = im.convert("RGB")
+                work.thumbnail((WORKING_MAX_EDGE, WORKING_MAX_EDGE), Image.Resampling.LANCZOS)
+                work.save(dest, format="JPEG", quality=92)
+                w, h = work.size
+                tmp.unlink(missing_ok=True)
+                count("image_downscaled_on_download")
+            elif im.mode != "RGB":
                 im.convert("RGB").save(dest, format="JPEG", quality=92)
                 tmp.unlink(missing_ok=True)
             else:
@@ -584,10 +691,13 @@ def download_verified_image_with_reason(
         return True, w, h, None
     except requests.RequestException as exc:
         tmp.unlink(missing_ok=True)
+        count(f"image_http_error_{type(exc).__name__}")
         return False, 0, 0, f"request_error: {type(exc).__name__}"
     except Exception:
         tmp.unlink(missing_ok=True)
         return False, 0, 0, "invalid_image"
+    finally:
+        HOST_GATE.release(host)
 
 
 def _download_verified_image(url: str, dest: Path, timeout: int = 20) -> tuple[bool, int, int]:

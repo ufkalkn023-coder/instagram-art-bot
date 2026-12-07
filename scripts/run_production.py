@@ -41,10 +41,22 @@ from src.curatorial_topics import load_topic_pool  # noqa: E402
 DEFAULT_PRODUCTION_DIR = ROOT / "data" / "production"
 
 
-def _studio_args(studio_dir: Path, *, offline: bool, editorial_memory: Path, review_memory: bool) -> Any:
+def _studio_args(
+    studio_dir: Path,
+    *,
+    offline: bool,
+    editorial_memory: Path,
+    review_memory: bool,
+    cache_dir: Path | None = None,
+    pool_dir: Path | None = None,
+) -> Any:
     from scripts.studio import parse_args
 
     argv = ["--studio-dir", str(studio_dir), "--editorial-memory", str(editorial_memory)]
+    if cache_dir is not None:
+        argv += ["--cache-dir", str(cache_dir)]
+    if pool_dir is not None:
+        argv += ["--pool-dir", str(pool_dir)]
     if offline:
         argv.append("--offline")
     if not review_memory:
@@ -62,10 +74,19 @@ def build_producer(
     offline: bool,
     now_fn: Any = None,
     review_memory: bool = True,
+    cache_dir: Path | None = None,
+    pool_dir: Path | None = None,
 ) -> AutonomousProducer:
     from scripts.studio import DEFAULT_ARCHIVE_DB, build_studio_service
 
-    args = _studio_args(studio_dir, offline=offline, editorial_memory=editorial_memory, review_memory=review_memory)
+    args = _studio_args(
+        studio_dir,
+        offline=offline,
+        editorial_memory=editorial_memory,
+        review_memory=review_memory,
+        cache_dir=cache_dir,
+        pool_dir=pool_dir,
+    )
     config = ProductionConfig(
         production_dir=production_dir,
         topic_pool=load_topic_pool(),
@@ -121,6 +142,40 @@ def prepare_isolated_workspace(workspace: Path) -> dict[str, Path]:
     }
 
 
+def process_snapshot() -> dict[str, Any]:
+    """Current RSS of this process and of its live descendants (Playwright driver, Chromium)."""
+    import subprocess
+
+    me = os.getpid()
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,ppid=,rss=,comm="], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    rows = []
+    for line in out.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) == 4 and parts[0].isdigit() and parts[1].isdigit() and parts[2].isdigit():
+            rows.append((int(parts[0]), int(parts[1]), int(parts[2]), parts[3]))
+    children: dict[int, list[int]] = {}
+    for pid, ppid, _, _ in rows:
+        children.setdefault(ppid, []).append(pid)
+    desc, stack = set(), [me]
+    while stack:
+        for child in children.get(stack.pop(), []):
+            if child not in desc:
+                desc.add(child)
+                stack.append(child)
+    by_pid = {pid: (rss, comm) for pid, _, rss, comm in rows}
+    self_rss = by_pid.get(me, (0, ""))[0]
+    child_rss = sum(by_pid[p][0] for p in desc if p in by_pid)
+    return {
+        "self_rss_mb": round(self_rss / 1024, 1),
+        "descendant_rss_mb": round(child_rss / 1024, 1),
+        "descendant_processes": len(desc),
+        "browser_processes": sum(1 for p in desc if p in by_pid and "chrom" in by_pid[p][1].lower()),
+    }
+
+
 class SimulatedClock:
     def __init__(self) -> None:
         self.current = datetime.now(timezone.utc)
@@ -147,6 +202,8 @@ def simulate(args: argparse.Namespace) -> dict[str, Any]:
         use_model=args.use_model,
         offline=args.offline,
         now_fn=clock,
+        cache_dir=Path(args.cache_dir).resolve() if args.cache_dir else None,
+        pool_dir=Path(args.pool_dir).resolve() if args.pool_dir else None,
     )
     start = date.fromisoformat(args.start_date)
     results: list[dict[str, Any]] = []
@@ -157,6 +214,7 @@ def simulate(args: argparse.Namespace) -> dict[str, Any]:
             t0 = time.perf_counter()
             rec = producer.run_slot(day, slot)
             rec["wall_seconds"] = round(time.perf_counter() - t0, 3)
+            rec["process_snapshot"] = process_snapshot()
             results.append(rec)
             print(
                 f"{rec['run_key']}: {rec.get('state')} {rec.get('editorial_status') or rec.get('failure_reason')} "
@@ -209,6 +267,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--days", type=int, default=4)
     p.add_argument("--start-date", default="2027-01-04")
     p.add_argument("--label", default="run")
+    p.add_argument("--cache-dir", default=None, help="Image cache dir (benchmarks: empty dir = cold cache)")
+    p.add_argument("--pool-dir", default=None, help="Pool dir with images/ (benchmarks: isolate the local pool)")
 
     args = parser.parse_args(argv)
     if args.command == "simulate":

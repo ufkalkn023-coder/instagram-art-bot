@@ -48,6 +48,8 @@ _STOPWORDS: frozenset[str] = frozenset(
     its it this that these those their his her our your vs versus across between through about
     when what why how who where which while than then also not no nor only just very more most
     one two three four five first last other others same different each every all any both
+    six seven eight nine ten eleven twelve twenty hundred thousand
+    minute minutes hour hours
     seen made makes making painted paint paints painting paintings art arts artwork artworks work
     works museum museums collection collections picture pictures image images artist artists
     painter painters used use uses using
@@ -678,6 +680,22 @@ def assess_artwork_relevance(
     elif anchor_hits:
         tier = SECONDARY
         strength = 0.6 * _best(anchor_hits)
+        # "Two Donkeys" whose curator note mentions "seaside visitors": the topic word
+        # appears only in prose while the title names another subject. For a depiction
+        # topic that is background context, not the subject (Phase 8 false accept).
+        if not related_hits and _depiction_topic(profile):
+            competing = _competing_title_terms(str(artwork.get("title") or ""), fields, profile)
+            if competing:
+                return RelevanceAssessment(
+                    tier=REJECTED,
+                    strength=0.0,
+                    anchor_hits=anchor_hits,
+                    related_hits=related_hits,
+                    generic_hits=generic_hits,
+                    structural_hits=tuple(structural),
+                    evidence=evidence,
+                    rejection_reason="prose_only_competing_subject:" + ",".join(competing[:3]),
+                )
     elif related_hits:
         # Specific related term named only in museum prose: explainable but loose.
         tier = SECONDARY
@@ -728,7 +746,7 @@ def assess_artwork_relevance(
     if motif_only and tier == SECONDARY:
         reason_en += (f" secondary_motif: tag only, while the title names another subject "
                       f"({', '.join(motif_only[:3])}).")
-        reason_tr += (f" secondary_motif: yalnizca etikette, eser adi baska bir konuyu adliyor "
+        reason_tr += (f" secondary_motif: yalnızca etikette, eser adı başka bir konuyu adlandırıyor "
                       f"({', '.join(motif_only[:3])}).")
     return RelevanceAssessment(
         tier=tier,
@@ -824,14 +842,14 @@ _FIELD_LABEL_EN = {
     "description": "curator description",
 }
 _FIELD_LABEL_TR = {
-    "title": "eser adi",
-    "main_subject": "ana konu kaydi",
-    "subjects": "muze konu etiketleri",
-    "artist": "sanatci kaydi",
-    "context": "uslup veya koken kaydi",
-    "medium": "teknik kaydi",
-    "classification": "siniflandirma",
-    "description": "kurator aciklamasi",
+    "title": "eser adı",
+    "main_subject": "ana konu kaydı",
+    "subjects": "müze konu etiketleri",
+    "artist": "sanatçı kaydı",
+    "context": "üslup veya köken kaydı",
+    "medium": "teknik kaydı",
+    "classification": "sınıflandırma",
+    "description": "küratör açıklaması",
 }
 
 
@@ -850,7 +868,7 @@ def _explain(
         )
 
     tier_en = "Primary subject" if tier == PRIMARY else "Secondary link"
-    tier_tr = "Birincil ozne" if tier == PRIMARY else "Ikincil baglanti"
+    tier_tr = "Birincil özne" if tier == PRIMARY else "İkincil bağlantı"
     if anchors and related:
         en = f"{tier_en}: {_fmt(anchors, _FIELD_LABEL_EN)}; related {_fmt(related, _FIELD_LABEL_EN)}"
         tr = f"{tier_tr}: {_fmt(anchors, _FIELD_LABEL_TR)}; ilgili {_fmt(related, _FIELD_LABEL_TR)}"
@@ -862,14 +880,14 @@ def _explain(
         tr = f"{tier_tr}: ilgili terim {_fmt(related, _FIELD_LABEL_TR)}"
     elif structural:
         en = f"{tier_en}: meets {', '.join(structural)}"
-        tr = f"{tier_tr}: {', '.join(structural)} kosulunu sagliyor"
+        tr = f"{tier_tr}: {', '.join(structural)} koşulunu sağlıyor"
     else:
         cues = ", ".join(sorted(generic_title))
         en = f"{tier_en}: several visual cues in the title ({cues})"
-        tr = f"{tier_tr}: eser adinda birden fazla gorsel ipucu ({cues})"
+        tr = f"{tier_tr}: eser adında birden fazla görsel ipucu ({cues})"
     if structural and (anchors or related):
         en += f"; meets {', '.join(structural)}"
-        tr += f"; {', '.join(structural)} kosulu saglaniyor"
+        tr += f"; {', '.join(structural)} koşulu sağlanıyor"
     first = next((e for e in evidence if e.get("field") == "title"), None)
     if first is not None:
         en += f" (\"{first['excerpt'][:90]}\")"

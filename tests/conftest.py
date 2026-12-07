@@ -48,3 +48,14 @@ def _isolated_cover_lab_home(monkeypatch, tmp_path_factory):
     monkeypatch.setenv(
         "ARTFOLIO_EDITORIAL_MEMORY", str(tmp_path_factory.mktemp("editorial_memory") / "editorial_memory.json")
     )
+
+
+@pytest.fixture(autouse=True)
+def _isolated_image_host_gate(monkeypatch):
+    """Per-host image politeness and circuit state is process-global; reset it per test."""
+    from src import image_cache_policy
+
+    monkeypatch.setattr(image_cache_policy, "PER_HOST_MIN_INTERVAL_S", 0.0)
+    image_cache_policy.HOST_GATE.reset()
+    yield
+    image_cache_policy.HOST_GATE.reset()

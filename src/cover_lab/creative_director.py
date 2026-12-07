@@ -192,6 +192,10 @@ def split_headline_for_layers(headline: str) -> tuple[list[str], str]:
         return ([words[0], words[2]], words[1].lower())
     if len(words) >= 4:
         for idx in range(1, len(words) - 1):
+            # "Women Reading: A Quiet Obsession": the word after a colon opens a subtitle;
+            # pulling it out as a lowercase connector broke the phrase (Phase 8 cover).
+            if words[idx - 1].endswith((":", ";")):
+                continue
             if words[idx].lower() in _ITALIC_CONNECTORS:
                 left = " ".join(words[:idx])
                 right = " ".join(words[idx + 1 :])
@@ -209,6 +213,8 @@ def split_headline_for_layers(headline: str) -> tuple[list[str], str]:
             cost += 1000
         if words[idx].lower() in {"and", "or", "but"}:
             cost -= 12  # a line opening on "and ..." keeps both noun phrases whole
+        if words[idx - 1].endswith((":", ";")):
+            cost -= 20  # break after a title colon, never inside the subtitle
         if cost < best_cost:
             best_idx, best_cost = idx, cost
     return ([" ".join(words[:best_idx]), " ".join(words[best_idx:])], "")

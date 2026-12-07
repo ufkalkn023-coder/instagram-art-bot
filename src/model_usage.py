@@ -1,0 +1,232 @@
+"""Bounded, traceable model calls for autonomous production.
+
+Every Gemini call in the copy path (cover headline, caption) asks the active
+``ModelCallGuard`` first and reports back afterwards. The guard enforces:
+
+* a per-package call limit (no unbounded retries of the same request),
+* a circuit breaker: after a quota/unavailable error the model is skipped for the
+  rest of the run instead of being called again for every package,
+* a monthly estimated-cost cap read from an append-only usage ledger.
+
+Each call (allowed, skipped or failed) is recorded with model, purpose, token counts
+from the response's ``usage_metadata`` and an estimated cost. Outside an active guard
+(``use_guard``) calls are not limited, which keeps manual Studio behaviour unchanged.
+
+Prices are estimates for cost reporting only; they never authorise a call.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+# USD per 1M tokens (input, output incl. thinking, confirmed). Standard paid tier, non-batch,
+# from https://ai.google.dev/gemini-api/docs/pricing (served from aistudio.google.com/docs/pricing),
+# read 2026-12-07. gemini-2.5-flash was shut down on 2026-12-01 and its requests route to
+# gemini-3.5-flash-lite (deprecations page, same date), so it is billed at that rate.
+# gemini-3.8-flash is introductory until 2026-12-31 ($0.75 / $3.75); the 2027 rate is used.
+MODEL_PRICES_PER_MTOK: dict[str, tuple[float, float, bool]] = {
+    "gemini-2.5-flash": (0.30, 2.50, True),  # routed to gemini-3.5-flash-lite
+    "gemini-3.5-flash-lite": (0.30, 2.50, True),
+    "gemini-2.5-flash-lite": (0.10, 0.40, True),
+    "gemini-3.8-flash": (1.50, 7.50, True),
+    "gemini-4-hydrogen": (1.50, 7.50, True),
+}
+UNKNOWN_MODEL_PRICE = (1.50, 7.50, False)  # conservative assumption, reported as unconfirmed
+
+CIRCUIT_REASONS = frozenset({"model_quota", "model_unavailable", "model_timeout"})
+
+
+def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int) -> tuple[float, bool]:
+    in_rate, out_rate, confirmed = MODEL_PRICES_PER_MTOK.get(model, UNKNOWN_MODEL_PRICE)
+    return round((input_tokens * in_rate + output_tokens * out_rate) / 1e6, 6), confirmed
+
+
+def usage_tokens(response: Any) -> tuple[int, int]:
+    """(input, output) tokens from a google-genai response; (0, 0) when absent."""
+    meta = getattr(response, "usage_metadata", None)
+    if meta is None:
+        return 0, 0
+    prompt = int(getattr(meta, "prompt_token_count", 0) or 0)
+    output = int(getattr(meta, "candidates_token_count", 0) or 0) + int(
+        getattr(meta, "thoughts_token_count", 0) or 0
+    )
+    return prompt, output
+
+
+@dataclass
+class ModelBudget:
+    max_calls_per_package: int = 2
+    monthly_cost_cap_usd: float = 5.0
+    ledger_path: Path | None = None
+
+
+@dataclass
+class ModelCallGuard:
+    budget: ModelBudget
+    calls: list[dict[str, Any]] = field(default_factory=list)
+    circuit_open_reason: str | None = None
+    _package_calls: int = 0
+
+    # ---------------------------------------------------------------- lifecycle
+    def start_package(self) -> None:
+        self._package_calls = 0
+
+    def month_spend_usd(self) -> float:
+        path = self.budget.ledger_path
+        month = datetime.now(timezone.utc).strftime("%Y-%m")
+        total = 0.0
+        if path is not None and path.is_file():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if str(row.get("at", "")).startswith(month):
+                    total += float(row.get("estimated_cost_usd") or 0.0)
+        return round(total + sum(c.get("estimated_cost_usd", 0.0) for c in self.calls if not c.get("persisted")), 6)
+
+    # ---------------------------------------------------------------- decisions
+    def check(self, purpose: str, model: str) -> str | None:
+        """None when the call may proceed, otherwise the stable skip reason."""
+        if self.circuit_open_reason:
+            reason = f"model_circuit_open:{self.circuit_open_reason}"
+        elif self._package_calls >= self.budget.max_calls_per_package:
+            reason = "model_call_limit"
+        elif self.month_spend_usd() >= self.budget.monthly_cost_cap_usd:
+            reason = "model_cost_cap"
+        else:
+            self._package_calls += 1
+            return None
+        self._log({"purpose": purpose, "model": model, "outcome": "skipped", "reason": reason})
+        return reason
+
+    def record(
+        self,
+        *,
+        purpose: str,
+        model: str,
+        outcome: str,
+        response: Any = None,
+        latency_s: float | None = None,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        input_tokens, output_tokens = usage_tokens(response)
+        cost, confirmed = estimate_cost_usd(model, input_tokens, output_tokens)
+        row = {
+            "purpose": purpose,
+            "model": model,
+            "outcome": outcome,
+            "reason": reason,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "estimated_cost_usd": cost,
+            "price_confirmed": confirmed,
+            "latency_s": round(latency_s, 3) if latency_s is not None else None,
+        }
+        if reason in CIRCUIT_REASONS:
+            self.circuit_open_reason = reason
+        self._log(row)
+        return row
+
+    def _log(self, row: dict[str, Any]) -> None:
+        row = {"at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), **row}
+        path = self.budget.ledger_path
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            row["persisted"] = True
+        self.calls.append(row)
+
+    def package_summary(self, since: int = 0) -> dict[str, Any]:
+        rows = [{k: v for k, v in r.items() if k != "persisted"} for r in self.calls[since:]]
+        called = [r for r in rows if r["outcome"] != "skipped"]
+        return {
+            "calls": len(called),
+            "skipped": len(rows) - len(called),
+            "input_tokens": sum(r.get("input_tokens", 0) for r in called),
+            "output_tokens": sum(r.get("output_tokens", 0) for r in called),
+            "estimated_cost_usd": round(sum(r.get("estimated_cost_usd", 0.0) for r in called), 6),
+            "circuit_open_reason": self.circuit_open_reason,
+            "events": rows,
+        }
+
+
+_ACTIVE: ContextVar[ModelCallGuard | None] = ContextVar("artfolio_model_guard", default=None)
+
+
+def active_guard() -> ModelCallGuard | None:
+    return _ACTIVE.get()
+
+
+@contextmanager
+def use_guard(guard: ModelCallGuard) -> Iterator[ModelCallGuard]:
+    token = _ACTIVE.set(guard)
+    try:
+        yield guard
+    finally:
+        _ACTIVE.reset(token)
+
+
+@contextmanager
+def guarded_call(purpose: str, model: str) -> Iterator[dict[str, Any]]:
+    """Wrap one model request. Yields a dict: set ``skip`` reason or record the response.
+
+    Usage::
+
+        with guarded_call("caption", model) as call:
+            if call["skip"]:
+                return fallback(call["skip"])
+            call["response"] = client.models.generate_content(...)
+            call["outcome"] = "ok"            # or "rejected" + call["reason"]
+
+    Exceptions propagate after being recorded with their classified reason.
+    """
+    guard = _ACTIVE.get()
+    call: dict[str, Any] = {"skip": None, "response": None, "outcome": "ok", "reason": None}
+    if guard is not None:
+        call["skip"] = guard.check(purpose, model)
+        if call["skip"]:
+            yield call
+            return
+    started = time.perf_counter()
+    try:
+        yield call
+    except Exception as error:
+        if guard is not None:
+            guard.record(
+                purpose=purpose,
+                model=model,
+                outcome="error",
+                latency_s=time.perf_counter() - started,
+                reason=classify_model_error(error),
+            )
+        raise
+    if guard is not None:
+        guard.record(
+            purpose=purpose,
+            model=model,
+            outcome=call["outcome"],
+            response=call["response"],
+            latency_s=time.perf_counter() - started,
+            reason=call["reason"],
+        )
+
+
+def classify_model_error(error: BaseException) -> str:
+    """Map a model client failure to a stable reason without exposing its message."""
+    text = f"{type(error).__name__} {error}".lower()
+    if any(token in text for token in ("429", "resource_exhausted", "quota", "rate limit", "ratelimit")):
+        return "model_quota"
+    if any(token in text for token in ("timeout", "timed out", "deadline")):
+        return "model_timeout"
+    if isinstance(error, (ValueError, json.JSONDecodeError)) or "validation" in text:
+        return "model_output_invalid"
+    return "model_unavailable"

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import contextvars
+from concurrent.futures import ThreadPoolExecutor
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -13,7 +15,8 @@ from typing import Any
 from PIL import Image
 
 from src.artwork_enrichment import load_enrichment, merge_into_record as merge_enrichment
-from src.production_metrics import stage
+from src.image_cache_policy import cache_size_bytes, cache_soft_limit_bytes, quarantine, write_sidecar
+from src.production_metrics import count, stage
 from src.editorial_memory import normalize_text
 from src.models import NormalizedArtwork
 from src.museum_pool import (
@@ -1009,7 +1012,7 @@ def _ensure_cached_image_with_reason_impl(
             return True, None
         invalid_local_reason = reason or "invalid_image"
         if unlink_if_invalid and allow_download:
-            local_candidate.unlink(missing_ok=True)
+            quarantine(local_candidate, invalid_local_reason)
 
     image_url = str(item.get("image_url") or "").strip()
     if not allow_download:
@@ -1036,10 +1039,11 @@ def _ensure_cached_image_with_reason_impl(
     if dest.is_file():
         valid, vw, vh, invalid_reason = _validate_local_image_file(dest)
         if not valid:
-            dest.unlink(missing_ok=True)
+            quarantine(dest, invalid_reason or "invalid_image")
             return False, invalid_reason or "invalid_image"
         w = w or vw
         h = h or vh
+        write_sidecar(dest, item, width=w, height=h)
     item["local_path"] = str(dest)
     item["image_path"] = str(dest)
     item["image_width"] = w
@@ -1048,11 +1052,72 @@ def _ensure_cached_image_with_reason_impl(
     return True, None
 
 
+PREFETCH_WORKERS = 4
+
+
+def _prefetch_images(
+    items: Sequence[dict[str, Any]],
+    *,
+    cache_dir: Path | None,
+    cache_dirs: Sequence[Path],
+) -> None:
+    """Download the planned primary images concurrently before the ordered pass.
+
+    Only works that will be used anyway are fetched (no speculative fallbacks). The
+    per-host gate in museum_pool keeps it to two requests per museum at a time, so the
+    gain comes from overlapping different museums and slow responses. The ordered loop
+    afterwards finds the files in the cache; failures are retried there only through the
+    failure memory (no second request for a URL that just failed).
+    """
+    if cache_dir is None or len(items) < 2:
+        return
+    if cache_size_bytes(cache_dir) > cache_soft_limit_bytes():
+        count("image_prefetch_skipped_cache_over_soft_limit")
+        return
+    pending = []
+    for item in items:
+        cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", _artwork_id(item))
+        existing = item.get("local_path") or item.get("image_path")
+        if existing and Path(str(existing)).is_file():
+            continue
+        if _find_cached_image_path(cid, (Path(cache_dir), *map(Path, cache_dirs))) is not None:
+            continue
+        if str(item.get("image_url") or "").startswith(("https://", "http://")):
+            pending.append(item)
+    if len(pending) < 2:
+        return
+    count("image_prefetch_batches")
+    count("image_prefetch_items", len(pending))
+
+    def _job(item: dict[str, Any]) -> None:
+        try:
+            _ensure_cached_image_with_reason_impl(
+                dict(item), cache_dir=cache_dir, allow_download=True, cache_dirs=cache_dirs
+            )
+        except Exception:  # noqa: BLE001 - the ordered pass reports the real failure
+            pass
+
+    with ThreadPoolExecutor(max_workers=min(PREFETCH_WORKERS, len(pending))) as pool:
+        futures = [pool.submit(contextvars.copy_context().run, _job, item) for item in pending]
+        for fut in futures:
+            fut.result()
+
+
 
 def _ensure_cached_image_with_reason(*args: Any, **kwargs: Any):
     """Timed wrapper (stage "image_prep") around the cached-image check and download."""
     with stage("image_prep"):
-        return _ensure_cached_image_with_reason_impl(*args, **kwargs)
+        ok, reason = _ensure_cached_image_with_reason_impl(*args, **kwargs)
+    item = args[0] if args else kwargs.get("item")
+    if isinstance(item, dict) and kwargs.get("allow_download"):
+        hit = item.get("image_cache_hit")
+        if not ok:
+            count("image_prep_failures")
+        elif hit is True:
+            count("image_cache_hits")
+        elif hit is False:
+            count("image_cache_misses")
+    return ok, reason
 
 def _ensure_cached_image(
     item: dict[str, Any],
@@ -1088,19 +1153,19 @@ def build_inclusion_reasons(
 
     if criteria.get("artist"):
         en_parts.append(f"Verified work by {artist}")
-        tr_parts.append(f"{artist} imzali dogrulanmis eser")
+        tr_parts.append(f"{artist} imzalı doğrulanmış eser")
     if criteria.get("exact_year"):
         yr = criteria["exact_year"]
         en_parts.append(f"Dated precisely to {yr}")
-        tr_parts.append(f"Kesin olarak {yr} yilina tarihleniyor")
+        tr_parts.append(f"Kesin olarak {yr} yılına tarihleniyor")
     elif criteria.get("year_range"):
         start_y, end_y = criteria["year_range"]
         if date_display:
             en_parts.append(f"Dated {date_display}, within the {start_y}-{end_y} span")
-            tr_parts.append(f"{date_display} tarihli, {start_y}-{end_y} araliginda yer aliyor")
+            tr_parts.append(f"{date_display} tarihli, {start_y}-{end_y} aralığında yer alıyor")
         else:
             en_parts.append(f"Falls within the {start_y}-{end_y} period")
-            tr_parts.append(f"{start_y}-{end_y} donem araligina giriyor")
+            tr_parts.append(f"{start_y}-{end_y} dönem aralığına giriyor")
     elif date_display:
         en_parts.append(f"Dated {date_display}")
         tr_parts.append(f"{date_display} tarihli")
@@ -1111,14 +1176,14 @@ def build_inclusion_reasons(
     elif matched_keywords:
         kw_str = ", ".join(matched_keywords[:3])
         en_parts.append(f"Metadata documents the motif: {kw_str}")
-        tr_parts.append(f"Eser kaydinda gecen motifler: {kw_str}")
+        tr_parts.append(f"Eser kaydında geçen motifler: {kw_str}")
 
     if medium:
         en_parts.append(f"Medium: {medium}")
         tr_parts.append(f"Teknik: {medium}")
 
     en_parts.append(f"Public-domain record from {museum}")
-    tr_parts.append(f"{museum} koleksiyonundan kamu mali kayit")
+    tr_parts.append(f"{museum} koleksiyonundan kamu malı kayıt")
 
     reason_en = ". ".join(en_parts).replace("\u2014", " - ") + "."
     reason_tr = ". ".join(tr_parts) + "."
@@ -2067,6 +2132,10 @@ def select_artworks_for_topic(
     used_ids: set[str] = set()
     used_urls: set[str] = set()
     fallbacks_exhausted = False
+
+    if should_download:
+        with stage("image_prep"):
+            _prefetch_images(planned_primary, cache_dir=cache_dir, cache_dirs=cache_dirs)
 
     for slot_idx, primary_item in enumerate(planned_primary):
         ok, reason = _ensure_cached_image_with_reason(

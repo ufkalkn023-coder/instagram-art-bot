@@ -33,6 +33,7 @@ from typing import Any
 
 from src.curatorial_relevance import _fts_term_query, build_topic_profile, count_primary_archive_hits
 from src.editorial_memory import EditorialMemory
+from src.model_usage import ModelBudget, ModelCallGuard, use_guard
 from src.production_metrics import collect_stages
 
 DEFAULT_SLOTS_PER_DAY = 4
@@ -378,6 +379,8 @@ class ProductionConfig:
     max_topic_attempts: int = DEFAULT_MAX_TOPIC_ATTEMPTS
     use_model: bool = False
     min_free_disk_gb: float = 2.0
+    max_model_calls_per_package: int = 2
+    monthly_model_cost_cap_usd: float = 5.0
 
     def __post_init__(self) -> None:
         if not 1 <= self.slots_per_day <= MAX_SLOTS_PER_DAY:
@@ -462,6 +465,15 @@ class AutonomousProducer:
         self._service_factory = service_factory
         self._now = now_fn
         self._service: Any | None = None
+        # One guard per producer process: a quota/unavailable error opens the circuit for
+        # every later slot of the run instead of re-sending the same request each time.
+        self.model_guard = ModelCallGuard(
+            ModelBudget(
+                max_calls_per_package=config.max_model_calls_per_package,
+                monthly_cost_cap_usd=config.monthly_model_cost_cap_usd,
+                ledger_path=config.production_dir / "model_usage.jsonl",
+            )
+        )
 
     @property
     def service(self) -> Any:
@@ -517,7 +529,23 @@ class AutonomousProducer:
                 }
             record.update({"state": "running", "pid": os.getpid(), "package_id": None})
             self._save(record)
-            return self._produce(record)
+            try:
+                return self._produce(record)
+            finally:
+                self.release_render_resources()
+
+    def release_render_resources(self) -> None:
+        """Close the headless browser after a slot (Phase 9).
+
+        Slots run hours apart; a kept-alive Chromium held ~0.8 GB between them on a 16 GB
+        fanless laptop. The next render relaunches it lazily (about one second).
+        """
+        release = getattr(self._service, "release_render_resources", None)
+        if callable(release):
+            try:
+                release()
+            except Exception:  # noqa: BLE001 - cleanup must never fail a finished slot
+                pass
 
     def _produce(self, record: dict[str, Any]) -> dict[str, Any]:
         cfg = self.config
@@ -561,7 +589,10 @@ class AutonomousProducer:
             attempt: dict[str, Any] = {"topic_id": tid, "category": choice.topic.get("category"),
                                        "started_at": _iso(self._now())}
             a0 = time.perf_counter()
-            with collect_stages() as stages:
+            guard = self.model_guard
+            guard.start_package()
+            model_events_before = len(guard.calls)
+            with collect_stages() as stages, use_guard(guard):
                 try:
                     package = self.service.generate_drafts(count=1, use_gemini=cfg.use_model, topic_id=tid)[0]
                 except Exception as error:  # noqa: BLE001 - every failure is recorded, then bounded fallback
@@ -572,6 +603,9 @@ class AutonomousProducer:
                     if isinstance(payload, Mapping):
                         attempt["detail"] = {k: payload[k] for k in ("error", "message", "topic_id") if k in payload}
             attempt["stages"] = stages.summary()
+            attempt["model_usage"] = guard.package_summary(since=model_events_before)
+            if stages.counters:
+                attempt["counters"] = {k: round(v, 3) for k, v in sorted(stages.counters.items())}
             attempt["seconds"] = round(time.perf_counter() - a0, 3)
             attempt["finished_at"] = _iso(self._now())
             if package is not None:
@@ -615,6 +649,8 @@ class AutonomousProducer:
                 **{name: v["seconds"] for name, v in (last_attempt.get("stages") or {}).items()},
             },
             "production_seconds": record.get("production_seconds"),
+            "counters": last_attempt.get("counters") or {},
+            "model_usage": {k: v for k, v in (last_attempt.get("model_usage") or {}).items() if k != "events"},
             "resumed": resumed,
             **readiness,
         }

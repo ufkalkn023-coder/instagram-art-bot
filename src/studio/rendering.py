@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from src.image_cache_policy import load_working_rgb
 from PIL import Image
 
 from src.carousel_design import (
@@ -131,8 +132,7 @@ def _render_slides_into(
         image_path = artwork.get("image_path") or artwork.get("path")
         if not image_path:
             raise StudioError(400, f"Artwork {art_idx} is missing image_path.")
-        with Image.open(image_path) as opened:
-            rgb_image = opened.convert("RGB")
+        rgb_image = load_working_rgb(image_path)
         effective_style: SlideStyle = (
             per_slide_styles[art_idx]
             if per_slide_styles and art_idx in per_slide_styles

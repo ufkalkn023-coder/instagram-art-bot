@@ -9,6 +9,7 @@ the measured total instead of double counting.
 
 from __future__ import annotations
 
+import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -20,6 +21,12 @@ class StageCollector:
         self.exclusive_s: dict[str, float] = {}
         self.calls: dict[str, int] = {}
         self._stack: list[list[float]] = []  # [start, child_time]
+        self.counters: dict[str, float] = {}
+        self._counter_lock = threading.Lock()
+
+    def add(self, name: str, value: float = 1) -> None:
+        with self._counter_lock:  # prefetch threads count concurrently
+            self.counters[name] = self.counters.get(name, 0) + value
 
     def _enter(self) -> None:
         self._stack.append([time.perf_counter(), 0.0])
@@ -37,6 +44,13 @@ class StageCollector:
             name: {"seconds": round(sec, 3), "calls": self.calls.get(name, 0)}
             for name, sec in sorted(self.exclusive_s.items())
         }
+
+
+def count(name: str, value: float = 1) -> None:
+    """Add ``value`` to counter ``name`` of the active collector (no-op outside one)."""
+    collector = _ACTIVE.get()
+    if collector is not None:
+        collector.add(name, value)
 
 
 _ACTIVE: ContextVar[StageCollector | None] = ContextVar("artfolio_stage_collector", default=None)

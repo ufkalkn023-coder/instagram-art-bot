@@ -138,6 +138,12 @@ class CarouselStudioService:
         self._review_feedback = review_feedback
         self._lock = threading.RLock()
 
+    def release_render_resources(self) -> None:
+        """Close long-lived render resources (Cover Lab browser); reopened lazily on demand."""
+        close = getattr(self._cover_designer, "close", None)
+        if callable(close):
+            close()
+
     # ------------------------------------------------------------------ Cover Lab
     def _apply_cover_design(
         self,

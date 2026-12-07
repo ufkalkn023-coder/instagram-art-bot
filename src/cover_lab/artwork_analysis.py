@@ -235,8 +235,9 @@ def _compute_subject_mask_internal(rgb_image: Image.Image) -> tuple[np.ndarray, 
 
 def analyze_artwork(image_path: Path | str) -> tuple[Image.Image, ArtworkVisualProfile]:
     """Load, safely border-trim, and deeply analyze a museum artwork image."""
-    with Image.open(image_path) as raw:
-        rgb = ImageOps.exif_transpose(raw).convert("RGB")
+    from src.image_cache_policy import load_working_rgb
+
+    rgb = load_working_rgb(image_path)
 
     trimmed, trim_meta = trim_museum_scan_borders(rgb)
     w, h = trimmed.size

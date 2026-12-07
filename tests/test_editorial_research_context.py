@@ -70,14 +70,17 @@ def test_missing_db_is_reported_not_hidden(tmp_path: Path) -> None:
     assert ctx["narrative_potential"]["sufficient"] is False
 
 
-def test_deterministic_caption_uses_sourced_motif(tmp_path: Path) -> None:
+def test_deterministic_caption_keeps_catalogue_tag_counts_internal(tmp_path: Path) -> None:
+    """Phase 9: the sourced motif stays research evidence; tag counts never reach the caption."""
     arts = [dict(a) for a in ARTS]
     ctx = build_research_context({"title_en": "Lilies"}, arts, library_db=_db(tmp_path))
     attach_research_notes(arts, ctx)
+    assert ctx["shared_motifs"]["terms"] == ["lilies"]
     result = build_curatorial_caption_bundle({"title_en": "Lilies", "category": "motif"}, arts)
-    assert "catalogue records tag 2 of these works with lilies" in result.bundle.narrative_paragraph
+    assert "catalogue record" not in result.caption_en.lower()
+    assert "of these works with" not in result.caption_en
+    assert "katalog kay" not in result.caption_tr.lower()
     assert "—" not in result.caption_en
-    assert "lilies" in result.caption_tr
 
 
 def test_no_research_means_no_research_sentence() -> None:
@@ -133,8 +136,13 @@ def test_on_topic_motif_is_preferred() -> None:
         {"title": "A", "artist": "X", "research_notes": {"catalogue_terms": ["Annunciation", "Gabriel", "lily"]}},
         {"title": "B", "artist": "Y", "research_notes": {"catalogue_terms": ["Annunciation", "lily"]}},
     ]
+    # The ranked motif stays internal evidence (Phase 9); the viewer caption omits it.
+    from src.carousel_copy import _research_detail_sentences
+
+    en, _ = _research_detail_sentences(arts, "The Annunciation")
+    assert "tag 2 of these works with Annunciation and lily" in en
     result = build_curatorial_caption_bundle({"title_en": "The Annunciation", "category": "motif"}, arts)
-    assert "tag 2 of these works with Annunciation and lily" in result.bundle.narrative_paragraph
+    assert "of these works with" not in result.bundle.narrative_paragraph
 
 
 def test_department_is_not_reported_as_movement() -> None:

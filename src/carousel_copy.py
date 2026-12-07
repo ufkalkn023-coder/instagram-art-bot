@@ -19,8 +19,13 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.carousel_caption import MAX_CAPTION_CHARS, format_carousel_caption_raw
 from src.carousel_editorial import derive_carousel_editorial_facts, grounded_gemini_intro
+from src.model_usage import classify_model_error as _classify_model_error
+from src.model_usage import guarded_call
 
 logger = logging.getLogger(__name__)
+# Model used for the curatorial caption call. Unchanged from Phase 8; switching it needs
+# owner approval (see docs/autonomous-production.md, "Model layer").
+CAPTION_GEMINI_MODEL = "gemini-2.5-flash"
 
 MIN_COVER_HEADLINE_WORDS = 3
 MAX_COVER_HEADLINE_WORDS = 6
@@ -947,6 +952,9 @@ def validate_carousel_publication(
 # ---------------------------------------------------------------------------
 
 _MECHANICAL_CATALOGUE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bcatalogue\s+records?\s+tags?\b", re.IGNORECASE),
+    re.compile(r"\btag(?:s|ged)?\s+\d+\s+of\s+these\s+works\b", re.IGNORECASE),
+    re.compile(r"\bcatalogue\s+record\s+for\b.+?\blists\b.+?\bamong\s+its\s+subjects\b", re.IGNORECASE),
     re.compile(r"\bmuseum\s+works?\s+brought\s+together\s+across\b", re.IGNORECASE),
     re.compile(
         r"\bdrawn\s+from\b.+?\bthese\s+\d+\s+works?\s+compare\s+how\s+artists\s+handle\s+light,\s*framing,\s*and\s+surface\b",
@@ -992,20 +1000,20 @@ _CATEGORY_HASHTAG_MAP: dict[str, str] = {
 }
 
 _CATEGORY_TR_LABELS: dict[str, str] = {
-    "artist_focus": "Sanatci Odagi",
-    "artist_biography": "Sanatci Donemi",
-    "specific_year": "Tek Bir Yil",
-    "date_range_period": "Donem ve Cag",
-    "historical_event": "Tarihsel Donum Noktasi",
-    "emotion_human": "Insan Duygusu",
-    "atmosphere_aesthetic": "Atmosfer ve Isik",
+    "artist_focus": "Sanatçı Odağı",
+    "artist_biography": "Sanatçı Dönemi",
+    "specific_year": "Tek Bir Yıl",
+    "date_range_period": "Dönem ve Çağ",
+    "historical_event": "Tarihsel Dönüm Noktası",
+    "emotion_human": "İnsan Duygusu",
+    "atmosphere_aesthetic": "Atmosfer ve Işık",
     "shared_motif": "Ortak Motif",
-    "comparative_art": "Karsilastirmali Okuma",
-    "art_movement": "Sanat Akimi",
-    "geography_city": "Sehir ve Cografya",
+    "comparative_art": "Karşılaştırmalı Okuma",
+    "art_movement": "Sanat Akımı",
+    "geography_city": "Şehir ve Coğrafya",
     "artistic_technique": "Teknik ve Zanaat",
-    "visual_discovery": "Gorsel Kesif",
-    "cross_cultural_dialogue": "Kulturler Arasi Diyalog",
+    "visual_discovery": "Görsel Keşif",
+    "cross_cultural_dialogue": "Kültürler Arası Diyalog",
 }
 
 
@@ -1157,26 +1165,26 @@ def _choose_closing_question(
     if category == "comparative_art" or format_type == "D":
         return (
             "Which pairing shifts how you read the subject?",
-            "Hangi karsilastirma konuya bakisinizi en cok degistirdi?",
+            "Hangi karşılaştırma konuya bakışınızı en çok değiştirdi?",
         )
     if category == "visual_discovery" or format_type == "G":
         return (
             "Which detail caught your eye first?",
-            "Ilk olarak hangi ayrinti dikkatinizi cekti?",
+            "İlk olarak hangi ayrıntı dikkatinizi çekti?",
         )
     if category == "emotion_human" or format_type == "E":
         return (
             "Which gesture stays with you after the final slide?",
-            "Son slayttan sonra aklinizda en cok hangi jest kaldi?",
+            "Son slayttan sonra aklınızda en çok hangi jest kaldı?",
         )
     if category == "atmosphere_aesthetic":
         return (
             "Which light or weather mood feels closest to you?",
-            "Hangi isik veya hava atmosferi size daha yakin geldi?",
+            "Hangi ışık veya hava atmosferi size daha yakın geldi?",
         )
     return (
         "Which work in this sequence holds your gaze longest?",
-        "Bu seckide bakisinizi en uzun sure tutan eser hangisi oldu?",
+        "Bu seçkide bakışınızı en uzun süre tutan eser hangisi oldu?",
     )
 
 
@@ -1248,14 +1256,14 @@ def _research_detail_sentences(
         n = max(counts[s.casefold()] for s in shared)
         return (
             f"Museum catalogue records tag {n} of these works with {motif}.",
-            f"Muze katalog kayitlari {n} eseri {motif} terimiyle etiketliyor.",
+            f"Müze katalog kayıtları {n} eseri {motif} terimiyle etiketliyor.",
         )
     for title, terms in per_work:
         listed = _format_name_list_en(terms[:3], limit=3)
         if title and listed and "." not in title and len(terms) >= 2:
             return (
                 f"The catalogue record for {title} lists {listed} among its subjects.",
-                f"{title} icin katalog kaydi konular arasinda {listed} sayiyor.",
+                f"{title} için katalog kaydı konular arasında {listed} sayıyor.",
             )
     return "", ""
 
@@ -1529,8 +1537,10 @@ def _build_deterministic_curatorial_copy(
     if find_em_dash_or_slop_violations(opening_hook) or is_mechanical_catalogue_caption(opening_hook):
         opening_hook = _trim_hook(f"Close curatorial study across {count} verified museum {work_word}.")
 
-    research_en, research_tr = _research_detail_sentences(norm_artworks, title_en)
-    narrative_paragraph = _clean_no_em_dash(f"{lead_sentence} {detail_sentence} {research_en}".strip())
+    # Phase 9: catalogue-tag counts ("Museum catalogue records tag 3 of these works with
+    # boats") read as mechanical, so they stay internal evidence and never reach the caption.
+    research_en, research_tr = "", ""
+    narrative_paragraph = _clean_no_em_dash(f"{lead_sentence} {detail_sentence}".strip())
     # Ensure no ungrounded years leak into narrative or hook
     for candidate_field_name in ("opening_hook", "narrative_paragraph"):
         val = opening_hook if candidate_field_name == "opening_hook" else narrative_paragraph
@@ -1562,7 +1572,7 @@ def _build_deterministic_curatorial_copy(
     caption_en = format_carousel_caption(bundle, norm_artworks)
 
     # Build natural Turkish review translation alongside full ordered credits
-    cat_tr = _CATEGORY_TR_LABELS.get(category, "Kuratoryel Secki")
+    cat_tr = _CATEGORY_TR_LABELS.get(category, "Küratöryel Seçki")
     artist_list_tr = _format_name_list_tr(artists, limit=3)
     museum_list_tr = _format_name_list_tr(museums, limit=3)
     credits_block = format_ordered_museum_credits(norm_artworks)
@@ -1572,20 +1582,20 @@ def _build_deterministic_curatorial_copy(
         tr_sections.append(desc_tr)
     elif category == "specific_year" and exact_year_str:
         tr_sections.append(
-            f"Kesin olarak {exact_year_str} yilina tarihlenen {count} dogrulanmis muze eseri bir arada okunuyor."
+            f"Kesin olarak {exact_year_str} yılına tarihlenen {count} doğrulanmış müze eseri bir arada okunuyor."
         )
     elif category in {"artist_focus", "artist_biography"} and req_artist:
         tr_sections.append(
-            f"{req_artist} uzerine dogrulanmis {count} kamu mali eserden olusan odakli kuratoryel inceleme."
+            f"{req_artist} üzerine doğrulanmış {count} kamu malı eserden oluşan odaklı küratöryel inceleme."
         )
     else:
         tr_sections.append(
-            f"Bu seckide {count} dogrulanmis muze eseri ortak bir kuratoryel baglam etrafinda bir araya geliyor."
+            f"Bu seçkide {count} doğrulanmış müze eseri ortak bir küratöryel bağlam etrafında bir araya geliyor."
         )
 
     tr_context_parts: list[str] = []
     if artist_list_tr:
-        tr_context_parts.append(f"Seckide {artist_list_tr} gibi isimlerin eserleri yer aliyor.")
+        tr_context_parts.append(f"Seçkide {artist_list_tr} gibi isimlerin eserleri yer alıyor.")
     if museum_list_tr:
         tr_context_parts.append(f"Kaynak koleksiyonlar: {museum_list_tr}.")
     tr_reasons = [
@@ -1594,14 +1604,14 @@ def _build_deterministic_curatorial_copy(
         if str(a.get("inclusion_reason_tr") or "").strip()
     ]
     if tr_reasons:
-        tr_context_parts.append(f"Kuratoryel baglam notu: {tr_reasons[0]}")
+        tr_context_parts.append(f"Küratöryel bağlam notu: {tr_reasons[0]}")
     if research_tr:
         tr_context_parts.append(research_tr)
     if tr_context_parts:
         tr_sections.append(" ".join(tr_context_parts))
 
     if credits_block:
-        tr_sections.append(f"Eser Kunyeleri:\n{credits_block}")
+        tr_sections.append(f"Eser Künyeleri:\n{credits_block}")
     if closing_tr:
         tr_sections.append(closing_tr)
     if hashtags:
@@ -1632,11 +1642,13 @@ def _generate_curatorial_caption_with_gemini(
 
     norm_artworks = [_normalize_artwork_for_copy(a) for a in artworks]
     if client is None:
-        from google import genai  # Lazy import: never loaded when allow_gemini=False
-        from src.gemini_ai import _create_client
-
         api_key = os.environ.get("GOOGLE_GEMINI_API_KEY")
-        client_context = _create_client(api_key) if api_key else genai.Client()
+        if not api_key:
+            # No key: never build an unbounded default client (no timeout, SDK retries).
+            raise ModelSkipped("model_unavailable")
+        from src.gemini_ai import _create_client  # Lazy import: never loaded when allow_gemini=False
+
+        client_context = _create_client(api_key)
     else:
         client_context = nullcontext(client)
 
@@ -1655,7 +1667,9 @@ def _generate_curatorial_caption_with_gemini(
                 "year": a.get("year", ""),
                 "medium": a.get("medium", ""),
                 "museum": a.get("museum", ""),
-                "inclusion_reason_en": a.get("inclusion_reason_en") or a.get("inclusion_reason") or "",
+                # Phase 9: no inclusion_reason_en (repeats year/medium/museum plus internal
+                # selector labels). Curator prose is not added either: only research_notes
+                # carry quotable, sourced text (QUOTABLE_PROSE_SOURCES policy).
                 **({"research_notes": a["research_notes"]} if a.get("research_notes") else {}),
             }
             for a in norm_artworks
@@ -1685,16 +1699,47 @@ def _generate_curatorial_caption_with_gemini(
         "narrative_paragraph (1 concise paragraph), closing_question (string or null, only if natural), "
         "hashtags (3-5 clean #Tags), seo_keywords (list of English terms), caption_tr (natural Turkish review translation). "
         "Rules: natural English for caption fields, zero em-dashes, no AI cliches, no mechanical catalogue openers, "
-        "strictly grounded in provided artwork records.\n"
+        "strictly grounded in provided artwork records. Tell the story specific to these works; never report how many "
+        "works carry a catalogue tag and never quote raw catalogue labels or classification codes. "
+        "caption_tr is an internal control translation and must use correct Turkish characters "
+        "(c/ç, g/ğ, i/ı/İ, o/ö, s/ş, u/ü).\n"
         f"{research_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
     )
-    with client_context as active_client:
-        response = active_client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
-    raw_text = getattr(response, "text", "") or ""
-    match = re.search(r"\{.*\}", raw_text, re.S)
-    if not match:
-        return None
-    parsed = json.loads(match.group(0))
+    with guarded_call("caption", CAPTION_GEMINI_MODEL) as call:
+        if call["skip"]:
+            raise ModelSkipped(call["skip"])
+        with client_context as active_client:
+            response = active_client.models.generate_content(model=CAPTION_GEMINI_MODEL, contents=prompt)
+        call["response"] = response
+        raw_text = getattr(response, "text", "") or ""
+        match = re.search(r"\{.*\}", raw_text, re.S)
+        if not match:
+            call.update(outcome="rejected", reason="model_output_invalid")
+            return None
+        try:
+            parsed = json.loads(match.group(0))
+        except ValueError:
+            call.update(outcome="rejected", reason="model_output_invalid")
+            return None
+        if not isinstance(parsed, dict):
+            call.update(outcome="rejected", reason="model_output_invalid")
+            return None
+        result = _caption_result_from_model(parsed, topic, norm_artworks, title_en=title_en, title_tr=title_tr)
+        if result is None:
+            call.update(outcome="rejected", reason="model_output_rejected")
+        return result
+
+
+def _caption_result_from_model(
+    parsed: Mapping[str, Any],
+    topic: Mapping[str, Any],
+    norm_artworks: Sequence[Mapping[str, Any]],
+    *,
+    title_en: str,
+    title_tr: str,
+) -> CuratorialCaptionResult | None:
+    from src.carousel_caption import format_carousel_caption
+
     bundle = CarouselCopyBundle(
         cover_headline=_clean_no_em_dash(parsed.get("cover_headline") or ""),
         opening_hook=_clean_no_em_dash(parsed.get("opening_hook") or ""),
@@ -1752,6 +1797,8 @@ def build_curatorial_caption_bundle(
             if candidate is not None:
                 return candidate
             reason = "model_output_rejected"
+        except ModelSkipped as skipped:
+            reason = skipped.reason
         except Exception as error:
             reason = classify_model_error(error)
             logger.warning("curatorial_caption_gemini_fallback error=%s reason=%s", type(error).__name__, reason)
@@ -1762,10 +1809,15 @@ def build_curatorial_caption_bundle(
 
 def classify_model_error(error: BaseException) -> str:
     """Map a model client failure to a stable fallback reason without exposing its message."""
-    text = f"{type(error).__name__} {error}".lower()
-    if any(token in text for token in ("429", "resource_exhausted", "quota", "rate limit", "ratelimit")):
-        return "model_quota"
-    return "model_unavailable"
+    return _classify_model_error(error)
+
+
+class ModelSkipped(Exception):
+    """The model was not called (no key, call limit, cost cap or open circuit)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 _CAPTION_SKILL_FILES = (

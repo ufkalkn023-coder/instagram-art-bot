@@ -486,7 +486,7 @@ def test_automatic_mode_recovers_from_controlled_403_with_consistent_caption_sou
     blocked_ids = {r["canonical_id"] for r in aic_rows}
     jpeg_by_id = {r["canonical_id"]: _synthetic_jpeg_bytes(idx + 1) for idx, r in enumerate(rows)}
 
-    def fake_requests_get(url: str, headers=None, timeout=20):
+    def fake_requests_get(url: str, headers=None, timeout=20, **_kwargs):
         for cid in blocked_ids:
             if cid in url:
                 return SimpleNamespace(status_code=403, content=b"Forbidden")
@@ -607,7 +607,7 @@ def test_automatic_mode_fails_clearly_when_preselected_fallbacks_are_exhausted(
     failing_ids = {r["canonical_id"] for r in rows if "water" in r["title"].lower()}
     jpeg_by_id = {r["canonical_id"]: _synthetic_jpeg_bytes(idx + 1) for idx, r in enumerate(rows)}
 
-    def fake_requests_get(url: str, headers=None, timeout=20):
+    def fake_requests_get(url: str, headers=None, timeout=20, **_kwargs):
         for cid in failing_ids:
             if cid in url:
                 return SimpleNamespace(status_code=403, content=b"Forbidden")
@@ -654,7 +654,7 @@ def test_pinned_manual_brief_is_not_silently_replaced_on_download_failure(
     blocked_id = pinned_ids[2]
     jpeg_by_id = {r["canonical_id"]: _synthetic_jpeg_bytes(idx + 1) for idx, r in enumerate(rows)}
 
-    def fake_requests_get(url: str, headers=None, timeout=20):
+    def fake_requests_get(url: str, headers=None, timeout=20, **_kwargs):
         if blocked_id in url:
             return SimpleNamespace(status_code=403, content=b"Forbidden")
         for cid, payload in jpeg_by_id.items():

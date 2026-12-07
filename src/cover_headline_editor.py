@@ -33,6 +33,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
 from src import gemini_ai
+from src.model_usage import guarded_call
 from src.carousel_copy import find_em_dash_or_slop_violations
 from src.curatorial_topics import is_generic_catalogue_title
 
@@ -394,7 +395,9 @@ def _serialize_slide_metadata(entry: Mapping[str, Any], *, has_visual_preview: b
         "museum": str(art.get("museum") or art.get("museum_name") or "").strip(),
         "has_visual_preview": has_visual_preview,
     }
-    for key in ("credit_line", "inclusion_reason_en", "presentation_note", "description"):
+    # inclusion_reason_en is left out (Phase 9): it repeats year, medium and museum given
+    # above and carries internal selector labels the model must not echo to viewers.
+    for key in ("credit_line", "presentation_note", "description"):
         val = str(art.get(key) or "").strip()
         if val:
             notes[key] = val[:800]
@@ -817,24 +820,29 @@ def generate_cover_headline(
     active_client = client
     owns_client = False
     model_name = gemini_ai.config.COVER_HEADLINE_GEMINI_MODEL
+    skip_reason: str | None = None
     try:
-        if active_client is None:
-            active_client = gemini_ai._create_client(api_key or "")
-            owns_client = True
-        response = active_client.models.generate_content(
-            model=model_name,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_json_schema=_GeminiHeadlineOutput.model_json_schema(),
-                temperature=0.6,
-                thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MEDIUM),
-            ),
-        )
-        raw_text = (getattr(response, "text", None) or "").strip()
-        if not raw_text:
-            raise ValueError("Empty headline response")
-        parsed = _GeminiHeadlineOutput.model_validate_json(raw_text)
+        with guarded_call("headline", model_name) as call:
+            skip_reason = call["skip"]
+            if skip_reason is None:
+                if active_client is None:
+                    active_client = gemini_ai._create_client(api_key or "")
+                    owns_client = True
+                response = active_client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_json_schema=_GeminiHeadlineOutput.model_json_schema(),
+                        temperature=0.6,
+                        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MEDIUM),
+                    ),
+                )
+                call["response"] = response
+                raw_text = (getattr(response, "text", None) or "").strip()
+                if not raw_text:
+                    raise ValueError("Empty headline response")
+                parsed = _GeminiHeadlineOutput.model_validate_json(raw_text)
     except Exception as exc:
         if isinstance(exc, errors.APIError):
             msg = str(getattr(exc, "message", "") or "")
@@ -860,6 +868,18 @@ def generate_cover_headline(
                 active_client.close()
             except Exception:
                 pass
+
+    if skip_reason is not None:
+        return _needs_review_record(
+            source=source_tag,
+            model=model_name,
+            visual_access=visual_access,
+            images_sent_count=0,
+            total_artworks_count=len(sequence),
+            review_note_tr="Model çağrısı bütçe veya hata koruması nedeniyle yapılmadı; kapak başlığını Studio'da inceleyin.",
+            review_note_en="Model call skipped by the budget or failure guard; review the cover headline in Studio.",
+            issues=[f"model_skipped:{skip_reason}"],
+        )
 
     if not parsed.grounded:
         return _needs_review_record(

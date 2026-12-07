@@ -416,7 +416,7 @@ def test_curatorial_caption_bundle_varied_category_openings_and_bilingual_output
         assert not is_mechanical_catalogue_caption(res.caption_en)
         assert "1. Claude Monet, Bridge over a Pond of Water Lilies, 1899, Oil on canvas, Metropolitan Museum of Art" in res.caption_en
         assert "3. Vilhelm Hammershoi, Interior with Sunlight on the Floor, 1899, Oil on canvas, Cleveland Museum of Art" in res.caption_en
-        assert "Eser Kunyeleri:" in res.caption_tr
+        assert "Eser Künyeleri:" in res.caption_tr
         assert 3 <= len(res.bundle.hashtags) <= 5
         opening_hooks.append(res.bundle.opening_hook)
         results_by_cat[str(topic["category"])] = res
