@@ -80,9 +80,11 @@ def test_preserves_qualified_museum_attribution_and_passes_real_rijks_cover(tmp_
     slides = [_make_slide_image(tmp_path / f"slide_{i}.jpg") for i in range(4)]
 
     cover_line = format_cover_credit(cover)
-    assert "François André Vincent (mentioned on object)" in cover_line
+    # Viewer credits drop the catalogue note; the raw museum record keeps it.
+    assert "(mentioned on object)" not in cover_line
+    assert cover["artist"] == "François André Vincent (mentioned on object)"
     assert cover_line == (
-        "Cover: François André Vincent (mentioned on object), Portrait of a Man, "
+        "Cover: François André Vincent, Portrait of a Man, "
         "c. 1795, oil on canvas, rijksmuseum"
     )
 
@@ -98,7 +100,7 @@ def test_preserves_qualified_museum_attribution_and_passes_real_rijks_cover(tmp_
 
     # Institution form (e.g., when museum field is populated from institution) also passes.
     inst_cover_line = (
-        "Cover: François André Vincent (mentioned on object), Portrait of a Man, "
+        "Cover: François André Vincent, Portrait of a Man, "
         "c. 1795, oil on canvas, Rijksmuseum, Amsterdam"
     )
     res_inst = run_carousel_preflight(
@@ -117,7 +119,8 @@ def test_normal_inner_slide_credit_with_qualified_attribution_passes(tmp_path):
     slides = [_make_slide_image(tmp_path / f"inner_{i}.jpg") for i in range(4)]
 
     caption = _build_caption(inner)
-    assert "1. François André Vincent (mentioned on object), Portrait of a Man" in caption
+    assert "1. François André Vincent, Portrait of a Man" in caption
+    assert "(mentioned on object)" not in caption
 
     res = run_carousel_preflight(slides, caption, inner, published_ids=set())
     assert res.passed is True, res.errors

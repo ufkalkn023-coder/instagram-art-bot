@@ -573,14 +573,25 @@ def test_gemini_curatorial_caption_failure_falls_back_but_leaves_a_warning(
 @pytest.mark.parametrize(
     ("title", "expected"),
     [
-        ("How Claude Monet Painted Moving Water and Light", "How Claude Monet Painted Moving Water"),
-        ("Chiaroscuro: How Artists Sculpted Form Out of Darkness", "How Artists Sculpted Form"),
+        # Titles that fit the printed-cover limits (10 words, 72 chars) are kept whole,
+        # punctuation included: shortening them only to hit a word count lost the subject
+        # ("Doorways Light and Quiet Shock" dropped "The Annunciation").
+        ("How Claude Monet Painted Moving Water and Light", "How Claude Monet Painted Moving Water and Light"),
+        ("Chiaroscuro: How Artists Sculpted Form Out of Darkness", "Chiaroscuro: How Artists Sculpted Form Out of Darkness"),
         ("Song Dynasty Quiet Ink Landscapes (960-1279)", "Song Dynasty Quiet Ink Landscapes"),
-        ("Blue Shadows on Snow: Finding Color Inside White", "Finding Color Inside White"),
-        # No natural cut: a safe generic headline beats a dangling fragment ("...Painted the").
-        ("How Different Cultures Painted the Same Subject: Flowers", "Works from Museum Collections"),
-        # "the Brevity | of Life" would orphan the noun phrase, so no cut is taken there.
-        ("Skulls, Blooms, and the Brevity of Life", "Works from Museum Collections"),
+        ("The Annunciation: Doorways, Light, and Quiet Shock", "The Annunciation: Doorways, Light, and Quiet Shock"),
+        ("Mary Magdalene: Contemplation by Candlelight", "Mary Magdalene: Contemplation by Candlelight"),
+        ("How Different Cultures Painted the Same Subject: Flowers", "How Different Cultures Painted the Same Subject: Flowers"),
+        ("Skulls, Blooms, and the Brevity of Life", "Skulls, Blooms, and the Brevity of Life"),
+        # Genuinely long titles: keep "Subject: short subtitle", else cut at a phrase boundary.
+        (
+            "Chiaroscuro: How Northern and Southern Artists Sculpted Form Out of Pure Darkness",
+            "Chiaroscuro: How Northern and Southern Artists Sculpted Form",
+        ),
+        (
+            "Why 17th-Century Painters Used a Single Candle to Stage Solitude and Quiet Night",
+            "Why 17th-Century Painters Used a Single Candle to Stage Solitude",
+        ),
     ],
 )
 def test_long_topic_titles_are_shortened_at_phrase_boundaries(title: str, expected: str) -> None:

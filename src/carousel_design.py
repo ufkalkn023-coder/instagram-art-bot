@@ -12,6 +12,8 @@ from typing import Literal
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from src.artwork_metadata import display_artist_name
+
 WIDTH, HEIGHT, MARGIN = 1080, 1350, 64
 PAPER = (246, 241, 232)
 INK = (38, 36, 32)
@@ -403,7 +405,7 @@ def _clean_viewer_text(text: str) -> str:
 
 
 def _format_short_credit(artwork: dict) -> str:
-    artist = _clean_viewer_text(str(artwork.get("artist") or artwork.get("artist_name") or ""))
+    artist = _clean_viewer_text(display_artist_name(artwork.get("artist") or artwork.get("artist_name") or ""))
     year = _clean_viewer_text(
         str(
             artwork.get("year")
@@ -1290,7 +1292,7 @@ def render_cover_slide(
 
         artist_kicker = (
             clean_kicker
-            or _clean_viewer_text(str(artworks[0].get("artist") or ""))
+            or _clean_viewer_text(display_artist_name(artworks[0].get("artist") or ""))
             or "ARTIST MONOGRAPH"
         ).upper()
         draw.text((WIDTH // 2, safe_top), artist_kicker, font=load_font(26, serif=False), fill=pal.muted, anchor="mt")
@@ -1531,7 +1533,7 @@ def render_artwork_slide(
         rule_y = HEIGHT - 128
         draw.line((side_margin, rule_y, WIDTH - side_margin, rule_y), fill=rule_rgb, width=1)
 
-        artist_text = _clean_viewer_text(str(artwork.get("artist") or artwork.get("artist_name") or ""))
+        artist_text = _clean_viewer_text(display_artist_name(artwork.get("artist") or artwork.get("artist_name") or ""))
         year_text = _clean_viewer_text(
             str(
                 artwork.get("year")

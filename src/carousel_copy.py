@@ -410,12 +410,26 @@ def validate_editorial_copy(
 
 
 def _sanitize_headline_words(theme_title: str) -> str:
-    cleaned = theme_title.replace("\u2014", " ").replace("-", " ")
+    """Turn a topic title into a cover headline without breaking its meaning.
+
+    Punctuation that carries meaning (colons, commas, hyphens) is kept; only em and en
+    dashes are removed. Preference order: the whole title when short, "Subject: short
+    subtitle", the subject clause alone, the whole title within the hard cover limits,
+    the subtitle alone, a head phrase cut at a natural boundary. A generic headline is
+    the last resort and is rejected by the editorial gate.
+    """
+    cleaned = re.sub(r"\s*[\u2014\u2013]\s*", ": ", theme_title)
+    cleaned = " ".join(re.sub(r"\([^)]*\)", " ", cleaned).split()).strip(" :,;")
     tokens = _word_tokens(cleaned)
-    if MIN_COVER_HEADLINE_WORDS <= len(tokens) <= MAX_COVER_HEADLINE_WORDS:
-        candidate = " ".join(tokens)
-        if not find_em_dash_or_slop_violations(candidate):
-            return candidate
+    # A title that already fits the printed-cover limits is never shortened: cutting it
+    # only to hit a word count drops its subject or breaks its grammar.
+    if (
+        MIN_COVER_HEADLINE_WORDS <= len(tokens) <= _HARD_HEADLINE_MAX_WORDS
+        and len(cleaned) <= _HARD_HEADLINE_MAX_CHARS
+        and tokens[-1].casefold() not in _HEADLINE_DANGLING_END
+    ):
+        if not find_em_dash_or_slop_violations(cleaned):
+            return cleaned
     if 1 <= len(tokens) < MIN_COVER_HEADLINE_WORDS:
         candidate = " ".join([*tokens, "in", "Museum", "Works"][:MAX_COVER_HEADLINE_WORDS])
         if not find_em_dash_or_slop_violations(candidate):
@@ -425,6 +439,49 @@ def _sanitize_headline_words(theme_title: str) -> str:
         if candidate and not find_em_dash_or_slop_violations(candidate):
             return candidate
     return "Works from Museum Collections"
+
+
+def _pieces_word_count(pieces: Sequence[str]) -> int:
+    return sum(len(_word_tokens(piece)) for piece in pieces)
+
+
+def _bare(piece: str) -> str:
+    return re.sub(r"[^A-Za-z0-9'-]", "", piece).casefold()
+
+
+def _join_pieces(pieces: Sequence[str]) -> str:
+    return " ".join(pieces).strip(" ,;:")
+
+
+def _pieces_fit(pieces: Sequence[str], *, max_words: int = MAX_COVER_HEADLINE_WORDS) -> bool:
+    words = [w for piece in pieces for w in _word_tokens(piece)]
+    return (
+        bool(words)
+        and _SHORTENED_HEADLINE_MIN_WORDS <= len(words) <= max_words
+        and words[-1].casefold() not in _HEADLINE_DANGLING_END
+    )
+
+
+def _cut_at_boundary(pieces: Sequence[str], budget: int) -> list[str]:
+    """Longest prefix ending right before a modifier phrase, within ``budget`` words."""
+    for end in range(len(pieces) - 1, 0, -1):
+        prefix = list(pieces[:end])
+        if _pieces_word_count(prefix) > budget:
+            continue
+        word = _bare(pieces[end])
+        article_bound = word == "of" and end >= 2 and _bare(pieces[end - 2]) in {"the", "a", "an"}
+        # Cutting "Skulls, Blooms, | and the ..." would truncate a list mid-way.
+        mid_list = word in {"and", "or"} and any(p.endswith(",") for p in prefix)
+        last = _word_tokens(prefix[-1])
+        if (
+            word in _HEADLINE_PHRASE_BREAKS
+            and not article_bound
+            and not mid_list
+            and last
+            and last[-1].casefold() not in _HEADLINE_DANGLING_END
+        ):
+            return prefix
+    return []
 
 
 # Words that open a trailing modifier phrase; cutting right before one keeps the head phrase
@@ -440,39 +497,45 @@ _HEADLINE_DANGLING_END = _HEADLINE_PHRASE_BREAKS | {"the", "a", "an", "how", "wh
 
 # Artfolio cover renderers accept 4 to 8 headline words, so a shortened title keeps >= 4.
 _SHORTENED_HEADLINE_MIN_WORDS = max(MIN_COVER_HEADLINE_WORDS, 4)
-
-
-def _headline_fits(words: list[str]) -> bool:
-    return (
-        _SHORTENED_HEADLINE_MIN_WORDS <= len(words) <= MAX_COVER_HEADLINE_WORDS
-        and words[-1].casefold() not in _HEADLINE_DANGLING_END
-    )
+# Editorial gate limits for a printed cover headline.
+_HARD_HEADLINE_MAX_WORDS = 10
+_HARD_HEADLINE_MAX_CHARS = 72
 
 
 def _shorten_headline_at_phrase_boundary(title: str) -> str:
-    """Shorten an over-long topic title without cutting it mid-phrase.
+    """Shorten an over-long topic title without cutting it mid-phrase or dropping its subject.
 
-    Tries, in order: the title without a parenthetical, each side of a colon, then the
-    longest head phrase that ends right before a modifier phrase. Returns "" when no
-    natural cut exists, so the caller falls back to a safe generic headline instead of
-    publishing a dangling fragment such as "How Different Cultures Painted the".
+    Returns "" only when no meaning-preserving form exists, so the caller can fall back.
     """
-    no_parens = re.sub(r"\([^)]*\)", " ", title)
-    clauses = [no_parens]
-    if ":" in no_parens:
-        head, _, tail = no_parens.partition(":")
-        clauses = [tail, head]
-    for clause in clauses:
-        words = _word_tokens(clause)
-        if _headline_fits(words):
-            return " ".join(words)
-    for clause in clauses:
-        words = _word_tokens(clause)
-        for end in range(min(len(words) - 1, MAX_COVER_HEADLINE_WORDS), _SHORTENED_HEADLINE_MIN_WORDS - 1, -1):
-            # "the Brevity | of Life": a definite noun phrase needs its "of" complement.
-            article_bound = words[end].casefold() == "of" and end >= 2 and words[end - 2].casefold() in {"the", "a", "an"}
-            if words[end].casefold() in _HEADLINE_PHRASE_BREAKS and not article_bound and _headline_fits(words[:end]):
-                return " ".join(words[:end])
+    text = " ".join(re.sub(r"\([^)]*\)", " ", title).split())
+    if ":" in text:
+        head_text, _, tail_text = text.partition(":")
+        head = head_text.split()
+        tail = tail_text.split()
+        head_words = _pieces_word_count(head)
+        # 1) "Subject: short subtitle" keeps the subject the carousel is about.
+        if head and tail and head_words < MAX_COVER_HEADLINE_WORDS:
+            budget = MAX_COVER_HEADLINE_WORDS - head_words
+            tail_cut = tail if _pieces_word_count(tail) <= budget else _cut_at_boundary(tail, budget)
+            if tail_cut and _pieces_fit([*head, *tail_cut]):
+                return f"{_join_pieces(head)}: {_join_pieces(tail_cut)}"
+        # 2) The subject clause alone.
+        if _pieces_fit(head):
+            return _join_pieces(head)
+    pieces = text.split()
+    # 3) The full title still fits the hard cover limits; meaning beats brevity.
+    if _pieces_fit(pieces, max_words=_HARD_HEADLINE_MAX_WORDS) and len(text) <= _HARD_HEADLINE_MAX_CHARS:
+        return _join_pieces(pieces)
+    if ":" in text:
+        tail = text.partition(":")[2].split()
+        if _pieces_fit(tail):
+            return _join_pieces(tail)
+    cut = _cut_at_boundary(pieces, MAX_COVER_HEADLINE_WORDS)
+    if cut and _pieces_fit(cut):
+        return _join_pieces(cut)
+    cut = _cut_at_boundary(pieces, _HARD_HEADLINE_MAX_WORDS)
+    if cut and _pieces_fit(cut, max_words=_HARD_HEADLINE_MAX_WORDS) and len(_join_pieces(cut)) <= _HARD_HEADLINE_MAX_CHARS:
+        return _join_pieces(cut)
     return ""
 
 

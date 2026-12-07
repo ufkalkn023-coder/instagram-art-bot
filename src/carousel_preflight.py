@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from src.artwork_metadata import display_artist_name, display_medium
 from src.carousel_caption import MAX_CAPTION_CHARS, format_ordered_museum_credits
 from src.carousel_copy import find_em_dash_or_slop_violations, find_surface_safety_violations
 
@@ -204,10 +205,12 @@ def _validate_ordered_credits(
     extracted_fields: list[dict[str, str]] = []
     for idx, artwork in enumerate(artworks, start=1):
         fields = {
-            "artist": _norm(artwork.get("artist")),
+            # Credits print the viewer-facing forms (catalogue notes removed, Dutch media
+            # translated); the raw museum record is compared through the same cleaners.
+            "artist": _norm(display_artist_name(artwork.get("artist"))),
             "title": _norm(artwork.get("title")),
             "year": _norm(artwork.get("year") or artwork.get("date")),
-            "medium": _norm(artwork.get("medium")),
+            "medium": _norm(display_medium(artwork.get("medium"))),
             "museum": _norm(
                 artwork.get("museum")
                 or artwork.get("institution")

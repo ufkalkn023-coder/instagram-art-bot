@@ -197,3 +197,74 @@ def normalize_medium_family(medium: object, classification: object = None) -> st
         if any(marker in value for marker in markers):
             return family
     return "other"
+
+
+# Catalogue annotations appended to maker names. They document how the attribution
+# was made (signature, inscription) and belong in the raw record, not in a credit line.
+_CATALOGUE_NOTE_RE = re.compile(
+    r"\s*\((?:signed by artist|mentioned on object|signed|inscribed|monogrammed|dated)\)\s*",
+    re.IGNORECASE,
+)
+_ATTRIBUTION_NOTES: dict[str, str] = {
+    "værksted": "Workshop of",
+    "vaerksted": "Workshop of",
+    "workshop": "Workshop of",
+    "workshop of": "Workshop of",
+    "attributed to": "Attributed to",
+    "circle of": "Circle of",
+    "follower of": "Follower of",
+    "school of": "School of",
+}
+_ATTRIBUTION_NOTE_RE = re.compile(r"\s*\((" + "|".join(map(re.escape, _ATTRIBUTION_NOTES)) + r")\)\s*", re.IGNORECASE)
+
+_DUTCH_MEDIUM_TERMS: tuple[tuple[str, str], ...] = (
+    (r"\bolieverf\b", "oil"),
+    (r"\bop doek\b", "on canvas"),
+    (r"\bop paneel\b", "on panel"),
+    (r"\bop papier\b", "on paper"),
+    (r"\bop karton\b", "on cardboard"),
+    (r"\bop koper\b", "on copper"),
+    (r"\bop blik\b", "on tin"),
+    (r"\bop hout\b", "on wood"),
+    (r"\bop\b", "on"),
+    (r"\bopgeplakt\b", "mounted"),
+    (r"\bdoek\b", "canvas"),
+    (r"\bpaneel\b", "panel"),
+    (r"\bpapier\b", "paper"),
+    (r"\bkarton\b", "cardboard"),
+    (r"\bkoper\b", "copper"),
+    (r"\bhout\b", "wood"),
+    (r"\bemail\b", "enamel"),
+    (r"\blak\b", "lacquer"),
+)
+_DUTCH_STRETCHER_RE = re.compile(r",?\s*opgespannen op spieraam", re.IGNORECASE)
+
+
+def display_artist_name(value: object) -> str:
+    """Viewer-facing maker credit with catalogue notes removed. Raw records are untouched.
+
+    "Jan Both (mentioned on object)" -> "Jan Both";
+    "Rembrandt van Rijn (værksted)" -> "Workshop of Rembrandt van Rijn";
+    "Willem van de Velde (II)" keeps its generational marker.
+    """
+    text = " ".join(str(value or "").replace("—", "-").split())
+    if not text:
+        return ""
+    text = _CATALOGUE_NOTE_RE.sub(" ", text).strip()
+    match = _ATTRIBUTION_NOTE_RE.search(text)
+    if match:
+        prefix = _ATTRIBUTION_NOTES[match.group(1).lower()]
+        text = f"{prefix} {_ATTRIBUTION_NOTE_RE.sub(' ', text).strip()}"
+    return " ".join(text.split())
+
+
+def display_medium(value: object) -> str:
+    """Viewer-facing English medium for common Dutch Rijksmuseum medium strings."""
+    text = " ".join(str(value or "").replace("—", "-").split())
+    if not text or not re.search(r"\b(?:olieverf|doek|paneel|karton|spieraam|opgeplakt|koper|blik)\b", text, re.IGNORECASE):
+        return text
+    text = _DUTCH_STRETCHER_RE.sub("", text)
+    for pattern, replacement in _DUTCH_MEDIUM_TERMS:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+    text = " ".join(text.split())
+    return text[:1].upper() + text[1:]
