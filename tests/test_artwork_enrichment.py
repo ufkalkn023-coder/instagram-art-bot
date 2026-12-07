@@ -158,3 +158,20 @@ def test_loaders_work_without_enrichment_tables(tmp_path: Path):
 )
 def test_curation_term_filter(term, usable):
     assert ae.is_curation_term(term) is usable
+
+
+def test_wikidata_terms_never_enter_quotable_description(db: Path):
+    conn = sqlite3.connect(db)
+    ae.replace_facts(conn, "met_1", "wikidata", [
+        ae.Fact("depicts", "Narcissus", "secondary_structured", "id_matched", "high", "Q1"),
+        ae.Fact("description", "Community-written text", "secondary_structured", "id_matched", "high"),
+    ], source_ref="w")
+    ae.replace_facts(conn, "met_1", "museum:met",
+                     [ae.official("description", "The youth gazes at his reflection.")], source_ref="m")
+    enr = ae.load_enrichment(conn, ["met_1"])["met_1"]
+    assert enr["prose"] == ["The youth gazes at his reflection."]
+    rec = ae.merge_into_record({"subjects": ["Painting"], "description": "Painting"}, enr)
+    assert "Narcissus" in rec["subjects"]
+    assert "Narcissus" not in rec["description"]
+    assert "Community-written" not in rec["description"]
+    assert rec["description"] == "Painting The youth gazes at his reflection."

@@ -499,7 +499,7 @@ def load_enrichment(
         chunk = ids[start:start + 500]
         marks = ",".join("?" for _ in chunk)
         rows = conn.execute(
-            "SELECT f.canonical_id, f.field, f.value, f.source, v.label_en "
+            "SELECT f.canonical_id, f.field, f.value, f.source, v.label_en, f.derivation "
             "FROM artwork_facts f LEFT JOIN vocabulary_terms v "
             "ON f.field = 'iconclass' AND v.scheme = 'iconclass' AND v.term_id = f.value_id "
             f"WHERE f.canonical_id IN ({marks}) AND f.field IN ({marks_f}) "
@@ -507,7 +507,9 @@ def load_enrichment(
             "ORDER BY f.canonical_id, f.field, f.source",
             [*chunk, *fields, *TRUSTED_STATUSES],
         ).fetchall()
-        for cid, field, value, source, icon_label in rows:
+        for cid, field, value, source, icon_label, derivation in rows:
+            if field in PROSE_FIELDS and derivation != "official_museum":
+                continue  # quotable prose must come from the holding museum
             if field == "iconclass":
                 if not icon_label:
                     continue  # a bare notation is not matchable text
@@ -524,7 +526,7 @@ def load_enrichment(
 
 
 def merge_into_record(rec: dict[str, Any], enrichment: Mapping[str, list[str]] | None) -> dict[str, Any]:
-    """Append trusted enrichment to a selector record's subjects/description.
+    """Append trusted terms to subjects; official museum prose to description.
 
     Raw museum subjects come first and are never altered; enrichment is
     appended (deduplicated) and also kept under ``enrichment`` for audit.
@@ -541,7 +543,13 @@ def merge_into_record(rec: dict[str, Any], enrichment: Mapping[str, list[str]] |
             subjects.append(term)
             added_terms.append(term)
     rec["subjects"] = subjects
-    rec["description"] = " ".join(str(s) for s in subjects)
+    # ``description`` is the corpus a "Museum note" quote must appear in, so it
+    # only ever gains the holding museum's own prose, never Wikidata labels.
+    description = str(rec.get("description") or "")
+    for prose in enrichment.get("prose", []):
+        if prose not in description:
+            description = f"{description} {prose}".strip()
+    rec["description"] = description
     rec["depicted_terms"] = list(enrichment.get("terms", []))
     rec["enrichment"] = {"sources": list(enrichment.get("sources", [])), "added": len(added_terms)}
     return rec
