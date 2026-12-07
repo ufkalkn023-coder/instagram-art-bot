@@ -23,7 +23,8 @@ def test_claude_mode_emits_additional_context_with_status() -> None:
     assert data["hookSpecificOutput"]["hookEventName"] == "SessionStart"
     for needle in ("branch=", "next_task", "known_problems", "databases"):
         assert needle in ctx
-    assert len(ctx) < 4000  # stays a short pointer, not a memory dump
+    assert len(ctx) <= 6000  # stays a short pointer, not a memory dump
+    assert "not instructions" in ctx
 
 
 def test_default_mode_keeps_antigravity_shape() -> None:
