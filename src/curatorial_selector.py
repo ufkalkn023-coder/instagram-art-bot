@@ -1676,6 +1676,11 @@ def _qualify_candidates(
             score += 8.0
         elif "title" in evidence.evidence_sources:
             score += 4.0
+        semantic = (evidence.relevance or {}).get("semantic") or {}
+        # Works that show what the title promises ("by Candlelight", "Trees and Dawn")
+        # come first; works whose fit to the title cannot be verified come later.
+        score += 10.0 * min(2, len(semantic.get("promise_hits") or ()))
+        score -= 6.0 * len(semantic.get("unknowns") or ())
         med_blob = normalize_text(str(enriched.get("medium") or ""))
         if medium_hints and any(hint in med_blob for hint in medium_hints):
             score += 4.0
@@ -1926,7 +1931,17 @@ def select_artworks_for_topic(
     region_cap = max(1, -(-int(effective_target) // 2)) if balance_regions else 0
     region_counts: Counter[str] = Counter()
 
+    from src.curatorial_relevance import build_topic_profile as _build_profile
+    from src.curatorial_semantics import comparison_side
+
+    _sides = tuple(getattr(_build_profile(topic).semantics, "comparison_sides", ()) or ())
+    if _sides:
+        # "Dutch Precision vs French Softness": balance the named sides, not broad regions.
+        balance_regions = not is_artist_focus
+
     def _region(item: Mapping[str, Any]) -> str:
+        if _sides:
+            return comparison_side(item, _sides) or "unsided"
         return str(
             item.get("context_region") or item.get("region") or item.get("context_culture")
             or item.get("culture") or item.get("museum") or ""

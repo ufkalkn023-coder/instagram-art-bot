@@ -805,7 +805,7 @@ def test_end_to_end_studio_composite_3_work_4_slide_to_queue_publish_and_history
             {
                 "canonical_id": f"met_comp_{idx}",
                 "source": "met",
-                "title": f"Composite Study {idx}",
+                "title": f"The Moon over the Harbor {idx}",  # on topic for a pool motif
                 "artist": f"Artist {idx}",
                 "date": f"189{idx}",
                 "medium": "Oil on canvas",

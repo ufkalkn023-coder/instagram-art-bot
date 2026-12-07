@@ -743,7 +743,7 @@ def test_scripts_studio_real_generator_offline_and_on_approve_queue_wiring(tmp_p
             {
                 "canonical_id": f"met_studio_{idx}",
                 "source": "met",
-                "title": f"Studio Light {idx}",
+                "title": f"The Moon over the Harbor {idx}",  # on topic for a pool motif
                 "artist": f"Artist {idx}",
                 "date": f"188{idx}",
                 "medium": "Oil on canvas",

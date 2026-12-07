@@ -114,7 +114,11 @@ def test_passing_curatorial_carousel_is_ready_for_publish(tmp_path: Path):
     assert isinstance(report, EditorialQualityReport)
     assert report.passed is True
     assert report.ready_for_publish is True
-    assert report.score == 100
+    assert report.verdict == "pass"
+    # Every binary check passes, but the works qualify only by their date (no title or
+    # subject-tag evidence), so the graded score stays below a flat 100.
+    assert 85 <= report.score < 100
+    assert report.dimension_scores["evidence_sufficiency"] < 1.0
     assert set(report.checks) == set(CHECK_WEIGHTS)
     assert all(report.checks.values())
     assert report.blocking_reasons == []

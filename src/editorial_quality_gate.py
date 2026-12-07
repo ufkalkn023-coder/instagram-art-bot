@@ -193,6 +193,11 @@ class EditorialQualityReport:
     editorial_score: int = 0
     technical_score: int = 0
     artwork_relevance: list[dict[str, Any]] = field(default_factory=list)
+    # "pass", "needs_human_review", or "fail". Binary checks decide "fail"; graded
+    # editorial dimensions decide whether a passing package still needs a human look.
+    verdict: str = "fail"
+    dimension_scores: dict[str, float] = field(default_factory=dict)
+    review_reasons: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -209,6 +214,9 @@ class EditorialQualityReport:
             "blocking_reasons": list(self.blocking_reasons),
             "warnings": list(self.warnings),
             "artwork_relevance": [dict(item) for item in self.artwork_relevance],
+            "verdict": self.verdict,
+            "dimension_scores": dict(self.dimension_scores),
+            "review_reasons": list(self.review_reasons),
         }
 
 
@@ -383,12 +391,19 @@ def evaluate_editorial_quality(
     def _assess(art: Mapping[str, Any], slot: str) -> str:
         ev = evaluate_topic_evidence(art, topic)
         tier = ev.tier if ev.qualified else "rejected"
+        rel = ev.relevance or {}
+        fields_used = sorted({f for fs in (rel.get("anchor_hits") or {}).values() for f in fs}
+                             | {f for fs in (rel.get("related_hits") or {}).values() for f in fs})
         relevance_rows.append({
             "slot": slot,
             "canonical_id": _extract_artwork_id(art),
             "title": str(art.get("title") or "")[:120],
             "tier": tier,
-            "reason_en": ev.justification_en or (ev.relevance or {}).get("reason_en") or "",
+            "strength": float(rel.get("strength") or ev.strength or 0.0),
+            "evidence_fields": fields_used,
+            "structural": bool(rel.get("structural_hits")),
+            "semantic": rel.get("semantic"),
+            "reason_en": ev.justification_en or rel.get("reason_en") or "",
             "rejection_reason": ev.rejection_reason,
         })
         return tier
@@ -753,7 +768,25 @@ def evaluate_editorial_quality(
             "Teknik on kontrol (preflight) gecemedi."
         )
 
-    ready_for_publish = bool(passed and technical_preflight_passed)
+    dimensions, review_reasons = calibrate_editorial_dimensions(profile, relevance_rows, artworks)
+    quality_index = sum(DIMENSION_WEIGHTS[k] * v for k, v in dimensions.items()) / sum(DIMENSION_WEIGHTS.values())
+    if passed:
+        # A package that clears every binary check is scored by how well it actually
+        # fits its title, not awarded a flat 100.
+        score = round(score * quality_index)
+        editorial_score = round(editorial_score * quality_index)
+    if not passed:
+        verdict = "fail"
+    elif review_reasons or quality_index < REVIEW_QUALITY_INDEX:
+        verdict = "needs_human_review"
+        if not review_reasons:
+            review_reasons.append(f"quality_index {quality_index:.2f} below {REVIEW_QUALITY_INDEX}")
+    else:
+        verdict = "pass"
+
+    # Automatic readiness needs an unambiguous pass; a human approval in Studio
+    # is the review that "needs_human_review" asks for.
+    ready_for_publish = bool(passed and technical_preflight_passed and verdict == "pass")
 
     return EditorialQualityReport(
         passed=passed,
@@ -765,4 +798,148 @@ def evaluate_editorial_quality(
         editorial_score=editorial_score,
         technical_score=technical_score,
         artwork_relevance=relevance_rows,
+        verdict=verdict,
+        dimension_scores={k: round(v, 3) for k, v in dimensions.items()},
+        review_reasons=review_reasons,
     )
+
+
+# Graded editorial dimensions. Each is in [0, 1]; unknowns count as half, never as a pass.
+DIMENSION_WEIGHTS: dict[str, float] = {
+    "subject_fit": 3.0,
+    "attribute_fit": 2.5,
+    "cover_fit": 2.0,
+    "historical_accuracy": 2.0,
+    "work_type_accuracy": 1.0,
+    "evidence_sufficiency": 1.5,
+    "curatorial_sequencing": 0.5,
+    "narrative_integrity": 1.5,
+    "title_representation": 2.0,
+}
+REVIEW_QUALITY_INDEX = 0.85
+REVIEW_DIMENSION_FLOOR = 0.6
+_TIER_VALUE = {PRIMARY: 1.0, "secondary": 0.5}
+
+
+def _work_attribute_value(semantic: Mapping[str, Any] | None, facets: Sequence[str] | None = None) -> float:
+    checks = [c for c in (semantic or {}).get("checks", []) if facets is None or c["facet"] in facets]
+    if not checks:
+        return 1.0
+    if any(c["status"] == "contradicted" for c in checks):
+        return 0.0
+    return 0.5 if any(c["status"] == "unknown" for c in checks) else 1.0
+
+
+def calibrate_editorial_dimensions(
+    profile: Any,
+    rows: Sequence[Mapping[str, Any]],
+    artworks: Sequence[Mapping[str, Any]],
+) -> tuple[dict[str, float], list[str]]:
+    """Score how well the selected works fit every commitment of the title.
+
+    Returns graded dimensions and the reasons a human should look before publishing.
+    """
+    sem = getattr(profile, "semantics", None)
+    reasons: list[str] = []
+    if not rows:
+        return {k: 0.0 for k in DIMENSION_WEIGHTS}, ["no_artworks_to_assess"]
+    n = len(rows)
+
+    subject_fit = sum(_TIER_VALUE.get(r["tier"], 0.0) * min(1.0, max(0.5, r.get("strength") or 0.0)) for r in rows) / n
+    attribute_fit = sum(_work_attribute_value(r.get("semantic")) for r in rows) / n
+    work_type = sum(_work_attribute_value(r.get("semantic"), ("work_type",)) for r in rows) / n
+
+    def _historical(r: Mapping[str, Any]) -> float:
+        sem_r = r.get("semantic") or {}
+        if r["tier"] == "rejected":
+            return 0.0
+        val = _work_attribute_value(sem_r, ("period",))
+        sense = sem_r.get("sense") or {}
+        if sense.get("status") == "unknown":
+            val = min(val, 0.5)
+        if sem_r.get("qualified_variant"):
+            val = min(val, 0.5)
+        return val
+
+    historical = sum(_historical(r) for r in rows) / n
+
+    def _evidence(r: Mapping[str, Any]) -> float:
+        f = set(r.get("evidence_fields") or ())
+        if f & {"title", "subjects"}:
+            return 1.0
+        if r.get("structural"):
+            return 0.75 if not f else 0.85
+        if f:
+            return 0.6
+        return 0.0
+
+    evidence = sum(_evidence(r) for r in rows) / n
+
+    cover = next((r for r in rows if r["slot"] == "cover"), rows[0])
+    cover_fit = (1.0 if cover["tier"] == PRIMARY else 0.0) * _work_attribute_value(cover.get("semantic"))
+    promises = tuple(getattr(sem, "promises", ()) or ())
+    if promises and cover_fit:
+        cover_fit *= 1.0 if (cover.get("semantic") or {}).get("promise_hits") else 0.7
+
+    strengths = [r.get("strength") or 0.0 for r in rows if r["tier"] == PRIMARY and r is not cover]
+    sequencing = 1.0
+    if strengths and (cover.get("strength") or 0.0) < 0.9 * max(strengths):
+        sequencing = 0.7
+    order = [r["tier"] for r in rows if r is not cover]
+    if PRIMARY in order and "secondary" in order and order.index("secondary") < max(
+        i for i, t in enumerate(order) if t == PRIMARY
+    ):
+        sequencing -= 0.2
+
+    narrative = sum(1 for r in rows if r["tier"] == PRIMARY) / n
+    if sem is not None and getattr(sem, "lead_enforced", False):
+        lead_share = sum(1 for r in rows if (r.get("semantic") or {}).get("lead_subject_hit")) / n
+        narrative = min(narrative, lead_share + 0.25)
+    sides = tuple(getattr(sem, "comparison_sides", ()) or ())
+    if sides:
+        from src.curatorial_semantics import comparison_side
+
+        counts = {s: 0 for s in sides}
+        for art in [*artworks]:
+            side = comparison_side(art, sides)
+            if side:
+                counts[side] += 1
+        missing = [s for s, c in counts.items() if c < 2]
+        if missing:
+            narrative = min(narrative, 0.4)
+            reasons.append("comparison_unbalanced: too few works from " + ", ".join(missing))
+
+    title_repr = 1.0
+    if promises:
+        hit_share = sum(1 for r in rows if (r.get("semantic") or {}).get("promise_hits")) / n
+        title_repr = min(1.0, hit_share / 0.5)
+        if hit_share < 0.5:
+            reasons.append(
+                f"title_promise_unmet: only {round(hit_share * n)}/{n} works show {', '.join(promises)}"
+            )
+
+    unknown_works = [r for r in rows if (r.get("semantic") or {}).get("unknowns")]
+    if len(unknown_works) * 3 >= n:
+        facets = sorted({u for r in unknown_works for u in r["semantic"]["unknowns"]})
+        reasons.append(
+            f"unverified_attributes: {len(unknown_works)}/{n} works lack metadata for {', '.join(facets)}"
+        )
+    variants = [r["semantic"]["qualified_variant"] for r in rows if (r.get("semantic") or {}).get("qualified_variant")]
+    if variants:
+        reasons.append("possible_different_subject: " + "; ".join(variants[:3]))
+
+    dims = {
+        "subject_fit": subject_fit,
+        "attribute_fit": attribute_fit,
+        "cover_fit": cover_fit,
+        "historical_accuracy": historical,
+        "work_type_accuracy": work_type,
+        "evidence_sufficiency": evidence,
+        "curatorial_sequencing": max(0.0, sequencing),
+        "narrative_integrity": narrative,
+        "title_representation": title_repr,
+    }
+    low = [k for k, v in dims.items() if v < REVIEW_DIMENSION_FLOOR]
+    if low:
+        reasons.append("weak_dimensions: " + ", ".join(f"{k}={dims[k]:.2f}" for k in low))
+    return dims, reasons

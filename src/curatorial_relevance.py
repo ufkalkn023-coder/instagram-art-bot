@@ -166,6 +166,8 @@ class TopicProfile:
     # form a compound: each member counts only when all members co-occur in one field.
     anchor_groups: tuple[tuple[str, ...], ...] = ()
     compound_only_anchors: frozenset[str] = frozenset()
+    # Period, genre, space, medium, sense, lead subject and motif promises the title makes.
+    semantics: Any = None
 
     def display(self, term: str) -> str:
         return self.term_display.get(term, term)
@@ -227,6 +229,7 @@ class TopicProfile:
             "anchor_groups": [list(g) for g in self.anchor_groups],
             "structural_is_subject": self.structural_is_subject,
             "selection_rule_en": self.selection_rule_en(),
+            "semantics": self.semantics.to_dict() if self.semantics is not None else None,
         }
 
 
@@ -358,7 +361,7 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         compound_only = frozenset()
     year_range = criteria.get("year_range")
     exact_year = criteria.get("exact_year")
-    return TopicProfile(
+    profile = TopicProfile(
         topic_id=str(topic.get("topic_id") or "").strip(),
         title_en=title,
         category=category,
@@ -375,15 +378,35 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         anchor_groups=tuple(groups),
         compound_only_anchors=compound_only,
     )
+    from dataclasses import replace
+
+    from src.curatorial_semantics import build_semantic_profile
+
+    return replace(profile, semantics=build_semantic_profile(topic, profile))
+
+
+# Museum titles keep local words for a few common subjects ("Herengracht" is an
+# Amsterdam canal). Each alias may close a compound word.
+_TERM_ALIASES: dict[str, tuple[str, ...]] = {
+    "canal": ("gracht", "canale", "kanaal"),
+    "bridge": ("brug", "pont", "ponte"),
+    "church": ("kerk", "eglise", "chiesa", "kirche"),
+}
 
 
 def _term_pattern(term: str) -> re.Pattern[str]:
+    aliases = _TERM_ALIASES.get(term)
+    if aliases:
+        alt = "|".join(rf"\w*{re.escape(a)}" for a in aliases)
+        return re.compile(rf"\b(?:{re.escape(term)}(?:s|es)?|{alt})\b", re.IGNORECASE)
     body = re.escape(term)
     if term.endswith("y"):
         body = re.escape(term[:-1]) + r"(?:y|ies)"
     elif term.endswith("e") and len(term) >= 6:
         body = re.escape(term[:-1]) + "e?"  # Magdalene / Magdalen, Socrates / Socrate
-    return re.compile(rf"\b{body}(?:s|es|y|n|ns|an|ans|ian|ians|ed|ing|er|ers)?\b", re.IGNORECASE)
+    # Inflections and name variants only. Derivations change the meaning
+    # ("fish" -> "fishing", "paint" -> "painter"), so they never count as the term.
+    return re.compile(rf"\b{body}(?:s|es|y|n|ns|an|ans|ian|ians)?\b", re.IGNORECASE)
 
 
 def _find_hit(text: str, term: str, *, filter_names: bool, prose: bool) -> tuple[str | None, str | None]:
@@ -427,6 +450,7 @@ class RelevanceAssessment:
     reason_en: str = ""
     reason_tr: str = ""
     rejection_reason: str | None = None
+    semantic: Mapping[str, Any] | None = None
 
     @property
     def qualified(self) -> bool:
@@ -444,6 +468,7 @@ class RelevanceAssessment:
             "reason_en": self.reason_en,
             "reason_tr": self.reason_tr,
             "rejection_reason": self.rejection_reason,
+            "semantic": dict(self.semantic) if self.semantic is not None else None,
         }
 
 
@@ -451,7 +476,10 @@ def _strong_fields(category: str) -> frozenset[str]:
     strong = {"title", "subjects"}
     if category in _ARTIST_CATEGORIES or category in _STYLE_CATEGORIES:
         strong.add("artist")
-    if category in _STYLE_CATEGORIES or category in _PLACE_CATEGORIES:
+    # Style and cultural-dialogue topics are about where or how a work was made, so the
+    # origin record counts. City topics are about what a work depicts: "made in
+    # Amsterdam" is not "shows Amsterdam".
+    if category in _STYLE_CATEGORIES or category == "cross_cultural_dialogue":
         strong.add("context")
     if category in _TECHNIQUE_CATEGORIES:
         strong.update({"medium", "classification"})
@@ -618,6 +646,22 @@ def assess_artwork_relevance(
             rejection_reason=reason,
         )
 
+    semantic = None
+    if profile.semantics is not None:
+        tier, strength, semantic, sem_reject = _apply_semantics(artwork, profile, tier, strength, anchor_hits)
+        if sem_reject:
+            return RelevanceAssessment(
+                tier=REJECTED,
+                strength=0.0,
+                anchor_hits=anchor_hits,
+                related_hits=related_hits,
+                generic_hits=generic_hits,
+                structural_hits=tuple(structural),
+                evidence=evidence,
+                rejection_reason=sem_reject,
+                semantic=semantic,
+            )
+
     reason_en, reason_tr = _explain(tier, profile, strong_anchor or anchor_hits,
                                     strong_related or (related_hits if not anchor_hits else {}),
                                     generic_title, structural, evidence)
@@ -629,9 +673,68 @@ def assess_artwork_relevance(
         generic_hits=generic_hits,
         structural_hits=tuple(structural),
         evidence=evidence,
-        reason_en=reason_en,
-        reason_tr=reason_tr,
+        reason_en=reason_en + _semantic_note_en(semantic),
+        reason_tr=reason_tr + _semantic_note_tr(semantic),
+        semantic=semantic,
     )
+
+
+def _apply_semantics(
+    artwork: Mapping[str, Any],
+    profile: TopicProfile,
+    tier: str,
+    strength: float,
+    anchor_hits: Mapping[str, list[str]],
+) -> tuple[str, float, dict[str, Any], str | None]:
+    """Enforce the title's commitments: contradictions reject, weak links demote, unknowns are kept visible."""
+    from src.curatorial_semantics import assess_semantics
+
+    sem = profile.semantics
+    result = assess_semantics(artwork, sem, anchor_hits=anchor_hits, title_en=profile.title_en)
+    if result["contradictions"]:
+        return REJECTED, 0.0, result, "semantic_mismatch:" + result["contradictions"][0]
+    demotions: list[str] = []
+    if tier == PRIMARY and result["qualified_variant"]:
+        demotions.append(f"qualified_variant:{result['qualified_variant']}")
+    if tier == PRIMARY and result.get("other_episode"):
+        demotions.append(f"other_episode:{result['other_episode']}")
+    if tier == PRIMARY and sem.lead_enforced and not result["lead_subject_hit"]:
+        demotions.append(f"lead_subject_absent:{profile.display(sem.lead_subject)}")
+    if demotions:
+        tier = SECONDARY
+        strength = min(strength, 0.6)
+    strength = strength * (0.9 ** len(result["unknowns"])) + 0.08 * len(result["promise_hits"])
+    result["demotions"] = demotions
+    return tier, strength, result, None
+
+
+def _semantic_note_en(semantic: Mapping[str, Any] | None) -> str:
+    if not semantic:
+        return ""
+    parts = []
+    ok = [f"{c['facet']} {c.get('observed')}" for c in semantic.get("checks", []) if c["status"] == "satisfied"]
+    if ok:
+        parts.append("fits " + ", ".join(ok))
+    if semantic.get("unknowns"):
+        parts.append("unverified " + ", ".join(semantic["unknowns"]))
+    if semantic.get("promise_hits"):
+        parts.append("shows " + ", ".join(semantic["promise_hits"]))
+    if semantic.get("demotions"):
+        parts.append("demoted: " + ", ".join(semantic["demotions"]))
+    return (" [" + "; ".join(parts) + "]") if parts else ""
+
+
+def _semantic_note_tr(semantic: Mapping[str, Any] | None) -> str:
+    if not semantic:
+        return ""
+    parts = []
+    if semantic.get("unknowns"):
+        parts.append("dogrulanamayan: " + ", ".join(semantic["unknowns"]))
+    if semantic.get("promise_hits"):
+        parts.append("baslik motifi: " + ", ".join(semantic["promise_hits"]))
+    if semantic.get("demotions"):
+        parts.append("ikincile dusuruldu: " + ", ".join(semantic["demotions"]))
+    return (" [" + "; ".join(parts) + "]") if parts else ""
 
 
 _FIELD_LABEL_EN = {

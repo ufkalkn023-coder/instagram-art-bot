@@ -143,6 +143,13 @@ def test_winter_topic_rejects_surname_and_companion_mentions_but_keeps_true_wint
             description="Portrayed standing on the ice in winter.",
             quality_score=98.0,
         ),
+        _work(
+            "rijksmuseum_SK-A-1718",
+            title="Winter Landscape with a Frozen River",
+            artist="Aert van der Neer",
+            date="1650",
+            quality_score=97.0,
+        ),
     ]
 
     result = select_artworks_for_topic(topic, candidates=candidates, min_works=4, target_works=6)
@@ -151,12 +158,18 @@ def test_winter_topic_rejects_surname_and_companion_mentions_but_keeps_true_wint
     assert "rijksmuseum_SK-A-4836" not in selected_ids
     assert "rijksmuseum_SK-A-3232" not in selected_ids
     assert "rijksmuseum_SK-A-3945" not in selected_ids
+    # "in Landscape Painting" commits to a genre: a portrait on the ice shows winter
+    # but is not a landscape, so it is rejected instead of filling the carousel.
+    assert "rijksmuseum_SK-A-3025" not in selected_ids
     assert selected_ids == {
         "rijksmuseum_SK-A-349",
         "rijksmuseum_SK-C-165",
         "rijksmuseum_SK-A-5020",
-        "rijksmuseum_SK-A-3025",
+        "rijksmuseum_SK-A-1718",
     }
+    portrait_ev = evaluate_topic_evidence(candidates[-2], topic)
+    assert portrait_ev.qualified is False
+    assert portrait_ev.rejection_reason.startswith("semantic_mismatch:genre")
 
     esther_ev = evaluate_topic_evidence(candidates[0], topic)
     assert esther_ev.qualified is False

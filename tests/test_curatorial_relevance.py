@@ -93,9 +93,11 @@ def test_socrates_selection_never_fills_with_unrelated_works() -> None:
         case["topic"], candidates=[*unrelated, *on_topic], min_works=6, target_works=6
     )
     assert result.sufficient is False
-    assert {item["canonical_id"] for item in result.selected} == {"met_death_of_socrates", "rijks_socrates_xanthippe"}
+    # The 1660 Socrates names the subject but not the period the title promises
+    # ("in Neoclassical Art"), so it is rejected rather than counted as on topic.
+    assert {item["canonical_id"] for item in result.selected} == {"met_death_of_socrates"}
     assert result.shortfall is not None
-    assert result.shortfall["missing_works"] == 4
+    assert result.shortfall["missing_works"] == 5
     assert result.shortfall["manual_candidates"]
     assert any("No filler added" in note for note in result.notes)
     rejected_titles = {row["title"] for row in result.rejected_candidates}
@@ -283,8 +285,14 @@ def test_anchor_narrowed_by_query_partner_is_not_a_generic_place_match() -> None
     profile = build_topic_profile(topic)
     # Phase 3 production run picked plain Paris views through the bare word "Paris".
     assert assess_artwork_relevance(_work("s1", "Pont Neuf, Paris"), profile).tier == REJECTED
-    assert assess_artwork_relevance(_work("s2", "The Siege of Paris"), profile).tier == PRIMARY
-    assert assess_artwork_relevance(_work("s3", "Barricade of the Paris Commune"), profile).tier == PRIMARY
+    assert assess_artwork_relevance(_work("s2", "The Siege of Paris", medium="Lithograph"), profile).tier == PRIMARY
+    assert assess_artwork_relevance(
+        _work("s3", "Barricade of the Paris Commune", medium="Lithograph"), profile
+    ).tier == PRIMARY
+    # The title says "in Prints": an oil painting of the siege is the right event in the wrong medium.
+    oil = assess_artwork_relevance(_work("s4", "The Siege of Paris"), profile)
+    assert oil.tier == REJECTED
+    assert oil.rejection_reason == "semantic_mismatch:work_type:painting"
 
 
 def test_cross_cultural_topic_does_not_let_one_region_fill_the_carousel() -> None:
