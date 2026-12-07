@@ -1,6 +1,6 @@
 {
   "schema_version": "1.1",
-  "updated_at": "2026-12-07",
+  "updated_at": "2026-12-08",
   "verification_note": "Every field below was checked against the local disk, git, or GitHub repo listing on 2026-12-07. Re-verify branches before acting; they move daily.",
   "current_status": {
     "purpose": "Artfolio (@artfolio.db): museum-sourced art-history Instagram carousels. Feed publishing is paused on purpose (posts archived); quality work happens locally.",
@@ -29,7 +29,7 @@
     ],
     "user_preferences": "Turkish to the user, English viewer copy, zero em-dashes, no AFM audio, no new paid APIs, no fabricated QA scores; run cl_cli.py preflight before meaningful work",
     "security": "Never read or commit .env/tokens; no git push, deploy, publishing or paid API calls without explicit approval",
-    "next_task": "Artfolio 1.0 closed 2026-12-07 (local commit on refactor/artfolio-carousel-core). Do not start new development on your own. No push, merge, deploy, scheduler activation, publishing or paid model calls without explicit owner approval."
+    "next_task": "2026-12-08: four-agent run done. Production now has AGY1 verify results for 854 collected works (backup backups/*20261208T-pre-agy1-verify-transfer*); 29 placeholder-gate publish_ready rows held pending. Local unmerged branches agy/collection-diversity (4139100) and agy/collection-qa (0177431, 1f68621) await owner review; Walters/Rijksmuseum bulk fix plan in data/knowledge_engine_v1_4_1/staging/agy_run1/agy2/REPORT.md awaits approval. No push, merge, deploy, scheduler, publishing or paid calls without explicit owner approval."
   },
   "hardware_profile": {
     "device": "Apple MacBook Air M2 (Mac14,2)",
@@ -54,7 +54,8 @@
       "~/.codex/skills/artfolio-continuous-learning",
       "~/.gemini/config/skills/artfolio-continuous-learning"
     ],
-    "session_start_hook": ".agents/hooks.json (Antigravity/Codex format) and .claude/settings.json (Claude Code, project scope, runs session_start_hook.py --claude; wired 2026-12-07)."
+    "session_start_hook": ".agents/hooks.json (Antigravity/Codex format) and .claude/settings.json (Claude Code, project scope, runs session_start_hook.py --claude; wired 2026-12-07).",
+    "antigravity_delegation": "AGENTS.md section 6: Claude leads, Antigravity agy CLI runs 4 agents (2x gemini-4-hydrogen-high, 2x gemini-4-neon-high, no Carbon) in worktrees/DB copies; verified 2026-12-08 (EXP-AGT-005)."
   },
   "live_vs_local": {
     "live_branch": "origin/main at e76ab6d (2026-11-28). GitHub Actions workflows run from this branch only.",

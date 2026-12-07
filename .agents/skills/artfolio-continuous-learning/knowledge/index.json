@@ -103,15 +103,21 @@
         "model-comparison",
         "cover-lab",
         "git-stash",
-        "phase-6-1"
+        "phase-6-1",
+        "antigravity",
+        "agy",
+        "delegation",
+        "parallel-agents",
+        "headless"
       ],
       "file_paths": [
         "src/cover_lab/layouts_lab/__init__.py",
         "scripts/phase61_prototype_lab.py",
         "scripts/phase61_review.py",
-        "scripts/phase61_integrate.py"
+        "scripts/phase61_integrate.py",
+        "AGENTS.md"
       ],
-      "last_verified": "2026-12-07",
+      "last_verified": "2026-12-08",
       "superseded_by": null
     },
     {
@@ -1246,6 +1252,27 @@
         "src/library_collectors.py"
       ],
       "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-062",
+      "shard": "instagram-art-bot-push",
+      "title": "Collection engine defects found by independent agent audit (2026-12-08)",
+      "project": "instagram-art-bot-push",
+      "category": "bug-fix",
+      "status": "VERIFIED",
+      "tags": [
+        "collection-engine",
+        "aic",
+        "smk",
+        "quota",
+        "integrity"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py"
+      ],
+      "last_verified": "2026-12-08",
       "superseded_by": null
     },
     {

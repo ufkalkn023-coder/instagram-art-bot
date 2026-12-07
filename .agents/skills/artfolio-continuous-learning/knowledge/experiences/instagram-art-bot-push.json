@@ -1469,8 +1469,8 @@
         "python": "3.10",
         "chromium": "143"
       },
-      "occurrences": 1,
-      "last_verified": "2026-12-07",
+      "occurrences": 2,
+      "last_verified": "2026-12-08",
       "status": "VERIFIED",
       "superseded_by": null,
       "id": "EXP-AGT-005",
@@ -1480,7 +1480,8 @@
         "src/cover_lab/layouts_lab/__init__.py",
         "scripts/phase61_prototype_lab.py",
         "scripts/phase61_review.py",
-        "scripts/phase61_integrate.py"
+        "scripts/phase61_integrate.py",
+        "AGENTS.md"
       ],
       "task_type": "workflow",
       "category": "parallel-execution-lesson",
@@ -1497,21 +1498,26 @@
         "Allowing free layering_mode strings without registering them",
         "Chaining git stash commands for a quick check"
       ],
-      "verified_solution": "Give each studio its own module (layouts_lab/studio_x.py with a LAYOUTS dict) and its own JSON fragment, merge with a loader that raises on duplicate ids, render every studio on the same 5-artwork lab set, shuffle renders into P001..P100 with a fixed seed for a blind reviewer, keep blind_map.json lead-only, run two review rounds (improve gets at least one fix), then integrate with a script that promotes accepted entries, registers new masking_modes, records rejections and AST-removes rejected engines and orphan helpers. Use `git stash list` only to inspect; prefer a WIP commit over stash.",
+      "verified_solution": "Per-agent settings.json allowlist plus brief rule 'one simple command per tool call, no chaining, no cd, no git -C, long jobs in the foreground'; pass --add-dir <repo root> for worktree agents; start with nohup ... & disown and wait on a pid/log watcher; use --output-format stream-json to see denied steps and per-run usage; continue with agy -r <conversation_id> -p <follow-up>.",
       "working_commands": [
         ".venv/bin/python scripts/phase61_prototype_lab.py render --studio studio_a",
         ".venv/bin/python scripts/phase61_review.py blind",
-        ".venv/bin/python scripts/phase61_integrate.py --decisions <review.json>"
+        ".venv/bin/python scripts/phase61_integrate.py --decisions <review.json>",
+        "agy models",
+        "agy usage",
+        "agy -p \"$(cat brief.md)\" --model gemini-4-hydrogen-high --settings settingsN.json --add-dir <repo> --output-format stream-json --print-timeout 3000s",
+        "agy -r <conversation_id> -p \"<fix brief>\" ..."
       ],
       "verification_method": "100 prototypes from 6 studios (Opus 40, Fable 30, Sonnet 30) rendered on 5 artworks, blind-reviewed in 2 rounds; integration verified by pytest and ruff",
-      "test_results": "3600 synthetic markup cases clean; 500 renders, mean 453 ms, 1 repair; 31 accepted after blind review, 30 after holdout; pytest 2018 passed",
+      "test_results": "AGY1 verified 883 pending works; AGY2 Walters 1,599/1,599 creator ids resolved; AGY3 93 passed + 1 xfail; AGY4 65 passed + 2 xfail; production/Second Brain hashes unchanged until the approved transfer.",
       "source_refs": [
         "data/cover_lab/phase61/review_record.json",
-        "output/cover_lab/phase61/delivery/MODEL_ATTRIBUTION.md"
+        "output/cover_lab/phase61/delivery/MODEL_ATTRIBUTION.md",
+        "AGENTS.md#6"
       ],
       "preventive_control": "Studio briefs must list enum fields that tests validate (layering_mode, crop_mode) and the helper-prefix convention per studio.",
       "regression_test": "tests/cover_lab/test_design_system.py; tests/cover_lab/test_editorial_library.py",
-      "confidence": 0.85,
+      "confidence": 1.0,
       "tags": [
         "multi-agent",
         "parallel",
@@ -1519,7 +1525,12 @@
         "model-comparison",
         "cover-lab",
         "git-stash",
-        "phase-6-1"
+        "phase-6-1",
+        "antigravity",
+        "agy",
+        "delegation",
+        "parallel-agents",
+        "headless"
       ],
       "related_ids": [
         "EXP-BOT-043"
@@ -2441,6 +2452,65 @@
         "museum",
         "collection",
         "regex"
+      ]
+    },
+    {
+      "recorded_at": "2026-12-08",
+      "dependency_versions": {
+        "agy": "1.5.20"
+      },
+      "confidence": 1.0,
+      "last_verified": "2026-12-08",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "superseded_by": null,
+      "id": "EXP-BOT-062",
+      "title": "Collection engine defects found by independent agent audit (2026-12-08)",
+      "project": "instagram-art-bot-push",
+      "component": "library-collection",
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py"
+      ],
+      "task_type": "debugging",
+      "category": "bug-fix",
+      "symptoms": [
+        "AIC resume with a different target skipped records",
+        "culture='unknown' satisfied the artist-or-culture gate (29 placeholder works reached publish_ready in verification)",
+        "SMK placeholder creator dropped the real 'copy after' creator in production[1]",
+        "Quota-skipped candidates were dropped while the cursor advanced",
+        "integrity --baseline opened the production DB writable and changed its file hash (content unchanged)"
+      ],
+      "error_signature": "silent record skip / placeholder gate escape / baseline file header change",
+      "root_cause": "fetch_aic paginated by page number with a run-dependent limit; placeholder strings were truthy; normalize_smk read only production[0]; per-candidate quota checks had no deferral; integrity used open_library (ensure_schema) on the baseline.",
+      "failed_approaches": [
+        "First diversity patch that skipped quota-blocked candidates without persisting them"
+      ],
+      "verified_solution": "On local branches: fixed AIC limit with absolute offset cursor, collection_deferred table drained before fetching, placeholder-aware gate, SMK fallback to the first real creator with an explicit artist/attribution role. Integrity baseline should be opened read-only (open item).",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_library_collection.py tests/test_collection_diversity.py tests/test_library_collection_qa.py"
+      ],
+      "preconditions": [
+        "Branches agy/collection-diversity and agy/collection-qa"
+      ],
+      "verification_method": "Failing tests written first by AGY4, fixes by AGY3/AGY4, lead re-ran tests and ruff.",
+      "test_results": "93 passed, 1 xfailed (diversity branch); 65 passed, 2 xfailed (qa branch).",
+      "source_refs": [
+        "data/knowledge_engine_v1_4_1/staging/agy_run1/agy3/REPORT.md",
+        "data/knowledge_engine_v1_4_1/staging/agy_run1/agy4/REPORT.md"
+      ],
+      "preventive_control": "QA tests in tests/test_library_collection_qa.py",
+      "regression_test": "tests/test_library_collection_qa.py",
+      "tags": [
+        "collection-engine",
+        "aic",
+        "smk",
+        "quota",
+        "integrity"
+      ],
+      "related_ids": [
+        "EXP-BOT-060",
+        "EXP-BOT-061"
       ]
     }
   ]
