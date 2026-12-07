@@ -1313,6 +1313,30 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-064",
+      "shard": "instagram-art-bot-push",
+      "title": "Image probe SSRF hardening: museum host allowlist plus resolved-IP check; unrecognised licence stays fail-closed",
+      "project": "instagram-art-bot-push",
+      "category": "bug-fix",
+      "status": "VERIFIED",
+      "tags": [
+        "ssrf",
+        "security",
+        "probe",
+        "licence",
+        "fail-closed",
+        "collection-engine"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py",
+        "tests/test_library_collection.py",
+        "docs/LIBRARY_COLLECTION.md"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

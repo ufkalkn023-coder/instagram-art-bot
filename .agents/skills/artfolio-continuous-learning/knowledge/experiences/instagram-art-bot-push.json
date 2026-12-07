@@ -2622,6 +2622,61 @@
       ],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-064",
+      "title": "Image probe SSRF hardening: museum host allowlist plus resolved-IP check; unrecognised licence stays fail-closed",
+      "recorded_at": "2026-12-08",
+      "project": "instagram-art-bot-push",
+      "component": "library-collection",
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py",
+        "tests/test_library_collection.py",
+        "docs/LIBRARY_COLLECTION.md"
+      ],
+      "task_type": "security-fix",
+      "category": "bug-fix",
+      "symptoms": [
+        "Security review: _is_local_host only rejected IP literals and localhost, so a DNS name resolving to a private or metadata address passed the probe",
+        "SMK/Rijksmuseum records with an unrecognised rights URI were still written with open_rights('PDM-1.0')"
+      ],
+      "error_signature": "probe_image SSRF via DNS name | unrecognised licence written as PDM-1.0",
+      "root_cause": "Hostname check looked at the URL string only, never at resolved addresses; normalizers substituted a default open licence when the URI was unknown.",
+      "failed_approaches": [],
+      "verified_solution": "probe_image calls _host_allowed on every hop: https only, host under IMAGE_HOST_ALLOWLIST (registrable-domain suffix match), every getaddrinfo address ip.is_global, unresolvable host refused. Resolver is injectable for tests. Normalizers apply open_rights only for a recognised licence; otherwise _row fail-closed defaults stay and license_uri_unrecognised is noted. New museums must add their image host to IMAGE_HOST_ALLOWLIST.",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/test_library_collection.py -q",
+        ".venv/bin/python -m pytest -q"
+      ],
+      "preconditions": [
+        "Live redirect trace showed no cross-host redirects for aic, cleveland, met, rijksmuseum, smk, walters"
+      ],
+      "dependency_versions": {},
+      "verification_method": "Unit tests for allowlist, inward-resolving names, unresolvable host, redirect hop; live probe of one image per collected museum; full pytest suite.",
+      "test_results": "67 module tests passed; live probe ok for 6/6 museums; full suite 2,619 passed, 16 skipped. Commit ecacb63 (local).",
+      "source_refs": [
+        "commit ecacb63"
+      ],
+      "preventive_control": "tests/test_library_collection.py probe allowlist/DNS tests and test_unrecognised_licence_uri_stays_fail_closed.",
+      "regression_test": "tests/test_library_collection.py",
+      "confidence": 1.0,
+      "last_verified": "2026-12-08",
+      "status": "VERIFIED",
+      "tags": [
+        "ssrf",
+        "security",
+        "probe",
+        "licence",
+        "fail-closed",
+        "collection-engine"
+      ],
+      "related_ids": [
+        "EXP-BOT-060",
+        "EXP-BOT-061"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }
