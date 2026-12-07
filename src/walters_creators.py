@@ -39,6 +39,21 @@ VALID_PRODUCER_ROLES: frozenset[str] = frozenset(
 
 NON_VISUAL_ROLES: frozenset[str] = frozenset({"author", "poet", "scribe", "publisher"})
 
+# In manuscripts and books the Walters lists authors, translators and scribes next to
+# illuminators; without an explicit visual role a creator there is not shown as the artist.
+_TEXT_OBJECT_MARKERS: tuple[str, ...] = ("manuscript", "rare books", "binding")
+
+
+def _is_text_object(classification: str, object_name: str) -> bool:
+    text = f"{classification} {object_name}".lower()
+    return any(marker in text for marker in _TEXT_OBJECT_MARKERS)
+
+
+def _shows_as_artist(role: str, *, text_object: bool) -> bool:
+    if role in NON_VISUAL_ROLES:
+        return False
+    return not (role == "unspecified" and text_object)
+
 # Keep aligned with src/library_collectors.py ATTRIBUTION_ROLES.
 ATTRIBUTION_PREFIXES: dict[str, str] = {
     "attributed to": "Attributed to",
@@ -994,7 +1009,7 @@ def resolve_walters_creators(
             creator_url=rec.creator_url,
         )
         producers.append(prod)
-        if role not in NON_VISUAL_ROLES:
+        if _shows_as_artist(role, text_object=_is_text_object(classification, object_name)):
             visual_producers.append(prod)
 
     if visual_producers:

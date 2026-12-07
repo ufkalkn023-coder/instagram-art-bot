@@ -388,3 +388,22 @@ def test_collector_fetch_walters_streaming_and_per_process_cache(tmp_path: Path)
     fallback = normalize_walters({"ObjectID": "5", "Images": "5.jpg", "Creators": "6741", "Title": "T"})
     assert fallback is not None and fallback.row["artist_name"] == "Unknown Artist"
     assert "artist_id_unresolved" in fallback.notes
+
+
+def test_unspecified_creator_in_manuscript_is_not_shown_as_artist() -> None:
+    from src.walters_creators import WaltersCreator, resolve_walters_creators
+
+    creators = {"7716": WaltersCreator(creator_id="7716", name="Peter Lombard", sort_name="Lombard, Peter",
+                                       date="", biography="", creator_url="")}
+    res = resolve_walters_creators("7716", creators, classification="Manuscripts & Rare Books/illuminated manuscripts")
+    assert res.artist_name == "Unknown Artist"
+    assert [(p.name, p.role) for p in res.producers] == [("Peter Lombard", "unspecified")]
+
+
+def test_unspecified_creator_on_painting_stays_visible() -> None:
+    from src.walters_creators import WaltersCreator, resolve_walters_creators
+
+    creators = {"18143": WaltersCreator(creator_id="18143", name="Guanxiu", sort_name="Guanxiu",
+                                        date="(Chinese, 832-912)", biography="", creator_url="")}
+    res = resolve_walters_creators("18143", creators, classification="Painting & Drawing/albums (books)")
+    assert res.artist_name == "Guanxiu"
