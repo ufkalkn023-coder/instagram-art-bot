@@ -330,11 +330,20 @@ def _occlusion_probe_script() -> str:
           const r = el.getBoundingClientRect();
           shiftNodes.push({ node: nodeIdx, min_dy: Math.ceil(lo - r.top), max_dy: Math.floor(hi - r.bottom) });
         });
-        // Z-order pre-filter: a node is "occludable" when some [data-occluder] paints above it
-        // at any sampled point of its words (alpha is ignored here; pixels decide later).
+        // Pre-filter: a node is "occludable" when any [data-occluder] box overlaps one of its
+        // words. Box overlap is conservative (alpha and z-order are ignored here); the pixel
+        // captures decide afterwards, so a thin occluder can never slip between sample points.
         const words = headlineWords();
         const nodes = Array.from(document.querySelectorAll('[data-role="headline"]'));
         const occludable = new Set();
+        const occRects = Array.from(document.querySelectorAll('[data-occluder]'))
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0);
+        words.forEach((w) => {
+          if (occRects.some((r) => r.left < w.x1 && r.right > w.x0 && r.top < w.y1 && r.bottom > w.y0)) {
+            occludable.add(w.node);
+          }
+        });
         if (occluders.length) {
           document.documentElement.classList.add('qa-hit-test');
           try {

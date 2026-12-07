@@ -182,6 +182,15 @@ def score_word_visibility(
     content_ratios = [
         e["visible_ratio"] for e in scored if e["content_word"] and e["visible_ratio"] is not None
     ]
+    measured_content = [e for e in scored if e["content_word"] and e.get("measured")]
+    if measured_content and not content_ratios:
+        # Occluded content words were captured but none produced usable reference ink:
+        # the measurement is degenerate, so it must not default to "fully visible".
+        return {
+            "status": "probe_error",
+            "error": "no usable reference ink for occludable content words",
+            "words": scored,
+        }
     return {
         "status": "measured",
         "words": scored,

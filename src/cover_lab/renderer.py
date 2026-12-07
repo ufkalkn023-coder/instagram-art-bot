@@ -552,7 +552,11 @@ class CoverRenderEngine:
             )
         except Exception as exc:  # pragma: no cover - defensive
             return {"status": "probe_error", "error": f"{type(exc).__name__}: {exc}"[:200]}
-        if not probe or not probe.get("has_occluders"):
+        if probe is None:
+            # Every Cover Lab page injects the probe; its absence means the page could not be
+            # measured, which must fail closed rather than pass as "no occluders".
+            return {"status": "probe_error", "error": "occlusion probe hook missing", "probe_ms": elapsed()}
+        if not probe.get("has_occluders"):
             return {"status": "no_occluders", "probe_ms": elapsed()}
         words = list(probe.get("words") or [])
         if not words:
