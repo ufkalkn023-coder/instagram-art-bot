@@ -76,6 +76,8 @@ def build_producer(
     review_memory: bool = True,
     cache_dir: Path | None = None,
     pool_dir: Path | None = None,
+    run_cost_cap_usd: float | None = None,
+    max_model_calls: int | None = None,
 ) -> AutonomousProducer:
     from scripts.studio import DEFAULT_ARCHIVE_DB, build_studio_service
 
@@ -95,6 +97,8 @@ def build_producer(
         editorial_memory_path=editorial_memory,
         slots_per_day=slots_per_day,
         use_model=use_model,
+        run_model_cost_cap_usd=run_cost_cap_usd,
+        max_model_calls_per_run=max_model_calls,
     )
     kwargs = {"now_fn": now_fn} if now_fn is not None else {}
     return AutonomousProducer(config, service_factory=lambda: build_studio_service(args), **kwargs)
@@ -204,6 +208,8 @@ def simulate(args: argparse.Namespace) -> dict[str, Any]:
         now_fn=clock,
         cache_dir=Path(args.cache_dir).resolve() if args.cache_dir else None,
         pool_dir=Path(args.pool_dir).resolve() if args.pool_dir else None,
+        run_cost_cap_usd=args.run_cost_cap_usd,
+        max_model_calls=args.max_model_calls,
     )
     start = date.fromisoformat(args.start_date)
     results: list[dict[str, Any]] = []
@@ -245,6 +251,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--per-day", type=int, default=DEFAULT_SLOTS_PER_DAY, choices=range(1, MAX_SLOTS_PER_DAY + 1))
         p.add_argument("--use-model", action="store_true", help="Opt into the existing Gemini integration")
         p.add_argument("--offline", action="store_true", help="Use cached images only (no museum downloads)")
+        p.add_argument("--run-cost-cap-usd", type=float, default=None,
+                       help="Hard USD cap for this run: a model call is sent only if its worst case still fits")
+        p.add_argument("--max-model-calls", type=int, default=None, help="Hard cap on model calls in this run")
 
     for name in ("slot", "day"):
         p = sub.add_parser(name)
@@ -284,6 +293,8 @@ def main(argv: list[str] | None = None) -> int:
         slots_per_day=args.per_day,
         use_model=args.use_model,
         offline=args.offline,
+        run_cost_cap_usd=args.run_cost_cap_usd,
+        max_model_calls=args.max_model_calls,
     )
     if args.command == "slot":
         slot = args.slot if args.slot is not None else slot_for_time(now, args.per_day)

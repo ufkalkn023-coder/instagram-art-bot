@@ -37,7 +37,7 @@ UNKNOWN = "unknown"
 
 # Categories whose topics are about one named figure, event, idea, or place.
 LEAD_SUBJECT_CATEGORIES: frozenset[str] = frozenset(
-    {"religion_sacred", "philosophy_ideas", "historical_event", "geography_city"}
+    {"religion_sacred", "philosophy_ideas", "historical_event", "geography_city", "shared_motif"}
 )
 
 # --- Facet vocabularies ------------------------------------------------------
@@ -310,6 +310,31 @@ class SemanticProfile:
 _QUALIFIER_RE = re.compile(r"\s+(?:in|across|through)\s+(?P<q>[A-Z0-9][^:]*)$")
 
 
+_PLACE_TAIL_RE = re.compile(r"\b(?:of|in)\s+(?P<place>[A-Z][A-Za-z]+)\s*$")
+
+
+def _title_place(title: str, category: str = "") -> str | None:
+    """'Ruins and Skies of Italy' -> 'italian': a country or city the title promises.
+
+    A single nationality adjective in the title ("Early Russian Modernism") is the same
+    promise, except in topics that compare cultures.
+    """
+    if category not in {"cross_cultural_dialogue", "comparative_art"}:
+        words = set(_WORD_RE.findall(normalize_text(title)))
+        sides = [side for side, cues in _SIDE_CUES.items() if side != "european" and side in words]
+        if len(sides) == 1:
+            return sides[0]
+    for clause in title.split(":"):
+        m = _PLACE_TAIL_RE.search(clause.strip())
+        if not m:
+            continue
+        word = normalize_text(m.group("place"))
+        for side, cues in _SIDE_CUES.items():
+            if side != "european" and word in cues:
+                return side
+    return None
+
+
 def _title_qualifier(title: str) -> str:
     """The trailing 'in X' of the title's main clause: what the works must be, not what they show."""
     head = title.split(":", 1)[0].strip()
@@ -381,6 +406,9 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
             per = _period_constraint(qualifier, src)
             if per:
                 constraints.append(per)
+    place = None if re.search(r"\b(vs\.?|versus|compared)\b", title, re.I) else _title_place(title, category)
+    if place:
+        constraints.append(Constraint("place", _SIDE_CUES[place], f"title names the place '{place}'"))
     comparative = bool(re.search(r"\b(vs\.?|versus|compared|across cultures|different cultures)\b", title, re.I))
     if category == "art_movement" and not any(c.facet == "period" for c in constraints):
         per = _period_constraint(title + " " + queries, "art movement topic")
@@ -550,6 +578,16 @@ def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str,
         if cues:
             return {"status": CONTRADICTED, "observed": "scene: " + ", ".join(cues[:3])}
         return {"status": UNKNOWN, "observed": None}
+    if c.facet == "place":
+        shown = f["title"] + f["subjects"] + f["description"] + f["culture"]
+        if any(_contains_phrase(shown, cue) for cue in c.values):
+            return {"status": SATISFIED, "observed": "place named"}
+        others = [side for side, cues in _SIDE_CUES.items()
+                  if cues != c.values and side != "european"
+                  and any(_contains_phrase(f["title"] + f["culture"], cue) for cue in cues)]
+        if others:
+            return {"status": CONTRADICTED, "observed": others[0]}
+        return {"status": UNKNOWN, "observed": None}
     if c.facet == "space":
         want = c.values[0]
         other = "exterior" if want == "interior" else "interior"
@@ -672,7 +710,11 @@ _SIDE_CUES: dict[str, tuple[str, ...]] = {
     "italian": ("italian", "italy", "venice", "venetian", "florence", "florentine", "rome", "roman", "naples"),
     "spanish": ("spanish", "spain", "madrid", "seville"),
     "english": ("english", "british", "england", "britain", "london"),
-    "german": ("german", "germany"),
+    "german": ("german", "germany", "prussia", "prussian"),
+    "nordic": ("danish", "denmark", "copenhagen", "swedish", "sweden", "norwegian", "norway"),
+    "swiss": ("swiss", "switzerland"),
+    "russian": ("russian", "russia", "moscow", "petersburg", "soviet"),
+    "american": ("american", "united states", "new york", "boston", "philadelphia"),
     "japanese": ("japanese", "japan", "edo"),
     "chinese": ("chinese", "china", "ming", "qing"),
     "islamic": ("islamic", "persian", "iran", "ottoman", "mughal", "arab"),

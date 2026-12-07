@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from src.artwork_metadata import display_artist_name
+from src.artwork_metadata import display_title as plaque_title
 
 WIDTH, HEIGHT, MARGIN = 1080, 1350, 64
 PAPER = (246, 241, 232)
@@ -1439,7 +1440,7 @@ def render_artwork_slide(
     pal = _get_palette(palette)
     cleaned_image = trim_scanner_borders(image)
 
-    title = _clean_viewer_text(str(artwork.get("title") or ""))
+    title = plaque_title(_clean_viewer_text(str(artwork.get("title") or "")))
     credit = _format_short_credit(artwork)
     if not title and not credit:
         raise ValueError("Inner artwork slide requires at least a title or short credit")

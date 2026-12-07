@@ -6,7 +6,10 @@ Every Gemini call in the copy path (cover headline, caption) asks the active
 * a per-package call limit (no unbounded retries of the same request),
 * a circuit breaker: after a quota/unavailable error the model is skipped for the
   rest of the run instead of being called again for every package,
-* a monthly estimated-cost cap read from an append-only usage ledger.
+* a monthly estimated-cost cap read from an append-only usage ledger,
+* optionally (Phase 10) a hard per-run budget: a call count cap and a USD cap that a
+  call may only use when its worst case (bounded input tokens plus ``max_output_tokens``
+  at the published rate) still fits. Calls without a bound are refused under that cap.
 
 Each call (allowed, skipped or failed) is recorded with model, purpose, token counts
 from the response's ``usage_metadata`` and an estimated cost. Outside an active guard
@@ -40,12 +43,23 @@ MODEL_PRICES_PER_MTOK: dict[str, tuple[float, float, bool]] = {
 }
 UNKNOWN_MODEL_PRICE = (1.50, 7.50, False)  # conservative assumption, reported as unconfirmed
 
+# Conservative input bound. Measured 2026-12-07 with countTokens on gemini-4-hydrogen and
+# gemini-3.5-flash-lite: ~3 characters per token for English/JSON text and a fixed 1154
+# tokens per attached image (512 px previews and 1024 px alike).
+CHARS_PER_TOKEN_LOWER_BOUND = 2.5
+IMAGE_TOKEN_BOUND = 1300
+
 CIRCUIT_REASONS = frozenset({"model_quota", "model_unavailable", "model_timeout"})
 
 
 def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int) -> tuple[float, bool]:
     in_rate, out_rate, confirmed = MODEL_PRICES_PER_MTOK.get(model, UNKNOWN_MODEL_PRICE)
     return round((input_tokens * in_rate + output_tokens * out_rate) / 1e6, 6), confirmed
+
+
+def input_token_bound(text: str, *, images: int = 0) -> int:
+    """Upper bound on prompt tokens for ``text`` plus ``images`` attached pictures."""
+    return int(len(text) / CHARS_PER_TOKEN_LOWER_BOUND) + 64 + images * IMAGE_TOKEN_BOUND
 
 
 def usage_tokens(response: Any) -> tuple[int, int]:
@@ -65,6 +79,8 @@ class ModelBudget:
     max_calls_per_package: int = 2
     monthly_cost_cap_usd: float = 5.0
     ledger_path: Path | None = None
+    run_cost_cap_usd: float | None = None
+    max_calls_per_run: int | None = None
 
 
 @dataclass
@@ -92,14 +108,36 @@ class ModelCallGuard:
                     total += float(row.get("estimated_cost_usd") or 0.0)
         return round(total + sum(c.get("estimated_cost_usd", 0.0) for c in self.calls if not c.get("persisted")), 6)
 
+    def run_calls(self) -> int:
+        return sum(1 for c in self.calls if c.get("outcome") != "skipped")
+
+    def run_spend_usd(self) -> float:
+        """Spend of this run: reported cost, or the worst case when a call failed without usage."""
+        total = 0.0
+        for c in self.calls:
+            if c.get("outcome") == "skipped":
+                continue
+            cost = float(c.get("estimated_cost_usd") or 0.0)
+            if c.get("outcome") == "error" and not (c.get("input_tokens") or c.get("output_tokens")):
+                cost = max(cost, float(c.get("worst_case_usd") or 0.0))
+            total += cost
+        return round(total, 6)
+
     # ---------------------------------------------------------------- decisions
-    def check(self, purpose: str, model: str) -> str | None:
+    def check(self, purpose: str, model: str, *, worst_case_usd: float | None = None) -> str | None:
         """None when the call may proceed, otherwise the stable skip reason."""
+        budget = self.budget
         if self.circuit_open_reason:
             reason = f"model_circuit_open:{self.circuit_open_reason}"
-        elif self._package_calls >= self.budget.max_calls_per_package:
+        elif self._package_calls >= budget.max_calls_per_package:
             reason = "model_call_limit"
-        elif self.month_spend_usd() >= self.budget.monthly_cost_cap_usd:
+        elif budget.max_calls_per_run is not None and self.run_calls() >= budget.max_calls_per_run:
+            reason = "model_run_call_cap"
+        elif budget.run_cost_cap_usd is not None and worst_case_usd is None:
+            reason = "model_run_budget_unbounded"
+        elif budget.run_cost_cap_usd is not None and self.run_spend_usd() + worst_case_usd > budget.run_cost_cap_usd:
+            reason = "model_run_budget"
+        elif self.month_spend_usd() >= budget.monthly_cost_cap_usd:
             reason = "model_cost_cap"
         else:
             self._package_calls += 1
@@ -116,6 +154,7 @@ class ModelCallGuard:
         response: Any = None,
         latency_s: float | None = None,
         reason: str | None = None,
+        worst_case_usd: float | None = None,
     ) -> dict[str, Any]:
         input_tokens, output_tokens = usage_tokens(response)
         cost, confirmed = estimate_cost_usd(model, input_tokens, output_tokens)
@@ -130,6 +169,8 @@ class ModelCallGuard:
             "price_confirmed": confirmed,
             "latency_s": round(latency_s, 3) if latency_s is not None else None,
         }
+        if worst_case_usd is not None:
+            row["worst_case_usd"] = round(worst_case_usd, 6)
         if reason in CIRCUIT_REASONS:
             self.circuit_open_reason = reason
         self._log(row)
@@ -176,7 +217,13 @@ def use_guard(guard: ModelCallGuard) -> Iterator[ModelCallGuard]:
 
 
 @contextmanager
-def guarded_call(purpose: str, model: str) -> Iterator[dict[str, Any]]:
+def guarded_call(
+    purpose: str,
+    model: str,
+    *,
+    input_tokens: int | None = None,
+    max_output_tokens: int | None = None,
+) -> Iterator[dict[str, Any]]:
     """Wrap one model request. Yields a dict: set ``skip`` reason or record the response.
 
     Usage::
@@ -187,12 +234,17 @@ def guarded_call(purpose: str, model: str) -> Iterator[dict[str, Any]]:
             call["response"] = client.models.generate_content(...)
             call["outcome"] = "ok"            # or "rejected" + call["reason"]
 
-    Exceptions propagate after being recorded with their classified reason.
+    ``input_tokens`` (an upper bound, see ``input_token_bound``) and ``max_output_tokens``
+    give the call's worst-case cost, which a per-run USD cap needs before it lets the call
+    through. Exceptions propagate after being recorded with their classified reason.
     """
     guard = _ACTIVE.get()
     call: dict[str, Any] = {"skip": None, "response": None, "outcome": "ok", "reason": None}
+    worst_case: float | None = None
+    if input_tokens is not None and max_output_tokens is not None:
+        worst_case, _ = estimate_cost_usd(model, input_tokens, max_output_tokens)
     if guard is not None:
-        call["skip"] = guard.check(purpose, model)
+        call["skip"] = guard.check(purpose, model, worst_case_usd=worst_case)
         if call["skip"]:
             yield call
             return
@@ -205,8 +257,10 @@ def guarded_call(purpose: str, model: str) -> Iterator[dict[str, Any]]:
                 purpose=purpose,
                 model=model,
                 outcome="error",
+                response=call["response"],
                 latency_s=time.perf_counter() - started,
                 reason=classify_model_error(error),
+                worst_case_usd=worst_case,
             )
         raise
     if guard is not None:
@@ -217,6 +271,7 @@ def guarded_call(purpose: str, model: str) -> Iterator[dict[str, Any]]:
             response=call["response"],
             latency_s=time.perf_counter() - started,
             reason=call["reason"],
+            worst_case_usd=worst_case,
         )
 
 

@@ -20,12 +20,21 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.carousel_caption import MAX_CAPTION_CHARS, format_carousel_caption_raw
 from src.carousel_editorial import derive_carousel_editorial_facts, grounded_gemini_intro
 from src.model_usage import classify_model_error as _classify_model_error
-from src.model_usage import guarded_call
+from src.model_usage import guarded_call, input_token_bound
 
 logger = logging.getLogger(__name__)
 # Model used for the curatorial caption call. Unchanged from Phase 8; switching it needs
 # owner approval (see docs/autonomous-production.md, "Model layer").
-CAPTION_GEMINI_MODEL = "gemini-2.5-flash"
+# gemini-2.5-flash was shut down on 2026-12-01 (requests routed here); owner approved the
+# switch on 2026-12-07 (Phase 10). Output is capped so a call's worst-case cost is bounded.
+CAPTION_GEMINI_MODEL = "gemini-3.5-flash-lite"
+CAPTION_MAX_OUTPUT_TOKENS = 4096
+
+
+def _caption_generation_config() -> Any:
+    from google.genai import types
+
+    return types.GenerateContentConfig(max_output_tokens=CAPTION_MAX_OUTPUT_TOKENS)
 
 MIN_COVER_HEADLINE_WORDS = 3
 MAX_COVER_HEADLINE_WORDS = 6
@@ -732,7 +741,11 @@ def _generate_bundle_with_gemini(
         f"Include closing question: {include_closing_question}\n"
         f"Artworks: {json.dumps(artwork_summary, ensure_ascii=True)}"
     )
-    response = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    response = client.models.generate_content(
+        model=CAPTION_GEMINI_MODEL,
+        contents=prompt,
+        config=_caption_generation_config(),
+    )
     raw_text = getattr(response, "text", "") or ""
     match = re.search(r"\{.*\}", raw_text, re.S)
     if not match:
@@ -1305,10 +1318,12 @@ def _build_deterministic_curatorial_copy(
             and not find_em_dash_or_slop_violations(str(a.get("medium") or ""))
         ]
     )
+    from src.artwork_metadata import display_title
+
     safe_titles = [
-        str(a.get("title") or "")
+        display_title(a.get("title"))
         for a in norm_artworks
-        if str(a.get("title") or "") and not find_em_dash_or_slop_violations(str(a.get("title") or ""))
+        if str(a.get("title") or "") and not find_em_dash_or_slop_violations(display_title(a.get("title")))
     ]
 
     min_year, max_year = _grounded_year_span(norm_artworks)
@@ -1381,7 +1396,7 @@ def _build_deterministic_curatorial_copy(
             )
             detail_sentence = (
                 f"Works including {title_sample_en} highlight how {req_artist} balanced composition, "
-                f"color, and handling across canvases."
+                f"color, and handling across these {work_word}."
                 if title_sample_en
                 else f"Preserved across {museum_list_en or 'museum archives'}, these {count} {work_word} reveal recurring visual habits."
             )
@@ -1705,11 +1720,20 @@ def _generate_curatorial_caption_with_gemini(
         "(c/ç, g/ğ, i/ı/İ, o/ö, s/ş, u/ü).\n"
         f"{research_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
     )
-    with guarded_call("caption", CAPTION_GEMINI_MODEL) as call:
+    with guarded_call(
+        "caption",
+        CAPTION_GEMINI_MODEL,
+        input_tokens=input_token_bound(prompt),
+        max_output_tokens=CAPTION_MAX_OUTPUT_TOKENS,
+    ) as call:
         if call["skip"]:
             raise ModelSkipped(call["skip"])
         with client_context as active_client:
-            response = active_client.models.generate_content(model=CAPTION_GEMINI_MODEL, contents=prompt)
+            response = active_client.models.generate_content(
+                model=CAPTION_GEMINI_MODEL,
+                contents=prompt,
+                config=_caption_generation_config(),
+            )
         call["response"] = response
         raw_text = getattr(response, "text", "") or ""
         match = re.search(r"\{.*\}", raw_text, re.S)

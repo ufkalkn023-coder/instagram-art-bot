@@ -92,7 +92,7 @@ class _FakeModels:
     def __init__(self) -> None:
         self.prompt = ""
 
-    def generate_content(self, *, model: str, contents: str):
+    def generate_content(self, *, model: str, contents: str, config=None):
         self.prompt = contents
 
         class _R:

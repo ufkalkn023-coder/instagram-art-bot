@@ -33,7 +33,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
 from src import gemini_ai
-from src.model_usage import guarded_call
+from src.model_usage import guarded_call, input_token_bound
 from src.carousel_copy import find_em_dash_or_slop_violations
 from src.curatorial_topics import is_generic_catalogue_title
 
@@ -42,6 +42,10 @@ logger = logging.getLogger(__name__)
 MAX_COVER_HEADLINE_WORDS = 10
 MAX_COVER_HEADLINE_CHARS = 72
 PREVIEW_MAX_EDGE = 512
+
+# Upper bound on output (answer plus thinking) so a headline call's worst-case cost is known
+# before it is sent (Phase 10 run budget). A short JSON answer with medium thinking fits.
+HEADLINE_MAX_OUTPUT_TOKENS = 4096
 
 _WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*")
 _DECORATIVE_DASH_RE = re.compile(r"(?:^[\s\-–—]+|[\s\-–—]+$|\s[\-–—]\s|[–—])")
@@ -480,6 +484,7 @@ def review_cover_alignment(
                 response_json_schema=_GeminiAlignmentOutput.model_json_schema(),
                 temperature=0.3,
                 thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MEDIUM),
+                max_output_tokens=HEADLINE_MAX_OUTPUT_TOKENS,
             ),
         )
         result = _GeminiAlignmentOutput.model_validate_json(response.text or "")
@@ -822,7 +827,13 @@ def generate_cover_headline(
     model_name = gemini_ai.config.COVER_HEADLINE_GEMINI_MODEL
     skip_reason: str | None = None
     try:
-        with guarded_call("headline", model_name) as call:
+        text_parts = [part for part in contents if isinstance(part, str)]
+        with guarded_call(
+            "headline",
+            model_name,
+            input_tokens=input_token_bound("".join(text_parts), images=len(image_parts)),
+            max_output_tokens=HEADLINE_MAX_OUTPUT_TOKENS,
+        ) as call:
             skip_reason = call["skip"]
             if skip_reason is None:
                 if active_client is None:
@@ -836,6 +847,7 @@ def generate_cover_headline(
                         response_json_schema=_GeminiHeadlineOutput.model_json_schema(),
                         temperature=0.6,
                         thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MEDIUM),
+                        max_output_tokens=HEADLINE_MAX_OUTPUT_TOKENS,
                     ),
                 )
                 call["response"] = response

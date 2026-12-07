@@ -252,7 +252,7 @@ def test_gemini_opt_in_accepts_valid_json_and_falls_back_on_slop_or_invalid_json
             self.calls: list[dict] = []
             self.models = SimpleNamespace(generate_content=self._generate)
 
-        def _generate(self, *, model: str, contents: str):
+        def _generate(self, *, model: str, contents: str, config=None):
             self.calls.append({"model": model, "contents": contents})
             return SimpleNamespace(text=self._text)
 
@@ -488,8 +488,8 @@ def test_curatorial_caption_uses_grounded_cover_story_with_existing_api_key(monk
         def __exit__(self, *args):
             pass
 
-        def generate_content(self, *, model, contents):
-            assert model == "gemini-2.5-flash"
+        def generate_content(self, *, model, contents, config=None):
+            assert model == "gemini-3.5-flash-lite"
             payload = json.loads(contents.split("\nInput: ", 1)[1])
             assert payload["cover_story"] == {
                 "headline": story["headline_en"],

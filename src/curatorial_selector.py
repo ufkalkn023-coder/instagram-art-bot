@@ -186,6 +186,8 @@ _OBJECT_MATERIAL_FAMILIES: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
+_TEXTILE_OBJECT_TYPES: tuple[str, ...] = ("carpet", "rug", "tapestry", "kilim", "embroidery")
+
 _WEAK_OBJECT_CONTEXT_WORDS: frozenset[str] = frozenset(
     {
         "dutch", "chinese", "japanese", "french", "italian", "english", "german",
@@ -367,6 +369,15 @@ def is_public_domain_candidate(item: Mapping[str, Any]) -> bool:
     if _PUBLIC_DOMAIN_LICENSE_RE.search(f"{license_text} {rights_text}"):
         return True
     return False
+
+
+_ARTIST_ID_RE = re.compile(r"^\s*\d+(?:\s*\|\s*\d+)*\s*$")
+
+
+def has_unresolved_artist_id(item: Mapping[str, Any]) -> bool:
+    """True when the maker field holds only numeric source ids instead of a name."""
+    raw = item.get("artist_name") or item.get("artist")
+    return bool(raw) and _ARTIST_ID_RE.match(str(raw)) is not None
 
 
 def matches_artist_criteria(candidate_artist: Any, required_artist: str) -> bool:
@@ -615,6 +626,18 @@ def _detect_object_material_family(topic: Mapping[str, Any]) -> tuple[str | None
         ):
             core_terms = list(spec["core"])
             broad_terms = list(spec["broad_material"])
+            if family_name == "carpet_textile":
+                # Carpets, tapestries and embroidery are different objects: a title that names
+                # one ("Narrative Tapestries") is not answered by the others.
+                named = [
+                    t for t in _TEXTILE_OBJECT_TYPES
+                    if re.search(rf"\b{re.escape(t)}(?:s|es|ies)?\b", title_norm)
+                    or (t == "tapestry" and "tapestries" in title_norm)
+                ]
+                if named:
+                    synonyms = {"carpet": ("carpet", "rug"), "rug": ("carpet", "rug")}
+                    core_terms = list(dict.fromkeys(x for t in named for x in synonyms.get(t, (t,))))
+                    broad_terms = []  # "wool" alone cannot tell a tapestry from a carpet
             for kw in req_kw_norm:
                 if kw in core_terms or kw in broad_terms or kw in _WEAK_OBJECT_CONTEXT_WORDS:
                     continue
@@ -706,16 +729,26 @@ def evaluate_topic_evidence(
 
         medium_text = " ".join(fields["medium"])
         class_text = " ".join(fields["classification"])
-        has_object_material = bool(core_hits["medium"] or broad_hits["medium"])
-        has_object_class = bool(core_hits["classification"] or broad_hits["classification"])
-        is_physical_object = has_object_material or has_object_class
-        is_painting = (not is_physical_object) and bool(
-            _PAINTING_CLASS_RE.search(class_text) or _PAINTING_MEDIUM_RE.search(medium_text)
+        painting_like = bool(_PAINTING_CLASS_RE.search(class_text) or _PAINTING_MEDIUM_RE.search(medium_text))
+        # A broad material is the support of a painting ("ink and color on silk", a hanging
+        # scroll) rather than the object itself; only a core term makes it a textile/object.
+        broad_counts = not painting_like
+        # For a work classified or made like a painting, a core word later in the medium
+        # names its mount ("...on silk mounted on paper and brocade") or a minor component
+        # ("wood, beeswax, pigments, gold, textile"); only a leading core material ("porcelain
+        # with enamels", misfiled as Painting) makes it the object itself.
+        lead_segment = re.split(r",|;|\b(?:with|on|and|mounted)\b", medium_text.lower(), maxsplit=1)[0]
+        core_medium = bool(core_hits["medium"]) and (
+            broad_counts or any(term in lead_segment for term in core_hits["medium"])
         )
+        has_object_material = bool(core_medium or (broad_counts and broad_hits["medium"]))
+        has_object_class = bool(core_hits["classification"] or (broad_counts and broad_hits["classification"]))
+        is_physical_object = has_object_material or has_object_class
+        is_painting = (not is_physical_object) and painting_like
 
         # Concrete object/material path
         if is_physical_object:
-            direct_core_material = bool(core_hits["medium"])
+            direct_core_material = core_medium
             direct_core_class_or_text = bool(
                 core_hits["classification"]
                 or core_hits["title"]
@@ -725,7 +758,11 @@ def evaluate_topic_evidence(
             # Broad ceramic family accepts broad ceramic medium/class directly;
             # specific porcelain family requires concrete porcelain/delftware/blue-and-white evidence
             # in medium, classification, title, subjects, or depiction.
-            broad_accepted = obj_family != "porcelain" and (bool(broad_hits["medium"]) or bool(broad_hits["classification"]))
+            broad_accepted = (
+                obj_family != "porcelain"
+                and broad_counts
+                and (bool(broad_hits["medium"]) or bool(broad_hits["classification"]))
+            )
             if direct_core_material or direct_core_class_or_text or broad_accepted:
                 matched_core = list(
                     dict.fromkeys(
@@ -1696,6 +1733,12 @@ def _qualify_candidates(
 
         if not is_public_domain_candidate(item):
             rejected["rights_not_public_domain"] += 1
+            continue
+
+        if has_unresolved_artist_id(item):
+            # Walters rows carry a constituent id ("4486", "7053|18143") instead of a name;
+            # the credit would show the number to viewers.
+            rejected["unresolved_artist_id"] += 1
             continue
 
         if req_artist and not matches_artist_criteria(

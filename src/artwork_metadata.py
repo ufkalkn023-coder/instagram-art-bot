@@ -251,6 +251,12 @@ def display_artist_name(value: object) -> str:
     if not text:
         return ""
     text = _CATALOGUE_NOTE_RE.sub(" ", text).strip()
+    # Städel attribution notes are German: "Monogrammist AVD oder ADV; möglicherweise Ary de Vois (?)".
+    text = re.sub(r"\s*\(\?\)\s*", " ", text)
+    text = re.sub(r"\s*;\s*möglicherweise\s+", ", possibly ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bmöglicherweise\b", "possibly", text, flags=re.IGNORECASE)
+    text = re.sub(r"\boder\b", "or", text)
+    text = text.strip()
     match = _ATTRIBUTION_NOTE_RE.search(text)
     if match:
         prefix = _ATTRIBUTION_NOTES[match.group(1).lower()]
@@ -268,3 +274,29 @@ def display_medium(value: object) -> str:
         text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
     text = " ".join(text.split())
     return text[:1].upper() + text[1:]
+
+
+PLAQUE_TITLE_MAX_CHARS = 90
+_SERIES_TAIL_RE = re.compile(r"(?:,?\s*(?:-\s*)?No\.\s*\d+)?,?\s+(?:from the series|from the album|also known as)\b.*$", re.IGNORECASE)
+
+
+def display_title(raw: object) -> str:
+    """Viewer title: the full museum title when it is short, else its core.
+
+    "Mitsuke: Ferries Crossing the Tenryu River (Mitsuke, Tenryugawa funawatashi), from the
+    series ..." -> "Mitsuke: Ferries Crossing the Tenryu River". Used by the slide plaque and
+    the caption credits (Instagram's 2,200 character limit); the raw record keeps the full title.
+    """
+    title = " ".join(str(raw or "").replace("\u2014", " - ").split())
+    if len(title) <= PLAQUE_TITLE_MAX_CHARS:
+        return title
+    known = re.search(r"\bknown as [\u2018'\"\u201c](.+?)[\u2019'\"\u201d]", title)
+    if known:
+        return known.group(1).strip()
+    short = _SERIES_TAIL_RE.sub("", title)
+    short = re.sub(r"\s*\([^()]*\)", "", short)
+    short = " ".join(short.split()).rstrip(" ,;:-")
+    if len(short) <= PLAQUE_TITLE_MAX_CHARS and short:
+        return short
+    cut = short[: PLAQUE_TITLE_MAX_CHARS].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return f"{cut}\u2026"

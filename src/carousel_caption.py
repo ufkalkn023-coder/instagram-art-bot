@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from src.artwork_metadata import display_artist_name, display_medium
+from src.artwork_metadata import display_artist_name, display_medium, display_title
 
 if TYPE_CHECKING:
     from src.carousel_copy import CarouselCopyBundle
@@ -25,7 +25,7 @@ def format_ordered_museum_credits(artworks: Sequence[Mapping[str, object]]) -> s
     entries: list[str] = []
     for index, artwork in enumerate(artworks, start=1):
         artist = _clean_credit_field(display_artist_name(artwork.get("artist")), "Artist unknown")
-        title = _clean_credit_field(artwork.get("title"), "Untitled work")
+        title = _clean_credit_field(display_title(artwork.get("title")), "Untitled work")
         year = _clean_credit_field(artwork.get("year") or artwork.get("date"), "")
         medium = _clean_credit_field(display_medium(artwork.get("medium")), "")
         museum = _clean_credit_field(

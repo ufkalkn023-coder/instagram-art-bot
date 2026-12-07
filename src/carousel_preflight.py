@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.artwork_metadata import display_artist_name, display_medium
+from src.artwork_metadata import display_artist_name, display_medium, display_title
 from src.carousel_caption import MAX_CAPTION_CHARS, format_ordered_museum_credits
 from src.carousel_copy import find_em_dash_or_slop_violations, find_surface_safety_violations
 
@@ -34,8 +34,14 @@ class PreflightResult:
     caption_length: int = 0
 
 
+_DASH_RUN_RE = re.compile(r"\s*[-\u2013\u2014]\s*")
+
+
 def _norm(value: object) -> str:
-    return " ".join(str(value or "").replace("\u2014", "-").split()).casefold()
+    # Viewer copy turns "Gold\u2014Southampton" into "Gold - Southampton" (zero em-dashes),
+    # so every dash with its surrounding spaces compares as one hyphen.
+    text = " ".join(str(value or "").split())
+    return _DASH_RUN_RE.sub("-", text).casefold()
 
 
 def _extract_artwork_ids(artwork: Mapping[str, object]) -> list[str]:
@@ -208,7 +214,7 @@ def _validate_ordered_credits(
             # Credits print the viewer-facing forms (catalogue notes removed, Dutch media
             # translated); the raw museum record is compared through the same cleaners.
             "artist": _norm(display_artist_name(artwork.get("artist"))),
-            "title": _norm(artwork.get("title")),
+            "title": _norm(display_title(artwork.get("title"))),
             "year": _norm(artwork.get("year") or artwork.get("date")),
             "medium": _norm(display_medium(artwork.get("medium"))),
             "museum": _norm(
@@ -233,16 +239,19 @@ def _validate_ordered_credits(
         if not title:
             match_indices.append(None)
             continue
+        # Packages written before Phase 10 credit the full museum title; newer ones the
+        # shortened viewer title (display_title). Either names the work.
+        titles = tuple(dict.fromkeys((title, _norm(artwork.get("title")))))
 
         found_idx: int | None = None
         if artist:
             for line_idx in range(search_from, len(lines)):
-                if title in lines[line_idx] and artist in lines[line_idx]:
+                if any(t in lines[line_idx] for t in titles) and artist in lines[line_idx]:
                     found_idx = line_idx
                     break
         if found_idx is None:
             for line_idx in range(search_from, len(lines)):
-                if title in lines[line_idx]:
+                if any(t in lines[line_idx] for t in titles):
                     found_idx = line_idx
                     break
 
@@ -262,8 +271,15 @@ def _validate_ordered_credits(
         )
         end_idx = max(start_idx + 1, next_start)
         credit_block = " ".join(lines[start_idx:end_idx])
+        raw = artworks[i]
+        legacy = {  # credit forms written before Phase 10 (raw title / artist record)
+            "title": _norm(raw.get("title")),
+            "artist": _norm(raw.get("artist")),
+        }
         for field_name, expected in extracted_fields[i].items():
-            if expected and expected not in credit_block:
+            if expected and expected not in credit_block and not (
+                legacy.get(field_name) and legacy[field_name] in credit_block
+            ):
                 errors.append(f"missing_credit_field:{i + 1}:{field_name}")
 
     return errors

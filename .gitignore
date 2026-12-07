@@ -17,6 +17,7 @@ data/qc_carousels/
 output/
 data/pool/
 data/studio/
+data/production/
 data/knowledge_engine_*/
 *.zip
 

@@ -172,6 +172,20 @@ def sanitize_editorial_headline(raw: str) -> str:
     return text
 
 
+def cover_credit_line(artist: str, date_display: str) -> str:
+    """Cover footer credit: viewer artist name and a date range without dashes as punctuation.
+
+    The headline sanitizer turned "1633\u201334" into "1633, 34" and kept catalogue notes
+    such as "Monogrammist JDC(?)"; a credit needs neither.
+    """
+    from src.artwork_metadata import display_artist_name
+
+    name = display_artist_name(artist)
+    name = re.sub(r"\s*\(\?\)", "", name).strip()
+    date = re.sub(r"\s*[\u2013\u2014-]\s*", "-", " ".join(str(date_display or "").split()))
+    return ", ".join(part for part in (name, date) if part)
+
+
 def split_headline_for_layers(headline: str) -> tuple[list[str], str]:
     """Split a headline into dramatic top/bottom display anchors plus optional italic connector.
 
@@ -574,9 +588,7 @@ class CreativeDirector:
         clean_kicker = sanitize_editorial_headline(
             kicker or self._derive_kicker(chosen_comp.family_id, artwork)
         )
-        subline = sanitize_editorial_headline(
-            f"{artwork.artist}, {artwork.date_display}" if artwork.date_display else artwork.artist
-        )
+        subline = cover_credit_line(artwork.artist, artwork.date_display)
         if not subline:
             subline = artwork.museum
 

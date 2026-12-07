@@ -53,6 +53,7 @@ _STOPWORDS: frozenset[str] = frozenset(
     seen made makes making painted paint paints painting paintings art arts artwork artworks work
     works museum museums collection collections picture pictures image images artist artists
     painter painters used use uses using
+    grand great
     """.split()
 )
 
@@ -792,6 +793,8 @@ def _apply_semantics(
         demotions.append(f"secondary_motif:{result['decorative_motif']}")
     if tier == PRIMARY and result.get("other_episode"):
         demotions.append(f"other_episode:{result['other_episode']}")
+    if tier == PRIMARY and any(c["facet"] == "place" and c["status"] == "unknown" for c in result["checks"]):
+        demotions.append("place_unverified")
     if tier == PRIMARY and sem.lead_enforced and not result["lead_subject_hit"]:
         demotions.append(f"lead_subject_absent:{profile.display(sem.lead_subject)}")
     if demotions:

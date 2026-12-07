@@ -381,6 +381,8 @@ class ProductionConfig:
     min_free_disk_gb: float = 2.0
     max_model_calls_per_package: int = 2
     monthly_model_cost_cap_usd: float = 5.0
+    run_model_cost_cap_usd: float | None = None
+    max_model_calls_per_run: int | None = None
 
     def __post_init__(self) -> None:
         if not 1 <= self.slots_per_day <= MAX_SLOTS_PER_DAY:
@@ -472,6 +474,8 @@ class AutonomousProducer:
                 max_calls_per_package=config.max_model_calls_per_package,
                 monthly_cost_cap_usd=config.monthly_model_cost_cap_usd,
                 ledger_path=config.production_dir / "model_usage.jsonl",
+                run_cost_cap_usd=config.run_model_cost_cap_usd,
+                max_calls_per_run=config.max_model_calls_per_run,
             )
         )
 
