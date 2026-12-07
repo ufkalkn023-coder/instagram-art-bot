@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "6",
   "name": "Artfolio Cover Design System V1",
   "canvas": {
     "width": 1080,
@@ -423,6 +423,279 @@
         "Honest marks: detail circles and proofs reflect the real crop"
       ],
       "library_phase": "phase6"
+    },
+    {
+      "id": "ad_bold_direction",
+      "name": "Bold Art Direction",
+      "tagline": "Image-dominant covers with magazine hierarchy, sampled colour blocking and extreme type scale",
+      "editorial_spirit": "The painting is the hero and bleeds; one confident colour taken from its own pigments and a single typographic gesture do the rest.",
+      "pinterest_lineage": "Principles learned: full-bleed hero crops, a masthead as a structural element, colour blocking from the image, extreme scale contrast, off-axis placement. No reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "bold",
+        "kinetic",
+        "cinematic",
+        "dramatic"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "full-bleed or near-full-bleed hero",
+        "colour sampled from the painting",
+        "extreme type scale contrast",
+        "off-axis placement",
+        "ARTFOLIO as structural masthead"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_frame_grammar",
+      "name": "Frame Grammar",
+      "tagline": "Shot scales, aspect ratios and cuts used as the layout itself",
+      "editorial_spirit": "A film editor's table: the painting is read as a sequence of frames, each crop a decision about attention.",
+      "pinterest_lineage": "Principles learned from title sequences and storyboards: rhythm of frames, letterbox mattes, one move per cover. No reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "cinematic",
+        "analytical",
+        "kinetic",
+        "mysterious"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "scope frames",
+        "push-in and pan sequences",
+        "mono shot labels",
+        "dark projection ground"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_light_stage",
+      "name": "Light Stage",
+      "tagline": "Beams, shadows, reflections and dissolves decide where the eye and the type go",
+      "editorial_spirit": "The cover as a lit set: darkness is the page, light is the grid, and the painting is what the light finds.",
+      "pinterest_lineage": "Principles learned from noir lighting and theatre posters: gradients as light, type placed in shadow, one light source per cover. No reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "cinematic",
+        "dramatic",
+        "mysterious",
+        "reflective"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "gradient light shafts",
+        "cast shadows",
+        "dissolves into the ground",
+        "type set in the dark"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_poster_school",
+      "name": "Poster School",
+      "tagline": "Flat colour, one bold geometric gesture and a painting, in the spirit of mid-century film posters",
+      "editorial_spirit": "A printed street poster for a painting: a single graphic idea, strong colour and type that belongs to the shape.",
+      "pinterest_lineage": "Principles learned from Swiss, Polish and Japanese poster traditions: diagonal axes, overprinted colour shapes, economy of means. No reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "bold",
+        "vivid",
+        "kinetic",
+        "conceptual"
+      ],
+      "preferred_word_range": [
+        2,
+        7
+      ],
+      "signature_traits": [
+        "diagonal axis",
+        "overprinted colour shape",
+        "flat vivid ground",
+        "type locked to geometry"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_editorial_montage",
+      "name": "Editorial Montage",
+      "tagline": "The painting's own fragments cut, torn, woven and re-registered into one conceptual cover",
+      "editorial_spirit": "Independent-magazine photomontage built only from the artwork itself: every cut has a reason, the work stays recognisable, the type sits on paper the montage provides.",
+      "pinterest_lineage": "Principles learned from cut-paper collage, photo weaving and conceptual art-book covers: registration, deliberate overlaps, one strong gesture. No reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "conceptual",
+        "bold",
+        "reflective",
+        "avant_garde"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "fragments of one painting",
+        "registered montage",
+        "paper and cut edges",
+        "type on calm paper or solid fields"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_narrative_sequence",
+      "name": "Narrative Sequence",
+      "tagline": "Details read in order, like frames, panels and shots, until the whole work answers them",
+      "editorial_spirit": "Graphic-novel pacing and film editing applied to one painting: the cover is a short sequence that teaches the eye where to look before it shows the whole.",
+      "pinterest_lineage": "Principles learned from film-strip, storyboard and comic-page editorial covers: rhythm of frames, numbered reading order, the establishing shot last. No reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "cinematic",
+        "kinetic",
+        "scholarly",
+        "mysterious"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "numbered reading order",
+        "detail crops as frames or panels",
+        "the whole work as the final frame",
+        "solid caption panels for type"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_publication_object",
+      "name": "Publication Object",
+      "tagline": "The cover as a printed object: masthead, belly band, page curl, gatefold, tipped-in plate",
+      "editorial_spirit": "Art-book and magazine production devices staged around a public-domain painting, so the cover reads as a beautiful object rather than a template.",
+      "pinterest_lineage": "Principles learned from art-book jackets, Japanese obi bands, cloth bindings and magazine cover hierarchy, without any real masthead or logo. No reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "editorial",
+        "timeless",
+        "intimate",
+        "bold"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "ARTFOLIO as the only masthead",
+        "print production devices",
+        "paper, cloth and fold shading",
+        "uncropped or focal-anchored plates"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "sh_shape_material",
+      "name": "Shape and Material",
+      "tagline": "Forms and materials as frames: torn paper, cut paper, glass, folds, lenses and organic windows that adapt to the painting",
+      "editorial_spirit": "Paper-engineering, bookbinding and exhibition-object thinking: the cover is a made object whose silhouette is chosen from the painting's own aspect and focal point.",
+      "pinterest_lineage": "Cut-paper layering, deckled print edges and shaped-window principles; no reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "tactile",
+        "poetic",
+        "intimate",
+        "scholarly",
+        "luminous"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "Silhouettes and masks sized from the artwork aspect and anchored on the focal point",
+        "Real shadows and layered sheets instead of flat decoration",
+        "Masks reveal the subject and never cut it"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "sy_generative_form",
+      "name": "Generative Form",
+      "tagline": "Shapes and fields computed from the painting's own pigments, focal point and detail boxes",
+      "editorial_spirit": "Data-informed design: the cover measures the painting (edge pigments, tonal columns, focal coordinates) and turns the measurement into the composition.",
+      "pinterest_lineage": "Principles only: data-informed editorial graphics, optical art and generative identity systems. No reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "experimental",
+        "conceptual",
+        "analytical",
+        "modern",
+        "avant_garde"
+      ],
+      "preferred_word_range": [
+        2,
+        8
+      ],
+      "signature_traits": [
+        "forms sampled from the artwork",
+        "one generative rule per cover",
+        "sharp painting against computed field"
+      ],
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "ty_type_architecture",
+      "name": "Type as Architecture",
+      "tagline": "Letterforms built like matter: extruded, folded, carved, cast in light and set in depth around the painting",
+      "editorial_spirit": "An independent art-book cover where the headline is a physical structure in the same space as the painting: it throws shadows, has thickness, folds, is cut out of colour, or stands behind and in front of the subject.",
+      "pinterest_lineage": "Principles learned from experimental poster typography and Swiss and constructivist type architecture (depth cues, single light direction, legibility first); no reference layout copied.",
+      "visual_generation_methods": [
+        "original_artwork"
+      ],
+      "preferred_moods": [
+        "bold",
+        "kinetic",
+        "cinematic",
+        "architectural",
+        "experimental",
+        "dramatic"
+      ],
+      "preferred_word_range": [
+        2,
+        7
+      ],
+      "signature_traits": [
+        "headline treated as a 3D or physical object",
+        "one consistent light or depth logic per cover",
+        "painting kept whole or deliberately cropped on its focal point",
+        "decorative type copies locked to the real headline by sync mirrors"
+      ],
+      "library_phase": "phase6_1"
     }
   ],
   "compositions": [
@@ -2754,6 +3027,1526 @@
       },
       "use_case": "Short punchy titles, movement and rhythm stories.",
       "library_phase": "phase6"
+    },
+    {
+      "id": "ty_axis_frame",
+      "family_id": "ty_type_architecture",
+      "name": "Axis Frame",
+      "layout_engine": "ty_axis_frame",
+      "description": "The headline becomes the frame: word groups run along the top edge, down the right edge and along the bottom edge of the plate, each sized to fill its own side, so the reading turns round the painting.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "type_frame_three_axes",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "accession_index",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.25,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "architectural",
+        "modern",
+        "kinetic",
+        "scholarly"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "bone_cobalt",
+        "lead_white_vermilion",
+        "graphite_cobalt"
+      ],
+      "default_typography_ids": [
+        "anton_instrument_poster",
+        "barlow_extra_kinetic",
+        "oswald_spacemono_ledger"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "min_aspect": 0.35,
+        "max_aspect": 2.4,
+        "max_headline_chars": 52
+      },
+      "use_case": "Any story with a three-part headline; strong for upright works.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "ty_monument_initial",
+      "family_id": "ty_type_architecture",
+      "name": "Monument Initial",
+      "layout_engine": "ty_monument_initial",
+      "description": "The first capital of the headline is set at 1500 px, cropped by the page and kept strictly behind the plate, in a deep pigment sampled from the painting. The letter is measured from the font file so its right edge always tucks a third of the way behind the plate (wide letters stay anchored on the left edge); a rule in the same pigment opens the headline panel.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "glyph_behind_plate",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.2,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "architectural",
+        "bold",
+        "scholarly",
+        "modern"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "cotton_oxblood",
+        "parchment_umber"
+      ],
+      "default_typography_ids": [
+        "anton_instrument_poster",
+        "playfair_source_sans",
+        "dmserif_playfair_plexsans"
+      ],
+      "params": {
+        "typography_lock": true,
+        "palette_modes": [
+          "light"
+        ]
+      },
+      "suitability": {
+        "prefer_orientation": [
+          "portrait"
+        ],
+        "min_aspect": 0.3,
+        "max_aspect": 1.8,
+        "max_headline_chars": 50,
+        "avoid_initial_letters": [
+          "W",
+          "M"
+        ],
+        "avoid_subjects": [
+          "roundel",
+          "tondo"
+        ]
+      },
+      "use_case": "Portraits, tall scrolls and calm landscapes: essays, introductions, first chapters. Not for roundels or headlines whose first content word starts with W or M.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "ty_word_vessel",
+      "family_id": "ty_type_architecture",
+      "name": "Word Vessel",
+      "layout_engine": "ty_word_vessel",
+      "description": "One content word of at most 9 letters is set as a full-width condensed masthead (at least 140 px tall) that carries the painting inside its letters; a pale, colourless crop or one that sinks into the ground falls back to solid ink. Ground and ink are neutral paper or neutral black. Upright works stand right of a headline locked to the plate's lower edge; square and wide works sit under the masthead with the headline below.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "painting_inside_word",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.15,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "bold",
+        "experimental",
+        "modern",
+        "energetic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "obsidian_matte",
+        "ivory_black_gold"
+      ],
+      "default_typography_ids": [
+        "space_grotesk_swiss",
+        "fraunces_space_grotesk",
+        "dmserif_playfair_plexsans"
+      ],
+      "params": {
+        "typography_lock": true,
+        "palette_modes": [
+          "light",
+          "dark"
+        ]
+      },
+      "suitability": {
+        "min_aspect": 0.35,
+        "max_aspect": 2.6,
+        "max_headline_chars": 40,
+        "min_saturation": 0.08
+      },
+      "use_case": "Portraits and landscapes whose headline has one strong noun of up to 9 letters (portrait, river, snow). Not for pale ink paintings, where the masthead turns solid.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_detail_answer",
+      "family_id": "nm_editorial_montage",
+      "name": "Detail, Then the Answer",
+      "layout_engine": "nm_detail_answer",
+      "description": "A detail picked from the real pixels (the head on portraits, otherwise the most detailed area near the focal point, never a frame or blank silk) fills the cover; a cream card holds the headline and a larger whole-work key that outlines exactly the area shown.",
+      "generation_method": "original_artwork",
+      "crop_mode": "macro_zoom_2x",
+      "layering_mode": "detail_card_key",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "plate_badge",
+        "corner_crop_ticks",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.1,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "mysterious",
+        "intimate",
+        "curious"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "lead_white_vermilion",
+        "cotton_oxblood",
+        "ivory_black_gold"
+      ],
+      "default_typography_ids": [
+        "gloock_instrument_gallery",
+        "dmserif_playfair_plexsans",
+        "bodoni_hanken_fashion"
+      ],
+      "params": {
+        "assets": [
+          "roi"
+        ]
+      },
+      "suitability": {
+        "avoid_orientation": [
+          "square"
+        ],
+        "min_safe_zoom": 1.6,
+        "max_headline_chars": 55,
+        "avoid_tonal_keys": [
+          "low_contrast"
+        ]
+      },
+      "use_case": "Portraits and silk works with a clear detail (faces, figures, villages); avoid roundels, where any detail lands on the frame.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_marginal_gloss",
+      "family_id": "nm_narrative_sequence",
+      "name": "Marginal Gloss",
+      "layout_engine": "nm_marginal_gloss",
+      "description": "Like glosses in a manuscript margin, four details chosen on the painted subject (the head first on portraits) sit level with where they occur, tied to dashed boxes by 3px leader lines and large numbers in the painting's own pigment; serif headline.",
+      "generation_method": "original_artwork",
+      "crop_mode": "whole_plus_detail",
+      "layering_mode": "aligned_marginalia",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "accession_index",
+        "plate_badge",
+        "micro_credit_line",
+        "swiss_hairline_rule"
+      ],
+      "negative_space_ratio": 0.18,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "scholarly",
+        "analytical",
+        "curious"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "bone_cobalt",
+        "parchment_indigo",
+        "ivory_malachite"
+      ],
+      "default_typography_ids": [
+        "gloock_instrument_gallery",
+        "dmserif_playfair_plexsans",
+        "newsreader_cormorant_plexmono"
+      ],
+      "params": {
+        "assets": [
+          "roi"
+        ],
+        "typography_lock": true
+      },
+      "suitability": {
+        "avoid_orientation": [
+          "square"
+        ],
+        "avoid_tonal_keys": [
+          "high_key"
+        ],
+        "max_headline_chars": 52,
+        "min_safe_zoom": 1.4
+      },
+      "use_case": "Portraits and detailed landscapes ('what to look for'); avoid roundels and sparse silk works.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_masthead",
+      "family_id": "nm_publication_object",
+      "name": "Masthead Cover",
+      "layout_engine": "nm_masthead",
+      "description": "Magazine hierarchy: the painting fills the upper cover with a monumental ARTFOLIO masthead tucked behind the subject (the cut-out gets the same scrim, so no halo), then a short fade into a field taken from the painting's own darkest pigment that carries the cover lines clear of the figure.",
+      "generation_method": "original_artwork",
+      "crop_mode": "full_bleed_smart",
+      "layering_mode": "masthead_behind_subject",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.05,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "bold",
+        "editorial",
+        "dramatic",
+        "sensual"
+      ],
+      "brand_placement": "top_center",
+      "default_palette_ids": [
+        "obsidian_matte",
+        "crimson_velvet",
+        "ivory_black_gold"
+      ],
+      "default_typography_ids": [
+        "bodoni_hanken_fashion",
+        "dmserif_playfair_plexsans",
+        "playfair_schibsted"
+      ],
+      "params": {
+        "assets": [
+          "foreground"
+        ]
+      },
+      "suitability": {
+        "prefer_orientation": [
+          "portrait"
+        ],
+        "min_aspect": 0.55,
+        "max_aspect": 1.45,
+        "avoid_tonal_keys": [
+          "high_key"
+        ],
+        "max_headline_chars": 50
+      },
+      "use_case": "Portraits and dark-ground works (figures, interiors, dark landscapes); avoid pale silk paintings and tall scrolls.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_inline_rebus",
+      "family_id": "nm_editorial_montage",
+      "name": "Rebus Headline",
+      "layout_engine": "nm_inline_rebus",
+      "description": "A large serif headline with exactly two detail pills set between its words, cut from the real subject (the eye band and the hands on portraits), each taller than the capitals; the uncropped whole hangs above it as FIG. 1.",
+      "generation_method": "original_artwork",
+      "crop_mode": "whole_plus_detail",
+      "layering_mode": "inline_image_type",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "plate_badge",
+        "micro_credit_line",
+        "swiss_hairline_rule"
+      ],
+      "negative_space_ratio": 0.2,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "playful",
+        "modern",
+        "curious",
+        "editorial"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "porcelain_cobalt",
+        "blush_cobalt",
+        "ice_cobalt"
+      ],
+      "default_typography_ids": [
+        "dmserif_instrument_spacemono",
+        "gloock_instrument_gallery",
+        "playfair_schibsted"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "avoid_tonal_keys": [
+          "high_key"
+        ],
+        "max_headline_chars": 52
+      },
+      "use_case": "Portraits and landscapes with readable details (faces, hands, animals); avoid sparse silk works.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_cut_open",
+      "family_id": "nm_editorial_montage",
+      "name": "Cut Open",
+      "layout_engine": "nm_cut_open",
+      "description": "One straight cut through the calmest horizontal band of the uncropped work (measured on the pixels, kept off the subject and focal point); the two halves part without rotation and the headline sits in the opening.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "cut_paper_split",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.25,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "conceptual",
+        "dramatic",
+        "bold"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "lead_white_vermilion",
+        "rice_paper_sumi",
+        "snow_lamp_black"
+      ],
+      "default_typography_ids": [
+        "gloock_bodoni_spacemono",
+        "anton_bodoni_plexsans",
+        "notoserifdisplay_playfair_hanken"
+      ],
+      "params": {},
+      "suitability": {
+        "prefer_orientation": [
+          "landscape"
+        ],
+        "avoid_orientation": [
+          "portrait",
+          "square"
+        ],
+        "max_headline_chars": 52
+      },
+      "use_case": "Wide landscapes and silk works with a sky or empty band; never portraits or roundels.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_open_altarpiece",
+      "family_id": "nm_publication_object",
+      "name": "Open Altarpiece",
+      "layout_engine": "nm_open_altarpiece",
+      "description": "The work becomes the centre panel of a winged altarpiece whose narrower wings carry painted stone niches in grisaille, toned from the painting's own pigments, opened toward the viewer in perspective; the headline is centred below.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "perspective_wings",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "arch_window_frame",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "timeless",
+        "dramatic",
+        "scholarly",
+        "sacred"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "warm_umber_gold",
+        "ivory_black_gold",
+        "parchment_umber"
+      ],
+      "default_typography_ids": [
+        "ebgaramond_cormorant_inter",
+        "cormorant_ibm_mono",
+        "notoserifdisplay_playfair_hanken"
+      ],
+      "params": {
+        "assets": [
+          "mono"
+        ]
+      },
+      "suitability": {
+        "avoid_orientation": [
+          "square"
+        ],
+        "max_headline_chars": 52,
+        "max_aspect": 1.8
+      },
+      "use_case": "Landscapes, scrolls and devotional scenes; avoid roundels and single-sitter portraits.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_leporello",
+      "family_id": "nm_publication_object",
+      "name": "Leporello",
+      "layout_engine": "nm_leporello",
+      "description": "The uncropped work printed on an accordion-fold sheet in 3D with gentle alternating light; fold lines snap clear of the subject; tall works fold top to bottom beside the headline, wide works fold across above it.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "accordion_fold_3d",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "micro_credit_line",
+        "swiss_hairline_rule"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "tactile",
+        "reflective",
+        "scholarly"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "rice_paper_sumi",
+        "bone_black_verdigris",
+        "oat_olive"
+      ],
+      "default_typography_ids": [
+        "source_serif_monograph",
+        "newsreader_instrument_instrumentsans",
+        "spectral_cormorant_schibsted"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "avoid_orientation": [
+          "square"
+        ],
+        "max_headline_chars": 52
+      },
+      "use_case": "Wide landscapes, handscroll-like and hanging-scroll works; avoid roundels and portraits with a central face.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_belly_band",
+      "family_id": "nm_publication_object",
+      "name": "Belly Band",
+      "layout_engine": "nm_belly_band",
+      "description": "An art-book cover with spine and hinge: the painting fills it and a paper belly band in the painting's own deepest tone wraps the calmest horizontal zone (measured on the pixels, kept off the subject), with the headline in a condensed or serif face.",
+      "generation_method": "original_artwork",
+      "crop_mode": "full_bleed_smart",
+      "layering_mode": "wrapped_band",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "micro_credit_line",
+        "brand_corner_mark"
+      ],
+      "negative_space_ratio": 0.1,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "bold",
+        "editorial",
+        "warm"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "vermilion_chalk",
+        "klein_cobalt",
+        "cadmium_ochre"
+      ],
+      "default_typography_ids": [
+        "bebas_cormorant_hanken",
+        "dmserif_playfair_plexsans",
+        "anton_bodoni_plexsans"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "avoid_orientation": [
+          "portrait"
+        ],
+        "max_headline_chars": 52,
+        "max_aspect": 1.4
+      },
+      "use_case": "Landscapes and silk works with a calm sky or ground band; avoid portraits with hands at mid-height.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_lantern_slide",
+      "family_id": "nm_publication_object",
+      "name": "Lantern Slide",
+      "layout_engine": "nm_lantern_slide",
+      "description": "The work as an art-history lantern slide on a plain ground: a slim taped glass plate, a black mask cut to its exact aspect and typed cream labels; tall works run the full slide height with the labels stacked beside them.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "glass_slide_mask",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "micro_credit_line",
+        "plate_badge"
+      ],
+      "negative_space_ratio": 0.2,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "scholarly",
+        "nostalgic",
+        "archival"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "cool_plaster",
+        "powder_blue_ochre",
+        "mist_sage"
+      ],
+      "default_typography_ids": [
+        "baskerville_bodoni_spacemono",
+        "source_serif_monograph",
+        "newsreader_cormorant_plexmono"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "min_aspect": 0.55,
+        "max_headline_chars": 55
+      },
+      "use_case": "Portraits, squares and landscapes for art-history lessons; avoid very tall scrolls.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nm_two_scales",
+      "family_id": "nm_editorial_montage",
+      "name": "Two Scales",
+      "layout_engine": "nm_two_scales",
+      "description": "One painting at two scales: the whole (at full width when it fits) above a near-level cream tape carrying the headline in one condensed face, the subject at a real magnification below; large WHOLE and DETAIL tags.",
+      "generation_method": "original_artwork",
+      "crop_mode": "whole_plus_detail",
+      "layering_mode": "diagonal_scale_seam",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "micro_credit_line",
+        "plate_badge"
+      ],
+      "negative_space_ratio": 0.05,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "dramatic",
+        "bold",
+        "cinematic",
+        "kinetic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "bone_cobalt",
+        "newsprint_red",
+        "midnight_vermilion"
+      ],
+      "default_typography_ids": [
+        "anton_bodoni_plexsans"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "avoid_tonal_keys": [
+          "high_key"
+        ],
+        "min_safe_zoom": 1.8,
+        "max_headline_chars": 44,
+        "avoid_busy": true
+      },
+      "use_case": "Portraits and dense works with a clear detail; avoid sparse silk paintings.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "sy_zoom_tunnel",
+      "family_id": "sy_generative_form",
+      "name": "Zoom Tunnel",
+      "layout_engine": "sy_zoom_tunnel",
+      "description": "Three reading distances nested on the subject, all in the painting's true colour: a soft-focus close view fills the stage, a sharper window sits inside it, and the whole uncropped work is the innermost plate. Large tags give the true magnifications; on portraits the zoom centres on the head.",
+      "generation_method": "original_artwork",
+      "crop_mode": "whole_plus_detail",
+      "layering_mode": "nested_zoom_frames",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line",
+        "plate_badge"
+      ],
+      "negative_space_ratio": 0.22,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "analytical",
+        "experimental",
+        "bold",
+        "cinematic"
+      ],
+      "brand_placement": "bottom_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "rice_paper_sumi",
+        "graphite_parchment"
+      ],
+      "default_typography_ids": [
+        "space_grotesk_swiss",
+        "spacegrotesk_instrument_newsreader"
+      ],
+      "params": {},
+      "suitability": {
+        "max_headline_chars": 52,
+        "min_safe_zoom": 2.4,
+        "min_aspect": 0.6,
+        "max_aspect": 1.5,
+        "min_saturation": 0.09,
+        "prefer_tonal_keys": [
+          "chiaroscuro",
+          "mid_balanced"
+        ]
+      },
+      "use_case": "Portraits and roundels with a clear centre and rich detail. Avoid sparse, pale silk or ink paintings where a close view shows little.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "sy_aperture_field",
+      "family_id": "sy_generative_form",
+      "name": "Pigment Scatter",
+      "layout_engine": "sy_aperture_field",
+      "description": "The uncropped plate stays whole; only the margin around it is a hexagonal dot field, each dot carrying the pigment of the nearest part of the painting and shrinking with distance, so the picture seems to scatter into the page. Extended sans headline, three lines at most.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "pigment_dot_margin",
+      "texture_default": "halftone_screen",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.36,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        5
+      ],
+      "emotional_affinities": [
+        "experimental",
+        "mysterious",
+        "avant_garde",
+        "modern"
+      ],
+      "brand_placement": "bottom_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "obsidian_matte",
+        "rice_paper_sumi"
+      ],
+      "default_typography_ids": [
+        "syne_grotesk_avantgarde",
+        "syne_instrument_plexmono"
+      ],
+      "params": {},
+      "suitability": {
+        "max_headline_chars": 40,
+        "min_aspect": 0.6,
+        "max_aspect": 1.45,
+        "prefer_orientation": [
+          "portrait"
+        ],
+        "prefer_tonal_keys": [
+          "chiaroscuro"
+        ]
+      },
+      "use_case": "Portraits on dark grounds and short headlines. Avoid wide landscapes and roundels.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "sy_iris_rings",
+      "family_id": "sy_generative_form",
+      "name": "Iris Rings",
+      "layout_engine": "sy_iris_rings",
+      "description": "The painting stays in its true colour. Hairline rings begin outside the subject (on portraits the first ring clears the whole head), thin by a fixed ratio as they travel outward and carry on across the title field in one accent taken from the painting.",
+      "generation_method": "original_artwork",
+      "crop_mode": "full_bleed_smart",
+      "layering_mode": "concentric_hairline_rings",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line",
+        "concentric_light_rings"
+      ],
+      "negative_space_ratio": 0.28,
+      "preferred_aspect": "landscape",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "psychological",
+        "uncanny",
+        "cinematic",
+        "experimental"
+      ],
+      "brand_placement": "bottom_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "rice_paper_sumi",
+        "graphite_parchment"
+      ],
+      "default_typography_ids": [
+        "playfair_schibsted",
+        "playfair_source_sans"
+      ],
+      "params": {},
+      "suitability": {
+        "max_headline_chars": 44,
+        "min_aspect": 1.1,
+        "max_aspect": 1.9,
+        "prefer_orientation": [
+          "landscape"
+        ]
+      },
+      "use_case": "Landscapes with one clear point of interest and short headlines. Avoid portraits with a central face and roundels.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "sy_ridgeline",
+      "family_id": "sy_generative_form",
+      "name": "Ridgeline",
+      "layout_engine": "sy_ridgeline",
+      "description": "The uncropped plate is the hero; directly beneath it, at the same width and column for column, a shallow plot redraws its luminance in eighteen rows, each line drawn in the pigment of the row it measures. Tall scrolls take the full height on the left with the plot and headline beside them.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "luminance_ridgeline_plot",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line",
+        "swiss_hairline_rule"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "landscape",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "analytical",
+        "experimental",
+        "mysterious",
+        "conceptual"
+      ],
+      "brand_placement": "bottom_left",
+      "default_palette_ids": [
+        "graphite_parchment",
+        "gallery_chalk",
+        "rice_paper_sumi"
+      ],
+      "default_typography_ids": [
+        "space_grotesk_swiss",
+        "spacegrotesk_instrument_newsreader"
+      ],
+      "params": {},
+      "suitability": {
+        "max_headline_chars": 50,
+        "min_aspect": 0.35,
+        "prefer_tonal_keys": [
+          "mid_balanced",
+          "high_key"
+        ]
+      },
+      "use_case": "Landscapes and scrolls where light travels across the picture: skies, water, mist, snow. Avoid portraits, where the plot says little about the sitter.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_push_in_sequence",
+      "family_id": "cn_frame_grammar",
+      "name": "Push-In Sequence",
+      "layout_engine": "cn_push_in_sequence",
+      "description": "A shot list on a dark page: the uncropped painting (01 WIDE), a medium view and a close-up of its most salient detail, three equal tiles with 12 px gutters stepping down the sheet. Landscapes stack as a staircase of rows; upright and square works stand as stepped columns. The close-up targets the head on portrait formats and the top-ranked detail near the focal point elsewhere.",
+      "generation_method": "original_artwork",
+      "crop_mode": "push_in_3",
+      "layering_mode": "frame_sequence",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.34,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "kinetic",
+        "analytical"
+      ],
+      "brand_placement": "top_right",
+      "default_palette_ids": [
+        "cn_projection_black",
+        "obsidian_matte",
+        "ivory_black_gold"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic",
+        "playfair_source_sans",
+        "instrument_space_mono"
+      ],
+      "params": {},
+      "suitability": {
+        "max_aspect": 2.2,
+        "min_safe_zoom": 2.0,
+        "max_headline_chars": 50
+      },
+      "use_case": "Portraits, scrolls and prints with one telling detail. Avoid roundels and works inside a heavy mount, where the wide tile is mostly frame.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_ratio_frames",
+      "family_id": "cn_frame_grammar",
+      "name": "Ratio Frames",
+      "layout_engine": "cn_ratio_frames",
+      "description": "The whole painting with three nested cinema formats (4:3, 1.85:1, 2.39:1) drawn around its subject; the area outside each frame dims only slightly, so the work stays truthful. Guides centre on the head for portrait formats and on the focal point otherwise, and the ratio labels hang outside the frame edges at 24 px.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "nested_ratio_overlay",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line",
+        "swiss_hairline_rule"
+      ],
+      "negative_space_ratio": 0.32,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "analytical",
+        "cinematic",
+        "conceptual"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "cn_projection_black",
+        "obsidian_matte",
+        "ivory_black_gold"
+      ],
+      "default_typography_ids": [
+        "space_grotesk_swiss",
+        "instrument_space_mono",
+        "bebas_cormorant_cinema"
+      ],
+      "params": {},
+      "suitability": {
+        "prefer_orientation": [
+          "landscape"
+        ],
+        "min_aspect": 1.1,
+        "max_headline_chars": 52
+      },
+      "use_case": "Wide landscapes and scenes; stories about composition and cropping. Avoid tall scrolls and portraits.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_reflection_pool",
+      "family_id": "cn_light_stage",
+      "name": "Reflection Pool",
+      "layout_engine": "cn_reflection_pool",
+      "description": "The complete, uncropped painting stands on a hairline horizon above dark water; a faint (about 15 percent) blurred mirror image leaves a clean field for a large headline. Only landscape formats are mirrored; upright and square works fall back to a plate on a soft pool of light.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "mirror_reflection",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.4,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "reflective",
+        "melancholic",
+        "poetic"
+      ],
+      "brand_placement": "bottom_left",
+      "default_palette_ids": [
+        "cn_sodium_dusk",
+        "night_teal_coral",
+        "cn_projection_black"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "prefer_orientation": [
+          "landscape"
+        ],
+        "min_aspect": 1.15,
+        "max_headline_chars": 50
+      },
+      "use_case": "Landscapes with water or a horizon. Avoid portraits and roundels (they render without the reflection).",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_pan_storyboard",
+      "family_id": "cn_frame_grammar",
+      "name": "Pan Storyboard",
+      "layout_engine": "cn_pan_storyboard",
+      "description": "The whole work as the enlarged frame with a numbered strip of detail frames chosen by salience (focal point first, then the ranked detail boxes pulled towards it), all inside the page margins: four frames under a landscape, five beside an upright work.",
+      "generation_method": "original_artwork",
+      "crop_mode": "whole_plus_salient_details",
+      "layering_mode": "frame_sequence",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "analytical",
+        "observational",
+        "kinetic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "cn_projection_black",
+        "newsprint_ink",
+        "graphite_parchment"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic",
+        "playfair_source_sans",
+        "instrument_space_mono"
+      ],
+      "params": {},
+      "suitability": {
+        "min_aspect": 0.35,
+        "max_aspect": 2.2,
+        "min_safe_zoom": 2.0,
+        "avoid_tonal_keys": [
+          "high_key"
+        ]
+      },
+      "use_case": "Portraits, landscapes and scrolls with rich detail. Avoid sparse works whose details land on empty ground.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_ghost_backdrop",
+      "family_id": "cn_light_stage",
+      "name": "Ghost Backdrop",
+      "layout_engine": "cn_ghost_backdrop",
+      "description": "A softly blurred, darkened enlargement of the painting (neutral darkening only, no tint) fills the sheet and carries a very large headline, while the complete work sits lower right as crisp key art at 55 to 70 percent of the canvas width.",
+      "generation_method": "original_artwork",
+      "crop_mode": "macro_backdrop_plus_plate",
+      "layering_mode": "blurred_backdrop_veil",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": true,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "dramatic",
+        "bold",
+        "mysterious"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "cn_projection_black",
+        "obsidian_matte",
+        "ivory_black_gold"
+      ],
+      "default_typography_ids": [
+        "bebas_cormorant_cinema"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "min_aspect": 0.6,
+        "max_aspect": 2.0
+      },
+      "use_case": "Landscapes, portraits and silk works with 2 to 6 word headlines. Avoid roundels on grey grounds and very tall scrolls.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_fade_billing",
+      "family_id": "cn_light_stage",
+      "name": "Fade to Billing",
+      "layout_engine": "cn_fade_billing",
+      "description": "A one-sheet without a frame on neutral black: the painting bleeds off the top and only its lowest 30 percent dissolves, a centred title rises out of the fade, and a two-line condensed billing block (a work by, collection) closes the poster at 54 px. Only real catalogue data is billed.",
+      "generation_method": "original_artwork",
+      "crop_mode": "focal_window",
+      "layering_mode": "gradient_dissolve",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "cinematic",
+        "dramatic",
+        "timeless",
+        "mysterious"
+      ],
+      "brand_placement": "bottom_right",
+      "default_palette_ids": [
+        "cn_projection_black",
+        "obsidian_matte",
+        "ivory_black_gold"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic",
+        "playfair_source_sans",
+        "instrument_space_mono"
+      ],
+      "params": {},
+      "suitability": {
+        "min_aspect": 0.7,
+        "max_aspect": 1.9,
+        "max_headline_chars": 50,
+        "avoid_tonal_keys": [
+          "high_key"
+        ],
+        "prefer_tonal_keys": [
+          "chiaroscuro"
+        ]
+      },
+      "use_case": "Portraits and landscapes with dark lower zones. Avoid roundels and tall scrolls, where the fade hides key content.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_overprint_disc",
+      "family_id": "cn_poster_school",
+      "name": "Overprint Disc",
+      "layout_engine": "cn_overprint_disc",
+      "description": "Poster minimalism: one flat disc in a deep pigment sampled from the painting is overprinted on the paper and only kisses the plate's lower corner farthest from the subject; the headline (four lines at most) sits inside it in paper white. The page tone is mixed from the work's lightest pigment.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "multiply_overprint_shape",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.36,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "bold",
+        "minimal",
+        "poetic",
+        "modern"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "rice_paper_sumi",
+        "gallery_chalk",
+        "vellum_gold_ochre"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic",
+        "playfair_source_sans",
+        "instrument_space_mono"
+      ],
+      "params": {},
+      "suitability": {
+        "prefer_orientation": [
+          "portrait"
+        ],
+        "max_aspect": 1.4,
+        "max_headline_chars": 34
+      },
+      "use_case": "Portraits and tall scrolls with short headlines. Avoid wide landscapes and long headlines.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cn_step_print",
+      "family_id": "cn_frame_grammar",
+      "name": "Step Print",
+      "layout_engine": "cn_step_print",
+      "description": "The complete work followed by fading repeats of one column of its painted surface beside the subject, like a frame caught by a stuttering shutter; six slices, four on narrow works. The column is taken inside the image, never from the outer mount. Serif display faces only.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "echo_exposures",
+      "texture_default": "film_grain_35mm",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.38,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "kinetic",
+        "cinematic",
+        "mysterious",
+        "experimental"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "cn_projection_black",
+        "cn_sodium_dusk",
+        "charcoal_chartreuse"
+      ],
+      "default_typography_ids": [
+        "bodoni_inter_classic",
+        "playfair_source_sans",
+        "instrument_space_mono"
+      ],
+      "params": {},
+      "suitability": {
+        "min_aspect": 0.6,
+        "max_aspect": 1.8
+      },
+      "use_case": "Portraits, landscapes and prints; movement and time stories. Avoid roundels.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "ad_tilt_bleed",
+      "family_id": "ad_bold_direction",
+      "name": "Tilt Bleed",
+      "layout_engine": "ad_tilt_bleed",
+      "description": "The painting is tilted three and a half degrees and kept whole inside of a saturated field sampled from its pigments, with a large headline top-left; nothing is cropped.",
+      "generation_method": "original_artwork",
+      "crop_mode": "tilted_bleed_plate",
+      "layering_mode": "rotated_plate_on_field",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.35,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "bold",
+        "kinetic",
+        "modern"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "vermilion_chalk",
+        "klein_cobalt",
+        "terracotta_bone"
+      ],
+      "default_typography_ids": [
+        "archivoblack_instrument_plexsans"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "max_headline_chars": 52,
+        "min_aspect": 0.5
+      },
+      "use_case": "Portraits and landscapes (P, L); avoid roundels (D), whose grey museum backdrop shows.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "ad_column_stack",
+      "family_id": "ad_bold_direction",
+      "name": "Column Stack",
+      "layout_engine": "ad_column_stack",
+      "description": "A tall painting beside a narrow solid column in a colour from its pigments, with the headline stacked word by word in extreme condensed type.",
+      "generation_method": "original_artwork",
+      "crop_mode": "tall_editorial",
+      "layering_mode": "column_split",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line",
+        "vertical_spine_rail"
+      ],
+      "negative_space_ratio": 0.1,
+      "preferred_aspect": "portrait",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "bold",
+        "modern",
+        "kinetic"
+      ],
+      "brand_placement": "top_right",
+      "default_palette_ids": [
+        "vermilion_chalk",
+        "klein_cobalt",
+        "tangerine_chalk"
+      ],
+      "default_typography_ids": [
+        "anton_instrument_poster",
+        "barlow_extra_kinetic",
+        "oswald_playfair_seam"
+      ],
+      "params": {
+        "typography_lock": true
+      },
+      "suitability": {
+        "prefer_orientation": [
+          "portrait",
+          "square"
+        ],
+        "min_aspect": 0.3,
+        "max_aspect": 1.2,
+        "max_headline_chars": 55
+      },
+      "use_case": "Portraits and tall works; wide landscapes lose most of their width to the crop.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "ad_block_stack",
+      "family_id": "ad_bold_direction",
+      "name": "Block Stack",
+      "layout_engine": "ad_block_stack",
+      "description": "Overlapping colour rectangles sampled from the painting: a vivid field holding the masthead and credit, the painting as an offset block with a hard shadow, a deep block with the headline and a small plate numeral tile.",
+      "generation_method": "original_artwork",
+      "crop_mode": "focal_window",
+      "layering_mode": "overlapping_blocks",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "swiss_hairline_rule",
+        "micro_credit_line",
+        "plate_badge"
+      ],
+      "negative_space_ratio": 0.2,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        8
+      ],
+      "emotional_affinities": [
+        "bold",
+        "modern",
+        "kinetic"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "gallery_chalk",
+        "bone_cobalt",
+        "lead_white_vermilion"
+      ],
+      "default_typography_ids": [
+        "anton_bodoni_plexsans"
+      ],
+      "params": {},
+      "suitability": {
+        "max_headline_chars": 55,
+        "prefer_orientation": [
+          "portrait",
+          "square"
+        ],
+        "max_aspect": 1.3
+      },
+      "use_case": "Portraits, tall scrolls and roundels (P, T, D). Plate tile is a darker tone of the field colour; avoid wide landscapes, whose key crop loses width.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "sh_deckled_sheet",
+      "family_id": "sh_shape_material",
+      "name": "Deckled Sheet",
+      "layout_engine": "sh_deckled_sheet",
+      "description": "The painting printed on a torn, deckled sheet with a fibrous paper rim, tilted a degree and lifted off a coloured ground by a layered shadow. Sheet size follows the aspect; tall scrolls move the headline into a side column.",
+      "generation_method": "original_artwork",
+      "crop_mode": "uncropped_plate",
+      "layering_mode": "torn_paper_sheet",
+      "texture_default": "cotton_paper",
+      "graphic_components": [
+        "brand_corner_mark",
+        "micro_credit_line"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        7
+      ],
+      "emotional_affinities": [
+        "tactile",
+        "intimate",
+        "scholarly"
+      ],
+      "brand_placement": "top_left",
+      "default_palette_ids": [
+        "sh_teal_pith",
+        "sh_moss_paper"
+      ],
+      "default_typography_ids": [
+        "gloock_instrument_gallery",
+        "newsreader_instrument_instrumentsans",
+        "bodoni_inter_classic"
+      ],
+      "suitability": {
+        "min_aspect": 0.3,
+        "max_aspect": 2.2,
+        "max_headline_chars": 60
+      },
+      "use_case": "Quiet single-work stories on any aspect; dark coloured grounds make the paper glow.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "sh_vesica_lens",
+      "family_id": "sh_shape_material",
+      "name": "Vesica Lens",
+      "layout_engine": "sh_vesica_lens",
+      "description": "A pointed almond (vesica) window holds the painting, vertical for portrait works and horizontal for landscapes, echoed by offset outlines and a crescent in a colour sampled from the painting; large centred headline.",
+      "generation_method": "original_artwork",
+      "crop_mode": "lens_window",
+      "layering_mode": "lens_mask_echo",
+      "texture_default": "matte_clean",
+      "graphic_components": [
+        "brand_corner_mark",
+        "concentric_light_rings"
+      ],
+      "negative_space_ratio": 0.3,
+      "preferred_aspect": "any",
+      "requires_high_res_zoom": false,
+      "preferred_headline_words": [
+        2,
+        6
+      ],
+      "emotional_affinities": [
+        "mysterious",
+        "reflective",
+        "poetic"
+      ],
+      "brand_placement": "top_center",
+      "default_palette_ids": [
+        "sh_rose_clay",
+        "sh_kraft_vermilion",
+        "lavender_dusk"
+      ],
+      "default_typography_ids": [
+        "cormorant_ibm_mono",
+        "instrument_space_mono",
+        "gilda_cormorant_hanken"
+      ],
+      "suitability": {
+        "min_aspect": 0.45,
+        "max_aspect": 1.2,
+        "avoid_busy": true
+      },
+      "use_case": "Portraits and roundels (P, D); avoid wide landscapes and tall scrolls, which the lens crops.",
+      "library_phase": "phase6_1"
     }
   ],
   "palettes": [
@@ -4596,6 +6389,126 @@
       "apca_ink_on_ground": -91.86,
       "apca_muted_on_ground": -51.94,
       "library_phase": "phase6"
+    },
+    {
+      "id": "cn_projection_black",
+      "name": "Projection Black",
+      "ground": "#0B0B0D",
+      "surface": "#17171A",
+      "ink": "#F2ECDD",
+      "muted_ink": "#A9A396",
+      "accent": "#E9C46A",
+      "knockout_ink": "#F2ECDD",
+      "temperature": "warm",
+      "luminance_mode": "dark",
+      "color_family": "black",
+      "moods": [
+        "cinematic",
+        "dramatic",
+        "mysterious"
+      ],
+      "apca_ink_on_ground": 95.46,
+      "apca_muted_on_ground": 52.5
+    },
+    {
+      "id": "cn_sodium_dusk",
+      "name": "Sodium Dusk",
+      "ground": "#1B1E2B",
+      "surface": "#262A3A",
+      "ink": "#F3EEE4",
+      "muted_ink": "#AEB0BA",
+      "accent": "#F2A03D",
+      "knockout_ink": "#F3EEE4",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "blue",
+      "moods": [
+        "cinematic",
+        "melancholic",
+        "reflective"
+      ],
+      "apca_ink_on_ground": 95.08,
+      "apca_muted_on_ground": 57.8
+    },
+    {
+      "id": "sh_kraft_vermilion",
+      "name": "Kraft Paper & Vermilion",
+      "ground": "#E0CDAB",
+      "surface": "#EDE0C7",
+      "ink": "#17100A",
+      "muted_ink": "#3E3126",
+      "accent": "#B3321E",
+      "knockout_ink": "#FAF4E6",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "paper",
+      "moods": [
+        "tactile",
+        "warm",
+        "editorial"
+      ],
+      "apca_ink_on_ground": 77.51,
+      "apca_muted_on_ground": 70.7
+    },
+    {
+      "id": "sh_moss_paper",
+      "name": "Moss Felt & Rice Paper",
+      "ground": "#2F3A28",
+      "surface": "#3E4B35",
+      "ink": "#F0EBD8",
+      "muted_ink": "#C7CEB0",
+      "accent": "#D9A441",
+      "knockout_ink": "#2F3A28",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "green",
+      "moods": [
+        "observational",
+        "tactile",
+        "scholarly"
+      ],
+      "apca_ink_on_ground": 87.76,
+      "apca_muted_on_ground": 67.87
+    },
+    {
+      "id": "sh_rose_clay",
+      "name": "Rose Clay & Claret",
+      "ground": "#EDCFC2",
+      "surface": "#F5E2D8",
+      "ink": "#2A1612",
+      "muted_ink": "#57372E",
+      "accent": "#7B2330",
+      "knockout_ink": "#FBF3EC",
+      "temperature": "warm",
+      "luminance_mode": "light",
+      "color_family": "rose",
+      "moods": [
+        "intimate",
+        "sensual",
+        "poetic"
+      ],
+      "apca_ink_on_ground": 79.5,
+      "apca_muted_on_ground": 69.87
+    },
+    {
+      "id": "sh_teal_pith",
+      "name": "Deep Teal & Pith",
+      "ground": "#14363A",
+      "surface": "#1F4A50",
+      "ink": "#F1EDE0",
+      "muted_ink": "#BFCBC4",
+      "accent": "#E9A23B",
+      "knockout_ink": "#14363A",
+      "temperature": "cool",
+      "luminance_mode": "dark",
+      "color_family": "teal",
+      "moods": [
+        "quiet",
+        "poetic",
+        "reflective"
+      ],
+      "apca_ink_on_ground": 90.56,
+      "apca_muted_on_ground": 67.78
     }
   ],
   "typography_pairings": [
@@ -5930,10 +7843,191 @@
       "name": "Word-Cell Grid",
       "description": "Painting under a modular grid where whole cells are replaced by solid word cells; the focal cell always stays image.",
       "library_phase": "phase6"
+    },
+    {
+      "id": "type_frame_three_axes",
+      "name": "Type Frame Three Axes",
+      "description": "Phase 6.1 layering technique used by: Axis Frame. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "glyph_behind_plate",
+      "name": "Glyph Behind Plate",
+      "description": "Phase 6.1 layering technique used by: Monument Initial. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "painting_inside_word",
+      "name": "Painting Inside Word",
+      "description": "Phase 6.1 layering technique used by: Word Vessel. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "detail_card_key",
+      "name": "Detail Card Key",
+      "description": "Phase 6.1 layering technique used by: Detail, Then the Answer. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "aligned_marginalia",
+      "name": "Aligned Marginalia",
+      "description": "Phase 6.1 layering technique used by: Marginal Gloss. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "masthead_behind_subject",
+      "name": "Masthead Behind Subject",
+      "description": "Phase 6.1 layering technique used by: Masthead Cover. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "inline_image_type",
+      "name": "Inline Image Type",
+      "description": "Phase 6.1 layering technique used by: Rebus Headline. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "cut_paper_split",
+      "name": "Cut Paper Split",
+      "description": "Phase 6.1 layering technique used by: Cut Open. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "perspective_wings",
+      "name": "Perspective Wings",
+      "description": "Phase 6.1 layering technique used by: Open Altarpiece. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "accordion_fold_3d",
+      "name": "Accordion Fold 3D",
+      "description": "Phase 6.1 layering technique used by: Leporello. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "wrapped_band",
+      "name": "Wrapped Band",
+      "description": "Phase 6.1 layering technique used by: Belly Band. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "glass_slide_mask",
+      "name": "Glass Slide Mask",
+      "description": "Phase 6.1 layering technique used by: Lantern Slide. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "diagonal_scale_seam",
+      "name": "Diagonal Scale Seam",
+      "description": "Phase 6.1 layering technique used by: Two Scales. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nested_zoom_frames",
+      "name": "Nested Zoom Frames",
+      "description": "Phase 6.1 layering technique used by: Zoom Tunnel. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "pigment_dot_margin",
+      "name": "Pigment Dot Margin",
+      "description": "Phase 6.1 layering technique used by: Pigment Scatter. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "concentric_hairline_rings",
+      "name": "Concentric Hairline Rings",
+      "description": "Phase 6.1 layering technique used by: Iris Rings. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "luminance_ridgeline_plot",
+      "name": "Luminance Ridgeline Plot",
+      "description": "Phase 6.1 layering technique used by: Ridgeline. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "frame_sequence",
+      "name": "Frame Sequence",
+      "description": "Phase 6.1 layering technique used by: Push-In Sequence, Pan Storyboard. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "nested_ratio_overlay",
+      "name": "Nested Ratio Overlay",
+      "description": "Phase 6.1 layering technique used by: Ratio Frames. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "mirror_reflection",
+      "name": "Mirror Reflection",
+      "description": "Phase 6.1 layering technique used by: Reflection Pool. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "blurred_backdrop_veil",
+      "name": "Blurred Backdrop Veil",
+      "description": "Phase 6.1 layering technique used by: Ghost Backdrop. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "gradient_dissolve",
+      "name": "Gradient Dissolve",
+      "description": "Phase 6.1 layering technique used by: Fade to Billing. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "multiply_overprint_shape",
+      "name": "Multiply Overprint Shape",
+      "description": "Phase 6.1 layering technique used by: Overprint Disc. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "echo_exposures",
+      "name": "Echo Exposures",
+      "description": "Phase 6.1 layering technique used by: Step Print. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "rotated_plate_on_field",
+      "name": "Rotated Plate On Field",
+      "description": "Phase 6.1 layering technique used by: Tilt Bleed. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "column_split",
+      "name": "Column Split",
+      "description": "Phase 6.1 layering technique used by: Column Stack. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "clip_path_notch",
+      "name": "Clip Path Notch",
+      "description": "Phase 6.1 layering technique used by: Corner Notch. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "overlapping_blocks",
+      "name": "Overlapping Blocks",
+      "description": "Phase 6.1 layering technique used by: Block Stack. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "torn_paper_sheet",
+      "name": "Torn Paper Sheet",
+      "description": "Phase 6.1 layering technique used by: Deckled Sheet. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
+    },
+    {
+      "id": "lens_mask_echo",
+      "name": "Lens Mask Echo",
+      "description": "Phase 6.1 layering technique used by: Vesica Lens. See the composition description for how it adapts to the artwork.",
+      "library_phase": "phase6_1"
     }
   ],
   "library_notes": {
-    "phase6": "Phase 6 editorial library: 5 families, 22 compositions, 28 typography pairings and palettes appended. Parametric engines in src/cover_lab/layouts_editorial.py; params/suitability are optional per composition."
+    "phase6": "Phase 6 editorial library: 5 families, 22 compositions, 28 typography pairings and palettes appended. Parametric engines in src/cover_lab/layouts_editorial.py; params/suitability are optional per composition.",
+    "phase6_1": "Phase 6.1 multi-studio expansion: 100 new prototypes from six parallel design studios, reviewed blind; 31 accepted after blind review; 1 (ad_corner_notch) demoted on a 6-artwork holdout, leaving 30 in the library and 70 rejected (see rejected_prototypes). Engines live in src/cover_lab/layouts_lab/; compositions opt into derived assets via params.assets. Per-prototype scores, verdicts and studio/model attribution: data/cover_lab/phase61/review_record.json."
   },
   "rejected_prototypes": [
     {
@@ -5966,6 +8060,356 @@
       "kind": "family",
       "phase": "phase6",
       "reason": "After review only ql_horizon_low survived; negative-space luxury overlaps V1 quiet_editorial, so the surviving composition joined quiet_editorial instead of keeping a one-composition family."
+    },
+    {
+      "id": "ty_block_extrusion",
+      "phase": "phase6_1",
+      "reason": "The extruded drop-shadow type is retro kitsch and the electric blue ground clashes with every artwork; off-brand for a serious art-history account."
+    },
+    {
+      "id": "ty_cast_shadow_wall",
+      "phase": "phase6_1",
+      "reason": "The cast-shadow type is a noisy gimmick and the remaining layout is close to the existing bs_spec_sheet bold-statement family."
+    },
+    {
+      "id": "ty_folded_strip",
+      "phase": "phase6_1",
+      "reason": "The warped extended type is hard to read and the banner covers the lower painting; a gimmick near the folded idea already better handled by P015."
+    },
+    {
+      "id": "ty_glass_planes",
+      "phase": "phase6_1",
+      "reason": "Third variant of the label-strip idea (P011, P025, existing ac_label_strips) and the strips cover the sitter and the roundel. (near-duplicate of P025)"
+    },
+    {
+      "id": "ty_carved_field",
+      "phase": "phase6_1",
+      "reason": "Repeats the image-filled type device already covered by P050, with muddier fills (T and S headlines read as grime). (near-duplicate of P050)"
+    },
+    {
+      "id": "ty_depth_bands",
+      "phase": "phase6_1",
+      "reason": "The tabloid red bars cover a third of the painting, the top bar crosses the sitter's eyes (P), and the protest-poster tone is off-brand."
+    },
+    {
+      "id": "ty_typeset_painting",
+      "phase": "phase6_1",
+      "reason": "Replaces the painting with a text-texture so the artwork itself is only a thumbnail, which is disrespectful to the work."
+    },
+    {
+      "id": "ty_colonnade",
+      "phase": "phase6_1",
+      "reason": "Letter-spaced tiles slow reading at phone size and repeat the label-strip logic of P025 and the existing ac_label_strips. (near-duplicate of P025)"
+    },
+    {
+      "id": "ty_slit_weave",
+      "phase": "phase6_1",
+      "reason": "Redundant with the existing ac_label_strips family and with P011, and the labels cover the sitter's torso (P) and the roundel (D). (near-duplicate of P011)"
+    },
+    {
+      "id": "ty_lens_letters",
+      "phase": "phase6_1",
+      "reason": "Image-filled type with drop shadow is a gimmick that turns illegible on busy art (T key) and looks like 2000s poster kitsch, not an art book."
+    },
+    {
+      "id": "ty_type_ring",
+      "phase": "phase6_1",
+      "reason": "The ring is a gimmick that covers the sitter's chest and hands and the roundel's centre."
+    },
+    {
+      "id": "ty_fan_echo",
+      "phase": "phase6_1",
+      "reason": "The echo/glitch type is visual noise that hurts legibility (D key is a tangle) and reads as a tech or music flyer, not an art book."
+    },
+    {
+      "id": "ty_mirror_floor",
+      "phase": "phase6_1",
+      "reason": "Reflected type is a Web 2.0 gloss effect that adds noise under the headline and reads dated."
+    },
+    {
+      "id": "ty_gallery_floor",
+      "phase": "phase6_1",
+      "reason": "Redundant with the existing mc_gallery_wall mockup, and the floor-projected italic type is a gimmick with weak legibility on light floors. (near-duplicate of existing mc_gallery_wall)"
+    },
+    {
+      "id": "ty_plinth_inscription",
+      "phase": "phase6_1",
+      "reason": "A 3D gallery mockup close to the existing mc_gallery_wall, and paintings do not stand on sculpture plinths, so the scene reads wrong. (near-duplicate of existing mc_gallery_wall)"
+    },
+    {
+      "id": "ty_hanging_letters",
+      "phase": "phase6_1",
+      "reason": "Hanging-string letters with drop shadows are a whimsical gimmick; the spaced type and shadows look cheap and reduce legibility."
+    },
+    {
+      "id": "ty_banner_drapes",
+      "phase": "phase6_1",
+      "reason": "Rotated text on ribbons is slow to read at phone size and the ribbons cover the subject on the D key."
+    },
+    {
+      "id": "nm_film_strip",
+      "phase": "phase6_1",
+      "reason": "Near-duplicate of P006's contact strip, with literal film sprockets that add costume rather than meaning. (near-duplicate of P006)"
+    },
+    {
+      "id": "nm_comic_panels",
+      "phase": "phase6_1",
+      "reason": "Redundant with the detail family led by P006 and P052, and on D all detail crops land on the gilt frame. (near-duplicate of P006)"
+    },
+    {
+      "id": "nm_clean_window",
+      "phase": "phase6_1",
+      "reason": "Desaturating the painting misrepresents the artwork and repeats the colour-manipulation idea of P030. (near-duplicate of P030)"
+    },
+    {
+      "id": "nm_torn_reveal",
+      "phase": "phase6_1",
+      "reason": "Near-duplicate of P013's deckle print with a harsher tear that bites further into the painting edges. (near-duplicate of P013)"
+    },
+    {
+      "id": "nm_zoom_nest",
+      "phase": "phase6_1",
+      "reason": "After the fixes it duplicates P078 and P020 rather than adding a distinct design."
+    },
+    {
+      "id": "nm_page_curl",
+      "phase": "phase6_1",
+      "reason": "The page-curl is a dated skeuomorphic gimmick that covers about 40% of the painting."
+    },
+    {
+      "id": "nm_cascade",
+      "phase": "phase6_1",
+      "reason": "Redundant with the detail family led by P006 and P052, and the overlapping prints hide the very details they present. (near-duplicate of P006)"
+    },
+    {
+      "id": "nm_word_fills",
+      "phase": "phase6_1",
+      "reason": "One of four image-filled-type variants; P050 executes the idea more legibly, and here pale works (S, T) make the headline nearly invisible. (near-duplicate of P050)"
+    },
+    {
+      "id": "nm_photo_weave",
+      "phase": "phase6_1",
+      "reason": "The checkerboard defaces the painting (grey squares across the sitter's face, the roundel reduced to a chessboard) and reads as a filter."
+    },
+    {
+      "id": "nm_storyboard",
+      "phase": "phase6_1",
+      "reason": "Overlaps P075's cinematic shot list, and the sliced strips never show the whole work (on D they are mostly frame). (near-duplicate of P075)"
+    },
+    {
+      "id": "sy_phi_spiral",
+      "phase": "phase6_1",
+      "reason": "The golden-spiral overlay is a pop-design cliche, the arc crosses the sitter's face, and the red/blue squares are arbitrary."
+    },
+    {
+      "id": "sy_tilted_grid",
+      "phase": "phase6_1",
+      "reason": "Third constructivist diagonal after P008 and P077; same loud red field and tilted crops. (near-duplicate of P008)"
+    },
+    {
+      "id": "sy_edge_strata",
+      "phase": "phase6_1",
+      "reason": "A pixel-stretch glitch that eats into the painting (the sitter's background on P, the base of the roundel on D) and reads as a digital error."
+    },
+    {
+      "id": "sy_fan_baselines",
+      "phase": "phase6_1",
+      "reason": "Duplicates the constructivist diagonal of P008 and hides more than half of each painting. (near-duplicate of P008)"
+    },
+    {
+      "id": "sy_interval_bands",
+      "phase": "phase6_1",
+      "reason": "The integrity fix diluted the concept into washed-out stripes with weak type, and portraits fall back to a generic layout."
+    },
+    {
+      "id": "sy_topo_blob",
+      "phase": "phase6_1",
+      "reason": "The organic blob mask crops the painting irregularly (Fuji's corner, the sitter's elbow) and reads as a 2020s startup illustration style."
+    },
+    {
+      "id": "sy_tide_line",
+      "phase": "phase6_1",
+      "reason": "The wave divider is a generic web-landing-page device that slices off the lower part of the painting (the sitter's hands on P, the base of the scroll on T)."
+    },
+    {
+      "id": "sy_moire_halo",
+      "phase": "phase6_1",
+      "reason": "The moire op-art field vibrates at phone size and fights the painting; same decorative-ring logic as P049 and P007. (near-duplicate of P049)"
+    },
+    {
+      "id": "sy_facet_bloom",
+      "phase": "phase6_1",
+      "reason": "Low-poly triangulation is a dated tech-demo effect that cheapens the artwork and has no art-history logic."
+    },
+    {
+      "id": "sy_voronoi_shards",
+      "phase": "phase6_1",
+      "reason": "The shattered-glass effect cuts through the sitter's face and the roundel; it is destructive to the artwork."
+    },
+    {
+      "id": "sy_aspect_whirl",
+      "phase": "phase6_1",
+      "reason": "The op-art spiral is loud decoration unrelated to the work and turns the cover into a screensaver."
+    },
+    {
+      "id": "cn_light_shaft",
+      "phase": "phase6_1",
+      "reason": "Darkens and tints (blue, maroon) most of the painting so the artwork is no longer shown truthfully."
+    },
+    {
+      "id": "cn_subtitle_still",
+      "phase": "phase6_1",
+      "reason": "A generic caption-box treatment that sits on the subject (sitter's chest, roundel centre) and adds no idea."
+    },
+    {
+      "id": "cn_diagonal_band",
+      "phase": "phase6_1",
+      "reason": "Still crops every painting top and bottom and, without the loud colour, offers little beyond a standard dark-ground layout."
+    },
+    {
+      "id": "cn_dolly_tunnel",
+      "phase": "phase6_1",
+      "reason": "Same mise-en-abyme echo as P100, which handles it with stronger typography; here the inner painting is small and the outer echo crops the sitter's face oddly. (near-duplicate of P100)"
+    },
+    {
+      "id": "cn_projector_beam",
+      "phase": "phase6_1",
+      "reason": "Essentially the existing cf_soft_glow dark-gallery cover with a spotlight cone that adds little. (near-duplicate of existing cf_soft_glow)"
+    },
+    {
+      "id": "cn_long_shadow",
+      "phase": "phase6_1",
+      "reason": "The long-shadow is a dated 2013 flat-design trope, and the stepped headline in the shadow reads as a web graphic rather than an art book."
+    },
+    {
+      "id": "cn_venetian_wipe",
+      "phase": "phase6_1",
+      "reason": "With the colour gone the concept is thin, and the stripe transition still cuts the portrait at the hands."
+    },
+    {
+      "id": "ad_masthead_cover",
+      "phase": "phase6_1",
+      "reason": "Near-duplicate of P042's magazine-masthead cover, with a headline panel that covers the sitter's torso and the roundel. (near-duplicate of P042)"
+    },
+    {
+      "id": "ad_slab_stair",
+      "phase": "phase6_1",
+      "reason": "Redundant with the existing ac_label_strips family and the strips cover the sitter's torso (P) and the roundel centre (D). (near-duplicate of existing ac_label_strips)"
+    },
+    {
+      "id": "ad_year_window",
+      "phase": "phase6_1",
+      "reason": "Dims the artwork heavily, crops the sitter's head out on the P key and the image-filled numerals repeat P001's text-effect gimmick. (near-duplicate of P001)"
+    },
+    {
+      "id": "ad_tape_sash",
+      "phase": "phase6_1",
+      "reason": "Generic tilted banner that duplicates P012's tape idea without its whole/detail logic and covers the sitter's hands and the scroll's middle. (near-duplicate of P012)"
+    },
+    {
+      "id": "ad_roundel_glass",
+      "phase": "phase6_1",
+      "reason": "Still a generic panel-over-image with a decorative seal, and the panel covers the portrait's hands."
+    },
+    {
+      "id": "ad_pasted_card",
+      "phase": "phase6_1",
+      "reason": "Same detail-plus-key idea as P078, which executes it more cleanly; here the tilted card covers the sitter's chest and hands. (near-duplicate of P078)"
+    },
+    {
+      "id": "ad_perspective_plane",
+      "phase": "phase6_1",
+      "reason": "The perspective skew distorts the painting and the right side is cut off by the canvas edge (P, D); it reads as a slide transition."
+    },
+    {
+      "id": "ad_capsule_tags",
+      "phase": "phase6_1",
+      "reason": "Sticker-style UI card that covers the subject (sitter's hands on P, roundel centre on D) and reads as an app notification."
+    },
+    {
+      "id": "ad_focal_reveal",
+      "phase": "phase6_1",
+      "reason": "The face and most of the painting are still darkened around the window, so the artwork is not shown truthfully."
+    },
+    {
+      "id": "ad_fade_to_field",
+      "phase": "phase6_1",
+      "reason": "A generic gradient-over-image treatment close to the existing color_field family that hides about half the painting. (near-duplicate of existing cf_two_fields)"
+    },
+    {
+      "id": "ad_masthead_overlap",
+      "phase": "phase6_1",
+      "reason": "Essentially the existing bs_table_cover structure with a masthead added; P042 covers the magazine-masthead idea with more invention. (near-duplicate of existing bs_table_cover)"
+    },
+    {
+      "id": "sh_leaf_cutpaper",
+      "phase": "phase6_1",
+      "reason": "Close to the existing cf_two_fields family, and the app-card rounded corner crops the painting and reads as UI. (near-duplicate of existing cf_two_fields)"
+    },
+    {
+      "id": "sh_pebble_blob",
+      "phase": "phase6_1",
+      "reason": "Duplicate of P090's blob crop with the same irregular cutting of the painting. (near-duplicate of P090)"
+    },
+    {
+      "id": "sh_accordion_fold",
+      "phase": "phase6_1",
+      "reason": "Near-duplicate of P015's leporello with plainer typography and the same fold distortion on roundels. (near-duplicate of P015)"
+    },
+    {
+      "id": "sh_arched_headline",
+      "phase": "phase6_1",
+      "reason": "Overlaps the oval/aperture idea of P060 and P048, crops rectangular works badly (L, T), and the arched serif reads like a wedding invitation. (near-duplicate of P060)"
+    },
+    {
+      "id": "sh_glass_pillar",
+      "phase": "phase6_1",
+      "reason": "Glassmorphism is a UI trend with no art-book logic and the card covers the sitter's hands (P) and half the roundel (D)."
+    },
+    {
+      "id": "sh_scallop_valance",
+      "phase": "phase6_1",
+      "reason": "The scalloped awning reads as patisserie or retail branding, wrong in tone for a serious art-history brand, and the colour cycling (pink, blue, yellow) has no link to the art."
+    },
+    {
+      "id": "sh_torn_band",
+      "phase": "phase6_1",
+      "reason": "Still too close to the existing archival collage family and still covers the portrait's hands."
+    },
+    {
+      "id": "sh_hex_cluster",
+      "phase": "phase6_1",
+      "reason": "Same tiled-mosaic idea as P023 in hexagons; it slices the painting and the hexes read as a tech brand. (near-duplicate of P023)"
+    },
+    {
+      "id": "sh_corridor_frames",
+      "phase": "phase6_1",
+      "reason": "Without the colour the stacked-mats idea is drab, and the headline breaks remain clumsy."
+    },
+    {
+      "id": "sh_linen_cameo",
+      "phase": "phase6_1",
+      "reason": "The pearl cameo is decorative kitsch, the oval crops rectangular works badly (L, T), and the rounded plaque looks like a UI button."
+    },
+    {
+      "id": "sh_paper_moon",
+      "phase": "phase6_1",
+      "reason": "Disc placement still lands on the subject on most keys and the wide landscape is cropped to a fragment."
+    },
+    {
+      "id": "sh_perforated_stamp",
+      "phase": "phase6_1",
+      "reason": "Clean but slight: small headline at feed size and a novelty metaphor that adds little next to P013."
+    },
+    {
+      "id": "sh_quarter_tiles",
+      "phase": "phase6_1",
+      "reason": "Tile gutters slice through faces and the trendy blue/black geometric tiles feel like a tech brand, disrespecting the painting."
+    },
+    {
+      "id": "ad_corner_notch",
+      "phase": "phase6_1",
+      "reason": "Holdout demotion: the quadrant title block landed on figures in 4 of 6 unseen works (including a face), so its placement was tuned to the lab set."
     }
   ]
 }

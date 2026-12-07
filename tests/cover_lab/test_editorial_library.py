@@ -8,6 +8,7 @@ import pytest
 
 from src.cover_lab.creative_director import CreativeDirector, suitability_fit
 from src.cover_lab.design_system import CoverDesignSystem, apca_contrast_lc
+from src.cover_lab.layouts import PreparedAssets
 from src.cover_lab.layouts_editorial import (
     EDITORIAL_LAYOUTS,
     EditorialContext,
@@ -18,7 +19,8 @@ from src.cover_lab.layouts_editorial import (
 )
 
 DS = CoverDesignSystem.load()
-PHASE6 = [c for c in DS.raw["compositions"] if c.get("library_phase") == "phase6"]
+PARAMETRIC_PHASES = {"phase6", "phase6_1"}
+PHASE6 = [c for c in DS.raw["compositions"] if c.get("library_phase") in PARAMETRIC_PHASES]
 REJECTED = {r["id"] for r in DS.raw.get("rejected_prototypes", [])}
 
 
@@ -59,7 +61,7 @@ def test_engines_build_markup_for_any_headline_and_aspect(comp_id: str, headline
     ctx = EditorialContext(
         brief=_brief(headline), comp=comp, palette=DS.palettes[comp.default_palette_ids[0]],
         typo=DS.typography_pairings[comp.default_typography_ids[0]], profile=_profile(aspect_ratio=aspect),
-        assets=SimpleNamespace(main_uri="file:///x.jpg", roi_uris=["file:///r.jpg"] * 4),
+        assets=PreparedAssets(main_uri="file:///x.jpg", roi_uris=["file:///r.jpg"] * 4, strip_uris=["file:///s.jpg"] * 3),
     )
     css, body = EDITORIAL_LAYOUTS[comp.layout_engine](ctx)
     assert 'data-role="headline"' in body and 'data-role="brand"' in body
@@ -86,7 +88,7 @@ def test_sampled_fields_are_corrected_until_text_passes_apca(bg: str) -> None:
 
 def test_new_palettes_and_pairings_meet_contrast_and_license_rules() -> None:
     for pal in DS.raw["palettes"]:
-        if pal.get("library_phase") == "phase6":
+        if pal.get("library_phase") == "phase6" or pal["id"].startswith(("sh_", "cn_", "sy_", "ty_", "nm_", "ad_")):
             assert abs(pal["apca_ink_on_ground"]) >= 62
             assert abs(pal["apca_muted_on_ground"]) >= 45
     for typo in DS.typography_pairings.values():

@@ -105,9 +105,13 @@ def _prepare_assets_for_brief(
     comp = design_system.compositions[brief.composition_id]
     main_uri = _save_jpeg(trimmed_img, scratch_dir / "main.jpg", max_edge=1800)
 
+    # Parametric compositions opt into derived assets through ``params.assets`` instead of
+    # being special-cased by engine id here: "foreground", "mono", "roi", "strips".
+    wanted = set((comp.params or {}).get("assets") or ())
+
     fg_uri: str | None = None
     fg_conf = visual_profile.subject_foreground_confidence
-    if comp.layering_mode == "subject_depth_sandwich":
+    if comp.layering_mode == "subject_depth_sandwich" or "foreground" in wanted:
         # Work at 1200px max edge for fast crisp cutout
         work = trimmed_img.copy()
         work.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
@@ -117,7 +121,7 @@ def _prepare_assets_for_brief(
         fg_uri = fg_path.resolve().as_uri()
 
     mono_uri: str | None = None
-    if comp.layout_engine in ("bs_censor_bar_portrait", "co_dual_contrast_metaphor"):
+    if comp.layout_engine in ("bs_censor_bar_portrait", "co_dual_contrast_metaphor") or "mono" in wanted:
         mono = apply_print_effect(trimmed_img, "archival_sepia_tint")
         mono_uri = _save_jpeg(mono, scratch_dir / "mono.jpg", max_edge=1600)
 
@@ -148,7 +152,7 @@ def _prepare_assets_for_brief(
         frosted_uri = _save_jpeg(frosted, scratch_dir / "frosted.jpg", max_edge=900)
 
     roi_uris: list[str] | None = None
-    if comp.crop_mode in ("multi_roi_4", "multi_slit_4", "diptych_details_2", "macro_zoom_2x", "whole_plus_detail"):
+    if comp.crop_mode in ("multi_roi_4", "multi_slit_4", "diptych_details_2", "macro_zoom_2x", "whole_plus_detail") or "roi" in wanted:
         roi_uris = []
         for idx in range(len(visual_profile.roi_boxes_norm[:4])):
             # Expands the box on lower-res works to avoid blurry upscaling; shared with the
@@ -158,7 +162,7 @@ def _prepare_assets_for_brief(
             roi_uris.append(_save_jpeg(crop, scratch_dir / f"roi_{idx}.jpg", max_edge=1200))
 
     strip_uris: list[str] | None = None
-    if comp.crop_mode == "vertical_strips_3":
+    if comp.crop_mode == "vertical_strips_3" or "strips" in wanted:
         strip_uris = []
         for idx, (x0, x1) in enumerate(((0.08, 0.36), (0.36, 0.64), (0.64, 0.92))):
             crop = _crop_normalized(trimmed_img, (x0, 0.08, x1, 0.92))

@@ -1008,3 +1008,13 @@ EDITORIAL_LAYOUTS: dict[str, Callable[[EditorialContext], tuple[str, str]]] = {
     "ac_mounted_proof": ac_mounted_proof,
     "lt_word_mosaic": lt_word_mosaic,
 }
+
+# Phase 6.1 studio engines share this registry (and every helper above), so the renderer,
+# Creative Director and Studio need no new dispatch path. Imported last on purpose: the
+# studio modules import helpers from this module.
+from src.cover_lab.layouts_lab import load_lab_layouts  # noqa: E402
+
+for _engine_id, _engine in load_lab_layouts().items():
+    if _engine_id in EDITORIAL_LAYOUTS:
+        raise ValueError(f"lab engine {_engine_id!r} shadows a Phase 6 engine")
+    EDITORIAL_LAYOUTS[_engine_id] = _engine
