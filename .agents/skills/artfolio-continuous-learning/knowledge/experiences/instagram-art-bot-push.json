@@ -2562,6 +2562,66 @@
         "EXP-AGT-004",
         "EXP-AGT-005"
       ]
+    },
+    {
+      "id": "EXP-BOT-063",
+      "title": "Walters/Rijksmuseum producer-role repair: keep text-object creators off the artist line",
+      "recorded_at": "2026-12-08",
+      "project": "instagram-art-bot-push",
+      "component": "library-metadata",
+      "file_paths": [
+        "src/walters_creators.py",
+        "scripts/fix_walters_creators.py",
+        "scripts/backfill_walters_attributions.py",
+        "scripts/fix_rijks_attributions.py"
+      ],
+      "task_type": "data-migration",
+      "category": "bug-fix",
+      "symptoms": [
+        "7,984 Walters artist_name values were numeric creator ids",
+        "Agent migration showed authors such as Peter Lombard, Dioscorides and Hildegard as the artist of manuscripts because their role was 'unspecified'",
+        "Culture creators (Iranian, Turkish, Tibetan) vanished when the row already had a culture value"
+      ],
+      "error_signature": "numeric artist_name | unspecified-role author on artist line | dropped cultural attribution",
+      "root_cause": "Walters open data lists authors, scribes, illuminators and cultures in one Creators column without roles; the resolver treated any non-author role, including 'unspecified', as visual and only stored culture when the culture column was empty.",
+      "failed_approaches": [
+        "Treating 'unspecified' role as visual in manuscripts and rare books"
+      ],
+      "verified_solution": "Resolve ids with the official creators.csv; in manuscripts, rare books and bindings show only explicit visual roles on the artist line; keep every creator as producer:<role> or cultural_attribution fact; keep artist_display_original; never raise archive_tier in the migration. Rijksmuseum qualifiers/evidence go to attribution_qualifier/attribution_evidence facts while the display line keeps the qualifier prefix.",
+      "working_commands": [
+        "python scripts/fix_walters_creators.py --db <copy> --creators-csv <csv> --relationships-csv <csv> --apply",
+        "python scripts/backfill_walters_attributions.py --db <copy> --creators-csv <csv> --apply",
+        "python scripts/fix_rijks_attributions.py --db <copy> --apply"
+      ],
+      "preconditions": [
+        "Official Walters creators.csv and relationships.csv",
+        "Staging copy, then backup before production transfer"
+      ],
+      "dependency_versions": {},
+      "verification_method": "Lead re-check of an 80-row stratified sample against official CSVs, scope diff against production, full pytest suite.",
+      "test_results": "80/80 sample OK after fix (73/80 before); 0 numeric artist_name; 19,044 facts added, 0 removed; 2,610 tests passed.",
+      "source_refs": [
+        "data/knowledge_engine_v1_4_1/staging/agy_run2/lead/",
+        "data/knowledge_engine_v1_4_1/backups/artfolio_knowledge_v1_4_1.20261208T-pre-walters-rijks-held29.sqlite3"
+      ],
+      "preventive_control": "tests/test_walters_creators.py covers unspecified creators on text objects vs paintings.",
+      "regression_test": "tests/test_walters_creators.py",
+      "confidence": 1.0,
+      "last_verified": "2026-12-08",
+      "status": "VERIFIED",
+      "tags": [
+        "walters",
+        "rijksmuseum",
+        "attribution",
+        "producer-roles",
+        "migration"
+      ],
+      "related_ids": [
+        "EXP-BOT-062",
+        "EXP-AGT-006"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }

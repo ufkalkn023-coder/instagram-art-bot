@@ -29,7 +29,7 @@
     ],
     "user_preferences": "Turkish to the user, English viewer copy, zero em-dashes, no AFM audio, no new paid APIs, no fabricated QA scores; run cl_cli.py preflight before meaningful work",
     "security": "Never read or commit .env/tokens; no git push, deploy, publishing or paid API calls without explicit approval",
-    "next_task": "2026-12-08: four-agent run done. Production now has AGY1 verify results for 854 collected works (backup backups/*20261208T-pre-agy1-verify-transfer*); 29 placeholder-gate publish_ready rows held pending. Local unmerged branches agy/collection-diversity (4139100) and agy/collection-qa (0177431, 1f68621) await owner review; Walters/Rijksmuseum bulk fix plan in data/knowledge_engine_v1_4_1/staging/agy_run1/agy2/REPORT.md awaits approval. No push, merge, deploy, scheduler, publishing or paid calls without explicit owner approval."
+    "next_task": "2026-12-08 run 2 done and integrated locally on refactor/artfolio-carousel-core: collection diversity + QA + read-only integrity + AIC id keyset + cl_cli duplicate guard + Walters/Rijksmuseum producer facts. Production holds the Walters (7,984), Rijksmuseum (126 display lines, 409 rows with facts) and held-29 corrections (backup backups/*20261208T-pre-walters-rijks-held29*). Open: new collections have no artwork_facts write channel (producer facts only via migrations); 24 needs_verification SMK works; Danish titles. No push, main merge, deploy, scheduler, publishing, large collection or paid calls without explicit owner approval."
   },
   "hardware_profile": {
     "device": "Apple MacBook Air M2 (Mac14,2)",
