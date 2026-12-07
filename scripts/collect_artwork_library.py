@@ -140,7 +140,7 @@ def cmd_renormalize(args: argparse.Namespace) -> int:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    conn = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
+    conn = lc.open_readonly(args.db)
     try:
         if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='collection_items'").fetchone():
             _print({"library_total": conn.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0],
@@ -177,36 +177,32 @@ def cmd_copy(args: argparse.Namespace) -> int:
 
 
 def cmd_integrity(args: argparse.Namespace) -> int:
-    base = sqlite3.connect(f"file:{args.baseline}?mode=ro", uri=True)
-    other = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
+    report = lc.check_integrity(args.baseline, args.db)
+    _print(report)
+    return 0 if report["ok"] else 2
+
+
+def cmd_migrate_aic_cursor(args: argparse.Namespace) -> int:
+    if not args.db.is_file():
+        raise SystemExit(f"database not found: {args.db}")
+    if args.apply:
+        conn = sqlite3.connect(args.db)
+        conn.execute("PRAGMA busy_timeout = 30000")
+    else:
+        conn = lc.open_readonly(args.db)
     try:
-        before, after = lc.baseline_digest(base), lc.baseline_digest(other)
-        problems = lc.compare_baseline(before, after)
-        if not lc.vocabulary_unchanged(base, other):
-            problems.append("vocabulary_terms: an existing term changed")
-        orphan = other.execute(
-            "SELECT COUNT(*) FROM collection_items WHERE canonical_id NOT IN (SELECT canonical_id FROM normalized_artworks)"
-        ).fetchone()[0] if other.execute("SELECT 1 FROM sqlite_master WHERE name='collection_items'").fetchone() else 0
-        if orphan:
-            problems.append(f"collection_items without library row: {orphan}")
-        fts_missing = other.execute(
-            "SELECT COUNT(*) FROM normalized_artworks WHERE canonical_id NOT IN (SELECT canonical_id FROM artworks_fts)"
-        ).fetchone()[0]
-        if fts_missing:
-            problems.append(f"rows missing from search index: {fts_missing}")
-        dup = other.execute("SELECT COUNT(*) FROM (SELECT museum_code, source_object_id FROM normalized_artworks "
-                            "GROUP BY 1,2 HAVING COUNT(*) > 1)").fetchone()[0]
-        dup_base = base.execute("SELECT COUNT(*) FROM (SELECT museum_code, source_object_id FROM normalized_artworks "
-                                "GROUP BY 1,2 HAVING COUNT(*) > 1)").fetchone()[0]
-        if dup > dup_base:
-            problems.append(f"new duplicate source records: {dup - dup_base}")
-        totals = {"baseline_rows": base.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0],
-                  "rows": other.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0]}
+        result = lc.migrate_aic_cursor(
+            conn,
+            offset=args.offset,
+            limit=args.limit,
+            stream=args.stream,
+            apply=args.apply,
+            diff_csv=args.diff_csv,
+        )
     finally:
-        base.close()
-        other.close()
-    _print({"ok": not problems, "problems": problems, "baseline": before, "checked": after, **totals})
-    return 0 if not problems else 2
+        conn.close()
+    _print(result)
+    return 0
 
 
 def cmd_merge(args: argparse.Namespace) -> int:
@@ -259,6 +255,17 @@ def main(argv: list[str] | None = None) -> int:
     p = with_db(sub.add_parser("integrity", help="Prove pre-existing rows are unchanged"))
     p.add_argument("--baseline", type=Path, required=True)
     p.set_defaults(func=cmd_integrity)
+    p = sub.add_parser(
+        "migrate-aic-cursor",
+        help="Rewrite a legacy AIC page cursor to a verified absolute offset (dry-run by default)",
+    )
+    p.add_argument("--db", type=Path, required=True, help="Target SQLite database path (explicitly required).")
+    p.add_argument("--offset", type=int, required=True, help="Verified first unscanned listing offset N.")
+    p.add_argument("--limit", type=int, default=lc.AIC_API_PAGE_SIZE, help="Fixed AIC API limit (default 100).")
+    p.add_argument("--stream", default="aic:all", help="AIC stream id (default aic:all).")
+    p.add_argument("--diff-csv", type=Path, help="Optional path to write a per-row diff CSV.")
+    p.add_argument("--apply", action="store_true", help="Apply the migration (default is read-only dry-run).")
+    p.set_defaults(func=cmd_migrate_aic_cursor)
     p = with_db(sub.add_parser("merge", help="Add verified staging rows to the library"))
     p.add_argument("--staging", type=Path, required=True)
     p.add_argument("--backup", action="store_true")
