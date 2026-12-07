@@ -516,6 +516,7 @@ def run_iconclass_labels(conn: sqlite3.Connection, stats: Counter) -> None:
 
 
 def rebuild_fts_with_enrichment(conn: sqlite3.Connection) -> None:
+    ae.register_sql_functions(conn)
     conn.executescript(FTS_REBUILD_SQL)
 
 

@@ -29,6 +29,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from src.aic_image_policy import AIC_USER_AGENT  # noqa: E402
 from src.artwork_enrichment import ENRICHMENT_FTS_SQL, SCHEMA_SQL as ENRICHMENT_SCHEMA_SQL  # noqa: E402
+from src.artwork_enrichment import register_sql_functions as register_enrichment_sql_functions  # noqa: E402
 from src.museums.smk import (  # noqa: E402
     _pick_artist_and_nationality as smk_pick_artist,
     _pick_creation_date as smk_pick_date,
@@ -417,6 +418,7 @@ def normalize_and_rebuild_fts(conn: sqlite3.Connection) -> int:
                 "source_tier = ?, archive_tier = ?, dedup_key = ? WHERE canonical_id = ?",
                 updates,
             )
+        register_enrichment_sql_functions(conn)
         conn.executescript(FTS_REBUILD_SQL)
     return int(conn.execute("SELECT COUNT(*) FROM artworks_fts").fetchone()[0])
 

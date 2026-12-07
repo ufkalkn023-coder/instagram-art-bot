@@ -569,6 +569,13 @@ def _split_structured_and_prose_fields(item: Mapping[str, Any]) -> dict[str, lis
             else:
                 structured_subjects.append(stripped)
 
+    # Unquotable museum prose (unverified text terms) still counts as selection evidence.
+    for note in item.get("evidence_notes") or ():
+        stripped = _strip_html(str(note))
+        if stripped and stripped not in seen_prose:
+            seen_prose.add(stripped)
+            prose_entries.append(stripped)
+
     desc = _strip_html(str(item.get("description") or "").strip())
     if desc and desc not in seen_prose:
         # Avoid duplicating prose already extracted from subjects_json
@@ -580,6 +587,8 @@ def _split_structured_and_prose_fields(item: Mapping[str, Any]) -> dict[str, lis
         "medium": [p for p in medium_parts if p],
         "classification": class_parts,
         "subjects": structured_subjects,
+        # Whole-work subject statements (Wikidata P921, genre), unlike depicted-content tags.
+        "main_subject": [str(t).strip() for t in item.get("main_subject_terms") or () if str(t).strip()],
         "context": context_parts,
         "description": prose_entries,
     }

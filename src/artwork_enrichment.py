@@ -88,6 +88,18 @@ ALL_FIELDS = TERM_FIELDS + PROSE_FIELDS + ARCHIVAL_FIELDS
 # Only these facts may influence curation.
 TRUSTED_STATUSES = ("source_asserted", "id_matched")
 
+# Fields that state what a work is about as a whole (Wikidata P921 main subject, genre),
+# as opposed to depicted-content tags (P180 depicts, Iconclass, museum keyword lists)
+# that may name only a minor element.
+MAIN_SUBJECT_FIELDS = {("subject", "wikidata"), ("genre", None)}
+
+# Museum prose may be quoted to viewers only from sources whose open-data terms were
+# verified (CC0 collection data). V&A and Mia text terms are unverified, so their prose
+# is kept as internal selection evidence and never reaches the quotable description.
+QUOTABLE_PROSE_SOURCES = frozenset({
+    "museum:aic", "museum:cleveland", "museum:met", "museum:nga", "museum:walters", "museum:rijksmuseum",
+})
+
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 _CENTURY_RE = re.compile(r"^(\d{1,2}(st|nd|rd|th)|[a-z]+teenth|twentieth|nineteenth) century$", re.I)
@@ -484,7 +496,7 @@ def load_enrichment(
 ) -> dict[str, dict[str, list[str]]]:
     """Trusted, curation-usable enrichment per artwork.
 
-    Returns {cid: {"terms": [...], "prose": [...], "sources": [...]}} using only
+    Returns {cid: {"terms", "main", "prose", "restricted_prose", "sources"}} using only
     official museum facts and high-confidence ID-matched secondary facts.
     Iconclass notations are resolved to short English labels when cached.
     """
@@ -516,10 +528,16 @@ def load_enrichment(
                 value = iconclass_short_label(icon_label)
             if field in TERM_FIELDS and not is_curation_term(value):
                 continue
-            entry = out.setdefault(cid, {"terms": [], "prose": [], "sources": []})
-            bucket = entry["prose"] if field in PROSE_FIELDS else entry["terms"]
-            if value.lower() not in {v.lower() for v in bucket}:
-                bucket.append(value)
+            entry = out.setdefault(cid, {"terms": [], "main": [], "prose": [], "restricted_prose": [], "sources": []})
+            if field in PROSE_FIELDS:
+                buckets = [entry["prose"] if source in QUOTABLE_PROSE_SOURCES else entry["restricted_prose"]]
+            else:
+                buckets = [entry["terms"]]
+                if (field, source) in MAIN_SUBJECT_FIELDS or (field, None) in MAIN_SUBJECT_FIELDS:
+                    buckets.append(entry["main"])
+            for bucket in buckets:
+                if value.lower() not in {v.lower() for v in bucket}:
+                    bucket.append(value)
             if source not in entry["sources"]:
                 entry["sources"].append(source)
     return out
@@ -551,17 +569,30 @@ def merge_into_record(rec: dict[str, Any], enrichment: Mapping[str, list[str]] |
             description = f"{description} {prose}".strip()
     rec["description"] = description
     rec["depicted_terms"] = list(enrichment.get("terms", []))
+    rec["main_subject_terms"] = list(enrichment.get("main", []))
+    # Selection may read these; captions may not quote them (see QUOTABLE_PROSE_SOURCES).
+    rec["evidence_notes"] = list(enrichment.get("restricted_prose", []))
     rec["enrichment"] = {"sources": list(enrichment.get("sources", [])), "added": len(added_terms)}
     return rec
 
 
+def register_sql_functions(conn: sqlite3.Connection) -> None:
+    """SQL helpers so the FTS column applies the same term filter as ``load_enrichment``."""
+    conn.create_function("curation_term", 1, lambda v: int(is_curation_term(str(v or ""))), deterministic=True)
+    conn.create_function("iconclass_short", 1, lambda v: iconclass_short_label(str(v or "")), deterministic=True)
+
+
+# Requires register_sql_functions(conn). Misleading tags the selector never sees
+# (colour terms, "study", museum names) must not make a work findable either.
 ENRICHMENT_FTS_SQL = (
     "COALESCE((SELECT group_concat(f.value, ' ') FROM artwork_facts f "
     "WHERE f.canonical_id = n.canonical_id "
     "AND f.field IN ('depicts','subject','theme','genre','movement','style','keyword') "
-    "AND f.verification_status IN ('source_asserted','id_matched') AND f.confidence = 'high'), '') || ' ' || "
-    "COALESCE((SELECT group_concat(v.label_en, ' ') FROM artwork_facts f "
+    "AND f.verification_status IN ('source_asserted','id_matched') AND f.confidence = 'high' "
+    "AND curation_term(f.value)), '') || ' ' || "
+    "COALESCE((SELECT group_concat(iconclass_short(v.label_en), ' ') FROM artwork_facts f "
     "JOIN vocabulary_terms v ON v.scheme = 'iconclass' AND v.term_id = f.value_id "
     "WHERE f.canonical_id = n.canonical_id AND f.field = 'iconclass' "
-    "AND f.verification_status IN ('source_asserted','id_matched') AND f.confidence = 'high'), '')"
+    "AND f.verification_status IN ('source_asserted','id_matched') AND f.confidence = 'high' "
+    "AND curation_term(iconclass_short(v.label_en))), '')"
 )

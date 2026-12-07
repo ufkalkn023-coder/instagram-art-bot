@@ -101,6 +101,7 @@ _TOKEN_RE = re.compile(r"[a-z][a-z'\-]*[a-z]|[a-z]")
 
 FIELD_STRENGTH: dict[str, float] = {
     "title": 1.0,
+    "main_subject": 0.9,
     "subjects": 0.85,
     "artist": 0.8,
     "context": 0.75,
@@ -473,7 +474,7 @@ class RelevanceAssessment:
 
 
 def _strong_fields(category: str) -> frozenset[str]:
-    strong = {"title", "subjects"}
+    strong = {"title", "subjects", "main_subject"}
     if category in _ARTIST_CATEGORIES or category in _STYLE_CATEGORIES:
         strong.add("artist")
     # Style and cultural-dialogue topics are about where or how a work was made, so the
@@ -496,7 +497,8 @@ def _collect_hits(
     hits: dict[str, list[str]] = {}
     evidence: list[dict[str, str]] = []
     for term in terms:
-        for field_name in ("title", "subjects", "artist", "context", "medium", "classification", "description"):
+        for field_name in ("title", "main_subject", "subjects", "artist", "context", "medium", "classification",
+                           "description"):
             prose = field_name == "description"
             names = filter_names and field_name in {"title", "subjects", "description"}
             for raw in fields.get(field_name, ()):
@@ -526,6 +528,55 @@ def _apply_anchor_groups(profile: TopicProfile, hits: Mapping[str, list[str]]) -
         if kept:
             out[term] = kept
     return out
+
+
+# Title words that frame a work rather than name what it shows ("Still Life", "Study of").
+_TITLE_FRAMING: frozenset[str] = frozenset(stem(w) for w in """
+    untitled study studies sketch sketches composition fragment detail copy after series plate sheet
+    page leaf album no number still life nature morte stilleven piece pair small large little
+    """.split())
+
+
+def _competing_title_terms(title: str, fields: Mapping[str, list[str]], profile: TopicProfile) -> list[str]:
+    """Title words naming something other than the topic and not confirmed by the work's own tags.
+
+    "Allegorical Figure Representing Geometry" tagged "fish": the title names the main
+    subject, so the tag records a detail. "Vase of Flowers" tagged "flowers, vase, roses":
+    every title word is confirmed by the tags, so the tags describe the main content.
+    """
+    topic_terms = [*profile.anchor_terms, *profile.related_terms, *profile.modifier_terms, *profile.generic_terms]
+    subject_terms = [stem(t) for t in (*profile.anchor_terms, *profile.related_terms) if len(t) >= 4]
+    title_tokens = _tokens(title)
+    # "Moonlight Over Harbor" for a moon topic, "Evening Reader" for reading: the title
+    # already points at the topic, so the tags confirm the main subject.
+    if any(len(tok) >= 4 and any(tok[:4] == t[:4] for t in subject_terms) for tok in title_tokens):
+        return []
+    tag_tokens = {t for v in [*fields.get("subjects", []), *fields.get("main_subject", [])] for t in _tokens(v)}
+    # "Interior of St. Mark's": a dedication names the building itself, not another subject.
+    dedication = {stem(m) for m in re.findall(r"\b(?:st|saint|san|santa|sant|santo|sint|ste)\.?\s+([a-z]+)",
+                                                normalize_text(title))}
+    out = []
+    for tok in title_tokens:
+        if tok in dedication:
+            continue
+        if tok in _STOPWORDS or tok in _TITLE_FRAMING or len(tok) < 4:
+            continue
+        if any(_same_term(tok, t) for t in tag_tokens) or any(_same_term(tok, stem(t)) for t in topic_terms):
+            continue
+        out.append(tok)
+    return out
+
+
+# Topics whose subject is who made a work, or how, when or where, not what it depicts.
+def _depiction_topic(profile: TopicProfile) -> bool:
+    return not (
+        profile.structural_is_subject
+        or profile.category in _ARTIST_CATEGORIES
+        or profile.category in _STYLE_CATEGORIES
+        or profile.category in _TECHNIQUE_CATEGORIES
+        # "Ming dynasty" or an origin tag says when or where a work was made, not what it shows.
+        or profile.category in {"date_range_period", "cross_cultural_dialogue"}
+    )
 
 
 def assess_artwork_relevance(
@@ -598,9 +649,18 @@ def assess_artwork_relevance(
     if {"still", "life"} <= generic_title:
         generic_title.discard("life")
 
+    # Main subject vs. motif: an anchor found only in depicted-content tags (museum
+    # keywords, Wikidata P180, Iconclass) names a detail when the title names another subject.
+    motif_only: list[str] = []
+    if strong_anchor and _depiction_topic(profile) and all(set(fs) <= {"subjects"} for fs in strong_anchor.values()):
+        motif_only = _competing_title_terms(str(artwork.get("title") or ""), fields, profile)
+
     tier = REJECTED
     strength = 0.0
-    if strong_anchor:
+    if motif_only:
+        tier = SECONDARY
+        strength = 0.6 * _best(strong_anchor)
+    elif strong_anchor:
         tier = PRIMARY
         strength = _best(strong_anchor) + 0.1 * (len(strong_anchor) - 1) + 0.05 * len(related_hits)
     elif anchor_hits and strong_related:
@@ -665,6 +725,11 @@ def assess_artwork_relevance(
     reason_en, reason_tr = _explain(tier, profile, strong_anchor or anchor_hits,
                                     strong_related or (related_hits if not anchor_hits else {}),
                                     generic_title, structural, evidence)
+    if motif_only and tier == SECONDARY:
+        reason_en += (f" secondary_motif: tag only, while the title names another subject "
+                      f"({', '.join(motif_only[:3])}).")
+        reason_tr += (f" secondary_motif: yalnizca etikette, eser adi baska bir konuyu adliyor "
+                      f"({', '.join(motif_only[:3])}).")
     return RelevanceAssessment(
         tier=tier,
         strength=min(1.5, strength),
@@ -750,6 +815,7 @@ def _semantic_note_tr(semantic: Mapping[str, Any] | None) -> str:
 
 _FIELD_LABEL_EN = {
     "title": "title",
+    "main_subject": "main subject record",
     "subjects": "museum subject tags",
     "artist": "artist record",
     "context": "style or origin record",
@@ -759,6 +825,7 @@ _FIELD_LABEL_EN = {
 }
 _FIELD_LABEL_TR = {
     "title": "eser adi",
+    "main_subject": "ana konu kaydi",
     "subjects": "muze konu etiketleri",
     "artist": "sanatci kaydi",
     "context": "uslup veya koken kaydi",

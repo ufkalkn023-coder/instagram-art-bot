@@ -70,16 +70,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cover-engine", default="legacy", choices=("legacy", "cover_lab"))
     parser.add_argument("--studio-dir", type=Path, default=None)
     parser.add_argument("--offline", action="store_true", help="Never download images (uncached works are skipped)")
+    parser.add_argument("--isolate", action="store_true",
+                        help="Give every topic its own empty studio history, so no topic consumes another's works")
     args = parser.parse_args(argv)
 
     spec = json.loads(args.topics.read_text())
     topic_ids = [*spec.get("previous", []), *spec.get("new", [])]
     pool = {t["topic_id"]: t for t in load_topic_pool()}
     studio_dir = args.studio_dir or Path(tempfile.mkdtemp(prefix="eval_studio_"))
-    studio_argv = ["--studio-dir", str(studio_dir), "--cover-engine", args.cover_engine]
-    if args.offline:
-        studio_argv.append("--offline")
-    svc = build_studio_service(parse_args(studio_argv))
+
+    def _service(target: Path):
+        studio_argv = ["--studio-dir", str(target), "--cover-engine", args.cover_engine]
+        if args.offline:
+            studio_argv.append("--offline")
+        return build_studio_service(parse_args(studio_argv))
+
+    svc = None if args.isolate else _service(studio_dir)
     conn = sqlite3.connect(f"file:{DEFAULT_ARCHIVE_DB}?mode=ro", uri=True)
     results = []
     for tid in topic_ids:
@@ -91,10 +97,12 @@ def main(argv: list[str] | None = None) -> int:
             "topic_title": topic.get("title_en"),
         }
         started = time.perf_counter()
+        topic_dir = studio_dir / tid if args.isolate else studio_dir
         try:
-            pkg = svc.generate_drafts(count=1, use_gemini=False, topic_id=tid)[0]
-            manifest = json.loads((studio_dir / "packages" / pkg["id"] / "manifest.json").read_text()) \
-                if (studio_dir / "packages" / pkg["id"] / "manifest.json").exists() else pkg
+            topic_svc = _service(topic_dir) if args.isolate else svc
+            pkg = topic_svc.generate_drafts(count=1, use_gemini=False, topic_id=tid)[0]
+            manifest = json.loads((topic_dir / "packages" / pkg["id"] / "manifest.json").read_text()) \
+                if (topic_dir / "packages" / pkg["id"] / "manifest.json").exists() else pkg
             ids = [str(a.get("canonical_id") or a.get("id")) for a in
                    [manifest.get("cover_artwork") or {}, *manifest.get("artworks", [])]]
             eq = manifest.get("editorial_quality") or pkg.get("editorial_quality") or {}
