@@ -691,7 +691,12 @@ def _apply_semantics(
 
     sem = profile.semantics
     result = assess_semantics(artwork, sem, anchor_hits=anchor_hits, title_en=profile.title_en)
-    if not result["lead_subject_hit"] and any(h in profile.compound_only_anchors for h in anchor_hits):
+    named_compound = any(
+        h in profile.compound_only_anchors
+        and any(h in g and all(m in sem.named_terms for m in g) for g in profile.anchor_groups)
+        for h in anchor_hits
+    )
+    if not result["lead_subject_hit"] and named_compound:
         # A compound the curator listed as its own query ("Paris Commune") is a named
         # sub-subject of the topic, so a full compound match stands in for the lead.
         result["lead_subject_hit"] = True

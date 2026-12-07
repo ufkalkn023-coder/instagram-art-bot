@@ -372,3 +372,10 @@ def test_gate_counts_only_on_topic_works_toward_comparison_sides():
                       _work("nl_still", "Still Life with Cheeses", date="1615", culture="Dutch", artist="Dutch B")]
     report = _gate(DUTCH_FRENCH, [*french, *dutch_offtopic])
     assert any(r.startswith("comparison_unbalanced") for r in report.review_reasons) or not report.passed
+
+
+def test_generic_motif_compound_does_not_replace_the_named_lead():
+    # "reflection water figure" is a motif query, not a named sub-subject like "Paris Commune".
+    work = _work("b_7", "Branch of the Seine near Giverny (Mist)", date="1897", culture="France",
+                 subjects=["reflections", "water", "river", "landscapes"])
+    assert _assess(NARCISSUS, work).tier != PRIMARY

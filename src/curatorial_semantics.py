@@ -290,6 +290,8 @@ class SemanticProfile:
     promises: tuple[str, ...] = ()
     comparison_sides: tuple[str, ...] = ()
     comparative: bool = False
+    # Stems of capitalised words in the curator's queries: named people, places, events.
+    named_terms: frozenset[str] = frozenset()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -434,7 +436,15 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
     if m:
         sides = [normalize_text(m.group(1)), normalize_text(m.group(2))]
 
+    from src.curatorial_relevance import stem
+
+    named = frozenset(
+        stem(w.lower())
+        for q in (criteria.get("search_queries") or ())
+        for w in re.findall(r"\b[A-Z][a-z'\-]+", str(q))
+    )
     return SemanticProfile(
+        named_terms=named,
         constraints=tuple(constraints),
         lead_subject=lead,
         lead_enforced=lead_enforced,
@@ -521,7 +531,19 @@ def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str,
         return {"status": SATISFIED if ok else CONTRADICTED, "observed": f"{start}-{end}"}
     if c.facet == "genre":
         spec = GENRES[c.values[0]]
-        text = f["title"] + f["subjects"] + f["classification"]
+        title = f["title"]
+
+        def _first(words: Sequence[str]) -> int:
+            hits = [m.start() for w in words
+                    for m in [re.search(rf"(?<![a-z]){re.escape(normalize_text(w.strip()))}(?![a-z])", title)] if m]
+            return min(hits) if hits else 10**6
+
+        # The title's head decides: "Woman in Front of a Still Life" is a figure scene even if
+        # the museum tags it "still life"; "Still Life with Herring" stays a still life.
+        ev_pos, contra_pos = _first(spec["evidence"]), _first(spec["contradiction"])
+        if contra_pos < ev_pos:
+            return {"status": CONTRADICTED, "observed": "title head: " + title[contra_pos:contra_pos + 24].strip()}
+        text = title + f["subjects"] + f["classification"]
         if any(_contains_phrase(text, e) for e in spec["evidence"]):
             return {"status": SATISFIED, "observed": c.values[0]}
         cues = [w for w in spec["contradiction"] if _contains_phrase(f["title"] + f["subjects"], w.strip())]
