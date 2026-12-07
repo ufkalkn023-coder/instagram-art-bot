@@ -278,6 +278,7 @@ class CoverLabService:
         history_source: str = "cover_lab",
         exclude_artwork_from_history: bool = False,
         harmony_hex: str | None = None,
+        exploration_bonus: float = 0.0,
     ) -> dict[str, Any]:
         """Direct and render one cover for an already-resolved, rights-verified local artwork.
 
@@ -315,6 +316,7 @@ class CoverLabService:
             exclude_compositions=exclude_compositions,
             exclude_palettes=exclude_palettes,
             harmony_hex=harmony_hex,
+            exploration_bonus=exploration_bonus,
         )
 
         cover_id = f"cov-{uuid.uuid4().hex[:8]}"
@@ -493,6 +495,16 @@ class CoverLabService:
         )
         return {
             "recorded": fb,
+            "cover_feedback": self.brain.get_feedback_for_cover(cover_id),
+            "second_brain": self.brain.compute_preference_profile().to_summary_dict(),
+        }
+
+    def retract_feedback(self, cover_id: str) -> dict[str, Any]:
+        if self.get_cover(cover_id) is None:
+            raise KeyError(f"Unknown cover_id: {cover_id}")
+        event = self.brain.retract_feedback(cover_id)
+        return {
+            "retracted": event,
             "cover_feedback": self.brain.get_feedback_for_cover(cover_id),
             "second_brain": self.brain.compute_preference_profile().to_summary_dict(),
         }

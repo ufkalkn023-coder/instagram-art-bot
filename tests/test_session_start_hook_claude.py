@@ -1,0 +1,38 @@
+"""Phase 7: Claude Code SessionStart hook output shape and fail-open behaviour."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HOOK = ROOT / ".agents/skills/artfolio-continuous-learning/scripts/session_start_hook.py"
+
+
+def _run(*args: str, stdin: str) -> dict:
+    out = subprocess.run([sys.executable, str(HOOK), *args], input=stdin, capture_output=True, text=True, timeout=20)
+    assert out.returncode == 0
+    return json.loads(out.stdout)
+
+
+def test_claude_mode_emits_additional_context_with_status() -> None:
+    data = _run("--claude", stdin=json.dumps({"cwd": str(ROOT), "hook_event_name": "SessionStart"}))
+    ctx = data["hookSpecificOutput"]["additionalContext"]
+    assert data["hookSpecificOutput"]["hookEventName"] == "SessionStart"
+    for needle in ("branch=", "next_task", "known_problems", "databases"):
+        assert needle in ctx
+    assert len(ctx) < 4000  # stays a short pointer, not a memory dump
+
+
+def test_default_mode_keeps_antigravity_shape() -> None:
+    data = _run(stdin=json.dumps({"cwd": str(ROOT)}))
+    assert "injectSteps" in data
+
+
+def test_project_settings_are_project_scoped() -> None:
+    settings = json.loads((ROOT / ".claude/settings.json").read_text())
+    command = settings["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    assert "$CLAUDE_PROJECT_DIR" in command and "--claude" in command
+    assert set(settings) == {"hooks"}

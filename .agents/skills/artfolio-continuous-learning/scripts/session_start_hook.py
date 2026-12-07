@@ -4,7 +4,9 @@
 Reads hook JSON from stdin (`cwd`, `workspacePaths`, etc.), builds a fast
 read-only summary of the canonical knowledge base and current git repo/branch,
 and emits `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}`.
-Always fails open to `{}` on any error.
+With `--claude` it emits Claude Code's SessionStart shape instead
+(`hookSpecificOutput.additionalContext`), adding the short `current_status` block
+from knowledge/project-map.json. Always fails open to `{}` on any error.
 """
 
 from __future__ import annotations
@@ -107,13 +109,33 @@ def build_summary(stdin_payload: dict[str, Any], kb_root: Path | None = None) ->
     return {"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}
 
 
+def _current_status_lines(root: Path) -> list[str]:
+    data = _read_json_safe(root / "project-map.json")
+    status = data.get("current_status") if isinstance(data, dict) else None
+    if not isinstance(status, dict):
+        return []
+    lines = []
+    for key, value in status.items():
+        if isinstance(value, list):
+            value = "; ".join(str(v) for v in value)
+        lines.append(f"- {key}: {value}")
+    return lines
+
+
+def build_claude_summary(stdin_payload: dict[str, Any], kb_root: Path | None = None) -> dict[str, Any]:
+    root = kb_root if kb_root is not None else (Path(__file__).resolve().parent.parent / "knowledge")
+    base = build_summary(stdin_payload, kb_root=root)["injectSteps"][0]["systemMessage"]["systemMessage"]
+    parts = [base, *_current_status_lines(root)]
+    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(parts)}}
+
+
 def main() -> int:
     try:
         raw = sys.stdin.read().strip()
         payload = json.loads(raw) if raw else {}
         if not isinstance(payload, dict):
             payload = {}
-        out = build_summary(payload)
+        out = build_claude_summary(payload) if "--claude" in sys.argv[1:] else build_summary(payload)
         print(json.dumps(out, ensure_ascii=False))
     except Exception:
         print("{}")

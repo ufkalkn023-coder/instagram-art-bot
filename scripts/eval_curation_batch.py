@@ -111,6 +111,17 @@ def main(argv: list[str] | None = None) -> int:
                 "package_id": pkg["id"],
                 "headline": (manifest.get("copy_bundle") or {}).get("cover_headline"),
                 "profile": ((manifest.get("selection_audit") or {}).get("curatorial") or {}).get("profile"),
+                "research": (manifest.get("selection_audit") or {}).get("research"),
+                "research_works": [
+                    {k: w.get(k) for k in ("slot", "canonical_id", "movement_or_period", "uncertain")}
+                    | {"curator_note_sources": [n.get("source_ref") for n in w.get("curator_notes", [])],
+                       "catalogue_terms": [i.get("term") for i in (*w.get("iconography", []), *w.get("subject_terms", []))][:6]}
+                    for w in (manifest.get("research_context") or {}).get("works", [])
+                ],
+                "caption_en": manifest.get("caption"),
+                "caption_tr": manifest.get("caption_tr"),
+                "cover_design": {k: (manifest.get("cover_design") or {}).get(k) for k in (
+                    "engine", "family_id", "composition_id", "qa_passed")},
                 "works": _work_rows(manifest, _metadata(conn, ids)),
                 "editorial_quality": {k: eq.get(k) for k in (
                     "passed", "verdict", "ready_for_publish", "score", "editorial_score", "technical_score",

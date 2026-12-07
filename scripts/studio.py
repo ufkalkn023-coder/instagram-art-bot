@@ -19,6 +19,11 @@ if str(ROOT) not in sys.path:
 from src.carousel_caption import format_ordered_museum_credits  # noqa: E402
 from src.carousel_copy import build_curatorial_caption_bundle  # noqa: E402
 from src.cover_headline_editor import generate_cover_headline  # noqa: E402
+from src.editorial_research_context import (  # noqa: E402
+    attach_research_notes,
+    build_research_context,
+    research_lineage,
+)
 from src.carousel_design import (  # noqa: E402
     ARTFOLIO_COVER_PALETTES,
     choose_cover_family,
@@ -473,6 +478,17 @@ def build_studio_draft_generator(
         else:
             inner_artworks = enriched_all
 
+        research_context = build_research_context(
+            topic_copy,
+            inner_artworks,
+            cover_artwork=cover_artwork,
+            library_db=library_db,
+        )
+        attach_research_notes(
+            [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
+            research_context,
+        )
+
         headline_editor = (
             generate_cover_headline(
                 topic_copy,
@@ -536,6 +552,7 @@ def build_studio_draft_generator(
             replacements=replacements,
             failed_candidates=failed_candidates,
         )
+        selection_audit["research"] = research_lineage(research_context)
         selection_audit["curatorial"] = _curatorial_audit(
             selection,
             cover_artwork=cover_artwork,
@@ -557,6 +574,7 @@ def build_studio_draft_generator(
             "slide_style": slide_style,
             "library_origin": selection_audit["library_origin"],
             "selection_audit": selection_audit,
+            "research_context": research_context,
         }
         if cover_artwork is not None:
             draft["cover_artwork"] = cover_artwork

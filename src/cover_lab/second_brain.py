@@ -86,6 +86,17 @@ class PreferenceProfile:
         }
 
 
+# Who produced a feedback event. Only "user" (and legacy events without an origin, which
+# were all written by the owner through the Cover Lab UI) shape preference weights.
+# Automatic QA results, test fixtures and system guesses are stored apart and never count.
+FEEDBACK_ORIGINS = ("user", "auto_qa", "test", "system_inference")
+PREFERENCE_ORIGINS = frozenset({"user"})
+
+
+def _feedback_origin(item: dict[str, Any]) -> str:
+    return str(item.get("origin") or "user")
+
+
 DEFAULT_APPROVED_RULES: list[str] = [
     "Keep viewer-facing copy in natural English with zero em-dashes.",
     "Honor prototype_b_layered_type.png intersecting z-depth and clean knockout discipline.",
@@ -270,7 +281,10 @@ class CoverLabSecondBrain:
         problem_tag: str = "",
         cover_meta: dict[str, Any] | None = None,
         autosave: bool = True,
+        origin: str = "user",
     ) -> dict[str, Any]:
+        if origin not in FEEDBACK_ORIGINS:
+            raise ValueError(f"Unsupported feedback origin: {origin}")
         stored_meta = next((c for c in self.state["covers"] if c.get("cover_id") == cover_id), {})
         merged_meta = {**dict(cover_meta or {}), **stored_meta}
         if vote is not None and vote not in ("like", "dislike", "neutral"):
@@ -291,8 +305,14 @@ class CoverLabSecondBrain:
             "palette_id": merged_meta.get("palette_id", ""),
             "typography_id": merged_meta.get("typography_id", ""),
             "crop_mode": merged_meta.get("crop_mode", ""),
+            "origin": origin,
         }
         self.state["feedback"].append(fb)
+        if origin not in PREFERENCE_ORIGINS:
+            # Non-user signals are kept for audit only: no recurring problems, no rules.
+            if autosave:
+                self.save()
+            return fb
 
         # Track recurring design problems when same tag repeats
         if fb["problem_tag"]:
@@ -318,6 +338,37 @@ class CoverLabSecondBrain:
             self.save()
         return fb
 
+    def retract_feedback(self, cover_id: str, *, origin: str = "user", autosave: bool = True) -> dict[str, Any]:
+        """Undo earlier feedback for a cover (append-only: history is kept, weights reset).
+
+        Feedback recorded after the retraction counts again, so a user can change their mind.
+        """
+        event = {"cover_id": cover_id, "timestamp": _utc_now(), "retracted": True, "origin": origin}
+        self.state["feedback"].append(event)
+        if autosave:
+            self.save()
+        return event
+
+    def _latest_feedback_by_cover(self, origins: frozenset[str] | None = PREFERENCE_ORIGINS) -> dict[str, dict[str, Any]]:
+        """Latest merged state per cover; repeats overwrite instead of stacking, retractions reset."""
+        latest: dict[str, dict[str, Any]] = {}
+        for item in self.state.get("feedback", []):
+            cid = item.get("cover_id")
+            if not cid or (origins is not None and _feedback_origin(item) not in origins):
+                continue
+            if item.get("retracted"):
+                latest.pop(cid, None)
+                continue
+            prev = latest.get(cid, dict(item))
+            for k in ("vote", "rating", "favorite", "note", "problem_tag"):
+                if item.get(k) is not None and item.get(k) != "":
+                    prev[k] = item[k]
+            for k in ("family_id", "composition_id", "palette_id", "typography_id"):
+                if item.get(k):
+                    prev[k] = item[k]
+            latest[cid] = prev
+        return latest
+
     def add_rule(self, rule: str, *, approved: bool = True) -> None:
         key = "approved_rules" if approved else "rejected_patterns"
         cleaned = str(rule or "").strip()
@@ -331,7 +382,10 @@ class CoverLabSecondBrain:
         favorite = False
         notes: list[str] = []
         for item in self.state.get("feedback", []):
-            if item.get("cover_id") != cover_id:
+            if item.get("cover_id") != cover_id or _feedback_origin(item) not in PREFERENCE_ORIGINS:
+                continue
+            if item.get("retracted"):
+                vote, rating, favorite, notes = None, None, False, []
                 continue
             if item.get("vote") is not None:
                 vote = item["vote"]
@@ -361,20 +415,9 @@ class CoverLabSecondBrain:
         ):
             fam[fid] = fam.get(fid, 0.0) + float(boost)
 
-        # Keep latest state per cover_id for likes/favorites/ratings so toggling doesn't inflate infinitely
-        latest_by_cover: dict[str, dict[str, Any]] = {}
-        for item in self.state.get("feedback", []):
-            cid = item.get("cover_id")
-            if not cid:
-                continue
-            prev = latest_by_cover.get(cid, dict(item))
-            for k in ("vote", "rating", "favorite", "note", "problem_tag"):
-                if item.get(k) is not None and item.get(k) != "":
-                    prev[k] = item[k]
-            for k in ("family_id", "composition_id", "palette_id", "typography_id"):
-                if item.get(k):
-                    prev[k] = item[k]
-            latest_by_cover[cid] = prev
+        # Latest user state per cover_id: repeats overwrite, retractions reset, and
+        # automatic or test signals never become preferences.
+        latest_by_cover = self._latest_feedback_by_cover()
 
         liked_count = 0
         disliked_count = 0

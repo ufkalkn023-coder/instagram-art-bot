@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 import tempfile
 import time
 from pathlib import Path
@@ -25,6 +26,21 @@ COVER_ENGINE_LEGACY = "legacy"
 SELECTION_KEYS = ("family_id", "composition_id", "palette_id", "typography_id")
 _REQUIRED_MODULES = ("playwright", "scipy", "numpy")
 MAX_COVER_OPTIONS = 6
+
+
+COVER_EXPLORATION_ENV = "ARTFOLIO_COVER_EXPLORATION"
+DEFAULT_COVER_EXPLORATION = 0.20
+
+
+def cover_exploration_bonus() -> float:
+    """Exploration cap for alternative covers; set ARTFOLIO_COVER_EXPLORATION=0 to turn it off."""
+    raw = os.environ.get(COVER_EXPLORATION_ENV, "").strip()
+    if not raw:
+        return DEFAULT_COVER_EXPLORATION
+    try:
+        return max(0.0, min(0.65, float(raw)))
+    except ValueError:
+        return DEFAULT_COVER_EXPLORATION
 
 
 def cover_lab_dependencies_missing() -> list[str]:
@@ -131,6 +147,7 @@ class StudioCoverDesigner:
         exclude_families: set[str] | None = None,
         record_history: bool = True,
         harmony_hex: str | None = None,
+        exploration_bonus: float = 0.0,
     ) -> dict[str, Any]:
         """Render one Cover Lab cover to ``output_jpg`` and return its ``cover_design`` record."""
         started = time.perf_counter()
@@ -163,6 +180,7 @@ class StudioCoverDesigner:
                 history_source="carousel_studio",
                 exclude_artwork_from_history=True,
                 harmony_hex=harmony_hex,
+                exploration_bonus=exploration_bonus,
             )
             output_jpg.parent.mkdir(parents=True, exist_ok=True)
             with Image.open(png_path) as rendered:
@@ -185,6 +203,9 @@ class StudioCoverDesigner:
             "repair_attempts": record.get("repair_attempts"),
             "render_ms": int(round((time.perf_counter() - started) * 1000)),
             "rationale": brief.get("scoring_rationale") or {},
+            "exploration_bonus": float(
+                ((brief.get("scoring_rationale") or {}).get("composition_scores") or {}).get("exploration_bonus", 0.0)
+            ),
             "differentiation_note": brief.get("differentiation_note") or "",
             "design_library_assets": [
                 item.get("title")
@@ -229,6 +250,8 @@ class StudioCoverDesigner:
                     exclude_families=set(shown),
                     record_history=False,
                     harmony_hex=harmony_hex,
+                    # opt-1 stays the pure preference pick; later options may explore.
+                    exploration_bonus=cover_exploration_bonus() if idx >= 1 else 0.0,
                 )
             except Exception as error:  # keep other options usable
                 logger.warning("cover_lab_option_failed index=%s error_type=%s", idx, type(error).__name__)

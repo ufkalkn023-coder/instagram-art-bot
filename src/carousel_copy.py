@@ -1184,6 +1184,78 @@ def _trim_hook(text: str, limit: int = MAX_OPENING_HOOK_CHARS) -> str:
     return f"{cut}."
 
 
+# Catalogue terms that are true but say nothing editorial ("tagged with man and hat").
+_GENERIC_RESEARCH_TERMS = frozenset({
+    "man", "men", "woman", "women", "male", "female", "person", "people", "human", "humans", "figure",
+    "group of humans", "child", "girl", "boy", "adult", "hat", "head-gear", "house", "dog", "tree", "trees",
+    "cloud", "clouds", "sky", "water", "building", "animal", "animals", "plant", "plants",
+    "religious art", "portrait", "landscape", "landscape painting", "still life", "painting", "history painting",
+    "mythological painting", "genre art", "genre painting", "floral painting", "flower", "flowers",
+})
+_RESEARCH_TERM_PUNCT_RE = re.compile(r"[,;:()\[\]~+]")
+
+
+def _usable_research_term(term: str) -> str:
+    text = _clean_no_em_dash(term).strip()
+    text = re.sub(r"^(the|a|an)\s+", "", text, flags=re.IGNORECASE)
+    if not text or len(text) > 32 or _RESEARCH_TERM_PUNCT_RE.search(text):
+        return ""
+    if text.casefold() in _GENERIC_RESEARCH_TERMS or find_em_dash_or_slop_violations(text):
+        return ""
+    return text
+
+
+def _research_detail_sentences(
+    artworks: Sequence[Mapping[str, Any]],
+    topic_title: str = "",
+) -> tuple[str, str]:
+    """One grounded sentence from sourced catalogue terms attached as ``research_notes``.
+
+    Prefers a specific motif that museum or ID-matched records give to two or more works
+    (motifs named in the topic title first); otherwise names the specific subjects recorded
+    for one work. Generic tags (man, hat, still life) and raw catalogue labels are skipped.
+    Returns ("", "") when nothing usable is sourced, so the template never pretends to
+    have research it does not have.
+    """
+    topic_words = {w for w in re.findall(r"[a-z]{4,}", topic_title.casefold())}
+    per_work: list[tuple[str, list[str]]] = []
+    for art in artworks:
+        notes = art.get("research_notes") or {}
+        terms = [t for t in (_usable_research_term(str(x)) for x in (notes.get("catalogue_terms") or [])) if t]
+        if terms:
+            per_work.append((str(art.get("title") or ""), terms))
+    if not per_work:
+        return "", ""
+    counts: dict[str, int] = {}
+    labels: dict[str, str] = {}
+    for _, terms in per_work:
+        for key, term in {t.casefold(): t for t in terms}.items():
+            counts[key] = counts.get(key, 0) + 1
+            labels.setdefault(key, term)
+
+    def _rank(item: tuple[str, int]) -> tuple[int, int]:
+        key, n = item
+        on_topic = any(w in key or key.rstrip("s") in w for w in topic_words)
+        return (-int(on_topic), -n)
+
+    shared = [labels[k] for k, n in sorted(counts.items(), key=_rank) if n >= 2][:2]
+    if shared:
+        motif = " and ".join(shared)
+        n = max(counts[s.casefold()] for s in shared)
+        return (
+            f"Museum catalogue records tag {n} of these works with {motif}.",
+            f"Muze katalog kayitlari {n} eseri {motif} terimiyle etiketliyor.",
+        )
+    for title, terms in per_work:
+        listed = _format_name_list_en(terms[:3], limit=3)
+        if title and listed and "." not in title and len(terms) >= 2:
+            return (
+                f"The catalogue record for {title} lists {listed} among its subjects.",
+                f"{title} icin katalog kaydi konular arasinda {listed} sayiyor.",
+            )
+    return "", ""
+
+
 def _build_deterministic_curatorial_copy(
     topic: Mapping[str, Any],
     artworks: Sequence[Mapping[str, Any]],
@@ -1453,7 +1525,8 @@ def _build_deterministic_curatorial_copy(
     if find_em_dash_or_slop_violations(opening_hook) or is_mechanical_catalogue_caption(opening_hook):
         opening_hook = _trim_hook(f"Close curatorial study across {count} verified museum {work_word}.")
 
-    narrative_paragraph = _clean_no_em_dash(f"{lead_sentence} {detail_sentence}")
+    research_en, research_tr = _research_detail_sentences(norm_artworks, title_en)
+    narrative_paragraph = _clean_no_em_dash(f"{lead_sentence} {detail_sentence} {research_en}".strip())
     # Ensure no ungrounded years leak into narrative or hook
     for candidate_field_name in ("opening_hook", "narrative_paragraph"):
         val = opening_hook if candidate_field_name == "opening_hook" else narrative_paragraph
@@ -1518,6 +1591,8 @@ def _build_deterministic_curatorial_copy(
     ]
     if tr_reasons:
         tr_context_parts.append(f"Kuratoryel baglam notu: {tr_reasons[0]}")
+    if research_tr:
+        tr_context_parts.append(research_tr)
     if tr_context_parts:
         tr_sections.append(" ".join(tr_context_parts))
 
@@ -1577,10 +1652,18 @@ def _generate_curatorial_caption_with_gemini(
                 "medium": a.get("medium", ""),
                 "museum": a.get("museum", ""),
                 "inclusion_reason_en": a.get("inclusion_reason_en") or a.get("inclusion_reason") or "",
+                **({"research_notes": a["research_notes"]} if a.get("research_notes") else {}),
             }
             for a in norm_artworks
         ],
     }
+    research_guidance = (
+        "research_notes hold sourced museum notes and catalogue terms (each with its source). "
+        "Historical or iconographic claims may come only from research_notes or the artwork fields; "
+        "if research_notes list an item under uncertain, do not state it as fact. "
+        if any(a.get("research_notes") for a in norm_artworks)
+        else ""
+    )
     headline_guidance = ""
     if headline_editor and headline_editor.get("status") == "grounded":
         payload_input["cover_story"] = {
@@ -1598,7 +1681,7 @@ def _generate_curatorial_caption_with_gemini(
         "hashtags (3-5 clean #Tags), seo_keywords (list of English terms), caption_tr (natural Turkish review translation). "
         "Rules: natural English for caption fields, zero em-dashes, no AI cliches, no mechanical catalogue openers, "
         "strictly grounded in provided artwork records.\n"
-        f"{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
+        f"{research_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
     )
     with client_context as active_client:
         response = active_client.models.generate_content(model="gemini-2.5-flash", contents=prompt)

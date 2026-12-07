@@ -804,6 +804,8 @@ class CarouselStudioService:
                 manifest["cover_headline_editor"] = headline_editor
             if isinstance(raw.get("selection_audit"), dict):
                 manifest["selection_audit"] = copy.deepcopy(raw["selection_audit"])
+            if isinstance(raw.get("research_context"), dict):
+                manifest["research_context"] = copy.deepcopy(raw["research_context"])
             if isinstance(raw.get("library_origin"), str) and raw["library_origin"].strip():
                 manifest["library_origin"] = raw["library_origin"].strip()
             else:

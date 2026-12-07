@@ -398,6 +398,10 @@ def _serialize_slide_metadata(entry: Mapping[str, Any], *, has_visual_preview: b
         val = str(art.get(key) or "").strip()
         if val:
             notes[key] = val[:800]
+    research = art.get("research_notes")
+    if isinstance(research, Mapping) and research:
+        # Sourced catalogue notes from src.editorial_research_context (each carries its source).
+        notes["research_notes"] = dict(research)
     return notes
 
 

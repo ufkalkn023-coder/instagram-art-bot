@@ -1326,6 +1326,11 @@ def dispatch_cover_lab_post(
             _send_json(handler, 200, res)
             return True
 
+        if path == "/api/cover-lab/feedback/retract":
+            res = service.retract_feedback(str(body.get("cover_id") or ""))
+            _send_json(handler, 200, res)
+            return True
+
         _send_json(handler, 404, {"error": f"Unknown Cover Lab endpoint: {path}"})
         return True
     except KeyError as exc:

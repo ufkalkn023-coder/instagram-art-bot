@@ -328,6 +328,36 @@ def suitability_fit(comp: CompositionSpec, profile: ArtworkVisualProfile, headli
     return round(sum(parts.values()), 3), parts
 
 
+EXPLORATION_FIT_MARGIN = 0.12
+
+
+def _apply_exploration(
+    scored: list[tuple[float, CompositionSpec, dict[str, Any]]],
+    prefs: PreferenceProfile,
+    bonus_cap: float,
+) -> list[tuple[float, CompositionSpec, dict[str, Any]]]:
+    """Give unseen, well-fitting compositions a bounded chance against preference favourites."""
+    leader_reasons = scored[0][2]
+    leader_fit = float(leader_reasons["_fit"])
+    leader_sb = float(leader_reasons["_sb"])
+    out: list[tuple[float, CompositionSpec, dict[str, Any]]] = []
+    for score, comp, reasons in scored:
+        unseen = comp.id not in prefs.composition_weights
+        fit = float(reasons["_fit"])
+        if (
+            unseen
+            and float(reasons.get("visual_fit", 0.0)) >= 0.0
+            and fit >= leader_fit - EXPLORATION_FIT_MARGIN
+        ):
+            bonus = min(bonus_cap, max(0.0, leader_sb - float(reasons["_sb"])))
+            if bonus > 0:
+                score += bonus
+                reasons["exploration_bonus"] = round(bonus, 3)
+        out.append((score, comp, reasons))
+    out.sort(key=lambda item: -item[0])
+    return out
+
+
 def _deterministic_jitter(seed_text: str, candidate_id: str) -> float:
     h = hashlib.sha256(f"{seed_text}::{candidate_id}".encode("utf-8")).digest()
     return (int.from_bytes(h[:4], "big") / 0xFFFFFFFF) * 0.14
@@ -361,7 +391,15 @@ class CreativeDirector:
         exclude_compositions: set[str] | None = None,
         exclude_palettes: set[str] | None = None,
         harmony_hex: str | None = None,
+        exploration_bonus: float = 0.0,
     ) -> CreativeBrief:
+        """Rank compositions for one cover and return the brief.
+
+        ``exploration_bonus`` (default 0, i.e. off) lets a composition with no feedback history
+        cancel up to that much of the leader's Second Brain head start, but only when its
+        preference-free fit is within ``EXPLORATION_FIT_MARGIN`` of the leader's and its visual
+        fit is not negative. It never adds preference weight and never beats a better fit.
+        """
         prefs = preference_profile or PreferenceProfile()
         history = recent_covers or []
         headline = sanitize_editorial_headline(headline_override or topic_title)
@@ -469,10 +507,18 @@ class CreativeDirector:
             score += div.net_adjustment * 0.85
             reasons["diversity_adjustment"] = round(div.net_adjustment * 0.85, 3)
 
-            score += _deterministic_jitter(seed_key, comp.id)
+            jitter = _deterministic_jitter(seed_key, comp.id)
+            score += jitter
+            reasons["_fit"] = score - sb_pts - jitter  # preference-free fit, used by exploration
+            reasons["_sb"] = sb_pts
             scored_comps.append((score, comp, reasons))
 
         scored_comps.sort(key=lambda item: -item[0])
+        if exploration_bonus > 0 and len(scored_comps) > 1:
+            scored_comps = _apply_exploration(scored_comps, prefs, exploration_bonus)
+        for _, _, item_reasons in scored_comps:
+            item_reasons.pop("_fit", None)
+            item_reasons.pop("_sb", None)
         chosen_comp = scored_comps[0][1]
         comp_rationale = scored_comps[0][2]
 
@@ -721,6 +767,7 @@ class CreativeDirector:
         topic_id: str = "",
         preference_profile: PreferenceProfile | None = None,
         recent_covers: list[dict[str, Any]] | None = None,
+        exploration_bonus: float = 0.0,
     ) -> list[CreativeBrief]:
         """Generate `count` genuinely divergent creative briefs for the exact same topic."""
         briefs: list[CreativeBrief] = []
@@ -743,6 +790,7 @@ class CreativeDirector:
                 exclude_families=used_families,
                 exclude_compositions=used_compositions,
                 exclude_palettes=used_palettes,
+                exploration_bonus=exploration_bonus if idx >= 1 else 0.0,
             )
             briefs.append(brief)
             used_families.add(brief.family_id)
