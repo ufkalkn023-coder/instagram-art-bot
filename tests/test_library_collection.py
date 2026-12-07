@@ -490,3 +490,46 @@ def test_renormalize_reopens_an_older_publish_verdict_when_a_twin_appears(db: Pa
     assert conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id='cleveland_70'").fetchone()[0] \
         == "research_only"
     conn.close()
+
+
+def test_normalizer_rows_fail_closed_without_explicit_rights() -> None:
+    from src.library_collectors import _row
+    row = _row(canonical_id="x_1", image_url="https://i/x.jpg", title="T")
+    assert row["rights_state"] == "unverified" and row["image_license"] == ""
+    assert lc.classify_candidate(Candidate(row=row, raw={}, raw_ref="", type_hint="Painting")).quality_class \
+        == "rejected:rights_unverified"
+
+
+def test_unrecognised_licence_uri_needs_verification() -> None:
+    from src.library_collectors import normalize_smk
+    cand = normalize_smk(_smk(rights="https://example.org/some-other-terms"))
+    assert "license_uri_unrecognised" in cand.notes
+
+
+@pytest.mark.parametrize("url", ["http://img.example.org/a.jpg", "https://127.0.0.1/a.jpg",
+                                 "https://10.0.0.5/a.jpg", "https://localhost/a.jpg", "file:///etc/passwd"])
+def test_probe_refuses_non_https_and_local_targets(url: str) -> None:
+    class NoNetwork:
+        def get(self, *a, **k):
+            raise AssertionError("must not reach the network")
+    assert lc.probe_image(url, session=NoNetwork())["reason"] == "url_not_allowed"
+
+
+def test_probe_checks_every_redirect_hop() -> None:
+    class Redirect:
+        status_code, headers = 302, {"location": "https://169.254.169.254/latest"}
+        def close(self): pass
+    class Session:
+        def get(self, *a, **k): return Redirect()
+    assert lc.probe_image("https://img.example.org/a.jpg", session=Session())["reason"] == "url_not_allowed"
+
+
+def test_publish_gate_uses_measured_size_over_source_claim(db: Path) -> None:
+    fetch = _pages({0: [_cand("80", width=4000, height=3000)]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    small = {"ok": True, "reason": "ok", "bytes": 10, "width": 800, "height": 600}
+    lc.verify(conn, limit=10, with_wikidata=False, probe=lambda url: small, sleep=lambda s: None)
+    assert conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id='cleveland_80'").fetchone()[0] \
+        == "research_only"
+    conn.close()

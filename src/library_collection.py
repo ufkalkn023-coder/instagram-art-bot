@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import requests
+from urllib.parse import urlparse
 
 from scripts.build_artwork_library import (
     _compute_curator_score,
@@ -652,16 +653,39 @@ def collect(
 # ----------------------------------------------------------------------------- line 2: verify
 
 
+def _is_local_host(host: str) -> bool:
+    import ipaddress
+    if host.lower() in {"localhost"} or host.lower().endswith((".local", ".localhost", ".internal")):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+
+
 def probe_image(url: str, *, session: requests.Session | None = None, max_bytes: int = 262_144) -> dict[str, Any]:
     """Ranged read of the image head: status, MIME and real pixel size. Nothing is stored."""
     from PIL import ImageFile
 
     sess = session or requests.Session()
-    headers = aic_request_headers(url, {"User-Agent": USER_AGENT, "Range": f"bytes=0-{max_bytes - 1}"})
-    try:
-        resp = sess.get(url, headers=headers, timeout=20, stream=True, allow_redirects=True)
-    except requests.RequestException as error:
-        return {"ok": False, "reason": f"net_{type(error).__name__}", "transient": True, "bytes": 0}
+    resp = None
+    for _hop in range(4):  # follow redirects by hand so every hop is checked
+        parsed = urlparse(str(url or ""))
+        if parsed.scheme != "https" or not parsed.hostname or _is_local_host(parsed.hostname):
+            if resp is not None:
+                resp.close()
+            return {"ok": False, "reason": "url_not_allowed", "transient": False, "bytes": 0, "status": None}
+        headers = aic_request_headers(url, {"User-Agent": USER_AGENT, "Range": f"bytes=0-{max_bytes - 1}"})
+        try:
+            resp = sess.get(url, headers=headers, timeout=20, stream=True, allow_redirects=False)
+        except requests.RequestException as error:
+            return {"ok": False, "reason": f"net_{type(error).__name__}", "transient": True, "bytes": 0}
+        if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
+            url = requests.compat.urljoin(url, resp.headers["location"])
+            resp.close()
+            continue
+        break
     try:
         if resp.status_code not in (200, 206):
             transient = resp.status_code in (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
@@ -787,8 +811,9 @@ def verify(
             done.append(cid)
             continue
         src_w, src_h = r["image_width"], r["image_height"]
-        w = src_w or result.get("width")
-        h = src_h or result.get("height")
+        # The publish gate trusts the measured size; the source's claim is only a fallback.
+        w = result.get("width") or src_w
+        h = result.get("height") or src_h
         short = min(w, h) if w and h else None
         if short is None:
             reasons.append("resolution_unknown")

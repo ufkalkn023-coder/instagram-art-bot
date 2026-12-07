@@ -156,11 +156,16 @@ def _row(**kwargs: Any) -> dict[str, Any]:
         "artistic_technique_json": "[]", "subjects_json": "[]", "culture": "", "movement_style": "",
         "style_or_period": "", "classification": "", "cultural_origin": "", "origin_place": "",
         "image_url": "", "image_width": None, "image_height": None,
-        "rights_state": "verified_open_usable", "work_copyright_status": "public_domain",
-        "image_license": "CC0-1.0",
+        # Fail closed: every normalizer must state the rights it checked (see open_rights).
+        "rights_state": "unverified", "work_copyright_status": "unknown", "image_license": "",
     }
     base.update(kwargs)
     return base
+
+
+def open_rights(license_: str) -> dict[str, str]:
+    """Rights fields for a record whose source flagged it public domain / CC0 just above."""
+    return {"rights_state": "verified_open_usable", "work_copyright_status": "public_domain", "image_license": license_}
 
 
 _NOT_A_SUBJECT = re.compile(r"^(collected by|gift of|purchased|bequest|acquired|credit)\b", re.I)
@@ -221,6 +226,7 @@ def normalize_cleveland(item: Mapping[str, Any]) -> Candidate | None:
     culture = _text(item.get("culture"))
     technique = str(item.get("technique") or "").strip()
     row = _row(
+        **open_rights("CC0-1.0"),  # share_license_status == "CC0" checked above
         canonical_id=f"cleveland_{oid}", museum_code="cleveland", source_object_id=oid,
         museum_name="Cleveland Museum of Art", museum_record_url=str(item.get("url") or "").strip(),
         title=str(item.get("title") or "").strip(), artist_name=artist,
@@ -284,8 +290,13 @@ def normalize_smk(item: Mapping[str, Any]) -> Candidate | None:
     names = [str(n.get("name")).strip() for n in item.get("object_names") or [] if isinstance(n, Mapping) and n.get("name")]
     techniques = [str(t).strip() for t in item.get("techniques") or [] if str(t).strip()]
     subjects = subject_terms(item.get("content_subject"))
-    license_ = _license_from_uri(_text(item.get("rights"))) or "PDM-1.0"
+    license_ = _license_from_uri(_text(item.get("rights")))
+    if license_ is None:
+        # public_domain is True but the rights URI is not one we recognise: keep it out of publishing.
+        license_ = "PDM-1.0"
+        notes.append("license_uri_unrecognised")
     row = _row(
+        **open_rights(license_),  # public_domain is True, checked above
         canonical_id=f"smk_{obj}", museum_code="smk", source_object_id=obj, museum_name="Statens Museum for Kunst",
         museum_record_url=str(item.get("frontend_url") or f"https://open.smk.dk/artwork/image/{obj}"),
         title=smk_pick_title(dict(item)), artist_name=artist or "Unknown Artist",
@@ -294,7 +305,6 @@ def normalize_smk(item: Mapping[str, Any]) -> Candidate | None:
         subjects_json=json.dumps(subjects, ensure_ascii=False),
         culture=nationality or "", classification=", ".join(names), cultural_origin=nationality or "",
         image_url=image, image_width=_int(item.get("image_width")), image_height=_int(item.get("image_height")),
-        image_license=license_,
     )
     return Candidate(row=row, raw=dict(item), raw_ref=f"https://api.smk.dk/api/v1/art/?object_number={obj}",
                      type_hint=f"{row['classification']} | {' '.join(techniques)}", notes=notes)
@@ -331,6 +341,7 @@ def normalize_aic(item: Mapping[str, Any], iiif_base: str = "https://www.artic.e
     thumb = item.get("thumbnail") if isinstance(item.get("thumbnail"), Mapping) else {}
     styles = [str(s) for s in item.get("style_titles") or []]
     row = _row(
+        **open_rights("CC0-1.0"),  # is_public_domain checked above
         canonical_id=f"aic_{oid}", museum_code="aic", source_object_id=oid, museum_name="Art Institute of Chicago",
         museum_record_url=f"https://www.artic.edu/artworks/{oid}", title=str(item.get("title") or "").strip(),
         artist_name=str(item.get("artist_title") or "").strip() or "Unknown Artist",
@@ -386,6 +397,7 @@ def normalize_met(d: Mapping[str, Any]) -> Candidate | None:
     medium = str(d.get("medium") or "").strip()
     culture = str(d.get("culture") or "").strip()
     row = _row(
+        **open_rights("CC0-1.0"),  # isPublicDomain checked above
         canonical_id=f"met_{oid}", museum_code="met", source_object_id=oid, museum_name="The Metropolitan Museum of Art",
         museum_record_url=str(d.get("objectURL") or f"https://www.metmuseum.org/art/collection/search/{oid}"),
         title=str(d.get("title") or "").strip(),
@@ -438,8 +450,11 @@ RIJKS_SEARCH = "https://data.rijksmuseum.nl/search/collection"
 def normalize_rijks(aw: Any) -> Candidate | None:
     if aw is None or not getattr(aw, "is_public_domain", False) or not aw.image_url:
         return None
-    license_ = _license_from_uri(aw.license or "") or "PDM-1.0"
+    license_ = _license_from_uri(aw.license or "")
+    notes = [] if license_ else ["license_uri_unrecognised"]
+    license_ = license_ or "PDM-1.0"
     row = _row(
+        **open_rights(license_),  # is_public_domain checked above
         canonical_id=f"rijksmuseum_{aw.source_id}", museum_code="rijksmuseum", source_object_id=aw.source_id,
         museum_name="Rijksmuseum, Amsterdam", museum_record_url=aw.artwork_url or "",
         title=aw.title or "", artist_name=_SIGNED_SUFFIX.sub("", aw.artist_name or "").strip() or "Unknown Artist",
@@ -447,13 +462,14 @@ def normalize_rijks(aw: Any) -> Candidate | None:
         artistic_technique_json=json.dumps([aw.medium] if aw.medium else [], ensure_ascii=False),
         classification=aw.classification or "", origin_place=aw.geographic_origin or "",
         cultural_origin=aw.geographic_origin or "", image_url=aw.image_url,
-        image_width=aw.image_width, image_height=aw.image_height, image_license=license_,
+        image_width=aw.image_width, image_height=aw.image_height,
     )
     raw = {k: getattr(aw, k, None) for k in ("source_id", "title", "artist_name", "creation_date", "medium",
                                               "dimensions", "geographic_origin", "classification", "description",
                                               "artwork_url", "image_url", "image_width", "image_height", "license",
                                               "rights_status")}
-    return Candidate(row=row, raw=raw, raw_ref=aw.artwork_url or "", type_hint=f"{aw.classification or ''} | {aw.medium or ''}")
+    return Candidate(row=row, raw=raw, raw_ref=aw.artwork_url or "", type_hint=f"{aw.classification or ''} | {aw.medium or ''}",
+                     notes=notes)
 
 
 def fetch_rijksmuseum(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
@@ -527,6 +543,8 @@ def normalize_walters(r: Mapping[str, str]) -> Candidate | None:
         artist = creator
     culture = str(r.get("Culture") or "").strip()
     row = _row(
+        # The Walters releases its whole open-data image set as CC0; the CSV has no per-record column.
+        **open_rights("CC0-1.0"),
         canonical_id=f"walters_{oid}", museum_code="walters", source_object_id=oid, museum_name="The Walters Art Museum",
         museum_record_url=str(r.get("ResourceURL") or f"https://art.thewalters.org/detail/{oid}/").strip(),
         title=str(r.get("Title") or "").strip(), artist_name=artist, creation_date=str(r.get("DateText") or "").strip(),
