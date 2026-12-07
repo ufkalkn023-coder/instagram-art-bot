@@ -1,0 +1,591 @@
+"""Per-museum incremental collectors for the artwork library (collection stage 1).
+
+Each collector reads one page or batch from an official source, starting at a stored
+cursor, and returns normalized library rows plus the raw record they came from. No
+collector writes to the database; ``src/library_collection.py`` decides what to keep.
+
+Sources keep their own access method: Cleveland, SMK, AIC, Met and Rijksmuseum use
+their public APIs page by page; Walters reads the open-data CSV already cached by the
+enrichment stage. NGA needs its bulk CSVs (objects.csv, published_images.csv), which
+are not cached locally, so its stream reports ``unavailable`` instead of downloading.
+
+HTTP rules: one polite client per run with a minimum interval per host. A 403 or 429
+is never retried or worked around: it raises ``SourceBlocked`` and the stream pauses.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+import requests
+
+from src.aic_image_policy import aic_request_headers
+from src.museums.rijksmuseum import (
+    MAX_RESOLUTION_ATTEMPTS,
+    RijksmuseumAdapter,
+    _persistent_integer,
+    _RequestBudget,
+    _ResolutionBudgetExhausted,
+)
+from src.museums.base import AdapterHTTPError
+from src.museums.smk import (
+    _pick_artist_and_nationality as smk_pick_artist,
+    _pick_creation_date as smk_pick_date,
+    _pick_image_url as smk_pick_image,
+    _pick_title as smk_pick_title,
+)
+from src.artwork_enrichment import is_curation_term
+from src.source_health import classify_exception, classify_http_failure
+
+USER_AGENT = "ArtfolioLibraryCollector/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE_CACHE_DIR = ROOT / "data" / "knowledge_engine_v1_4_1" / "source_cache"
+WALTERS_CSV = SOURCE_CACHE_DIR / "walters_art.csv"
+WALTERS_IMAGE_BASE = "https://art.thewalters.org/images/raw/"
+
+# Minimum seconds between requests per host (stricter than or equal to the enrichment pacer).
+HOST_INTERVALS = {
+    "openaccess-api.clevelandart.org": 0.5,
+    "api.smk.dk": 0.5,
+    "api.artic.edu": 1.1,
+    "collectionapi.metmuseum.org": 1.0,
+    "data.rijksmuseum.nl": 0.5,
+    "id.rijksmuseum.nl": 0.5,
+    "iiif.micr.io": 0.5,
+}
+
+
+class SourceBlocked(RuntimeError):
+    """The source refused us (403/429/challenge) or failed repeatedly; pause the stream."""
+
+    def __init__(self, category: str, status: int | None = None, retry_after: float | None = None):
+        self.category = category
+        self.status = status
+        self.retry_after = retry_after
+        super().__init__(f"{category} (HTTP {status})" if status else category)
+
+
+class SourceUnavailable(RuntimeError):
+    """Configuration prevents this stream from running (missing key or local file)."""
+
+
+@dataclass
+class Candidate:
+    row: dict[str, Any]
+    raw: Any
+    raw_ref: str
+    type_hint: str
+    official_payload: bool = False  # raw matches the enrichment extractor for this museum
+    identifiers: list[tuple[str, str, str]] = field(default_factory=list)  # (scheme, value, note)
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PageResult:
+    candidates: list[Candidate]
+    next_cursor: dict[str, Any]
+    exhausted: bool
+    scanned: int
+
+
+class PoliteClient:
+    """requests.Session with per-host pacing and request/byte accounting."""
+
+    def __init__(self, intervals: Mapping[str, float] | None = None, sleep: Callable[[float], None] = time.sleep):
+        self.session = requests.Session()
+        self.session.headers["User-Agent"] = USER_AGENT
+        self.intervals = dict(HOST_INTERVALS if intervals is None else intervals)
+        self.last: dict[str, float] = {}
+        self.requests = 0
+        self.bytes = 0
+        self.by_host: dict[str, int] = {}
+        self._sleep = sleep
+
+    def get_json(self, url: str, *, params: Mapping[str, Any] | None = None,
+                 headers: Mapping[str, str] | None = None, timeout: float = 45.0) -> Any:
+        host = requests.utils.urlparse(url).netloc.lower()
+        wait = self.intervals.get(host, 1.0) - (time.monotonic() - self.last.get(host, 0.0))
+        if wait > 0:
+            self._sleep(wait)
+        self.last[host] = time.monotonic()
+        try:
+            resp = self.session.get(url, params=params, headers=dict(headers or {}), timeout=timeout)
+        except requests.RequestException as error:
+            raise SourceBlocked(classify_exception(error)) from error
+        self.requests += 1
+        self.by_host[host] = self.by_host.get(host, 0) + 1
+        self.bytes += len(resp.content or b"")
+        if resp.status_code != 200:
+            retry = resp.headers.get("Retry-After", "")
+            raise SourceBlocked(classify_http_failure(resp.status_code, resp.headers), resp.status_code,
+                                float(retry) if retry.isdigit() else None)
+        try:
+            return resp.json()
+        except ValueError as error:
+            raise SourceBlocked("INVALID_RESPONSE", resp.status_code) from error
+
+
+# ----------------------------------------------------------------------------- helpers
+
+
+def _text(value: Any) -> str:
+    if isinstance(value, list):
+        return ", ".join(str(v).strip() for v in value if str(v or "").strip())
+    return str(value or "").strip()
+
+
+def _int(value: Any) -> int | None:
+    try:
+        number = int(float(str(value)))
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _row(**kwargs: Any) -> dict[str, Any]:
+    base = {
+        "canonical_id": "", "museum_code": "", "source_object_id": "", "museum_name": "",
+        "museum_record_url": "", "title": "", "artist_name": "Unknown Artist", "creation_date": "",
+        "artistic_technique_json": "[]", "subjects_json": "[]", "culture": "", "movement_style": "",
+        "style_or_period": "", "classification": "", "cultural_origin": "", "origin_place": "",
+        "image_url": "", "image_width": None, "image_height": None,
+        "rights_state": "verified_open_usable", "work_copyright_status": "public_domain",
+        "image_license": "CC0-1.0",
+    }
+    base.update(kwargs)
+    return base
+
+
+_NOT_A_SUBJECT = re.compile(r"^(collected by|gift of|purchased|bequest|acquired|credit)\b", re.I)
+_CREATOR_IDS = re.compile(r"^[\d\s|;,]+$")
+# Rijksmuseum appends how the name is known ("signed by artist", "mentioned on object"); it is not part of the name.
+_SIGNED_SUFFIX = re.compile(r"(?:\s*\((?:signed(?: by artist)?|gesigneerd|mentioned on object)\))+\s*$", re.I)
+ATTRIBUTION_ROLES = {
+    "attributed to": "Attributed to", "copy after": "Copy after", "after": "After", "workshop of": "Workshop of",
+    "follower of": "Follower of", "circle of": "Circle of", "school of": "School of", "manner of": "Manner of",
+    "studio of": "Studio of", "imitator of": "Imitator of",
+}
+
+
+def subject_terms(values: Any, limit: int = 12) -> list[str]:
+    """Source subject tags, minus provenance phrases and terms the curation filter already ignores."""
+    out: list[str] = []
+    for value in values or []:
+        term = str(value or "").strip()
+        if term and not _NOT_A_SUBJECT.match(term) and is_curation_term(term) and term not in out:
+            out.append(term)
+    return out[:limit]
+
+
+def is_creator_id(value: str) -> bool:
+    return bool(_CREATOR_IDS.match(str(value or ""))) and any(ch.isdigit() for ch in str(value))
+
+
+def _license_from_uri(uri: str) -> str | None:
+    low = str(uri or "").lower()
+    if "publicdomain/zero" in low:
+        return "CC0-1.0"
+    if "publicdomain/mark" in low:
+        return "PDM-1.0"
+    return None
+
+
+# ----------------------------------------------------------------------------- Cleveland
+
+_CMA_DROP_KEYS = ("alternate_images", "external_resources", "models", "sketchfab_id", "sketchfab_url",
+                  "early_education_description", "artlens_description", "gallery_donor_text")
+
+
+def normalize_cleveland(item: Mapping[str, Any]) -> Candidate | None:
+    oid = str(item.get("id") or "").strip()
+    if not oid or item.get("share_license_status") != "CC0":
+        return None
+    images = item.get("images") if isinstance(item.get("images"), Mapping) else {}
+    asset = images.get("print") or images.get("web") or {}
+    url = str(asset.get("url") or "").strip()
+    if not url or url.lower().endswith((".tif", ".tiff")):
+        asset = images.get("web") or {}
+        url = str(asset.get("url") or "").strip()
+    creators = [c for c in item.get("creators") or [] if isinstance(c, Mapping)]
+    artist = "Unknown Artist"
+    if creators:
+        desc = str(creators[0].get("description") or "").strip()
+        artist = desc.split("(")[0].strip() or artist
+    culture = _text(item.get("culture"))
+    technique = str(item.get("technique") or "").strip()
+    row = _row(
+        canonical_id=f"cleveland_{oid}", museum_code="cleveland", source_object_id=oid,
+        museum_name="Cleveland Museum of Art", museum_record_url=str(item.get("url") or "").strip(),
+        title=str(item.get("title") or "").strip(), artist_name=artist,
+        creation_date=str(item.get("creation_date") or "").strip(),
+        artistic_technique_json=json.dumps([technique] if technique else [], ensure_ascii=False),
+        culture=culture, movement_style=str(item.get("department") or "").strip(),
+        style_or_period=str(item.get("creation_date") or "").strip(),
+        classification=str(item.get("type") or "").strip(), cultural_origin=culture,
+        origin_place=str((item.get("find_spot") or "") if isinstance(item.get("find_spot"), str) else "").strip(),
+        image_url=url, image_width=_int(asset.get("width")), image_height=_int(asset.get("height")),
+    )
+    raw = {k: v for k, v in item.items() if k not in _CMA_DROP_KEYS}
+    return Candidate(row=row, raw=raw, raw_ref=f"https://openaccess-api.clevelandart.org/api/artworks/{oid}",
+                     type_hint=f"{row['classification']} | {technique}", official_payload=True)
+
+
+def fetch_cleveland(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    skip = int(cursor.get("skip") or 0)
+    payload = client.get_json("https://openaccess-api.clevelandart.org/api/artworks/",
+                              params={"cc0": 1, "has_image": 1, "type": segment, "limit": page_size, "skip": skip})
+    batch = payload.get("data") or []
+    total = int((payload.get("info") or {}).get("total") or 0)
+    cands = [c for c in (normalize_cleveland(item) for item in batch) if c]
+    nxt = skip + len(batch)
+    return PageResult(cands, {"skip": nxt, "total": total}, exhausted=not batch or nxt >= total, scanned=len(batch))
+
+
+# ----------------------------------------------------------------------------- SMK
+
+
+def normalize_smk(item: Mapping[str, Any]) -> Candidate | None:
+    obj = str(item.get("object_number") or "").strip()
+    if not obj or item.get("public_domain") is not True:
+        return None
+    image = smk_pick_image(dict(item)) or ""
+    artist, nationality = smk_pick_artist(dict(item))
+    if artist.strip().lower().startswith(("ubekendt", "anonym")):
+        artist = "Unknown Artist"
+    notes: list[str] = []
+    prod = [p for p in item.get("production") or [] if isinstance(p, Mapping)]
+    if prod:
+        p0 = prod[0]
+        name = " ".join(x for x in (str(p0.get("creator_forename") or "").strip(),
+                                    str(p0.get("creator_surname") or "").strip()) if x) or str(p0.get("creator") or "").strip()
+        if name.lower().startswith(("ubekendt", "unknown", "anonym")):
+            name = ""  # SMK's "Ubekendt italiensk" is a placeholder, not a name
+        role = str(p0.get("creator_role") or "").strip().lower()
+        if name and role in ATTRIBUTION_ROLES:
+            # Keep the museum's attribution qualifier; "copy after X" is not a work by X.
+            artist = f"{ATTRIBUTION_ROLES[role]} {name}"
+        elif name and artist.strip().lower() in {"unknown", "unknown artist", ""}:
+            artist = name
+        born = str(p0.get("creator_date_of_birth") or "")[:4]
+        died = str(p0.get("creator_date_of_death") or "")[:4]
+        dates = [d for d in item.get("production_date") or [] if isinstance(d, Mapping)]
+        if dates and born and died and str(dates[0].get("start") or "")[:4] == born and str(dates[0].get("end") or "")[:4] == died:
+            notes.append("date_is_artist_lifespan")
+    if not any(isinstance(t, Mapping) and str(t.get("language") or "").lower() in {"engelsk", "english", "en"}
+               for t in item.get("titles") or []):
+        notes.append("editorial:title_not_english")
+    names = [str(n.get("name")).strip() for n in item.get("object_names") or [] if isinstance(n, Mapping) and n.get("name")]
+    techniques = [str(t).strip() for t in item.get("techniques") or [] if str(t).strip()]
+    subjects = subject_terms(item.get("content_subject"))
+    license_ = _license_from_uri(_text(item.get("rights"))) or "PDM-1.0"
+    row = _row(
+        canonical_id=f"smk_{obj}", museum_code="smk", source_object_id=obj, museum_name="Statens Museum for Kunst",
+        museum_record_url=str(item.get("frontend_url") or f"https://open.smk.dk/artwork/image/{obj}"),
+        title=smk_pick_title(dict(item)), artist_name=artist or "Unknown Artist",
+        creation_date=smk_pick_date(dict(item)),
+        artistic_technique_json=json.dumps(techniques, ensure_ascii=False),
+        subjects_json=json.dumps(subjects, ensure_ascii=False),
+        culture=nationality or "", classification=", ".join(names), cultural_origin=nationality or "",
+        image_url=image, image_width=_int(item.get("image_width")), image_height=_int(item.get("image_height")),
+        image_license=license_,
+    )
+    return Candidate(row=row, raw=dict(item), raw_ref=f"https://api.smk.dk/api/v1/art/?object_number={obj}",
+                     type_hint=f"{row['classification']} | {' '.join(techniques)}", notes=notes)
+
+
+def fetch_smk(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    offset = int(cursor.get("offset") or 0)
+    payload = client.get_json("https://api.smk.dk/api/v1/art/search/", params={
+        "keys": "*", "lang": "en", "rows": page_size, "offset": offset,
+        "filters": f"[has_image:true],[public_domain:true],[object_names:{segment}]",
+    })
+    batch = [i for i in payload.get("items") or [] if isinstance(i, Mapping)]
+    found = int(payload.get("found") or 0)
+    nxt = offset + len(batch)
+    cands = [c for c in (normalize_smk(i) for i in batch) if c]
+    return PageResult(cands, {"offset": nxt, "total": found}, exhausted=not batch or nxt >= found, scanned=len(batch))
+
+
+# ----------------------------------------------------------------------------- AIC
+
+AIC_LIST_FIELDS = (
+    "id,title,artist_title,artist_display,date_display,date_start,date_end,medium_display,place_of_origin,"
+    "style_titles,classification_title,artwork_type_title,department_title,subject_titles,is_public_domain,"
+    "image_id,thumbnail,main_reference_number,description,short_description,provenance_text,"
+    "exhibition_history,publication_history"
+)
+
+
+def normalize_aic(item: Mapping[str, Any], iiif_base: str = "https://www.artic.edu/iiif/2") -> Candidate | None:
+    oid = str(item.get("id") or "").strip()
+    image_id = str(item.get("image_id") or "").strip()
+    if not oid or item.get("is_public_domain") is not True or not image_id:
+        return None
+    thumb = item.get("thumbnail") if isinstance(item.get("thumbnail"), Mapping) else {}
+    styles = [str(s) for s in item.get("style_titles") or []]
+    row = _row(
+        canonical_id=f"aic_{oid}", museum_code="aic", source_object_id=oid, museum_name="Art Institute of Chicago",
+        museum_record_url=f"https://www.artic.edu/artworks/{oid}", title=str(item.get("title") or "").strip(),
+        artist_name=str(item.get("artist_title") or "").strip() or "Unknown Artist",
+        creation_date=str(item.get("date_display") or "").strip(),
+        artistic_technique_json=json.dumps([str(item.get("medium_display") or "").strip()] if item.get("medium_display") else [], ensure_ascii=False),
+        subjects_json=json.dumps(subject_terms(item.get("subject_titles")), ensure_ascii=False),
+        movement_style=", ".join(styles[:3]), style_or_period=str(item.get("department_title") or "").strip(),
+        classification=str(item.get("artwork_type_title") or item.get("classification_title") or "").strip(),
+        origin_place=str(item.get("place_of_origin") or "").strip(),
+        cultural_origin=str(item.get("place_of_origin") or "").strip(),
+        image_url=f"{iiif_base.rstrip('/')}/{image_id}/full/1686,/0/default.jpg",
+        image_width=_int(thumb.get("width")), image_height=_int(thumb.get("height")),
+    )
+    return Candidate(row=row, raw=dict(item), raw_ref=f"https://api.artic.edu/api/v1/artworks/{oid}",
+                     type_hint=f"{row['classification']} | {item.get('classification_title') or ''} | {item.get('medium_display') or ''}",
+                     official_payload=True)
+
+
+def fetch_aic(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    page = int(cursor.get("page") or 1)
+    url = "https://api.artic.edu/api/v1/artworks"
+    payload = client.get_json(url, params={"page": page, "limit": page_size, "fields": AIC_LIST_FIELDS},
+                              headers=aic_request_headers(url, {"User-Agent": USER_AGENT}))
+    batch = [i for i in payload.get("data") or [] if isinstance(i, Mapping)]
+    iiif = str((payload.get("config") or {}).get("iiif_url") or "https://www.artic.edu/iiif/2")
+    total_pages = int((payload.get("pagination") or {}).get("total_pages") or 0)
+    cands = [c for c in (normalize_aic(i, iiif) for i in batch) if c]
+    return PageResult(cands, {"page": page + 1, "total_pages": total_pages},
+                      exhausted=not batch or page >= total_pages, scanned=len(batch))
+
+
+# ----------------------------------------------------------------------------- Met
+
+MET_SEARCH = "https://collectionapi.metmuseum.org/public/collection/v1.1/search"
+MET_OBJECT = "https://collectionapi.metmuseum.org/public/collection/v1/objects/{}"
+MET_SEARCH_WINDOW = 10_000  # the v1.1 search returns at most this many ids per query
+
+
+def _met_year_span(d: Mapping[str, Any]) -> str:
+    """The Met's own begin/end years when the display date is empty (a range, not a guess)."""
+    begin, end = d.get("objectBeginDate"), d.get("objectEndDate")
+    if not isinstance(begin, int) or not isinstance(end, int) or (begin == 0 and end == 0):
+        return ""
+    return str(begin) if begin == end else f"{begin}–{end}"
+
+
+def normalize_met(d: Mapping[str, Any]) -> Candidate | None:
+    oid = str(d.get("objectID") or "").strip()
+    image = str(d.get("primaryImage") or "").strip()
+    if not oid or d.get("isPublicDomain") is not True or not image:
+        return None
+    tags = subject_terms(t.get("term") for t in d.get("tags") or [] if isinstance(t, Mapping))
+    medium = str(d.get("medium") or "").strip()
+    culture = str(d.get("culture") or "").strip()
+    row = _row(
+        canonical_id=f"met_{oid}", museum_code="met", source_object_id=oid, museum_name="The Metropolitan Museum of Art",
+        museum_record_url=str(d.get("objectURL") or f"https://www.metmuseum.org/art/collection/search/{oid}"),
+        title=str(d.get("title") or "").strip(),
+        artist_name=str(d.get("artistDisplayName") or "").strip() or "Unknown Artist",
+        creation_date=str(d.get("objectDate") or "").strip() or _met_year_span(d),
+        artistic_technique_json=json.dumps([medium] if medium else [], ensure_ascii=False),
+        subjects_json=json.dumps(tags, ensure_ascii=False), culture=culture,
+        movement_style=str(d.get("department") or "").strip(),
+        style_or_period=" ".join(x for x in (str(d.get("period") or ""), str(d.get("dynasty") or "")) if x).strip(),
+        classification=str(d.get("classification") or d.get("objectName") or "").strip(),
+        cultural_origin=culture,
+        origin_place=", ".join(x for x in (str(d.get("country") or ""), str(d.get("region") or ""), str(d.get("city") or "")) if x),
+        image_url=image,
+    )
+    return Candidate(row=row, raw=dict(d), raw_ref=MET_OBJECT.format(oid),
+                     type_hint=f"{row['classification']} | {d.get('objectName') or ''} | {medium}", official_payload=True)
+
+
+def fetch_met(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    offset = int(cursor.get("offset") or 0)
+    ids_page = client.get_json(MET_SEARCH, params={"departmentId": segment, "hasImages": "true", "q": "*",
+                                                   "offset": offset, "limit": page_size})
+    ids = [int(i) for i in ids_page.get("objectIDs") or []]
+    total = min(int(ids_page.get("total") or 0), MET_SEARCH_WINDOW)
+    cands: list[Candidate] = []
+    scanned = 0
+    for oid in ids:
+        try:
+            detail = client.get_json(MET_OBJECT.format(oid))
+        except SourceBlocked as blocked:
+            if blocked.status == 404:
+                scanned += 1
+                continue
+            # Keep the progress made before the refusal; the caller pauses the stream.
+            blocked.partial = PageResult(cands, {"offset": offset + scanned, "total": total}, False, scanned)  # type: ignore[attr-defined]
+            raise
+        scanned += 1
+        cand = normalize_met(detail)
+        if cand:
+            cands.append(cand)
+    nxt = offset + scanned
+    return PageResult(cands, {"offset": nxt, "total": total}, exhausted=not ids or nxt >= total, scanned=scanned)
+
+
+# ----------------------------------------------------------------------------- Rijksmuseum
+
+RIJKS_SEARCH = "https://data.rijksmuseum.nl/search/collection"
+
+
+def normalize_rijks(aw: Any) -> Candidate | None:
+    if aw is None or not getattr(aw, "is_public_domain", False) or not aw.image_url:
+        return None
+    license_ = _license_from_uri(aw.license or "") or "PDM-1.0"
+    row = _row(
+        canonical_id=f"rijksmuseum_{aw.source_id}", museum_code="rijksmuseum", source_object_id=aw.source_id,
+        museum_name="Rijksmuseum, Amsterdam", museum_record_url=aw.artwork_url or "",
+        title=aw.title or "", artist_name=_SIGNED_SUFFIX.sub("", aw.artist_name or "").strip() or "Unknown Artist",
+        creation_date=aw.creation_date or "",
+        artistic_technique_json=json.dumps([aw.medium] if aw.medium else [], ensure_ascii=False),
+        classification=aw.classification or "", origin_place=aw.geographic_origin or "",
+        cultural_origin=aw.geographic_origin or "", image_url=aw.image_url,
+        image_width=aw.image_width, image_height=aw.image_height, image_license=license_,
+    )
+    raw = {k: getattr(aw, k, None) for k in ("source_id", "title", "artist_name", "creation_date", "medium",
+                                              "dimensions", "geographic_origin", "classification", "description",
+                                              "artwork_url", "image_url", "image_width", "image_height", "license",
+                                              "rights_status")}
+    return Candidate(row=row, raw=raw, raw_ref=aw.artwork_url or "", type_hint=f"{aw.classification or ''} | {aw.medium or ''}")
+
+
+def fetch_rijksmuseum(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    """Resolve up to ``page_size`` objects from the stored search page, then move on.
+
+    The search page holds 100 persistent ids; the cursor keeps the page URL and the
+    index inside it, so a run resolves a bounded number of objects (about five
+    resolver requests each, paced by the client) and the next run continues there.
+    """
+    adapter = RijksmuseumAdapter()
+    page_url = str(cursor.get("page_url") or "")
+    index = int(cursor.get("index") or 0)
+    params = None if page_url else {"type": segment, "imageAvailable": "true"}
+    payload = client.get_json(page_url or RIJKS_SEARCH, params=params, headers={"Accept": "application/ld+json"})
+    current_url = page_url or f"{RIJKS_SEARCH}?type={segment}&imageAvailable=true"
+    ids = [i["id"] for i in payload.get("orderedItems") or []
+           if isinstance(i, Mapping) and i.get("type") == "HumanMadeObject" and _persistent_integer(i.get("id"))]
+    nxt_rec = payload.get("next") if isinstance(payload.get("next"), Mapping) else None
+    next_page = str(nxt_rec.get("id")) if nxt_rec and nxt_rec.get("id") else ""
+    cands: list[Candidate] = []
+    scanned = 0
+    for pid in ids[index:index + page_size]:
+        failures: list[str] = []
+        # Pace the adapter's own resolver requests through the client's clock.
+        for host in ("id.rijksmuseum.nl", "data.rijksmuseum.nl"):
+            wait = client.intervals.get(host, 0.5) * 5 - (time.monotonic() - client.last.get(host, 0.0))
+            if wait > 0:
+                client._sleep(wait)
+            client.last[host] = time.monotonic()
+        try:
+            aw = adapter._resolve_candidate(pid, failures, _RequestBudget(MAX_RESOLUTION_ATTEMPTS))
+        except _ResolutionBudgetExhausted:
+            aw = None
+        except AdapterHTTPError as error:
+            blocked = SourceBlocked(error.category, error.status_code)
+            blocked.partial = PageResult(cands, {"page_url": current_url, "index": index + scanned}, False, scanned)  # type: ignore[attr-defined]
+            raise blocked from error
+        client.requests += 5  # resolver chain estimate: object, rights, visual, digital, info.json
+        scanned += 1
+        cand = normalize_rijks(aw)
+        if cand:
+            cands.append(cand)
+    new_index = index + scanned
+    if new_index >= len(ids):
+        cursor_out = {"page_url": next_page, "index": 0}
+        exhausted = not next_page
+    else:
+        cursor_out = {"page_url": current_url, "index": new_index}
+        exhausted = False
+    return PageResult(cands, cursor_out, exhausted=exhausted, scanned=scanned)
+
+
+# ----------------------------------------------------------------------------- Walters (local CSV)
+
+
+def normalize_walters(r: Mapping[str, str]) -> Candidate | None:
+    oid = str(r.get("ObjectID") or "").strip()
+    images = [p.strip() for p in str(r.get("Images") or "").split("|") if p.strip()]
+    if not oid or not images:
+        return None
+    creator = str(r.get("Creators") or "").strip()
+    notes: list[str] = []
+    identifiers: list[tuple[str, str, str]] = []
+    artist = "Unknown Artist"
+    if is_creator_id(creator):
+        # The open-data CSV holds creator ids, not names; never publish an id as a name.
+        for cid_ in [c.strip() for c in re.split(r"[|;,]", creator) if c.strip()]:
+            identifiers.append(("walters_creator_id", cid_, "creator name not in cached art.csv"))
+        notes.append("artist_id_unresolved")
+    elif creator:
+        artist = creator
+    culture = str(r.get("Culture") or "").strip()
+    row = _row(
+        canonical_id=f"walters_{oid}", museum_code="walters", source_object_id=oid, museum_name="The Walters Art Museum",
+        museum_record_url=str(r.get("ResourceURL") or f"https://art.thewalters.org/detail/{oid}/").strip(),
+        title=str(r.get("Title") or "").strip(), artist_name=artist, creation_date=str(r.get("DateText") or "").strip(),
+        artistic_technique_json=json.dumps([str(r.get("Medium") or "").strip()] if r.get("Medium") else [], ensure_ascii=False),
+        subjects_json=json.dumps(subject_terms(str(r.get("Keywords") or "").replace("|", ";").split(";")), ensure_ascii=False),
+        culture=culture, movement_style=str(r.get("Style") or "").strip(),
+        style_or_period=" ".join(x for x in (str(r.get("Period") or ""), str(r.get("Dynasty") or "")) if x).strip(),
+        classification=str(r.get("Classification") or "").strip() or str(r.get("ObjectName") or "").strip(),
+        cultural_origin=culture, origin_place=culture, image_url=WALTERS_IMAGE_BASE + images[0],
+    )
+    return Candidate(row=row, raw=dict(r), raw_ref=f"{row['museum_record_url']}", identifiers=identifiers, notes=notes,
+                     type_hint=f"{r.get('Classification') or ''} | {r.get('ObjectName') or ''} | {r.get('Medium') or ''}",
+                     official_payload=True)
+
+
+def fetch_walters(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int,
+                  csv_path: Path | None = None) -> PageResult:
+    path = csv_path or WALTERS_CSV
+    if not path.is_file():
+        raise SourceUnavailable(f"local file missing: {path}")
+    start = int(cursor.get("row") or 0)
+    csv.field_size_limit(10_000_000)
+    cands: list[Candidate] = []
+    scanned = 0
+    total = 0
+    with path.open(encoding="utf-8", errors="replace", newline="") as fh:
+        for idx, rec in enumerate(csv.DictReader(fh)):  # streamed; never loads the whole file
+            total = idx + 1
+            if idx < start or scanned >= page_size:
+                continue
+            scanned += 1
+            cand = normalize_walters(rec)
+            if cand:
+                cands.append(cand)
+    nxt = start + scanned
+    return PageResult(cands, {"row": nxt, "total": total}, exhausted=nxt >= total, scanned=scanned)
+
+
+def unavailable_nga(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    raise SourceUnavailable("NGA has no API; objects.csv and published_images.csv are not cached locally "
+                            "(bulk download deferred by owner)")
+
+
+def unavailable_keyed(env: str) -> Callable[..., PageResult]:
+    def _fetch(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+        if not os.environ.get(env, "").strip():
+            raise SourceUnavailable(f"missing free API key {env}")
+        raise SourceUnavailable("collector not enabled in this release (adapter exists in src/museums)")
+    return _fetch
+
+
+FETCHERS: dict[str, Callable[..., PageResult]] = {
+    "cleveland": fetch_cleveland,
+    "smk": fetch_smk,
+    "aic": fetch_aic,
+    "met": fetch_met,
+    "rijksmuseum": fetch_rijksmuseum,
+    "walters": fetch_walters,
+    "nga": unavailable_nga,
+    "smithsonian": unavailable_keyed("SMITHSONIAN_API_KEY"),
+    "europeana": unavailable_keyed("EUROPEANA_API_KEY"),
+}

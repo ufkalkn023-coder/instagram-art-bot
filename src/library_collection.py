@@ -1,0 +1,1073 @@
+"""Incremental, additive collection for the artwork library (Museum Research Engine stage 0).
+
+Two lines, both writing only to the existing SQLite library:
+
+* Line 1, ``collect``: discovery, metadata, normalization, duplicate check, basic licence
+  check, art-type classification and a research record. New rows enter
+  ``normalized_artworks`` as ``archive_tier='research_only'`` / ``image_verified_status=
+  'unverified'``; they are never publish-ready at this stage.
+* Line 2, ``verify``: image access and real resolution (a ranged read of the image
+  header, no image is stored), licence re-check, official-record facts and Wikidata
+  matching through the existing enrichment code, then the publish decision.
+
+Safety rules: rows that existed before a collection run are never updated or deleted.
+Inserts use ``INSERT ... ON CONFLICT DO NOTHING`` and every update is limited to ids
+listed in ``collection_items`` (rows this system created). Each page is one
+transaction together with its cursor, so an interrupted run resumes without
+duplicates. Per-source cursors, last success, counters, failures and pauses live in
+``collection_source_state`` / ``collection_failures``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import re
+import sqlite3
+import time
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterable, Mapping, Sequence
+
+import requests
+
+from scripts.build_artwork_library import (
+    _compute_curator_score,
+    _extract_century,
+    _make_dedup_key,
+    init_db,
+)
+from src import artwork_enrichment as ae
+from src.aic_image_policy import aic_request_headers
+from src.library_collectors import FETCHERS, Candidate, PoliteClient, SourceBlocked, SourceUnavailable, USER_AGENT
+from src.quality_filter import MIN_CAROUSEL_HIGH_RES_SHORT_EDGE
+from src.region import infer_region
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS collection_source_state (
+    stream TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    segment TEXT NOT NULL,
+    cursor_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'active',
+    status_detail TEXT,
+    paused_until TEXT,
+    last_success_at TEXT,
+    last_run_id TEXT,
+    scanned INTEGER NOT NULL DEFAULT 0,
+    accepted INTEGER NOT NULL DEFAULT 0,
+    duplicates INTEGER NOT NULL DEFAULT 0,
+    rejected INTEGER NOT NULL DEFAULT 0,
+    failures INTEGER NOT NULL DEFAULT 0,
+    requests INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS collection_runs (
+    run_id TEXT PRIMARY KEY,
+    line TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL,
+    params_json TEXT,
+    stats_json TEXT
+);
+CREATE TABLE IF NOT EXISTS collection_items (
+    canonical_id TEXT PRIMARY KEY,
+    museum_code TEXT NOT NULL,
+    stream TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    art_type TEXT NOT NULL,
+    quality_class TEXT NOT NULL,
+    reasons_json TEXT NOT NULL DEFAULT '[]',
+    curator_score REAL,
+    collected_at TEXT NOT NULL,
+    verify_status TEXT,
+    verify_reasons_json TEXT,
+    verified_at TEXT,
+    verified_short_edge INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_collection_items_verify ON collection_items (verify_status, museum_code);
+CREATE TABLE IF NOT EXISTS collection_failures (
+    stream TEXT NOT NULL,
+    item_ref TEXT NOT NULL,
+    line TEXT NOT NULL,
+    category TEXT NOT NULL,
+    detail TEXT,
+    attempts INTEGER NOT NULL DEFAULT 1,
+    last_at TEXT NOT NULL,
+    PRIMARY KEY (stream, item_ref, line)
+);
+"""
+
+COLLECTION_TABLES = ("collection_source_state", "collection_runs", "collection_items", "collection_failures")
+OPEN_LICENSES = frozenset({"CC0-1.0", "PDM-1.0"})
+MIN_KNOWN_SHORT_EDGE = 600          # existing library prune rule
+QUALITY_FLOOR = 60.0                # existing verify_archive_quality floor
+PUBLISH_MIN_SHORT_EDGE = MIN_CAROUSEL_HIGH_RES_SHORT_EDGE
+HISTORICAL_PHOTO_MAX_YEAR = 1950
+STOP_FILENAME = "collection.STOP"
+LOCK_FILENAME = "collection.lock"
+
+ART_TYPES = ("painting", "drawing", "watercolor", "print", "miniature", "manuscript_illumination",
+             "sculpture", "photograph")
+
+
+@dataclass(frozen=True)
+class Stream:
+    source: str
+    segment: str
+    page_size: int
+    art_type: str | None = None  # dominant type when the source filters by type; None = mixed
+
+    @property
+    def stream_id(self) -> str:
+        return f"{self.source}:{self.segment}"
+
+
+STREAMS: tuple[Stream, ...] = (
+    Stream("cleveland", "Painting", 100, "painting"),
+    Stream("cleveland", "Drawing", 100, "drawing"),
+    Stream("cleveland", "Print", 100, "print"),
+    Stream("cleveland", "Photograph", 100, "photograph"),
+    Stream("cleveland", "Sculpture", 100, "sculpture"),
+    Stream("cleveland", "Miniature", 100, "miniature"),
+    Stream("smk", "Painting", 100, "painting"),
+    Stream("smk", "Drawing", 100, "drawing"),
+    Stream("smk", "Print", 100, "print"),
+    Stream("smk", "Sculpture", 100, "sculpture"),
+    Stream("aic", "all", 100),
+    Stream("walters", "all", 500),
+    Stream("met", "11", 25, "painting"),    # European Paintings
+    Stream("met", "6", 25),                 # Asian Art
+    Stream("met", "14", 25),                # Islamic Art
+    Stream("met", "9", 25),                 # Drawings and Prints
+    Stream("met", "19", 25, "photograph"),  # Photographs
+    Stream("met", "5", 25),                 # Arts of Africa, Oceania, and the Americas
+    Stream("rijksmuseum", "painting", 10, "painting"),
+    Stream("rijksmuseum", "drawing", 10, "drawing"),
+    Stream("rijksmuseum", "print", 10, "print"),
+    Stream("rijksmuseum", "photograph", 10, "photograph"),
+    Stream("nga", "all", 0),
+    Stream("smithsonian", "all", 0),
+    Stream("europeana", "all", 0),
+)
+
+
+@dataclass(frozen=True)
+class SourceBudget:
+    max_requests: int   # HTTP requests per run
+    max_accepted: int   # new rows per run
+
+
+# Sized so that the default run (5,000 new candidates) stays far below each museum's
+# published or observed limits. Met is deliberately small: it refused us after ~100
+# quick object requests on 2026-12-07.
+DEFAULT_BUDGETS: dict[str, SourceBudget] = {
+    "cleveland": SourceBudget(80, 1500),
+    "smk": SourceBudget(80, 1500),
+    "aic": SourceBudget(200, 1200),
+    "walters": SourceBudget(0, 800),
+    "met": SourceBudget(400, 300),
+    "rijksmuseum": SourceBudget(600, 300),
+}
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ensure_schema(conn: sqlite3.Connection) -> None:
+    init_db_cols = {r[1] for r in conn.execute("PRAGMA table_info(normalized_artworks)")}
+    if not init_db_cols:
+        raise RuntimeError("normalized_artworks missing; this is not an artwork library database")
+    ae.ensure_schema(conn)
+    conn.executescript(SCHEMA_SQL)
+
+
+def open_library(db_path: Path) -> sqlite3.Connection:
+    conn = init_db(db_path)  # CREATE IF NOT EXISTS + missing columns only; never rewrites rows
+    conn.execute("PRAGMA busy_timeout = 30000")
+    ensure_schema(conn)
+    ae.register_sql_functions(conn)
+    return conn
+
+
+# ----------------------------------------------------------------------------- classification
+
+_EXCLUDE = re.compile(
+    r"\b(ceramic|porcelain|pottery|stoneware|earthenware|textile|costume|garment|furniture|coin|medal|jewel|jewelry|"
+    r"arms|armor|armour|weapon|sword|metalwork|glass|timepiece|clock|watch|vessel|vase|bowl|jar|box|lacquer|enamel|"
+    r"leather|mummy|mummies|tool|instrument|basket|bead|fans?|fan leaf|seal|binding|frame|lamp|spoon|cup|dish|tile|"
+    r"gold, silver|precious stones|container|ornament|amulet|wallpaper|incunabula|incunabulum|printed book)\b", re.I)
+_BOOK = re.compile(r"\b(incunabula|incunabulum|printed book|wallpaper)\b", re.I)
+_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("photograph", re.compile(r"photograph|albumen|gelatin silver|daguerreotype|salted paper|cyanotype|platinum print|"
+                              r"collodion|tintype|ambrotype|chromogenic|carte[- ]de[- ]visite", re.I)),
+    ("manuscript_illumination", re.compile(r"illuminat|manuscript", re.I)),
+    ("miniature", re.compile(r"miniature", re.I)),
+    ("print", re.compile(r"\bprints?\b|etching|engraving|woodcut|lithograph|woodblock|mezzotint|aquatint|drypoint|"
+                         r"ukiyo-e|screenprint|intaglio|linocut|stipple", re.I)),
+    ("watercolor", re.compile(r"watercolou?r|gouache", re.I)),
+    ("drawing", re.compile(r"drawing|chalk|graphite|charcoal|pen and|ink on paper|pastel|sketch|crayon|silverpoint", re.I)),
+    ("painting", re.compile(r"painting|oil on|\boil\b|tempera|fresco|hanging scroll|handscroll|\bscreen\b|acrylic|"
+                            r"on canvas|on panel|\bicon\b|album leaf", re.I)),
+    ("sculpture", re.compile(r"sculpture|statue|statuette|\bbust\b|relief|figure|figurine|carving|\bmask\b", re.I)),
+)
+
+
+_GENERIC_LABELS = re.compile(r"painting & drawing|prints? and drawings?|drawings? and prints?|drawing and watercolou?r|"
+                             r"paintings? and drawings?", re.I)
+
+
+def classify_art_type(type_hint: str) -> str | None:
+    """Map a source's classification | object name | medium to an Artfolio art type.
+
+    The source's own classification (first segment) decides first; the medium is only a
+    fallback, so "Painting | ... | oil on porcelain" stays a painting while a "Ceramics"
+    record painted with enamels stays out of scope. Titles are never used: a painting
+    called "Vase of Flowers" must not be excluded as a vase.
+    """
+    parts = [_GENERIC_LABELS.sub(" ", p).strip() for p in str(type_hint or "").split("|")]
+    if _BOOK.search(" ".join(parts)):
+        return None  # books and wallpaper stay out even when their medium is a print or watercolor
+    first, head = parts[0], " ".join(parts[:2])
+    if _EXCLUDE.search(first):
+        return None  # the museum's own classification names a decorative object or fan
+    # A decisive classification wins: "Photograph | albumen print from glass plate negative" is a photograph.
+    for art_type, pattern in _RULES:
+        if first and pattern.search(first):
+            return art_type
+    if _EXCLUDE.search(head):
+        return None  # no decisive classification and the object name is out of scope
+    for blob in (head, " ".join(parts)):
+        for art_type, pattern in _RULES:
+            if blob.strip() and pattern.search(blob):
+                return art_type
+    return None
+
+
+_NUMERIC_NAME = re.compile(r"^[\d\s|;,]*\d[\d\s|;,]*$")
+_YEAR_PAIR = re.compile(r"(?<!\d)(\d{4})\s*[/–-]\s*(\d{4})(?!\d)")
+_YEAR = re.compile(r"(?<!\d)(\d{3,4})(?!\d)")
+
+
+def first_year(text: str) -> int | None:
+    m = _YEAR.search(str(text or ""))
+    return int(m.group(1)) if m else None
+
+
+@dataclass
+class Decision:
+    accepted: bool
+    quality_class: str          # research_ready | needs_verification | rejected:<reason>
+    art_type: str | None
+    reasons: list[str] = field(default_factory=list)
+    score: float = 0.0
+
+
+def classify_candidate(cand: Candidate) -> Decision:
+    row = cand.row
+    reasons = list(cand.notes)
+    art_type = classify_art_type(cand.type_hint)
+    if _NUMERIC_NAME.match(str(row.get("artist_name") or "")):
+        row["artist_name"] = "Unknown Artist"
+        reasons.append("artist_id_unresolved")
+    if not str(row.get("image_url") or "").startswith("http"):
+        return Decision(False, "rejected:no_image", art_type, reasons)
+    if row.get("rights_state") != "verified_open_usable" or row.get("image_license") not in OPEN_LICENSES:
+        return Decision(False, "rejected:rights_unverified", art_type, reasons)
+    if not str(row.get("title") or "").strip():
+        return Decision(False, "rejected:missing_title", art_type, reasons)
+    if art_type is None:
+        return Decision(False, "rejected:out_of_scope", art_type, reasons)
+    w, h = row.get("image_width"), row.get("image_height")
+    if w and h and min(w, h) < MIN_KNOWN_SHORT_EDGE:
+        return Decision(False, "rejected:low_resolution", art_type, reasons)
+    year = first_year(row.get("creation_date") or "")
+    if art_type == "photograph":
+        if year is None:
+            reasons.append("photo_date_unknown")
+        elif year > HISTORICAL_PHOTO_MAX_YEAR:
+            return Decision(False, "rejected:photo_not_historical", art_type, reasons)
+    score = _compute_curator_score(
+        title=row["title"], artist_name=row["artist_name"], creation_date=row.get("creation_date") or "",
+        artistic_technique_json=row.get("artistic_technique_json") or "", subjects_json=row.get("subjects_json") or "",
+        image_width=w, image_height=h, museum_record_url=row.get("museum_record_url") or "",
+        museum_code=row["museum_code"], classification=row.get("classification") or "",
+    )
+    if score < QUALITY_FLOOR:
+        return Decision(False, "rejected:low_quality", art_type, reasons, score)
+    if year is None and _extract_century(row.get("creation_date") or "") is None:
+        reasons.append("date_missing")
+    pair = _YEAR_PAIR.search(str(row.get("creation_date") or ""))
+    if pair and int(pair.group(2)) < int(pair.group(1)):
+        reasons.append("date_inconsistent")
+    artist_unknown = row["artist_name"].lower() in {"unknown artist", "unknown", "anonymous", ""}
+    if artist_unknown and not (row.get("culture") or row.get("cultural_origin") or row.get("origin_place")):
+        reasons.append("no_artist_or_culture")
+    blocking = [r for r in reasons if not r.startswith("editorial:")]  # editorial notes never block metadata
+    quality = "needs_verification" if blocking else "research_ready"
+    return Decision(True, quality, art_type, reasons, score)
+
+
+# ----------------------------------------------------------------------------- state
+
+
+def _stream_by_id() -> dict[str, Stream]:
+    return {s.stream_id: s for s in STREAMS}
+
+
+def load_state(conn: sqlite3.Connection, stream: Stream) -> dict[str, Any]:
+    row = conn.execute("SELECT cursor_json, status, paused_until, status_detail FROM collection_source_state WHERE stream=?",
+                       (stream.stream_id,)).fetchone()
+    if row is None:
+        conn.execute("INSERT INTO collection_source_state (stream, source, segment, updated_at) VALUES (?,?,?,?)",
+                     (stream.stream_id, stream.source, stream.segment, utc_now()))
+        return {"cursor": {}, "status": "active", "paused_until": None, "detail": None}
+    return {"cursor": json.loads(row[0] or "{}"), "status": row[1], "paused_until": row[2], "detail": row[3]}
+
+
+def _set_status(conn: sqlite3.Connection, stream: Stream, status: str, detail: str | None,
+                paused_until: str | None = None) -> None:
+    conn.execute("UPDATE collection_source_state SET status=?, status_detail=?, paused_until=?, updated_at=? WHERE stream=?",
+                 (status, detail, paused_until, utc_now(), stream.stream_id))
+
+
+def record_failure(conn: sqlite3.Connection, stream: str, item_ref: str, line: str, category: str,
+                   detail: str | None = None) -> None:
+    conn.execute(
+        "INSERT INTO collection_failures VALUES (?,?,?,?,?,1,?) ON CONFLICT(stream, item_ref, line) DO UPDATE SET "
+        "attempts = attempts + 1, category = excluded.category, detail = excluded.detail, last_at = excluded.last_at",
+        (stream, item_ref, line, category, (detail or "")[:500], utc_now()),
+    )
+
+
+def pause_for(category: str, retry_after: float | None) -> timedelta:
+    """How long a refused stream rests. 403/challenge: a day; 429: Retry-After or an hour."""
+    if category in {"HTTP_BLOCKED", "CLOUDFLARE_CHALLENGE", "AUTH_FAILED"}:
+        return timedelta(hours=24)
+    if category == "RATE_LIMITED":
+        return timedelta(seconds=max(retry_after or 3600, 600))
+    return timedelta(minutes=30)  # network errors / 5xx: same as the image host circuit
+
+
+# ----------------------------------------------------------------------------- line 1 writes
+
+_INSERT_COLS = (
+    "canonical_id", "museum_code", "source_object_id", "museum_name", "museum_record_url", "title", "artist_name",
+    "creation_date", "artistic_technique_json", "subjects_json", "culture", "movement_style", "style_or_period",
+    "classification", "cultural_origin", "origin_place", "image_url", "image_width", "image_height", "rights_state",
+    "work_copyright_status", "image_license", "century", "region", "curator_score", "aspect_ratio", "source_tier",
+    "archive_tier", "image_verified_status", "dedup_key",
+)
+_INSERT_SQL = (f"INSERT INTO normalized_artworks ({', '.join(_INSERT_COLS)}) VALUES ({', '.join('?' * len(_INSERT_COLS))}) "
+               "ON CONFLICT(canonical_id) DO NOTHING")
+
+FTS_COLUMNS = ("canonical_id, title, artist_name, creation_date, artistic_technique_json, subjects_json, culture, "
+               "movement_style, style_or_period, classification, cultural_origin, origin_place, museum_name, region, "
+               "enrichment_terms")
+
+
+def refresh_fts(conn: sqlite3.Connection, ids: Sequence[str]) -> None:
+    """Replace the FTS rows of the given (collection-owned) ids only."""
+    if not ids or not conn.execute("SELECT 1 FROM sqlite_master WHERE name='artworks_fts'").fetchone():
+        return
+    for i in range(0, len(ids), 400):
+        chunk = list(ids[i:i + 400])
+        marks = ",".join("?" * len(chunk))
+        conn.execute(f"DELETE FROM artworks_fts WHERE canonical_id IN ({marks})", chunk)
+        conn.execute(
+            f"INSERT INTO artworks_fts ({FTS_COLUMNS}) SELECT canonical_id, COALESCE(title,''), COALESCE(artist_name,''), "
+            "COALESCE(creation_date,''), COALESCE(artistic_technique_json,''), COALESCE(subjects_json,''), "
+            "COALESCE(culture,''), COALESCE(movement_style,''), COALESCE(style_or_period,''), COALESCE(classification,''), "
+            "COALESCE(cultural_origin,''), COALESCE(origin_place,''), COALESCE(museum_name,''), COALESCE(region,''), "
+            f"{ae.ENRICHMENT_FTS_SQL} FROM normalized_artworks n WHERE n.canonical_id IN ({marks})",
+            chunk,
+        )
+
+
+def _duplicate_reason(conn: sqlite3.Connection, row: Mapping[str, Any], dedup_key: str) -> tuple[str | None, str | None]:
+    """('duplicate', id) for an exact record already present; ('possible', id) for a same-key match."""
+    exists = conn.execute("SELECT 1 FROM normalized_artworks WHERE canonical_id=?", (row["canonical_id"],)).fetchone()
+    if exists:
+        return "duplicate", row["canonical_id"]
+    same = conn.execute("SELECT canonical_id FROM normalized_artworks WHERE museum_code=? AND source_object_id=? LIMIT 1",
+                        (row["museum_code"], row["source_object_id"])).fetchone()
+    if same:
+        return "duplicate", same[0]
+    if dedup_key:
+        match = conn.execute(
+            "SELECT canonical_id FROM normalized_artworks WHERE dedup_key=? AND COALESCE(archive_tier,'') != 'duplicate_shadow' LIMIT 1",
+            (dedup_key,)).fetchone()
+        if match:
+            return "possible", match[0]
+    return None, None
+
+
+def row_values(cand: Candidate, decision: Decision) -> dict[str, Any]:
+    """The normalized_artworks values for a line 1 record (unverified, research_only)."""
+    row = cand.row
+    w, h = row.get("image_width"), row.get("image_height")
+    region = infer_region(culture=row.get("culture") or None, geography=row.get("origin_place") or None,
+                          style_or_period=row.get("style_or_period") or row.get("movement_style") or None)
+    values = dict(row)
+    values.update(
+        century=_extract_century(row.get("creation_date") or ""),
+        region=region or "unknown",
+        curator_score=decision.score,
+        aspect_ratio=round(w / h, 3) if w and h else None,
+        source_tier="official_museum", archive_tier="research_only", image_verified_status="unverified",
+        dedup_key=_make_dedup_key(row.get("artist_name") or "", row.get("title") or ""),
+    )
+    return values
+
+
+def write_candidate(conn: sqlite3.Connection, cand: Candidate, decision: Decision, *, stream: str, run_id: str) -> None:
+    row = cand.row
+    values = row_values(cand, decision)
+    conn.execute(_INSERT_SQL, [values.get(c) for c in _INSERT_COLS])
+    cid = row["canonical_id"]
+    museum = row["museum_code"]
+    raw_source = f"museum:{museum}" if cand.official_payload else f"collect:{museum}"
+    ae.store_raw(conn, cid, raw_source, status="ok", payload=cand.raw, source_ref=cand.raw_ref)
+    for scheme, value, note in cand.identifiers:
+        ae.upsert_identifier(conn, cid, scheme, value, source=f"museum:{museum}", match_method="museum_record",
+                             confidence="high", status="source_asserted", note=note)
+    conn.execute(
+        "INSERT INTO collection_items (canonical_id, museum_code, stream, run_id, art_type, quality_class, reasons_json, "
+        "curator_score, collected_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        (cid, museum, stream, run_id, decision.art_type, decision.quality_class,
+         json.dumps(decision.reasons), decision.score, utc_now()),
+    )
+
+
+# ----------------------------------------------------------------------------- line 1 run
+
+
+@dataclass
+class CollectConfig:
+    target: int = 5000
+    budgets: Mapping[str, SourceBudget] = field(default_factory=lambda: dict(DEFAULT_BUDGETS))
+    max_source_share: float = 0.35
+    max_type_share: float = 0.40
+    sources: tuple[str, ...] | None = None
+    max_runtime_s: float | None = None
+
+
+def _rss_mb() -> float:
+    import resource
+    import sys
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024, 1)
+
+
+def start_run(conn: sqlite3.Connection, line: str, params: Mapping[str, Any]) -> str:
+    run_id = f"{line}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
+    # Only one job runs at a time (lock file), so a run still marked running was killed.
+    conn.execute("UPDATE collection_runs SET status='interrupted' WHERE status='running'")
+    conn.execute("INSERT INTO collection_runs (run_id, line, started_at, status, params_json) VALUES (?,?,?,?,?)",
+                 (run_id, line, utc_now(), "running", json.dumps(params, default=str)))
+    conn.commit()
+    return run_id
+
+
+def finish_run(conn: sqlite3.Connection, run_id: str, status: str, stats: Mapping[str, Any]) -> None:
+    conn.execute("UPDATE collection_runs SET finished_at=?, status=?, stats_json=? WHERE run_id=?",
+                 (utc_now(), status, json.dumps(stats, default=str, sort_keys=True), run_id))
+    conn.commit()
+
+
+def collect(
+    conn: sqlite3.Connection,
+    config: CollectConfig,
+    *,
+    client: PoliteClient | None = None,
+    should_stop: Callable[[], bool] = lambda: False,
+    fetchers: Mapping[str, Callable[..., Any]] | None = None,
+    streams: Sequence[Stream] = STREAMS,
+    now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+) -> dict[str, Any]:
+    client = client or PoliteClient()
+    fetchers = fetchers or FETCHERS
+    run_id = start_run(conn, "collect", {"target": config.target, "sources": config.sources})
+    t_start = time.perf_counter()
+    timing = Counter()
+    stats: Counter = Counter()
+    by_source: dict[str, Counter] = defaultdict(Counter)
+    by_type: Counter = Counter()
+    status = "completed"
+    source_cap = max(1, int(config.target * config.max_source_share))
+    type_cap = max(1, int(config.target * config.max_type_share))
+
+    active: list[Stream] = []
+    for s in streams:
+        if config.sources and s.source not in config.sources:
+            continue
+        st = load_state(conn, s)
+        if st["status"] in {"exhausted", "unavailable"} and s.page_size > 0:
+            continue
+        if st["paused_until"] and st["paused_until"] > now().strftime("%Y-%m-%dT%H:%M:%SZ"):
+            stats["streams_paused"] += 1
+            continue
+        if s.page_size <= 0 or s.source not in config.budgets:
+            try:
+                fetchers[s.source](client, {}, segment=s.segment, page_size=0)
+            except SourceUnavailable as why:
+                _set_status(conn, s, "unavailable", str(why))
+            continue
+        active.append(s)
+    conn.commit()
+    # Interleave sources (cleveland, smk, aic, ... then their next segments) so a small
+    # target is not filled by whichever source happens to be listed first.
+    by_src: dict[str, list[Stream]] = defaultdict(list)
+    for s in active:
+        by_src[s.source].append(s)
+    active = [grp[i] for i in range(max((len(g) for g in by_src.values()), default=0))
+              for grp in by_src.values() if i < len(grp)]
+
+    try:
+        while active and stats["accepted"] < config.target:
+            progressed = False
+            for s in list(active):
+                if should_stop():
+                    status = "stopped"
+                    raise StopIteration
+                if config.max_runtime_s and time.perf_counter() - t_start > config.max_runtime_s:
+                    status = "time_budget"
+                    raise StopIteration
+                budget = config.budgets[s.source]
+                src = by_source[s.source]
+                if (src["accepted"] >= min(budget.max_accepted, source_cap)
+                        or (budget.max_requests and src["requests"] >= budget.max_requests)
+                        or (s.art_type and by_type[s.art_type] >= type_cap)
+                        or stats["accepted"] >= config.target):
+                    active.remove(s)
+                    continue
+                st = load_state(conn, s)
+                req0 = client.requests
+                t0 = time.perf_counter()
+                page = None
+                blocked: SourceBlocked | None = None
+                try:
+                    # Ask for no more than the remaining quota needs: smaller pages, never skipped records.
+                    room = min(budget.max_accepted, source_cap) - src["accepted"]
+                    room = min(room, config.target - stats["accepted"])
+                    size = max(5, min(s.page_size, room * 2))
+                    page = fetchers[s.source](client, st["cursor"], segment=s.segment, page_size=size)
+                except SourceBlocked as error:
+                    blocked = error
+                    page = getattr(error, "partial", None)
+                except SourceUnavailable as why:
+                    _set_status(conn, s, "unavailable", str(why))
+                    conn.commit()
+                    active.remove(s)
+                    continue
+                timing["fetch_s"] += time.perf_counter() - t0
+                used = client.requests - req0
+                src["requests"] += used
+                stats["requests"] += used
+
+                t1 = time.perf_counter()
+                with conn:  # one transaction: rows + cursor
+                    counts = Counter()
+                    page_ids: list[str] = []
+                    if page is not None:
+                        # The whole page is processed even past the target: the cursor moves
+                        # past the page, so stopping half-way would silently skip records.
+                        for cand in page.candidates:
+                            decision = classify_candidate(cand)
+                            if not decision.accepted:
+                                counts["rejected"] += 1
+                                stats[decision.quality_class] += 1
+                                continue
+                            dedup_key = _make_dedup_key(cand.row.get("artist_name") or "", cand.row.get("title") or "")
+                            kind, other = _duplicate_reason(conn, cand.row, dedup_key)
+                            if kind == "duplicate":
+                                counts["duplicates"] += 1
+                                stats["duplicates"] += 1
+                                continue
+                            if kind == "possible":
+                                decision.reasons.append(f"possible_match:{other}")
+                                decision.quality_class = "needs_verification"
+                            t2 = time.perf_counter()
+                            write_candidate(conn, cand, decision, stream=s.stream_id, run_id=run_id)
+                            timing["db_write_s"] += time.perf_counter() - t2
+                            counts["accepted"] += 1
+                            stats["accepted"] += 1
+                            stats[f"class:{decision.quality_class}"] += 1
+                            src["accepted"] += 1
+                            by_type[decision.art_type] += 1
+                            page_ids.append(cand.row["canonical_id"])
+                        refresh_fts(conn, page_ids)
+                        scanned = page.scanned
+                        stats["scanned"] += scanned
+                        src["scanned"] += scanned
+                        counts["scanned"] = scanned
+                        conn.execute(
+                            "UPDATE collection_source_state SET cursor_json=?, last_success_at=?, last_run_id=?, "
+                            "scanned=scanned+?, accepted=accepted+?, duplicates=duplicates+?, rejected=rejected+?, "
+                            "requests=requests+?, updated_at=? WHERE stream=?",
+                            (json.dumps(page.next_cursor), utc_now(), run_id, counts["scanned"], counts["accepted"],
+                             counts["duplicates"], counts["rejected"], used, utc_now(), s.stream_id),
+                        )
+                        if page.exhausted and blocked is None:
+                            _set_status(conn, s, "exhausted", "source reports no further records")
+                        elif blocked is None and st["status"] != "active":
+                            _set_status(conn, s, "active", None)
+                    if blocked is not None:
+                        until = (now() + pause_for(blocked.category, blocked.retry_after)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                        _set_status(conn, s, "paused", f"{blocked.category} HTTP {blocked.status}", until)
+                        conn.execute("UPDATE collection_source_state SET failures=failures+1 WHERE stream=?", (s.stream_id,))
+                        record_failure(conn, s.stream_id, json.dumps(st["cursor"]), "collect", blocked.category,
+                                       f"HTTP {blocked.status}")
+                        stats[f"paused:{blocked.category}"] += 1
+                timing["process_s"] += time.perf_counter() - t1
+                if blocked is not None or (page is not None and page.exhausted):
+                    active.remove(s)
+                    # A refusal pauses every stream of that host's source, not only this one.
+                    if blocked is not None and blocked.category in {"HTTP_BLOCKED", "RATE_LIMITED", "CLOUDFLARE_CHALLENGE"}:
+                        for other in [o for o in active if o.source == s.source]:
+                            active.remove(other)
+                if page is not None and (page.scanned or page.candidates):
+                    progressed = True
+            if not progressed:
+                break
+    except StopIteration:
+        pass
+    except KeyboardInterrupt:
+        status = "interrupted"
+    stats_out = {
+        "run_id": run_id, "status": status, **dict(stats),
+        "by_source": {k: dict(v) for k, v in by_source.items()}, "by_type": dict(by_type),
+        "http_bytes": client.bytes, "elapsed_s": round(time.perf_counter() - t_start, 2),
+        "timing_s": {k: round(v, 2) for k, v in timing.items()}, "peak_rss_mb": _rss_mb(),
+    }
+    finish_run(conn, run_id, status, stats_out)
+    return stats_out
+
+
+# ----------------------------------------------------------------------------- line 2: verify
+
+
+def probe_image(url: str, *, session: requests.Session | None = None, max_bytes: int = 262_144) -> dict[str, Any]:
+    """Ranged read of the image head: status, MIME and real pixel size. Nothing is stored."""
+    from PIL import ImageFile
+
+    sess = session or requests.Session()
+    headers = aic_request_headers(url, {"User-Agent": USER_AGENT, "Range": f"bytes=0-{max_bytes - 1}"})
+    try:
+        resp = sess.get(url, headers=headers, timeout=20, stream=True, allow_redirects=True)
+    except requests.RequestException as error:
+        return {"ok": False, "reason": f"net_{type(error).__name__}", "transient": True, "bytes": 0}
+    try:
+        if resp.status_code not in (200, 206):
+            transient = resp.status_code in (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
+            return {"ok": False, "reason": f"http_{resp.status_code}", "transient": transient, "bytes": 0,
+                    "status": resp.status_code}
+        ctype = str(resp.headers.get("content-type") or "").lower()
+        if ctype and "image" not in ctype and "octet-stream" not in ctype:
+            return {"ok": False, "reason": "non_image_mime", "transient": False, "bytes": 0}
+        parser = ImageFile.Parser()
+        read = 0
+        for chunk in resp.iter_content(16_384):
+            read += len(chunk)
+            parser.feed(chunk)
+            if parser.image is not None or read >= max_bytes:
+                break
+        size = parser.image.size if parser.image is not None else None
+        return {"ok": True, "reason": "ok", "transient": False, "bytes": read,
+                "width": size[0] if size else None, "height": size[1] if size else None}
+    except Exception as error:  # corrupt stream or decoder error
+        return {"ok": False, "reason": f"decode_{type(error).__name__}", "transient": False, "bytes": 0}
+    finally:
+        resp.close()
+
+
+VERIFY_HOST_INTERVAL = {"www.artic.edu": 1.1}
+DEFAULT_HOST_INTERVAL = 0.5
+
+
+def _official_facts_from_cache(conn: sqlite3.Connection, cid: str, museum: str) -> int | None:
+    """Extract official facts from the record stored at collection time (no network)."""
+    extractor = ae.OFFICIAL_EXTRACTORS.get(museum)
+    cached = ae.get_raw(conn, cid, f"museum:{museum}")
+    if extractor is None or cached is None or cached[0] != "ok" or not cached[1]:
+        return None
+    ref = conn.execute("SELECT source_ref FROM artwork_source_records WHERE canonical_id=? AND source=?",
+                       (cid, f"museum:{museum}")).fetchone()[0]
+    facts, ids = extractor(cached[1])
+    count = ae.replace_facts(conn, cid, f"museum:{museum}", facts, source_ref=ref)
+    for scheme, value, method in ids:
+        ae.upsert_identifier(conn, cid, scheme, value, source=f"museum:{museum}", match_method=method,
+                             confidence="high", status="source_asserted")
+    return count
+
+
+def select_for_verification(conn: sqlite3.Connection, limit: int) -> list[dict[str, Any]]:
+    """Round-robin across museums so one source never fills the daily verification budget."""
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(
+        """
+        SELECT * FROM (
+            SELECT c.canonical_id, c.museum_code, c.quality_class, c.art_type, n.image_url, n.image_width,
+                   n.image_height, n.image_license, n.rights_state, n.curator_score, n.source_object_id,
+                   n.title, n.artist_name, n.creation_date, n.subjects_json, n.classification,
+                   ROW_NUMBER() OVER (PARTITION BY c.museum_code ORDER BY c.collected_at, c.canonical_id) AS rn
+            FROM collection_items c JOIN normalized_artworks n ON n.canonical_id = c.canonical_id
+            WHERE c.verify_status IS NULL AND c.quality_class NOT LIKE 'rejected:%'
+        ) ORDER BY rn, museum_code LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    conn.row_factory = None
+    return [dict(r) for r in rows]
+
+
+def verify(
+    conn: sqlite3.Connection,
+    *,
+    limit: int = 1000,
+    with_wikidata: bool = True,
+    should_stop: Callable[[], bool] = lambda: False,
+    probe: Callable[[str], dict[str, Any]] | None = None,
+    enrich_official: Callable[[sqlite3.Connection, list[dict[str, Any]], Counter], None] | None = None,
+    enrich_wikidata: Callable[[sqlite3.Connection, list[dict[str, Any]], Counter], None] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    run_id = start_run(conn, "verify", {"limit": limit, "with_wikidata": with_wikidata})
+    t_start = time.perf_counter()
+    session = requests.Session()
+    probe = probe or (lambda url: probe_image(url, session=session))
+    rows = select_for_verification(conn, limit)
+    stats: Counter = Counter()
+    timing = Counter()
+    last_hit: dict[str, float] = {}
+    refused_hosts: set[str] = set()
+    done: list[str] = []
+    status = "completed"
+    t0 = time.perf_counter()
+    for r in rows:
+        if should_stop():
+            status = "stopped"
+            break
+        url = r["image_url"]
+        host = requests.utils.urlparse(url).netloc.lower()
+        if host in refused_hosts:
+            stats["skipped_refused_host"] += 1
+            continue
+        gap = VERIFY_HOST_INTERVAL.get(host, DEFAULT_HOST_INTERVAL) - (time.monotonic() - last_hit.get(host, 0.0))
+        if gap > 0:
+            sleep(gap)
+        last_hit[host] = time.monotonic()
+        result = probe(url)
+        stats["image_requests"] += 1
+        stats["image_bytes"] += int(result.get("bytes") or 0)
+        reasons: list[str] = []
+        cid = r["canonical_id"]
+        if not result["ok"]:
+            if result.get("status") in (403, 429):
+                refused_hosts.add(host)  # never push past a refusal; retry in a later run
+                record_failure(conn, f"verify:{r['museum_code']}", cid, "verify", f"http_{result.get('status')}")
+                stats[f"host_refused:{host}"] += 1
+                continue
+            if result.get("transient"):
+                record_failure(conn, f"verify:{r['museum_code']}", cid, "verify", result["reason"])
+                stats["transient_failures"] += 1
+                continue
+            with conn:
+                conn.execute(
+                    "UPDATE normalized_artworks SET archive_tier='broken_image', image_verified_status='failed' "
+                    "WHERE canonical_id=? AND canonical_id IN (SELECT canonical_id FROM collection_items)", (cid,))
+                conn.execute("UPDATE collection_items SET verify_status='broken_image', verify_reasons_json=?, verified_at=? "
+                             "WHERE canonical_id=?", (json.dumps([result["reason"]]), utc_now(), cid))
+            stats["verify:broken_image"] += 1
+            done.append(cid)
+            continue
+        src_w, src_h = r["image_width"], r["image_height"]
+        w = src_w or result.get("width")
+        h = src_h or result.get("height")
+        short = min(w, h) if w and h else None
+        if short is None:
+            reasons.append("resolution_unknown")
+        elif short < PUBLISH_MIN_SHORT_EDGE:
+            reasons.append(f"below_{PUBLISH_MIN_SHORT_EDGE}px")
+        if r["image_license"] not in OPEN_LICENSES or r["rights_state"] != "verified_open_usable":
+            reasons.append("license_not_open")
+        if r["quality_class"] != "research_ready":
+            reasons.append("metadata_needs_verification")
+        twin = conn.execute("SELECT canonical_id FROM collection_items WHERE reasons_json LIKE ? LIMIT 1",
+                            (f'%"possible_match:{cid}"%',)).fetchone()
+        if twin:
+            reasons.append(f"possible_duplicate_of:{twin[0]}")
+        publish = not reasons
+        needs_check = r["quality_class"] != "research_ready" or bool(twin)
+        verdict = "publish_ready" if publish else ("needs_verification" if needs_check else "research_only")
+        with conn:
+            conn.execute(
+                "UPDATE normalized_artworks SET image_width=COALESCE(image_width, ?), image_height=COALESCE(image_height, ?), "
+                "aspect_ratio=COALESCE(aspect_ratio, ?), image_verified_status='verified_ok', archive_tier=? "
+                "WHERE canonical_id=? AND canonical_id IN (SELECT canonical_id FROM collection_items)",
+                (w, h, round(w / h, 3) if w and h else None, "publish_ready" if publish else "research_only", cid),
+            )
+            conn.execute("UPDATE collection_items SET verify_status=?, verify_reasons_json=?, verified_at=?, "
+                         "verified_short_edge=? WHERE canonical_id=?",
+                         (verdict, json.dumps(reasons), utc_now(), short, cid))
+        stats[f"verify:{verdict}"] += 1
+        done.append(cid)
+    timing["image_check_s"] = time.perf_counter() - t0
+
+    # Enrichment through the existing Museum Research Engine stage 2.
+    t1 = time.perf_counter()
+    scope = [r for r in rows if r["canonical_id"] in set(done)]
+    need_fetch: list[dict[str, Any]] = []
+    with conn:
+        for r in scope:
+            n = _official_facts_from_cache(conn, r["canonical_id"], r["museum_code"])
+            if n is None:
+                if r["museum_code"] in ae.OFFICIAL_EXTRACTORS:
+                    need_fetch.append(r)
+                else:
+                    stats[f"no_official_extractor:{r['museum_code']}"] += 1
+            else:
+                stats["facts_official_cached"] += n
+    if need_fetch and enrich_official is not None and not should_stop():
+        enrich_official(conn, need_fetch, stats)
+    if with_wikidata and scope and enrich_wikidata is not None and not should_stop():
+        enrich_wikidata(conn, scope, stats)
+    with conn:
+        refresh_fts(conn, done)
+    timing["enrichment_s"] = time.perf_counter() - t1
+    out = {"run_id": run_id, "status": status, "selected": len(rows), "verified": len(done), **dict(stats),
+           "elapsed_s": round(time.perf_counter() - t_start, 2), "timing_s": {k: round(v, 2) for k, v in timing.items()},
+           "peak_rss_mb": _rss_mb()}
+    finish_run(conn, run_id, status, out)
+    return out
+
+
+# ----------------------------------------------------------------------------- integrity & merge
+
+BASELINE_TABLES: dict[str, str] = {
+    "normalized_artworks": "canonical_id",
+    "artwork_facts": "canonical_id, field, value, source",
+    "artwork_identifiers": "canonical_id, scheme, value, source",
+    "artwork_source_records": "canonical_id, source",
+}
+
+
+# Line 2 measures image size when the source omits it; renormalize must not mistake that for a metadata change.
+_MEASURED_COLS = ("image_width", "image_height", "aspect_ratio")
+_RENORMALIZE_COLS = tuple(c for c in _INSERT_COLS
+                          if c not in {"canonical_id", "archive_tier", "image_verified_status", *_MEASURED_COLS})
+_MEASURED_SET = ", ".join(f"{c}=COALESCE({c}, ?)" for c in _MEASURED_COLS)
+
+
+def _normalize_raw(museum: str, payload: Mapping[str, Any]) -> Candidate | None:
+    from types import SimpleNamespace
+
+    from src import library_collectors as lc
+    if museum == "rijksmuseum":
+        fields = dict(payload)
+        fields.setdefault("is_public_domain", True)  # line 1 only stores public-domain records
+        return lc.normalize_rijks(SimpleNamespace(**fields))
+    fn = {"cleveland": lc.normalize_cleveland, "smk": lc.normalize_smk, "aic": lc.normalize_aic,
+          "met": lc.normalize_met, "walters": lc.normalize_walters}.get(museum)
+    return fn(payload) if fn else None
+
+
+def renormalize(conn: sqlite3.Connection) -> dict[str, int]:
+    """Rebuild collection-owned rows from the raw records stored at collection time.
+
+    Only ids listed in collection_items are touched. A record the current rules reject is
+    moved to archive_tier='low_quality_excluded' (never deleted). A record whose metadata
+    changed loses any earlier line 2 verdict and must be verified again.
+    """
+    stats = {"checked": 0, "changed": 0, "now_rejected": 0, "unchanged": 0, "no_raw": 0}
+    items = conn.execute("SELECT canonical_id, museum_code FROM collection_items ORDER BY canonical_id").fetchall()
+    touched: list[str] = []
+    for cid, museum in items:
+        stats["checked"] += 1
+        # The line 1 record first: line 2 may later store a different official payload under museum:<code>.
+        cached = ae.get_raw(conn, cid, f"collect:{museum}") or ae.get_raw(conn, cid, f"museum:{museum}")
+        cand = _normalize_raw(museum, cached[1]) if cached and cached[0] == "ok" and cached[1] else None
+        if cand is None:
+            stats["no_raw"] += 1
+            continue
+        decision = classify_candidate(cand)
+        item_prev = conn.execute("SELECT reasons_json FROM collection_items WHERE canonical_id=?", (cid,)).fetchone()
+        # Dedupe findings come from the collection run, not the record: keep them.
+        decision.reasons += [r for r in json.loads(item_prev[0] or "[]") if r.startswith("possible_match:")]
+        if decision.accepted and any(r.startswith("possible_match:") for r in decision.reasons):
+            decision.quality_class = "needs_verification"
+        current = conn.execute(f"SELECT {', '.join(_RENORMALIZE_COLS)} FROM normalized_artworks WHERE canonical_id=?",
+                               (cid,)).fetchone()
+        values = row_values(cand, decision)
+        new_vals = [values.get(c) for c in _RENORMALIZE_COLS]
+        item = conn.execute("SELECT art_type, quality_class, reasons_json FROM collection_items WHERE canonical_id=?",
+                            (cid,)).fetchone()
+        sets = ", ".join(f"{c}=?" for c in _RENORMALIZE_COLS) + ", " + _MEASURED_SET
+        measured = [values.get(c) for c in _MEASURED_COLS]
+        if not decision.accepted:
+            tier = conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id=?", (cid,)).fetchone()
+            status = conn.execute("SELECT verify_status FROM collection_items WHERE canonical_id=?", (cid,)).fetchone()[0]
+            if item[1] == decision.quality_class and tier and tier[0] == "low_quality_excluded" and status == "excluded":
+                stats["unchanged"] += 1
+                continue
+            # Kept, never deleted: excluded from every Studio and publish query, out of line 2 for good.
+            conn.execute(f"UPDATE normalized_artworks SET {sets}, archive_tier='low_quality_excluded', "
+                         "image_verified_status='unverified' WHERE canonical_id=?", [*new_vals, *measured, cid])
+            conn.execute("UPDATE collection_items SET quality_class=?, reasons_json=?, verify_status='excluded', "
+                         "verify_reasons_json=?, verified_at=NULL WHERE canonical_id=?",
+                         (decision.quality_class, json.dumps(decision.reasons),
+                          json.dumps([decision.quality_class]), cid))
+            stats["now_rejected"] += 1
+            touched.append(cid)
+            continue
+        meta_changed = current is not None and list(current) != new_vals
+        class_changed = (item[0], item[1], item[2]) != (decision.art_type, decision.quality_class,
+                                                         json.dumps(decision.reasons))
+        if not (meta_changed or class_changed):
+            stats["unchanged"] += 1
+            continue
+        conn.execute(f"UPDATE normalized_artworks SET {sets}, archive_tier='research_only', "
+                     "image_verified_status='unverified' WHERE canonical_id=?", [*new_vals, *measured, cid])
+        conn.execute("UPDATE collection_items SET art_type=?, quality_class=?, reasons_json=?, curator_score=?, "
+                     "verify_status=NULL, verify_reasons_json=NULL, verified_at=NULL WHERE canonical_id=?",
+                     (decision.art_type, decision.quality_class, json.dumps(decision.reasons), decision.score, cid))
+        stats["changed"] += 1
+        touched.append(cid)
+    # A row another item names as its possible twin cannot stay publish_ready from an older verdict.
+    twins = [r[0] for r in conn.execute(
+        "SELECT a.canonical_id FROM collection_items a WHERE a.verify_status='publish_ready' AND EXISTS ("
+        "SELECT 1 FROM collection_items b WHERE b.reasons_json LIKE '%\"possible_match:' || a.canonical_id || '\"%')")]
+    for cid in twins:
+        conn.execute("UPDATE normalized_artworks SET archive_tier='research_only' WHERE canonical_id=?", (cid,))
+        conn.execute("UPDATE collection_items SET verify_status=NULL, verify_reasons_json=NULL, verified_at=NULL "
+                     "WHERE canonical_id=?", (cid,))
+    stats["twin_reverify"] = len(twins)
+    touched += twins
+    refresh_fts(conn, touched)
+    conn.commit()
+    return stats
+
+
+def baseline_digest(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Row count and SHA-256 of every pre-existing row (rows not created by collection)."""
+    has_items = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE name='collection_items'").fetchone())
+    owned = "SELECT canonical_id FROM collection_items" if has_items else "SELECT NULL WHERE 0"
+    out: dict[str, dict[str, Any]] = {}
+    for table, order in BASELINE_TABLES.items():
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
+            continue
+        cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+        # Every column is hashed, timestamps included: no pre-existing row may change at all.
+        sql = f"SELECT {', '.join(cols)} FROM {table} WHERE canonical_id NOT IN ({owned}) ORDER BY {order}"
+        h = hashlib.sha256()
+        n = 0
+        for row in conn.execute(sql):
+            h.update(json.dumps(row, ensure_ascii=False, default=str).encode())
+            n += 1
+        out[table] = {"rows": n, "sha256": h.hexdigest()}
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='vocabulary_terms'").fetchone():
+        h = hashlib.sha256()
+        n = 0
+        for row in conn.execute("SELECT * FROM vocabulary_terms ORDER BY scheme, term_id"):
+            h.update(json.dumps(row, ensure_ascii=False, default=str).encode())
+            n += 1
+        out["vocabulary_terms"] = {"rows": n, "sha256": h.hexdigest()}
+    return out
+
+
+def compare_baseline(before: Mapping[str, Mapping[str, Any]], after: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    problems = []
+    for table, info in before.items():
+        if table == "vocabulary_terms":
+            if after.get(table, {}).get("rows", 0) < info["rows"]:
+                problems.append(f"{table}: rows decreased")
+            continue
+        if after.get(table) != info:
+            problems.append(f"{table}: pre-existing rows changed ({info} -> {after.get(table)})")
+    return problems
+
+
+def vocabulary_unchanged(base: sqlite3.Connection, other: sqlite3.Connection) -> bool:
+    old = dict(((r[0], r[1]), r[2:]) for r in base.execute("SELECT scheme, term_id, label_en, payload_json FROM vocabulary_terms"))
+    for (scheme, term), vals in old.items():
+        row = other.execute("SELECT label_en, payload_json FROM vocabulary_terms WHERE scheme=? AND term_id=?",
+                            (scheme, term)).fetchone()
+        if row is None or tuple(row) != tuple(vals):
+            return False
+    return True
+
+
+def backup_database(db_path: Path, target: Path) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    src = sqlite3.connect(db_path)
+    dst = sqlite3.connect(target)
+    with dst:
+        src.backup(dst)
+    src.close()
+    dst.close()
+    return target
+
+
+def merge_into(prod: sqlite3.Connection, staging_path: Path) -> dict[str, int]:
+    """Copy collection-owned rows from a verified staging copy into production, additively."""
+    ensure_schema(prod)
+    prod.execute("ATTACH DATABASE ? AS s", (str(staging_path),))
+    counts: dict[str, int] = {}
+    try:
+        prod.execute("BEGIN IMMEDIATE")
+        # Only qualified rows move; rejected ones stay in the staging copy for the record.
+        prod.execute("CREATE TEMP TABLE merge_ids AS SELECT canonical_id FROM s.collection_items "
+                     "WHERE quality_class NOT LIKE 'rejected:%' "
+                     "AND canonical_id NOT IN (SELECT canonical_id FROM main.normalized_artworks)")
+        for table in ("normalized_artworks", "artwork_facts", "artwork_identifiers", "artwork_source_records",
+                      "collection_items"):
+            cols = [r[1] for r in prod.execute(f"PRAGMA main.table_info({table})")]
+            scols = {r[1] for r in prod.execute(f"PRAGMA s.table_info({table})")}
+            use = [c for c in cols if c in scols]
+            cur = prod.execute(f"INSERT INTO main.{table} ({', '.join(use)}) SELECT {', '.join(use)} FROM s.{table} "
+                               "WHERE canonical_id IN (SELECT canonical_id FROM temp.merge_ids)")
+            counts[table] = cur.rowcount
+        counts["vocabulary_terms"] = prod.execute(
+            "INSERT OR IGNORE INTO main.vocabulary_terms SELECT * FROM s.vocabulary_terms").rowcount
+        prod.execute("INSERT OR IGNORE INTO main.collection_runs SELECT * FROM s.collection_runs")
+        prod.execute("INSERT OR REPLACE INTO main.collection_source_state SELECT * FROM s.collection_source_state")
+        prod.execute("INSERT OR REPLACE INTO main.collection_failures SELECT * FROM s.collection_failures")
+        ids = [r[0] for r in prod.execute("SELECT canonical_id FROM temp.merge_ids")]
+        refresh_fts(prod, ids)
+        prod.execute("DROP TABLE temp.merge_ids")
+        prod.commit()
+    except Exception:
+        prod.rollback()
+        raise
+    finally:
+        prod.execute("DETACH DATABASE s")
+    return counts
+
+
+# ----------------------------------------------------------------------------- status
+
+
+def status_report(conn: sqlite3.Connection) -> dict[str, Any]:
+    streams = [dict(zip(("stream", "status", "detail", "paused_until", "last_success_at", "scanned", "accepted",
+                         "duplicates", "rejected", "failures", "requests", "cursor"), r))
+               for r in conn.execute("SELECT stream, status, status_detail, paused_until, last_success_at, scanned, "
+                                     "accepted, duplicates, rejected, failures, requests, cursor_json "
+                                     "FROM collection_source_state ORDER BY stream")]
+    items = dict(conn.execute("SELECT quality_class, COUNT(*) FROM collection_items GROUP BY 1").fetchall())
+    verified = dict(conn.execute("SELECT COALESCE(verify_status,'pending'), COUNT(*) FROM collection_items GROUP BY 1").fetchall())
+    tiers = dict(conn.execute("SELECT n.archive_tier, COUNT(*) FROM collection_items c JOIN normalized_artworks n "
+                              "USING (canonical_id) GROUP BY 1").fetchall())
+    by_museum_type = [list(r) for r in conn.execute(
+        "SELECT museum_code, art_type, COUNT(*) FROM collection_items GROUP BY 1,2 ORDER BY 1,2")]
+    runs = [dict(zip(("run_id", "line", "status", "started_at", "finished_at"), r)) for r in conn.execute(
+        "SELECT run_id, line, status, started_at, finished_at FROM collection_runs ORDER BY started_at DESC LIMIT 5")]
+    return {"library_total": conn.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0],
+            "collected_total": sum(items.values()), "quality_class": items, "verify_status": verified,
+            "archive_tier_of_collected": tiers, "by_museum_type": by_museum_type, "streams": streams,
+            "recent_runs": runs,
+            "open_failures": conn.execute("SELECT COUNT(*) FROM collection_failures").fetchone()[0]}
