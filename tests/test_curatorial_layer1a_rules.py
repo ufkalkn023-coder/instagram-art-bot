@@ -157,3 +157,99 @@ def test_unverifiable_required_work_type_is_demoted():
     assert "unverified_work_type" in result.semantic["demotions"]
     etching = _museum_work("met_w2", "The Windmill", subjects=["windmill"], medium="Etching", classification="Print")
     assert assess_artwork_relevance(etching, topic).tier == PRIMARY
+
+
+# --- RC1: what the title promises about its subject is a structural requirement ---------------
+
+
+def _tier(topic: dict, title: str, subjects: list[str] | None = None, **extra) -> tuple[str, dict]:
+    result = assess_artwork_relevance(_museum_work("met_x", title, subjects=subjects or ["painting"], **extra), topic)
+    return result.tier, (result.semantic or {})
+
+
+def test_city_topic_needs_the_promised_setting_not_just_the_city_name():
+    topic = {
+        "topic_id": "geo_paris_seine",
+        "category": "geography_city",
+        "title_en": "Paris Along the Seine",
+        "selection_criteria": {"search_queries": ["Paris painting", "Seine painting"]},
+    }
+    tier, sem = _tier(topic, "A Street in Paris")
+    assert tier == SECONDARY
+    assert any(d.startswith("promise_unmet") for d in sem["demotions"])
+    assert _tier(topic, "The Seine at Paris")[0] == PRIMARY
+
+
+def test_coordinated_subjects_are_alternatives_not_extra_promises():
+    topic = {
+        "topic_id": "motif_lemons_oranges",
+        "category": "shared_motif",
+        "title_en": "Lemons and Oranges",
+        "selection_criteria": {"search_queries": ["lemons still life", "oranges still life"]},
+    }
+    # "Oranges" is a co-subject of "Lemons", not a promise about them.
+    tier, sem = _tier(topic, "Lemons on a Plate")
+    assert tier == PRIMARY
+    assert sem["promise_required"] == []
+
+
+def test_scene_promise_in_subtitle_is_required_for_primary():
+    topic = {
+        "topic_id": "religion_jerome_candle",
+        "category": "religion_sacred",
+        "title_en": "Saint Jerome: Study by Candlelight",
+        "selection_criteria": {"search_queries": ["Saint Jerome", "Jerome in his study"]},
+    }
+    tier, sem = _tier(topic, "Saint Jerome in the Wilderness")
+    assert tier == SECONDARY
+    assert any(d.startswith("promise_unmet") for d in sem["demotions"])
+    assert _tier(topic, "Saint Jerome Reading by Candlelight")[0] == PRIMARY
+
+
+def test_a_promise_synonym_that_is_the_topic_word_itself_does_not_verify_the_promise():
+    topic = {
+        "topic_id": "philosophy_vanitas_hourglass",
+        "category": "philosophy_ideas",
+        "title_en": "Vanitas: Skulls and Hourglasses",
+        "selection_criteria": {"search_queries": ["vanitas still life", "vanitas skull"]},
+    }
+    tier, sem = _tier(topic, "Vanitas Still Life", ["still life"])
+    assert tier == SECONDARY
+    assert sem["promise_hits"] == []
+    assert _tier(topic, "Vanitas Still Life with a Skull", ["still life"])[0] == PRIMARY
+
+
+def test_promise_entailed_by_the_verified_story_counts_as_met():
+    topic = {
+        "topic_id": "myth_narcissus_water",
+        "category": "philosophy_ideas",
+        "title_en": "Narcissus by the Water",
+        "selection_criteria": {"search_queries": ["Narcissus painting"]},
+    }
+    # The myth sense is verified (Ovid, youth); its story includes the pool, so "water" is shown.
+    tier, sem = _tier(topic, "Narcissus", ["mythology", "youth", "Ovid"])
+    assert sem["sense"]["status"] == "satisfied"
+    assert tier == PRIMARY
+
+
+def test_artist_topic_title_motifs_are_required():
+    topic = {
+        "topic_id": "artist_focus_example_painter",
+        "category": "artist_focus",
+        "title_en": "Moonlight and Snow in Example Painter",
+        "selection_criteria": {"search_queries": ["Example Painter"], "artist": "Example Painter"},
+    }
+    tier, sem = _tier(topic, "Portrait of a Man", artist_name="Example Painter")
+    assert tier == SECONDARY
+    assert any(d.startswith("promise_unmet") for d in sem["demotions"])
+    assert _tier(topic, "Village under Snow", artist_name="Example Painter")[0] == PRIMARY
+
+
+def test_work_type_words_in_the_title_are_constraints_not_promises():
+    topic = {
+        "topic_id": "geo_venice_prints",
+        "category": "geography_city",
+        "title_en": "Venice Bridges in Prints and Paintings",
+        "selection_criteria": {"search_queries": ["Venice bridge", "Venice print"]},
+    }
+    assert _tier(topic, "A Bridge in Venice", medium="Oil on canvas")[0] == PRIMARY

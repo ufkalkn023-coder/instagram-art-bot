@@ -833,6 +833,10 @@ def _apply_semantics(
         demotions.append("place_unverified")
     if tier == PRIMARY and sem.lead_enforced and not result["lead_subject_hit"]:
         demotions.append(f"lead_subject_absent:{profile.display(sem.lead_subject)}")
+    # The title's promise about its subject (setting, scene, motif) is a requirement for a
+    # primary work, not a ranking bonus: one topic word in a title or tag is not enough.
+    if tier == PRIMARY and result.get("promise_unmet"):
+        demotions.append("promise_unmet:" + ",".join(profile.display(p) for p in sem.required_promises))
     # What the work is (the topic's sense of a homonym, its genre, its work type) must be
     # verified for a primary work; a score penalty alone let unverified works lead.
     for facet in ("sense", "genre", "work_type"):

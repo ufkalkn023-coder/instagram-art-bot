@@ -292,6 +292,12 @@ class SemanticProfile:
     comparative: bool = False
     # Stems of capitalised words in the curator's queries: named people, places, events.
     named_terms: frozenset[str] = frozenset()
+    # What the title promises about its subject ("Along the Canals", "by Candlelight", the
+    # motifs of an artist topic): a primary work must show at least one of them.
+    required_promises: tuple[str, ...] = ()
+    # Metadata words that show each motif promise, minus the topic's own subject words
+    # ("vanitas" cannot show the "skull" a vanitas topic promises).
+    promise_cues: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -302,6 +308,7 @@ class SemanticProfile:
             "promises": list(self.promises),
             "comparative": self.comparative,
             "comparison_sides": list(self.comparison_sides),
+            "required_promises": list(self.required_promises),
         }
 
 
@@ -385,6 +392,56 @@ def _topic_sense(subject: str, topic_text: str) -> str:
         if score > best_score:
             best, best_score = name, score
     return best
+
+
+# Words that attach a setting, scene or circumstance to the title's subject.
+# "of" is left out: it usually forms one name with the subject ("Siege of Paris").
+_PROMISE_PREPOSITIONS: frozenset[str] = frozenset(
+    """along at by beside near on under over among amid beneath below within inside outside
+    behind around in into with from through across upon against""".split()
+)
+
+
+def _required_promises(
+    title: str, lead: str | None, candidates: Sequence[str], *, structural_subject: bool, motif_keys: Sequence[str]
+) -> tuple[str, ...]:
+    """Candidates the title commits to about its subject, not alternatives to it.
+
+    A candidate in a list with the subject ("Bread, Cheese, and Glass") is another
+    subject. One attached by a preposition ("Amsterdam Along the Canals", "by
+    Candlelight") or named in a subtitle about the subject ("Saint Jerome: Study by
+    Candlelight") is a promise. When the artist or date is the subject, every motif
+    the title names is a promise.
+    """
+    from src.curatorial_relevance import _same_term, stem
+
+    if structural_subject:
+        return tuple(k for k in motif_keys)
+    if not lead:
+        return ()
+    clauses = [[stem(w) for w in _WORD_RE.findall(normalize_text(c))] for c in title.split(":")]
+
+    def _positions(term: str) -> list[tuple[int, int]]:
+        return [(ci, wi) for ci, words in enumerate(clauses) for wi, w in enumerate(words)
+                if w == term or _same_term(w, term)]
+
+    lead_pos = _positions(lead)
+    if not lead_pos:
+        return ()
+    lead_clause, lead_idx = lead_pos[0]
+    out: list[str] = []
+    for term in candidates:
+        if term == lead or term in out:
+            continue
+        for ci, wi in _positions(term):
+            if ci != lead_clause:
+                out.append(term)
+                break
+            lo, hi = sorted((lead_idx, wi))
+            if any(w in _PROMISE_PREPOSITIONS for w in clauses[ci][lo + 1:hi]):
+                out.append(term)
+                break
+    return tuple(out)
 
 
 def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> SemanticProfile:
@@ -471,8 +528,36 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
         for q in (criteria.get("search_queries") or ())
         for w in re.findall(r"\b[A-Z][a-z'\-]+", str(q))
     )
+    from src.curatorial_relevance import _same_term
+    # Work-type words ("in Prints and Paintings") are constraints, never promises; so is a
+    # trailing qualifier that says what kind of works these are ("in Night Paintings").
+    work_type_stems = {stem(w) for w in WORK_TYPE_WORDS}
+    qualifier_words = set()
+    if qualifier and _work_type_constraint(qualifier, "") is not None:
+        qualifier_words = {stem(w) for w in _WORD_RE.findall(normalize_text(qualifier))}
+    anchor_promises = [a for a in anchors if a not in work_type_stems and a != lead]
+    required = _required_promises(
+        title, lead,
+        [t for t in [*promises, *anchor_promises]
+         if not any(t == q or _same_term(t, q) for q in qualifier_words)],
+        structural_subject=bool(getattr(relevance_profile, "structural_is_subject", False)),
+        motif_keys=promises,
+    )
+    def _is_promise_word(anchor: str, key: str) -> bool:
+        return _same_term(anchor, key) or anchor.startswith(key[:5]) or key.startswith(anchor[:5])
+
+    # A synonym that is another topic word ("vanitas" for the "skull" a vanitas topic
+    # promises) would let the subject verify its own promise; the promise's own word stays.
+    promise_cues = {
+        p: tuple(syn for syn in MOTIF_SYNONYMS[p]
+                 if not any(_same_term(stem(w), a) for w in _WORD_RE.findall(normalize_text(syn))
+                            for a in anchors if not _is_promise_word(a, p)))
+        for p in promises
+    }
     return SemanticProfile(
         named_terms=named,
+        required_promises=required,
+        promise_cues=promise_cues,
         constraints=tuple(constraints),
         lead_subject=lead,
         lead_enforced=lead_enforced,
@@ -679,7 +764,23 @@ def assess_semantics(
     lead_hit = sem.lead_subject is None or any(h.startswith(sem.lead_subject[:6]) for h in anchor_hits)
 
     text = f["title"] + f["subjects"] + f["description"]
-    promise_hits = [p for p in sem.promises if any(_contains_phrase(text, s) for s in MOTIF_SYNONYMS[p])]
+    promise_hits = [p for p in sem.promises
+                    if any(_contains_phrase(text, s) for s in sem.promise_cues.get(p, MOTIF_SYNONYMS[p]))]
+
+    # A promise is met when the metadata shows it, when the work hits it as a topic term, or
+    # when the work's verified story includes it (Narcissus myth -> the pool).
+    entailed: set[str] = set()
+    if sense_result and sense_result["status"] == SATISFIED:
+        spec = SENSE_LEXICON[sense_result["subject"]]["senses"].get(sense_result["topic_sense"], {})
+        story = _norm(" ".join([*spec.get("cues", ()), *spec.get("phrases", ())]))
+        entailed = {p for p in sem.required_promises
+                    if p in MOTIF_SYNONYMS and any(_contains_phrase(story, s) for s in sem.promise_cues.get(p, ()))}
+    from src.curatorial_relevance import _same_term
+
+    promise_met = [
+        p for p in sem.required_promises
+        if p in promise_hits or p in entailed or any(h == p or _same_term(h, p) for h in anchor_hits)
+    ]
 
     other_episode = bool(sense_result and sense_result["status"] == "other_episode")
     contradicted = [c for c in checks if c["status"] == CONTRADICTED]
@@ -696,6 +797,9 @@ def assess_semantics(
         "decorative_motif": decorative,
         "other_episode": sense_result["work_sense"] if other_episode else None,
         "promise_hits": promise_hits,
+        "promise_required": list(sem.required_promises),
+        "promise_met": promise_met,
+        "promise_unmet": bool(sem.required_promises) and not promise_met,
         "contradictions": [f"{c['facet']}:{c.get('observed') or c.get('work_sense')}" for c in contradicted],
         "unknowns": [c["facet"] for c in unknown],
     }

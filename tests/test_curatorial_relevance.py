@@ -108,9 +108,11 @@ def test_socrates_selection_never_fills_with_unrelated_works() -> None:
 def test_magdalene_cover_must_be_primary_and_unrelated_portrait_is_refused() -> None:
     topic = PHASE2["mary_magdalene"]["topic"]
     goya = PHASE2["mary_magdalene"]["cover_artwork"]
+    # The title promises candlelight: since Layer 1a that promise is required for primary
+    # works, so half of the set must show it for the carousel to stay on topic.
     works = [
-        _work("a_1", "The Penitent Magdalene", artist="Georges de La Tour", date="1640"),
-        _work("a_2", "Mary Magdalene in Meditation", artist="Artist B", date="1630"),
+        _work("a_1", "The Penitent Magdalene with the Smoking Flame", artist="Georges de La Tour", date="1640"),
+        _work("a_2", "Mary Magdalene in Meditation by Candlelight", artist="Artist B", date="1630"),
         _work("a_3", "Saint Mary Magdalene", artist="Artist C", date="1520"),
         _work("a_4", "The Repentant Magdalen", artist="Artist D", date="1610"),
         _work("a_5", "Magdalene with a Candle", artist="Artist E", date="1625"),
