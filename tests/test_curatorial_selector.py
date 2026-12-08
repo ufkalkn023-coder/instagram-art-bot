@@ -427,3 +427,145 @@ def test_pinned_selection_is_never_silently_replaced_on_download_error(tmp_path:
     assert result.replacements == ()
     assert [item["canonical_id"] for item in result.selected] == ["cma_301", "cma_303"]
     assert any("cannot be silently replaced" in note for note in result.notes)
+
+
+# --- RC5: cache availability is a tie-breaker, never ahead of the topical score -----------------
+
+
+def _ranking_topic(n: int) -> dict:
+    return {
+        "topic_id": "motif_harbour_ranking",
+        "title_en": "Harbours in Painting",
+        "selection_criteria": {"required_keywords": ["harbour"], "min_works": n, "target_works": n},
+    }
+
+
+def _ranked_candidates(prefix: str = "met") -> list[dict]:
+    # Same tier and evidence; only quality_score differs, so the score order is h1 > h2 > h3 > h4.
+    items = []
+    for i, quality in enumerate((99.0, 95.0, 90.0, 85.0), start=1):
+        item = _artwork(f"{prefix}_h{i}", title=f"Harbour View {i}", artist=f"Painter {i}", date="1880")
+        item["quality_score"] = quality
+        items.append(item)
+    return items
+
+
+def _write_cached(cache_dir: Path, cid: str) -> None:
+    from PIL import Image
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (1300, 1600), (90, 100, 110)).save(cache_dir / f"{cid}.jpg", format="JPEG", quality=90)
+
+
+def test_prefer_cached_never_ranks_a_cached_weaker_work_above_an_uncached_stronger_one(tmp_path: Path, monkeypatch):
+    from PIL import Image
+    from src import curatorial_selector
+
+    cache_dir = tmp_path / "cache"
+    for cid in ("met_h3", "met_h4"):
+        _write_cached(cache_dir, cid)
+    downloaded: list[str] = []
+
+    def fake_download(url: str, dest: Path):
+        downloaded.append(url)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (1300, 1600), (120, 140, 160)).save(dest, format="JPEG", quality=90)
+        return True, 1300, 1600, None
+
+    monkeypatch.setattr(curatorial_selector, "_download_verified_image", fake_download)
+    result = select_artworks_for_topic(
+        _ranking_topic(2),
+        candidates=_ranked_candidates(),
+        min_works=2,
+        target_works=2,
+        cache_dir=cache_dir,
+        cache_dirs=(cache_dir,),
+        download_images=True,
+        validate_local_images=True,
+        prefer_cached=True,
+        fallback_count=2,
+    )
+    assert result.sufficient is True
+    assert sorted(item["canonical_id"] for item in result.selected) == ["met_h1", "met_h2"]
+    assert len(downloaded) == 2
+
+
+def test_prefer_cached_uses_cache_only_to_break_exact_score_ties(tmp_path: Path, monkeypatch):
+    from src import curatorial_selector
+
+    cache_dir = tmp_path / "cache"
+    candidates = _ranked_candidates()
+    for item in candidates:
+        item["quality_score"] = 90.0  # identical scores: the cached work must win the tie
+    _write_cached(cache_dir, "met_h4")
+    monkeypatch.setattr(
+        curatorial_selector, "_download_verified_image", lambda url, dest: (False, 0, 0, "offline test")
+    )
+    result = select_artworks_for_topic(
+        _ranking_topic(1),
+        candidates=candidates,
+        min_works=1,
+        target_works=1,
+        cache_dir=cache_dir,
+        cache_dirs=(cache_dir,),
+        download_images=True,
+        validate_local_images=True,
+        prefer_cached=True,
+        fallback_count=0,
+    )
+    assert [item["canonical_id"] for item in result.selected] == ["met_h4"]
+    assert result.failed_candidates == ()
+
+
+def test_failed_download_falls_to_the_next_ranked_candidate_not_a_cached_weaker_one(tmp_path: Path, monkeypatch):
+    from PIL import Image
+    from src import curatorial_selector
+
+    cache_dir = tmp_path / "cache"
+    _write_cached(cache_dir, "met_h4")
+
+    def fake_download(url: str, dest: Path):
+        if "met_h1" in url:
+            return False, 0, 0, "HTTP 403"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (1300, 1600), (120, 140, 160)).save(dest, format="JPEG", quality=90)
+        return True, 1300, 1600, None
+
+    monkeypatch.setattr(curatorial_selector, "_download_verified_image", fake_download)
+    result = select_artworks_for_topic(
+        _ranking_topic(2),
+        candidates=_ranked_candidates(),
+        min_works=2,
+        target_works=2,
+        cache_dir=cache_dir,
+        cache_dirs=(cache_dir,),
+        download_images=True,
+        validate_local_images=True,
+        prefer_cached=True,
+        fallback_count=2,
+    )
+    assert result.sufficient is True
+    assert sorted(item["canonical_id"] for item in result.selected) == ["met_h2", "met_h3"]
+    assert [rep["selected_artwork"]["canonical_id"] for rep in result.replacements] == ["met_h3"]
+    assert [f["canonical_id"] for f in result.failed_candidates] == ["met_h1"]
+
+
+def test_offline_selection_skips_uncached_works_and_keeps_score_order(tmp_path: Path):
+    cache_dir = tmp_path / "cache"
+    for cid in ("met_h2", "met_h4"):
+        _write_cached(cache_dir, cid)
+    result = select_artworks_for_topic(
+        _ranking_topic(2),
+        candidates=_ranked_candidates(),
+        min_works=2,
+        target_works=2,
+        cache_dir=cache_dir,
+        cache_dirs=(cache_dir,),
+        download_images=False,
+        validate_local_images=True,
+        prefer_cached=True,
+        fallback_count=1,
+    )
+    assert result.sufficient is True
+    assert sorted(item["canonical_id"] for item in result.selected) == ["met_h2", "met_h4"]
+    assert result.failed_candidates == ()

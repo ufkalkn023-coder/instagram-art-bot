@@ -1986,7 +1986,7 @@ def select_artworks_for_topic(
     should_validate = should_download or validate_local_images
 
     if prefer_cached:
-        ranked_with_cache: list[tuple[int, float, str, dict[str, Any]]] = []
+        ranked_with_cache: list[tuple[int, float, int, str, dict[str, Any]]] = []
         for score, item in qualified:
             ok_local, _ = _ensure_cached_image_with_reason(
                 item,
@@ -1995,11 +1995,18 @@ def select_artworks_for_topic(
                 cache_dirs=cache_dirs,
                 require_valid_local=True,
             )
-            ranked_with_cache.append((_tier_rank(item), 0 if ok_local else 1, -score, _artwork_id(item), item))
-        # Cache availability only breaks ties inside a relevance tier; it must never
-        # push a cached but weaker work ahead of an uncached primary work.
+            if not ok_local and should_validate and not should_download:
+                # Offline: a work without a valid cached image can never be used, so it is
+                # not a candidate at all (not a ranking question).
+                rejected["image_not_cached_offline"] += 1
+                continue
+            ranked_with_cache.append((_tier_rank(item), -score, 0 if ok_local else 1, _artwork_id(item), item))
+        # Order: relevance tier, then topical score, then cache availability, then id.
+        # Cache availability only breaks exact score ties; it never pushes a cached but
+        # weaker work ahead of a stronger uncached one. A failed download falls to the
+        # next candidate in this same order (pre-selected fallbacks below).
         ranked_with_cache.sort(key=lambda entry: (entry[0], entry[1], entry[2], entry[3]))
-        qualified = [(-entry[2], entry[4]) for entry in ranked_with_cache]
+        qualified = [(-entry[1], entry[4]) for entry in ranked_with_cache]
 
     # Explicitly pinned/manual selections are never silently replaced with fallbacks.
     if pinned_ids is not None:
