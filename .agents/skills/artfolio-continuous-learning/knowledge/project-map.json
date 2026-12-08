@@ -11,7 +11,8 @@
     "known_problems": [
       "Release (decided 2026-12-07): auto_generate_carousel.yml schedule removed (manual dispatch only); Insights, Reels and weekly report code + workflows restored on this branch so a merge no longer deletes them; Reels workflow has no schedule (closed). instagram_bot.yml and prepare_feed_queue.yml remain scheduled. Merge/push still needs owner approval.",
       "Feed publishing paused on purpose (SHA mismatch, approved SHA 79d04a3); scheduler runs green without publishing.",
-      "Topic fit, not metadata, is the main accuracy risk (8/36 off-topic in independent review). Open editorial/visual/technical backlog: EXP-BOT-059.",
+      "Topic fit is the main accuracy risk. Curator layer 1a merged 2026-12-09 (merge 1486d90): strict accuracy on the unseen 30-topic holdout 61.1% -> 69.4% (blind labels, output/curation/final_eval_2026-12/REPORT.md); culture, geography, technique and medium are still not hard constraints. Open editorial/visual/technical backlog: EXP-BOT-059.",
+      "Collections (from 2026-12-08 run 2): new collections have no artwork_facts write channel (producer facts only via migrations); 24 needs_verification SMK works; Danish titles.",
       "Layout capacity/preflight still run after model copy (EXP-BOT-054 partial); caption-independent editorial precheck now runs before model calls.",
       "Monthly model cap 5 USD (owner decision): fits 4/day (about 4.3 USD), not 6/day (about 6.5 USD)."
     ],
@@ -29,7 +30,7 @@
     ],
     "user_preferences": "Turkish to the user, English viewer copy, zero em-dashes, no AFM audio, no new paid APIs, no fabricated QA scores; run cl_cli.py preflight before meaningful work",
     "security": "Never read or commit .env/tokens; no git push, deploy, publishing or paid API calls without explicit approval",
-    "next_task": "2026-12-08 run 2 done and integrated locally on refactor/artfolio-carousel-core: collection diversity + QA + read-only integrity + AIC id keyset + cl_cli duplicate guard + Walters/Rijksmuseum producer facts. Production holds the Walters (7,984), Rijksmuseum (126 display lines, 409 rows with facts) and held-29 corrections (backup backups/*20261208T-pre-walters-rijks-held29*). Open: new collections have no artwork_facts write channel (producer facts only via migrations); 24 needs_verification SMK works; Danish titles. No push, main merge, deploy, scheduler, publishing, large collection or paid calls without explicit owner approval."
+    "next_task": "Curator layer 1b: hard constraints for culture, geography, technique and medium; plus coverage (about 60% of holdout topics produce no package). Label corrections: output/curation/label_revisions_2026-12.json, load last. Keep .worktrees/curator-1a until review ends. No push, main merge, deploy, scheduler, publishing or paid calls without explicit owner approval."
   },
   "hardware_profile": {
     "device": "Apple MacBook Air M2 (Mac14,2)",
