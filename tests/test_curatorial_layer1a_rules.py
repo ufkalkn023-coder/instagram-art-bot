@@ -99,3 +99,61 @@ def test_record_imported_from_wikidata_cannot_be_primary_on_its_own_tags_or_move
         source="wikidata", museum_code="wikidata",
     )
     assert assess_artwork_relevance(titled, movement_topic).tier == PRIMARY
+
+
+# --- RC2: an unverifiable required sense, genre or work type cannot stay primary ---------------
+
+DIANA_TOPIC = {
+    "topic_id": "myth_diana_huntress",
+    "category": "philosophy_ideas",
+    "title_en": "Diana the Huntress: Myth and the Chase",
+    "description_en": "The goddess of the hunt with her nymphs and hounds.",
+    "selection_criteria": {"search_queries": ["Diana painting", "Diana hunt"]},
+}
+
+
+def test_unverifiable_topic_sense_is_demoted_not_kept_primary():
+    bare = _museum_work("met_d1", "Diana", subjects=["female figure"])
+    result = assess_artwork_relevance(bare, DIANA_TOPIC)
+    assert result.semantic["sense"]["status"] == "unknown"
+    assert result.tier == SECONDARY
+    assert "unverified_sense" in result.semantic["demotions"]
+
+
+def test_verified_topic_sense_stays_primary():
+    myth = _museum_work("met_d2", "Diana and Actaeon", subjects=["mythology", "hunt"])
+    assert assess_artwork_relevance(myth, DIANA_TOPIC).tier == PRIMARY
+
+
+LEMON_TOPIC = {
+    "topic_id": "motif_lemons_still_life",
+    "category": "shared_motif",
+    "title_en": "Lemons in Still Life",
+    "selection_criteria": {"search_queries": ["lemon still life", "lemons"]},
+}
+
+
+def test_unverifiable_required_genre_is_demoted():
+    bare = _museum_work("met_l1", "A Lemon", subjects=["fruit"])
+    result = assess_artwork_relevance(bare, LEMON_TOPIC)
+    assert any(c["facet"] == "genre" and c["status"] == "unknown" for c in result.semantic["checks"])
+    assert result.tier == SECONDARY
+    assert "unverified_genre" in result.semantic["demotions"]
+    genre = _museum_work("met_l2", "Still Life with Lemons", subjects=["fruit"])
+    assert assess_artwork_relevance(genre, LEMON_TOPIC).tier == PRIMARY
+
+
+def test_unverifiable_required_work_type_is_demoted():
+    topic = {
+        "topic_id": "motif_windmills_prints",
+        "category": "shared_motif",
+        "title_en": "Windmills in Prints",
+        "selection_criteria": {"search_queries": ["windmill print", "windmill etching"]},
+    }
+    unknown = _museum_work("met_w1", "The Windmill", subjects=["windmill"], medium="", classification="")
+    result = assess_artwork_relevance(unknown, topic)
+    assert any(c["facet"] == "work_type" and c["status"] == "unknown" for c in result.semantic["checks"])
+    assert result.tier == SECONDARY
+    assert "unverified_work_type" in result.semantic["demotions"]
+    etching = _museum_work("met_w2", "The Windmill", subjects=["windmill"], medium="Etching", classification="Print")
+    assert assess_artwork_relevance(etching, topic).tier == PRIMARY

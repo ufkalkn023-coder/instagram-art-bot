@@ -833,6 +833,11 @@ def _apply_semantics(
         demotions.append("place_unverified")
     if tier == PRIMARY and sem.lead_enforced and not result["lead_subject_hit"]:
         demotions.append(f"lead_subject_absent:{profile.display(sem.lead_subject)}")
+    # What the work is (the topic's sense of a homonym, its genre, its work type) must be
+    # verified for a primary work; a score penalty alone let unverified works lead.
+    for facet in ("sense", "genre", "work_type"):
+        if tier == PRIMARY and facet in result["unknowns"]:
+            demotions.append(f"unverified_{facet}")
     if demotions:
         tier = SECONDARY
         strength = min(strength, 0.6)
