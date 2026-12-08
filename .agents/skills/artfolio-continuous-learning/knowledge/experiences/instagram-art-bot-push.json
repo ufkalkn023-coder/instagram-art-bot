@@ -2851,6 +2851,129 @@
         "root-cause",
         "eval"
       ]
+    },
+    {
+      "id": "EXP-BOT-067",
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "confidence": 0.9,
+      "occurrences": 1,
+      "related_ids": [
+        "EXP-BOT-066"
+      ],
+      "title": "prefer_cached is now a true tie-breaker: rank tier, then score, then cache, then id (fix for EXP-BOT-066)",
+      "component": "curatorial-selector",
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "tests/test_curatorial_selector.py"
+      ],
+      "task_type": "bugfix",
+      "category": "curation-accuracy",
+      "symptoms": [
+        "EXP-BOT-066 (diagnosis only, status PARTIAL, left unchanged): within a relevance tier every cached work outranked every uncached one, so higher-fit uncached works were never tried (Corot, Pre-Raphaelite, Rembrandt)"
+      ],
+      "error_signature": "select_artworks_for_topic prefer_cached sort key (tier_rank, cache_miss, -score, id)",
+      "root_cause": "See EXP-BOT-066. The prefer_cached block sorted cache availability before topical score inside a tier, contradicting its own comment.",
+      "failed_approaches": [
+        "Offline replay (download_images=False) cannot measure the change: uncached works are dropped before planning (image_not_cached_offline), so the offline 30-topic replay is identical before and after; an online run or a replay with simulated downloads is required"
+      ],
+      "verified_solution": "Commit 7e20ef5 on fix/curator-layer-1a: sort key (tier_rank, -score, cache_miss, id); comment now matches. Offline mode still skips uncached works. On a failed download the next ranked pre-selected fallback of the same topic is used; no off-topic fallback is ever added (existing fallback contract unchanged).",
+      "working_commands": [
+        "env -u GOOGLE_GEMINI_API_KEY .venv/bin/python -m pytest tests/test_curatorial_selector.py -q -k 'prefer_cached or failed_download or offline_selection'",
+        "env -u GOOGLE_GEMINI_API_KEY .venv/bin/python output/curation/curator_1a_2026-12/replay_1a.py --root .worktrees/curator-1a --tag s1_rc5_online --assume-downloadable"
+      ],
+      "preconditions": [
+        "Online runs now download more images: the 30-topic eval took 476 s vs 231 s at baseline and image_cache grew 818 -> 900 files",
+        "Compare runs only at equal image_cache state or with simulated downloads"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "TDD (4 tests failed before the fix, pass after); full suite 2668 passed, 17 skipped, 0 failed; final online 30-topic eval (cover_lab, batch, GOOGLE_GEMINI_API_KEY unset, scratch Cover Lab) with protected-state hashes unchanged",
+      "test_results": "tests/test_curatorial_selector.py: test_prefer_cached_never_ranks_a_cached_weaker_work_above_an_uncached_stronger_one, test_prefer_cached_uses_cache_only_to_break_exact_score_ties, test_failed_download_falls_to_the_next_ranked_candidate_not_a_cached_weaker_one, test_offline_selection_skips_uncached_works_and_keeps_score_order. Simulated-download replay (RC5 alone): Corot lost 2 incorrect + 2 uncertain, gained nga_1149 (correct); Socrates lost aic_90024 (incorrect). Final online run with all 1a fixes: 11 download failures in produced packages (resolution below minimum or Cleveland host circuit open), 8 slot replacements, every replacement the next ranked on-topic candidate (primary or secondary), 0 off-topic fillers.",
+      "source_refs": [
+        "output/curation/curator_1a_2026-12/REPORT.md",
+        "output/curation/curator_1a_2026-12/run_1a.json",
+        "output/curation/curator_1a_2026-12/scores_1a.json"
+      ],
+      "preventive_control": "Any ranking key that mixes availability with relevance must put relevance first; cover with a test where the cached candidate is weaker than an uncached one.",
+      "regression_test": "tests/test_curatorial_selector.py::test_prefer_cached_never_ranks_a_cached_weaker_work_above_an_uncached_stronger_one",
+      "tags": [
+        "curation",
+        "selector",
+        "prefer_cached",
+        "ranking",
+        "image-cache",
+        "EXP-BOT-066"
+      ]
+    },
+    {
+      "id": "EXP-BOT-068",
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "confidence": 0.85,
+      "occurrences": 1,
+      "related_ids": [
+        "EXP-BOT-066",
+        "EXP-BOT-067"
+      ],
+      "title": "Curator layer 1a: weak or unverifiable evidence must change the tier, not only the score (secondary sources, unknown sense/genre/work type, unmet title promises, period labels)",
+      "component": "curatorial-relevance",
+      "file_paths": [
+        "src/curatorial_relevance.py",
+        "src/curatorial_semantics.py",
+        "src/curatorial_selector.py",
+        "src/artwork_enrichment.py",
+        "tests/test_curatorial_layer1a_rules.py"
+      ],
+      "task_type": "bugfix",
+      "category": "curation-accuracy",
+      "symptoms": [
+        "Leighton, Emmaus and Ruisdael primary only because Wikidata tags named the topic word (RC4)",
+        "Orpheus and fish carousels kept primary works whose required sense or work type was 'unknown' with only a score penalty (RC2)",
+        "Amsterdam carousel filled with Night Watch and Amsterdam portraits: one topic word made a work primary although the title promised canals and brick (RC1)",
+        "Movement check split 'pre-raphaelite' to 'pre' and trusted Wikidata movement; date range decided before museum labels (RC3)"
+      ],
+      "error_signature": "unknowns contains sense/genre/work_type yet tier == primary; derived-only anchor hit yields primary; promise words in title not required",
+      "root_cause": "The relevance model let any strong-field hit make a work primary and treated missing verification as a score penalty. Score penalties cannot stop a work from filling a slot when few better candidates exist, so unverifiable works stayed primary.",
+      "failed_approaches": [
+        "Excluding every promise synonym that equals a topic anchor removed 'candle' for a candle topic; only synonyms equal to another anchor are excluded",
+        "Treating every non-lead title noun as a promise made work-type qualifiers ('in Night Paintings') mandatory; qualifier words are constraints, not promises"
+      ],
+      "verified_solution": "Commits c8063da (RC4: derived_* fields; Wikidata-only anchor -> secondary unless museum title/tags/curator text name the same term), 63e626c (RC2: unknown sense/genre/work_type demotes primary to secondary), b5d6126 (RC1: SemanticProfile.required_promises from title clauses/prepositions; unmet promise demotes; city two-word rule is one instance), d1e8516 (RC3: museum period/movement label decides before the date; Byzantine, Romanesque, Gothic, Neo-classical, Art Nouveau spans). No topic- or id-specific rules.",
+      "working_commands": [
+        "env -u GOOGLE_GEMINI_API_KEY .venv/bin/python -m pytest tests/test_curatorial_layer1a_rules.py -q",
+        "env -u GOOGLE_GEMINI_API_KEY .venv/bin/python output/curation/curator_1a_2026-12/replay_1a.py --root .worktrees/curator-1a --tag s5_rc3_online --assume-downloadable"
+      ],
+      "preconditions": [
+        "Demotions reduce primaries: topics whose promise cannot be verified from metadata (Vanitas skull, Magdalene candle) stop producing instead of using unverified works",
+        "Package count is expected to drop when metadata cannot verify the title promise"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "TDD per rule; per-rule 30-topic replay with labels; full suite 2668 passed, 17 skipped, 0 failed; final online eval scored against baseline labels",
+      "test_results": "Final online run vs baseline: packages 19 -> 17 (Vanitas, Magdalene lost); labelled works correct/incorrect/uncertain 80/21/13 -> 65/3/9 with 25 unlabelled; false-accept packages 7 -> 2 (Socrates, Prodigal Son). RC3 changed no selection on this set (no museum style labels on the remaining cathedral/Socrates cases).",
+      "source_refs": [
+        "output/curation/curator_1a_2026-12/REPORT.md",
+        "output/curation/curator_1a_2026-12/scores_1a.json",
+        "output/curation/root_cause_2026-12/REPORT.md"
+      ],
+      "preventive_control": "When adding a verification facet, decide what 'unknown' does to the tier, not only to the score, and add a test where the facet is unknown.",
+      "regression_test": "tests/test_curatorial_layer1a_rules.py",
+      "tags": [
+        "curation",
+        "relevance",
+        "semantics",
+        "wikidata",
+        "tier-gate",
+        "title-promise",
+        "period"
+      ]
     }
   ]
 }
