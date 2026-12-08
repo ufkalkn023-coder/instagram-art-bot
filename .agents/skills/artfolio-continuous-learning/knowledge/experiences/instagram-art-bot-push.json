@@ -2677,6 +2677,122 @@
       ],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-007",
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-08",
+      "last_verified": "2026-12-08",
+      "status": "VERIFIED",
+      "confidence": 0.85,
+      "occurrences": 1,
+      "title": "agy design agents stall when they open full-size artwork images; creative design stays with Claude",
+      "component": "agent-delegation / design lab",
+      "file_paths": [
+        "AGENTS.md",
+        "output/design_lab_v1/claude/lib/lab.py"
+      ],
+      "task_type": "workflow",
+      "category": "architecture-decision",
+      "symptoms": [
+        "3 of 4 agy design studios produced no render in about 85 minutes",
+        "cli.log: stream idle timeout (5m0s): context deadline exceeded, repeated retries",
+        "Resumed conversations returned only error_message steps"
+      ],
+      "error_signature": "machine_generate.go Run: attempt N failed (request failed: stream idle timeout (5m0s))",
+      "root_cause": "Agents read 2400 px artwork JPEGs as images into context; the model backend then timed out on every turn, and the poisoned conversation could not be resumed.",
+      "failed_approaches": [
+        "agy -r resume with a 'stop opening images' follow-up",
+        "fresh restart in the same session window"
+      ],
+      "verified_solution": "Owner decision 2026-12-08: creative design (slides, covers, art direction) is done by Claude directly; agy gets only simple coding. Any agy brief involving images forbids opening full-size files and supplies 480 px thumbs or one contact sheet. Inner-slide prototypes render via HTML/CSS + one Playwright page at ~70 ms per slide; fit-to-box JS must wait for document.fonts before measuring and allow ~0.12 em overflow tolerance.",
+      "working_commands": [
+        ".venv/bin/python output/design_lab_v1/claude/lib/run.py A",
+        ".venv/bin/python output/design_lab_v1/claude/lib/carousels.py",
+        ".venv/bin/python output/design_lab_v1/claude/lib/deliver.py"
+      ],
+      "verification_method": "30 prototypes x 4 artworks + 6 carousels rendered; QA over 156 JPEGs (size, dashes, min font, estimated contrast); production hashes unchanged",
+      "test_results": "156/156 at 1080x1350, 0 dash hits, min font 24 px, avg render 72 ms; N2 agent alone delivered 10 prototypes",
+      "tags": [
+        "antigravity",
+        "agy",
+        "design-lab",
+        "inner-slides",
+        "playwright",
+        "delegation"
+      ],
+      "source_refs": [
+        "output/design_lab_v1/delivery/RAPOR.md"
+      ],
+      "preventive_control": "Never send creative design briefs to agy; never let an agent load full-size images.",
+      "regression_test": null,
+      "dependency_versions": {
+        "agy": "1.5.20",
+        "python": "3.10",
+        "chromium": "143"
+      },
+      "preconditions": [
+        "Run in /Users/ufuk/Developer/instagram-art-bot-push with .venv (Python 3.10)"
+      ]
+    },
+    {
+      "id": "EXP-BOT-065",
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-08",
+      "last_verified": "2026-12-08",
+      "status": "VERIFIED",
+      "confidence": 0.85,
+      "occurrences": 1,
+      "title": "Editorial slide library: 30 owner-approved designs with rule-gated suitability and a meaningful-detail check",
+      "component": "editorial-slides",
+      "file_paths": [
+        "src/editorial_slides/registry.py",
+        "src/editorial_slides/suitability.py",
+        "src/editorial_slides/analysis.py",
+        "src/editorial_slides/engine.py",
+        "tests/test_editorial_slides.py"
+      ],
+      "task_type": "feature",
+      "category": "design-system",
+      "symptoms": [
+        "Holdout run on unseen works clipped the attribution line under a 168-character Rijksmuseum title (A10)",
+        "A07 mat fell to mid grey on works with a dark dominant colour (estimated text contrast 2.99)",
+        "'Vergos Workshop' printed WORKSHOP as the monumental surname (A03, B01, B04, B10, N2-08)",
+        "Pure edge-energy detail picks chose gilt frames, flat sky or Mondrian planes"
+      ],
+      "error_signature": "probe overflow on fixed-height title boxes; surname() took the last token of 'X Workshop'",
+      "root_cause": "Lab test set had no titles over 120 chars and no trailing-qualifier attributions; detail crop scored edges only.",
+      "failed_approaches": [
+        "Detail resolution rule as min source pixels (lab copies are 2400 px, so it rejected everything); replaced by upscale factor <= 4.0"
+      ],
+      "verified_solution": "src/editorial_slides: one HTML/CSS engine, 30 designs (owner selection 2026-12-08, excluded IDs listed in registry). Suitability tokens: requires (identified_artist, surname_fits, year, companion, meaningful_detail_loupe/strip), avoid_on (very_wide, bright, monochrome, very_long_title, extreme_title > 120 chars), prefers. Detail = blurred edge energy 0.7 + colour distinctness 0.3, 12% margin; meaningful if energy ratio >= 1.15, lum std >= 0.06, flat cells <= 35%, upscale <= 4. A07 mat pushed to 7:1 ink contrast; surname() drops trailing Workshop/Studio/School. Every render returns qa_issues (size, em dash, font < 24, clipped text, contrast < 3). Not wired into Studio or production.",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/test_editorial_slides.py -q"
+      ],
+      "verification_method": "Lab regression 120 renders identical to lab output; holdout of 30 unseen publish_ready CC0/PDM pool works x all suitable designs; production DB sha256 unchanged",
+      "test_results": "24 targeted tests pass; holdout 868 renders, 0 qa_issues, min font 24, 0 em dashes, avg 107 ms",
+      "tags": [
+        "editorial-slides",
+        "design-library",
+        "suitability",
+        "detail-crop",
+        "holdout",
+        "playwright"
+      ],
+      "source_refs": [
+        "output/design_lab_v1/delivery/owner_selection_2026-12-08.json",
+        "output/design_lab_v1/delivery/07_library_holdout/holdout_qa.json"
+      ],
+      "preventive_control": "Before trusting a design rule, run the holdout script on unseen pool works; long titles and workshop attributions are the usual breakers.",
+      "regression_test": "tests/test_editorial_slides.py::test_extreme_titles_avoid_fixed_height_designs",
+      "dependency_versions": {
+        "python": "3.10",
+        "playwright": "chromium headless"
+      },
+      "preconditions": [
+        "Local artwork image path present",
+        "assets/cover_lab/fonts tracked in git"
+      ]
     }
   ]
 }

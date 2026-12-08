@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-07",
+  "updated_at": "2026-12-08",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -130,6 +130,28 @@
       ],
       "file_paths": [
         "AGENTS.md"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-007",
+      "shard": "instagram-art-bot-push",
+      "title": "agy design agents stall when they open full-size artwork images; creative design stays with Claude",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "antigravity",
+        "agy",
+        "design-lab",
+        "inner-slides",
+        "playwright",
+        "delegation"
+      ],
+      "file_paths": [
+        "AGENTS.md",
+        "output/design_lab_v1/claude/lib/lab.py"
       ],
       "last_verified": "2026-12-08",
       "superseded_by": null
@@ -1332,6 +1354,31 @@
         "src/library_collectors.py",
         "tests/test_library_collection.py",
         "docs/LIBRARY_COLLECTION.md"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-065",
+      "shard": "instagram-art-bot-push",
+      "title": "Editorial slide library: 30 owner-approved designs with rule-gated suitability and a meaningful-detail check",
+      "project": "instagram-art-bot-push",
+      "category": "design-system",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-slides",
+        "design-library",
+        "suitability",
+        "detail-crop",
+        "holdout",
+        "playwright"
+      ],
+      "file_paths": [
+        "src/editorial_slides/registry.py",
+        "src/editorial_slides/suitability.py",
+        "src/editorial_slides/analysis.py",
+        "src/editorial_slides/engine.py",
+        "tests/test_editorial_slides.py"
       ],
       "last_verified": "2026-12-08",
       "superseded_by": null
