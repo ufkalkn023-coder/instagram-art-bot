@@ -29,6 +29,7 @@ from src.curatorial_selector import (
     _BIOGRAPHICAL_MENTION_RE,
     _COMPANION_REFERENCE_RE,
     _is_person_name_hit,
+    DERIVED_FIELD_BASE,
     _split_structured_and_prose_fields,
     _strip_html,
     matches_artist_criteria,
@@ -112,6 +113,10 @@ FIELD_STRENGTH: dict[str, float] = {
     "classification": 0.65,
     "description": 0.5,
 }
+# Facts asserted only by a secondary source keep the strength of the field they stand for,
+# but never count as strong (primary) evidence on their own.
+FIELD_STRENGTH.update({name: FIELD_STRENGTH[base] for name, base in DERIVED_FIELD_BASE.items()})
+_DERIVED_FIELDS: frozenset[str] = frozenset(DERIVED_FIELD_BASE)
 
 # Primary share required of a finished carousel (cover included).
 MIN_PRIMARY_SHARE = 0.5
@@ -501,9 +506,10 @@ def _collect_hits(
     evidence: list[dict[str, str]] = []
     for term in terms:
         for field_name in ("title", "main_subject", "subjects", "artist", "context", "medium", "classification",
-                           "description"):
-            prose = field_name == "description"
-            names = filter_names and field_name in {"title", "subjects", "description"}
+                           "description", *DERIVED_FIELD_BASE):
+            prose = DERIVED_FIELD_BASE.get(field_name, field_name) == "description"
+            names = filter_names and DERIVED_FIELD_BASE.get(field_name, field_name) in {
+                "title", "subjects", "description"}
             for raw in fields.get(field_name, ()):
                 excerpt, weak = _find_hit(raw, term, filter_names=names, prose=prose)
                 if excerpt is None:
@@ -554,7 +560,9 @@ def _competing_title_terms(title: str, fields: Mapping[str, list[str]], profile:
     # already points at the topic, so the tags confirm the main subject.
     if any(len(tok) >= 4 and any(tok[:4] == t[:4] for t in subject_terms) for tok in title_tokens):
         return []
-    tag_tokens = {t for v in [*fields.get("subjects", []), *fields.get("main_subject", [])] for t in _tokens(v)}
+    tag_tokens = {t for v in [*fields.get("subjects", []), *fields.get("main_subject", []),
+                              *fields.get("derived_subjects", []), *fields.get("derived_main_subject", [])]
+                  for t in _tokens(v)}
     # "Interior of St. Mark's": a dedication names the building itself, not another subject.
     dedication = {stem(m) for m in re.findall(r"\b(?:st|saint|san|santa|sant|santo|sint|ste)\.?\s+([a-z]+)",
                                                 normalize_text(title))}
@@ -643,10 +651,28 @@ def assess_artwork_relevance(
         partner_hits, _ = _collect_hits(fields, partner_terms, filter_names=filter_names)
         anchor_hits = _apply_anchor_groups(profile, {**partner_hits, **anchor_hits})
         anchor_hits = {t: fs for t, fs in anchor_hits.items() if t in profile.anchor_terms}
-    strong_anchor = {t: [f for f in fs if f in strong] for t, fs in anchor_hits.items()}
-    strong_anchor = {t: fs for t, fs in strong_anchor.items() if fs}
-    strong_related = {t: [f for f in fs if f in strong] for t, fs in related_hits.items()}
-    strong_related = {t: fs for t, fs in strong_related.items() if fs}
+    def _strong_hits(hits: Mapping[str, list[str]]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+        """(strong hits, strong hits backed only by secondary sources).
+
+        A strong-field hit from a secondary source (Wikidata depicts, main subject, movement,
+        or a Wikidata-imported record) counts as strong only when the holding museum's own
+        record (title, tags, origin, curator text) names the same term somewhere too.
+        """
+        museum: dict[str, list[str]] = {}
+        derived_only: dict[str, list[str]] = {}
+        for term, fs in hits.items():
+            kept = [f for f in fs if f in strong]
+            derived = [f for f in fs if DERIVED_FIELD_BASE.get(f) in strong]
+            if derived and any(f not in _DERIVED_FIELDS for f in fs):
+                kept += derived
+            elif derived and not kept:
+                derived_only[term] = derived
+            if kept:
+                museum[term] = kept
+        return museum, derived_only
+
+    strong_anchor, derived_only_anchor = _strong_hits(anchor_hits)
+    strong_related, derived_only_related = _strong_hits(related_hits)
     generic_title = {t for t, fs in generic_hits.items() if fs}
     # "Still Life" is one genre label, not two independent visual cues.
     if {"still", "life"} <= generic_title:
@@ -655,11 +681,13 @@ def assess_artwork_relevance(
     # Main subject vs. motif: an anchor found only in depicted-content tags (museum
     # keywords, Wikidata P180, Iconclass) names a detail when the title names another subject.
     motif_only: list[str] = []
-    if strong_anchor and _depiction_topic(profile) and all(set(fs) <= {"subjects"} for fs in strong_anchor.values()):
+    if strong_anchor and _depiction_topic(profile) and all(
+            set(fs) <= {"subjects", "derived_subjects"} for fs in strong_anchor.values()):
         motif_only = _competing_title_terms(str(artwork.get("title") or ""), fields, profile)
 
     tier = REJECTED
     strength = 0.0
+    derived_demotion = False
     if motif_only:
         tier = SECONDARY
         strength = 0.6 * _best(strong_anchor)
@@ -675,9 +703,15 @@ def assess_artwork_relevance(
         # Artist, exact-year, and period topics: the structural fact is the subject.
         tier = PRIMARY
         strength = 0.8 + 0.05 * len(related_hits) + 0.05 * len(anchor_hits)
-    elif strong_related:
+    elif derived_only_anchor:
+        # The topic term is asserted only by a secondary source: explainable, never primary.
         tier = SECONDARY
-        strength = 0.6 * _best(strong_related) + 0.05 * (len(strong_related) - 1)
+        strength = 0.6 * _best(derived_only_anchor)
+        derived_demotion = True
+    elif strong_related or derived_only_related:
+        tier = SECONDARY
+        strong_any = {**derived_only_related, **strong_related}
+        strength = 0.6 * _best(strong_any) + 0.05 * (len(strong_any) - 1)
     elif anchor_hits:
         tier = SECONDARY
         strength = 0.6 * _best(anchor_hits)
@@ -728,6 +762,8 @@ def assess_artwork_relevance(
     semantic = None
     if profile.semantics is not None:
         tier, strength, semantic, sem_reject = _apply_semantics(artwork, profile, tier, strength, anchor_hits)
+        if derived_demotion and semantic is not None:
+            semantic["demotions"] = ["derived_source_only", *semantic.get("demotions", [])]
         if sem_reject:
             return RelevanceAssessment(
                 tier=REJECTED,
@@ -843,6 +879,10 @@ _FIELD_LABEL_EN = {
     "medium": "medium record",
     "classification": "classification",
     "description": "curator description",
+    "derived_subjects": "Wikidata subject tags",
+    "derived_main_subject": "Wikidata main subject",
+    "derived_context": "Wikidata style or origin",
+    "derived_description": "Wikidata record text",
 }
 _FIELD_LABEL_TR = {
     "title": "eser adı",
@@ -853,6 +893,10 @@ _FIELD_LABEL_TR = {
     "medium": "teknik kaydı",
     "classification": "sınıflandırma",
     "description": "küratör açıklaması",
+    "derived_subjects": "Wikidata konu etiketleri",
+    "derived_main_subject": "Wikidata ana konu",
+    "derived_context": "Wikidata üslup veya köken",
+    "derived_description": "Wikidata kayıt metni",
 }
 
 

@@ -546,6 +546,23 @@ def _match_keyword_in_raw_text(
     return False, weak_reason
 
 
+# Field buckets that hold facts asserted only by a secondary source (Wikidata P180/P921/P135,
+# or a whole record imported from Wikidata). They count as evidence, but no work becomes a
+# primary candidate on them alone (see curatorial_relevance.assess_artwork_relevance).
+DERIVED_FIELD_BASE: dict[str, str] = {
+    "derived_subjects": "subjects",
+    "derived_main_subject": "main_subject",
+    "derived_context": "context",
+    "derived_description": "description",
+}
+
+
+def _record_is_derived(item: Mapping[str, Any]) -> bool:
+    """A record whose own metadata comes from Wikidata rather than the holding museum."""
+    source = str(item.get("museum_code") or item.get("source") or "").strip().lower()
+    return source == "wikidata" or _artwork_id(item).lower().startswith("wikidata_")
+
+
 def _split_structured_and_prose_fields(item: Mapping[str, Any]) -> dict[str, list[str]]:
     """Separate raw metadata into field-typed text buckets for grounded topic evidence."""
     title = str(item.get("title") or "").strip()
@@ -597,16 +614,30 @@ def _split_structured_and_prose_fields(item: Mapping[str, Any]) -> dict[str, lis
         if not any(desc == p for p in prose_entries):
             prose_entries.append(desc)
 
-    return {
+    derived_tags = {str(t).strip().lower() for t in item.get("derived_subject_terms") or () if str(t).strip()}
+    derived_main = {str(t).strip().lower() for t in item.get("derived_main_subject_terms") or () if str(t).strip()}
+    main_subject = [str(t).strip() for t in item.get("main_subject_terms") or () if str(t).strip()]
+    fields = {
         "title": [title] if title else [],
         "medium": [p for p in medium_parts if p],
         "classification": class_parts,
-        "subjects": structured_subjects,
+        "subjects": [t for t in structured_subjects if t.lower() not in derived_tags],
         # Whole-work subject statements (Wikidata P921, genre), unlike depicted-content tags.
-        "main_subject": [str(t).strip() for t in item.get("main_subject_terms") or () if str(t).strip()],
+        "main_subject": [t for t in main_subject if t.lower() not in derived_main],
         "context": context_parts,
         "description": prose_entries,
+        "derived_subjects": [t for t in structured_subjects if t.lower() in derived_tags],
+        "derived_main_subject": [t for t in main_subject if t.lower() in derived_main],
+        "derived_context": [],
+        "derived_description": [],
     }
+    if _record_is_derived(item):
+        # Tags, origin and the subject-joined description of a Wikidata-imported record are
+        # all Wikidata statements; only its title names the work itself.
+        for name, base in DERIVED_FIELD_BASE.items():
+            fields[name] = fields[name] + fields[base]
+            fields[base] = []
+    return fields
 
 
 def _detect_object_material_family(topic: Mapping[str, Any]) -> tuple[str | None, tuple[str, ...], tuple[str, ...]]:
@@ -679,6 +710,7 @@ def _evaluate_field_matches(
         "subjects": [],
         "context": [],
         "description": [],
+        "derived_subjects": [],
     }
     weak_reasons: list[str] = []
 
@@ -686,9 +718,11 @@ def _evaluate_field_matches(
         kw_str = str(kw).strip()
         if not kw_str:
             continue
-        for field_name in ("title", "medium", "classification", "subjects", "context", "description"):
+        for field_name in ("title", "medium", "classification", "subjects", "context", "description",
+                           "derived_subjects"):
             prose_mode = field_name == "description"
-            field_filter_names = filter_person_names and field_name in {"title", "subjects", "description"}
+            field_filter_names = filter_person_names and field_name in {
+                "title", "subjects", "description", "derived_subjects"}
             for raw_val in fields.get(field_name, ()):
                 ok, weak = _match_keyword_in_raw_text(
                     raw_val,
@@ -789,9 +823,24 @@ def evaluate_topic_evidence(
                     justification_en=f"Verified object material/classification evidence: {core_label}",
                     justification_tr=f"Dogrulanmis nesne malzeme/siniflandirma kaniti: {core_label}",
                 )
+            if core_hits["derived_subjects"]:
+                # Only a secondary source (Wikidata) names the object: explainable, never primary.
+                derived_label = ", ".join(core_hits["derived_subjects"][:3])
+                return TopicEvidence(
+                    qualified=True,
+                    tier="secondary",
+                    strength=0.6,
+                    matched_keywords=tuple(core_hits["derived_subjects"]),
+                    evidence_sources=("derived_subjects",),
+                    match_kind="direct_object",
+                    justification_en=f"Object named only by secondary-source tags: {derived_label}",
+                    justification_tr=f"Nesne yalnizca ikincil kaynak etiketlerinde: {derived_label}",
+                )
 
-        # Comparative / cross-cultural painting path: require concrete core evidence in title or structured museum subjects
-        depicted_core = list(dict.fromkeys(core_hits["title"] + core_hits["subjects"]))
+        # Comparative / cross-cultural painting path: require concrete core evidence in title or
+        # structured subjects (the path is secondary-only, so secondary-source tags count here).
+        depicted_core = list(dict.fromkeys(
+            core_hits["title"] + core_hits["subjects"] + core_hits["derived_subjects"]))
         if is_painting:
             if not depicted_core:
                 reason = (
@@ -806,7 +855,7 @@ def evaluate_topic_evidence(
                     match_kind="rejected",
                     rejection_reason="object_topic_painting_not_supported",
                 )
-            sources = tuple(f for f in ("title", "subjects") if core_hits[f])
+            sources = tuple(f for f in ("title", "subjects", "derived_subjects") if core_hits[f])
             supporting = list(dict.fromkeys(kw for kws in support_hits.values() for kw in kws))
             core_label = ", ".join(depicted_core[:3])
             src_label = "/".join(sources)
@@ -841,7 +890,9 @@ def evaluate_topic_evidence(
             relevance=assessment.to_dict(),
         )
     matched = list(dict.fromkeys([*assessment.anchor_hits, *assessment.related_hits]))
-    field_order = ("title", "subjects", "artist", "medium", "classification", "context", "description")
+    field_order = ("title", "subjects", "artist", "medium", "classification", "context", "description",
+                   "derived_subjects", "derived_main_subject", "derived_context",
+                   "derived_description")
     used_fields = {f for fs in (*assessment.anchor_hits.values(), *assessment.related_hits.values()) for f in fs}
     sources = tuple(f for f in field_order if f in used_fields)
     if not matched and assessment.structural_hits:

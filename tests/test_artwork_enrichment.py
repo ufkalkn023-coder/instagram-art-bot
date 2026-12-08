@@ -175,3 +175,20 @@ def test_wikidata_terms_never_enter_quotable_description(db: Path):
     assert "Narcissus" not in rec["description"]
     assert "Community-written" not in rec["description"]
     assert rec["description"] == "Painting The youth gazes at his reflection."
+
+
+def test_load_enrichment_marks_terms_backed_only_by_secondary_sources(db: Path):
+    conn = sqlite3.connect(db)
+    ae.replace_facts(conn, "met_1", "museum:met", [ae.official("subject", "pool")], source_ref="m")
+    ae.replace_facts(conn, "met_1", "wikidata", [
+        ae.Fact("depicts", "lute", "secondary_structured", "id_matched", "high", "Q1"),
+        ae.Fact("depicts", "pool", "secondary_structured", "id_matched", "high", "Q2"),
+        ae.Fact("subject", "music", "secondary_structured", "id_matched", "high", "Q3"),
+    ], source_ref="w")
+    enr = ae.load_enrichment(conn, ["met_1"])["met_1"]
+    # "pool" is also asserted by the museum, so only "lute" and "music" are secondary-only.
+    assert enr["derived_terms"] == ["lute", "music"]
+    assert enr["derived_main"] == ["music"]
+    rec = ae.merge_into_record({"subjects": ["Painting"], "description": "Painting"}, enr)
+    assert rec["derived_subject_terms"] == ["lute", "music"]
+    assert rec["derived_main_subject_terms"] == ["music"]

@@ -496,9 +496,11 @@ def load_enrichment(
 ) -> dict[str, dict[str, list[str]]]:
     """Trusted, curation-usable enrichment per artwork.
 
-    Returns {cid: {"terms", "main", "prose", "restricted_prose", "sources"}} using only
-    official museum facts and high-confidence ID-matched secondary facts.
-    Iconclass notations are resolved to short English labels when cached.
+    Returns {cid: {"terms", "main", "prose", "restricted_prose", "sources", "derived_terms",
+    "derived_main"}} using only official museum facts and high-confidence ID-matched secondary
+    facts. ``derived_terms`` / ``derived_main`` list the terms no holding-museum fact asserts
+    (Wikidata and other secondary sources only); they may support but never alone make a
+    work a primary candidate. Iconclass notations are resolved to short English labels when cached.
     """
     if not canonical_ids or not has_enrichment(conn):
         return {}
@@ -507,6 +509,7 @@ def load_enrichment(
     marks_f = ",".join("?" for _ in fields)
     marks_s = ",".join("?" for _ in TRUSTED_STATUSES)
     ids = list(dict.fromkeys(str(c) for c in canonical_ids if c))
+    museum_backed: dict[str, set[str]] = {}
     for start in range(0, len(ids), 500):
         chunk = ids[start:start + 500]
         marks = ",".join("?" for _ in chunk)
@@ -529,6 +532,8 @@ def load_enrichment(
             if field in TERM_FIELDS and not is_curation_term(value):
                 continue
             entry = out.setdefault(cid, {"terms": [], "main": [], "prose": [], "restricted_prose": [], "sources": []})
+            if field in TERM_FIELDS and derivation == "official_museum":
+                museum_backed.setdefault(cid, set()).add(value.lower())
             if field in PROSE_FIELDS:
                 buckets = [entry["prose"] if source in QUOTABLE_PROSE_SOURCES else entry["restricted_prose"]]
             else:
@@ -540,6 +545,10 @@ def load_enrichment(
                     bucket.append(value)
             if source not in entry["sources"]:
                 entry["sources"].append(source)
+    for cid, entry in out.items():
+        backed = museum_backed.get(cid, set())
+        entry["derived_terms"] = [t for t in entry["terms"] if t.lower() not in backed]
+        entry["derived_main"] = [t for t in entry["main"] if t.lower() not in backed]
     return out
 
 
@@ -570,6 +579,14 @@ def merge_into_record(rec: dict[str, Any], enrichment: Mapping[str, list[str]] |
     rec["description"] = description
     rec["depicted_terms"] = list(enrichment.get("terms", []))
     rec["main_subject_terms"] = list(enrichment.get("main", []))
+    # Terms only a secondary source asserts (and the museum's own subjects do not name):
+    # the selector keeps them apart from museum tags (they cannot make a work primary alone).
+    raw_museum = {str(s).strip().lower() for s in rec.get("subjects") or () if str(s).strip()} - {
+        t.strip().lower() for t in added_terms}
+    rec["derived_subject_terms"] = [
+        t for t in enrichment.get("derived_terms", []) if t.strip().lower() not in raw_museum]
+    rec["derived_main_subject_terms"] = [
+        t for t in enrichment.get("derived_main", []) if t.strip().lower() not in raw_museum]
     # Selection may read these; captions may not quote them (see QUOTABLE_PROSE_SOURCES).
     rec["evidence_notes"] = list(enrichment.get("restricted_prose", []))
     rec["enrichment"] = {"sources": list(enrichment.get("sources", [])), "added": len(added_terms)}
