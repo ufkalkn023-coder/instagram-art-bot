@@ -1384,6 +1384,29 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-066",
+      "shard": "instagram-art-bot-push",
+      "title": "prefer_cached ranks cache availability before topical score inside a tier, so better-fitting uncached works are never tried",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "PARTIAL",
+      "tags": [
+        "curation",
+        "selector",
+        "prefer_cached",
+        "image-cache",
+        "ranking",
+        "root-cause",
+        "eval"
+      ],
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "scripts/studio.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

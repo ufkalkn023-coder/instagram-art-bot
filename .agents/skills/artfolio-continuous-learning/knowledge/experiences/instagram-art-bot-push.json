@@ -2793,6 +2793,64 @@
         "Local artwork image path present",
         "assets/cover_lab/fonts tracked in git"
       ]
+    },
+    {
+      "id": "EXP-BOT-066",
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "PARTIAL",
+      "confidence": 0.9,
+      "occurrences": 1,
+      "title": "prefer_cached ranks cache availability before topical score inside a tier, so better-fitting uncached works are never tried",
+      "component": "curatorial-selector",
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "scripts/studio.py"
+      ],
+      "task_type": "debugging",
+      "category": "curation-accuracy",
+      "symptoms": [
+        "Corot 'Silvery Trees and Dawn': ranks 2-11 (landscapes with tree/dawn promise hits) skipped, cached figure paintings at ranks 12-17 selected; downloads never attempted",
+        "Pre-Raphaelite: Leighton (rank 20, cached) selected over uncached Rossetti/Millais ranks 2-16",
+        "Rembrandt 6th slot went to nga_82 (rank 13, first cached after rank 4); Night Watch dropped out and later entered the Amsterdam topic",
+        "Same topic gives different works depending on what earlier runs or topics downloaded (bread_and_wine, still_life_dutch_french differ between run and replay)"
+      ],
+      "error_signature": "select_artworks_for_topic prefer_cached sort key (tier_rank, cache_miss, -score, id); comment says cache 'only breaks ties inside a relevance tier'",
+      "root_cause": "In select_artworks_for_topic the prefer_cached block sorts by (tier, cache_miss, -score): within a tier every cached work outranks every uncached one regardless of score. Studio calls it with prefer_cached=True, so planned primaries are the first 6 cached works and uncached higher-fit works are only reached if cached ones run out. The code comment claims the opposite (tie-break only).",
+      "failed_approaches": [
+        "Hypothesis that cross-topic redistribution moved the Night Watch to Amsterdam: wrong. Shared-history exclusion only removes earlier topics' works (4 topics affected, none of the 34 wrong/uncertain cases); Amsterdam selects it in isolated replay too."
+      ],
+      "verified_solution": "Diagnosis verified, fix NOT implemented. Proposed: sort key (tier, -score, cache_miss) so cache only breaks exact score ties, or prefetch the top-N scored candidates per tier before planning. Expected to replace Corot 2 incorrect + 2 uncertain and Leighton; risk: 23 currently correct selections have a higher-scored uncached candidate ahead of them, so results depend on download success and runs get slower. Pair with RC2 (unknown sense/genre -> secondary) for Orpheus-type cases.",
+      "working_commands": [
+        "env -u GOOGLE_GEMINI_API_KEY .venv/bin/python output/curation/root_cause_2026-12/replay_selection.py",
+        "env -u GOOGLE_GEMINI_API_KEY .venv/bin/python output/curation/root_cause_2026-12/replay_isolated.py"
+      ],
+      "preconditions": [
+        "Eval run in batch mode with shared Studio dir",
+        "output/image_cache state matters; record cache file count before comparing runs"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "Read-only offline replay of the 30-topic eval (same candidate merge, same select_artworks_for_topic args, DB mode=ro, no downloads) matched the online run on 28/30 topics and reproduced all 34 wrong/uncertain works; cache presence checked per ranked candidate; run Studio manifests confirmed image-failure fallbacks; DB sha256, model_usage.jsonl and image_cache count unchanged",
+      "test_results": "Corot selected = exactly the cached primaries at ranks 0,1,12,13,14,17; Pre-Raphaelite selected = exactly cached ranks 0,1,7,8,17,20; no unit test written",
+      "source_refs": [
+        "output/curation/root_cause_2026-12/REPORT.md",
+        "output/curation/root_cause_2026-12/cases.json",
+        "output/curation/root_cause_2026-12/replay.json"
+      ],
+      "preventive_control": "When a carousel picks lower-ranked works, list the qualified ranking with cache presence before blaming relevance rules; compare eval runs only at equal image_cache state or with --offline.",
+      "regression_test": "none yet; proposed: uncached primary with higher score must be planned before a cached primary of the same tier",
+      "tags": [
+        "curation",
+        "selector",
+        "prefer_cached",
+        "image-cache",
+        "ranking",
+        "root-cause",
+        "eval"
+      ]
     }
   ]
 }
