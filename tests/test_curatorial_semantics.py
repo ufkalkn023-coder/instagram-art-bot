@@ -242,9 +242,9 @@ def _gate(topic: dict, works: list[dict]):
     )
 
 
-def _cathedral_set(titles: list[str]) -> list[dict]:
+def _cathedral_set(titles: list[str], subjects: tuple[str, ...] = ("cathedral",)) -> list[dict]:
     return [
-        _work(f"g_{i}", t, date="1830", culture="European", artist=f"Painter {i}", subjects=["cathedral"])
+        _work(f"g_{i}", t, date="1830", culture="European", artist=f"Painter {i}", subjects=list(subjects))
         for i, t in enumerate(titles)
     ]
 
@@ -259,10 +259,12 @@ def test_gate_unknown_facets_need_human_review_and_block_auto_ready():
 
 
 def test_gate_strong_carousel_passes_with_high_but_not_perfect_score():
+    # "Gothic Cathedral Interiors": since Layer 1a the Gothic style must be named in the
+    # metadata (a 1830 painting can show a Gothic or a Romanesque church).
     works = _cathedral_set([
-        "Interior of Ribe Cathedral", "Nave of Amiens Cathedral", "Interior of Chartres Cathedral",
+        "Interior of Reims Cathedral", "Nave of Amiens Cathedral", "Interior of Chartres Cathedral",
         "Choir of Cologne Cathedral",
-    ])
+    ], subjects=("cathedral", "Gothic architecture"))
     report = _gate(CATHEDRAL, works)
     assert report.passed is True, (report.blocking_reasons, report.checks)
     assert report.verdict == "pass", (report.review_reasons, report.dimension_scores)

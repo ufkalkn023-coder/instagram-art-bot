@@ -67,8 +67,26 @@ PERIOD_SPANS: dict[str, tuple[int, int]] = {
     "old masters": (1300, 1800),
     "belle epoque": (1871, 1914),
     "golden age": (1580, 1710),
+    "byzantine": (330, 1453),
+    "romanesque": (950, 1200),
+    "gothic": (1140, 1550),
+    "neo-classical": (1750, 1850),
+    "art nouveau": (1890, 1914),
 }
 PERIOD_TOLERANCE_YEARS = 10
+
+# Spellings of one period, and umbrella terms that contain several periods (a label naming
+# an umbrella neither confirms nor contradicts a specific period).
+_PERIOD_FAMILY: dict[str, str] = {
+    "neoclassicism": "neoclassical", "neo-classical": "neoclassical", "romanticism": "romantic",
+    "impressionist": "impressionism", "realist": "realism", "symbolist": "symbolism",
+    "mannerist": "mannerism", "old masters": "old master",
+}
+_UMBRELLA_PERIODS: frozenset[str] = frozenset({"old master", "golden age", "medieval"})
+
+
+def _period_family(term: str) -> str:
+    return _PERIOD_FAMILY.get(term, term)
 
 # Work types a title can require, and the metadata words that reveal each one.
 WORK_TYPE_WORDS: dict[str, str] = {
@@ -292,6 +310,12 @@ class SemanticProfile:
     comparative: bool = False
     # Stems of capitalised words in the curator's queries: named people, places, events.
     named_terms: frozenset[str] = frozenset()
+    # What the title promises about its subject ("Along the Canals", "by Candlelight", the
+    # motifs of an artist topic): a primary work must show at least one of them.
+    required_promises: tuple[str, ...] = ()
+    # Metadata words that show each motif promise, minus the topic's own subject words
+    # ("vanitas" cannot show the "skull" a vanitas topic promises).
+    promise_cues: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -302,6 +326,7 @@ class SemanticProfile:
             "promises": list(self.promises),
             "comparative": self.comparative,
             "comparison_sides": list(self.comparison_sides),
+            "required_promises": list(self.required_promises),
         }
 
 
@@ -387,6 +412,56 @@ def _topic_sense(subject: str, topic_text: str) -> str:
     return best
 
 
+# Words that attach a setting, scene or circumstance to the title's subject.
+# "of" is left out: it usually forms one name with the subject ("Siege of Paris").
+_PROMISE_PREPOSITIONS: frozenset[str] = frozenset(
+    """along at by beside near on under over among amid beneath below within inside outside
+    behind around in into with from through across upon against""".split()
+)
+
+
+def _required_promises(
+    title: str, lead: str | None, candidates: Sequence[str], *, structural_subject: bool, motif_keys: Sequence[str]
+) -> tuple[str, ...]:
+    """Candidates the title commits to about its subject, not alternatives to it.
+
+    A candidate in a list with the subject ("Bread, Cheese, and Glass") is another
+    subject. One attached by a preposition ("Amsterdam Along the Canals", "by
+    Candlelight") or named in a subtitle about the subject ("Saint Jerome: Study by
+    Candlelight") is a promise. When the artist or date is the subject, every motif
+    the title names is a promise.
+    """
+    from src.curatorial_relevance import _same_term, stem
+
+    if structural_subject:
+        return tuple(k for k in motif_keys)
+    if not lead:
+        return ()
+    clauses = [[stem(w) for w in _WORD_RE.findall(normalize_text(c))] for c in title.split(":")]
+
+    def _positions(term: str) -> list[tuple[int, int]]:
+        return [(ci, wi) for ci, words in enumerate(clauses) for wi, w in enumerate(words)
+                if w == term or _same_term(w, term)]
+
+    lead_pos = _positions(lead)
+    if not lead_pos:
+        return ()
+    lead_clause, lead_idx = lead_pos[0]
+    out: list[str] = []
+    for term in candidates:
+        if term == lead or term in out:
+            continue
+        for ci, wi in _positions(term):
+            if ci != lead_clause:
+                out.append(term)
+                break
+            lo, hi = sorted((lead_idx, wi))
+            if any(w in _PROMISE_PREPOSITIONS for w in clauses[ci][lo + 1:hi]):
+                out.append(term)
+                break
+    return tuple(out)
+
+
 def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> SemanticProfile:
     """Derive the title's commitments. ``relevance_profile`` is a ``TopicProfile``."""
     title = str(topic.get("title_en") or "").strip()
@@ -417,6 +492,21 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
     span = _explicit_year_span(title)
     if span and not (criteria.get("year_range") or criteria.get("exact_year")):
         constraints.append(Constraint("period", (f"{span[0]}-{span[1]}",), "dates in title", span))
+
+    # A period word right before a subject word ("Gothic Cathedral Interiors") names the
+    # style of what is depicted, not when the work was made.
+    if category != "art_movement":
+        head_words = _WORD_RE.findall(normalize_text(title.replace(qualifier, " ") if qualifier else title))
+        from src.curatorial_relevance import _same_term as _same, stem as _stem
+
+        anchor_list = tuple(getattr(relevance_profile, "anchor_terms", ()) or ())
+        for i, word in enumerate(head_words[:-1]):
+            term = word if word in PERIOD_SPANS else None
+            if term is None or any(c.facet == "period" and term in c.values for c in constraints):
+                continue
+            nxt = _stem(head_words[i + 1])
+            if any(nxt == a or _same(nxt, a) for a in anchor_list):
+                constraints.append(Constraint("depicted_style", (term,), f"title names '{word} {head_words[i + 1]}'"))
 
     for genre, spec in GENRES.items():
         if any(_contains_phrase(norm_title, p) for p in spec["title_phrases"]):
@@ -471,8 +561,36 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
         for q in (criteria.get("search_queries") or ())
         for w in re.findall(r"\b[A-Z][a-z'\-]+", str(q))
     )
+    from src.curatorial_relevance import _same_term
+    # Work-type words ("in Prints and Paintings") are constraints, never promises; so is a
+    # trailing qualifier that says what kind of works these are ("in Night Paintings").
+    work_type_stems = {stem(w) for w in WORK_TYPE_WORDS}
+    qualifier_words = set()
+    if qualifier and _work_type_constraint(qualifier, "") is not None:
+        qualifier_words = {stem(w) for w in _WORD_RE.findall(normalize_text(qualifier))}
+    anchor_promises = [a for a in anchors if a not in work_type_stems and a != lead]
+    required = _required_promises(
+        title, lead,
+        [t for t in [*promises, *anchor_promises]
+         if not any(t == q or _same_term(t, q) for q in qualifier_words)],
+        structural_subject=bool(getattr(relevance_profile, "structural_is_subject", False)),
+        motif_keys=promises,
+    )
+    def _is_promise_word(anchor: str, key: str) -> bool:
+        return _same_term(anchor, key) or anchor.startswith(key[:5]) or key.startswith(anchor[:5])
+
+    # A synonym that is another topic word ("vanitas" for the "skull" a vanitas topic
+    # promises) would let the subject verify its own promise; the promise's own word stays.
+    promise_cues = {
+        p: tuple(syn for syn in MOTIF_SYNONYMS[p]
+                 if not any(_same_term(stem(w), a) for w in _WORD_RE.findall(normalize_text(syn))
+                            for a in anchors if not _is_promise_word(a, p)))
+        for p in promises
+    }
     return SemanticProfile(
         named_terms=named,
+        required_promises=required,
+        promise_cues=promise_cues,
         constraints=tuple(constraints),
         lead_subject=lead,
         lead_enforced=lead_enforced,
@@ -505,6 +623,48 @@ def _text_fields(artwork: Mapping[str, Any]) -> dict[str, str]:
         "culture": _norm(" ".join(str(artwork.get(k) or "") for k in (
             "culture", "cultural_origin", "origin_place", "style_or_period", "movement_style", "region"))),
     }
+
+
+def _periods_named(text: str) -> list[str]:
+    """Period terms named in ``text``, longest first ("post-impressionism" is not "impressionism")."""
+    found: list[str] = []
+    for term in sorted(PERIOD_SPANS, key=len, reverse=True):
+        phrase = normalize_text(term)
+        if _contains_phrase(text, phrase):
+            found.append(term)
+            text = re.sub(rf"(?<![a-z]){re.escape(phrase)}(?![a-z])", " ", text)
+    return found
+
+
+def _museum_period_labels(artwork: Mapping[str, Any]) -> list[str]:
+    """Period terms in the holding museum's own style, movement and subject labels.
+
+    Wikidata statements (P135 movement, depicts) and Wikidata-imported records are not
+    labels the museum asserts, so they never decide a period.
+    """
+    from src.curatorial_selector import _record_is_derived
+
+    if _record_is_derived(artwork):
+        return []
+    derived = {str(t).strip().lower() for t in artwork.get("derived_subject_terms") or ()}
+    subjects = artwork.get("subjects") or ()
+    if isinstance(subjects, str):
+        subjects = [subjects]
+    parts = [str(artwork.get(k) or "") for k in ("style_or_period", "movement_style", "style")]
+    parts += [str(x) for x in subjects if str(x).strip().lower() not in derived]
+    return _periods_named(_norm(" ".join(parts)))
+
+
+def _style_verdict(required: str, named: Sequence[str], where: str) -> dict[str, Any] | None:
+    """Satisfied when ``named`` includes the required period, contradicted when it names another one."""
+    want = _period_family(required)
+    families = [_period_family(t) for t in named]
+    if want in families:
+        return {"status": SATISFIED, "observed": f"{where}: {required}"}
+    others = [t for t, fam in zip(named, families) if fam != want and fam not in _UMBRELLA_PERIODS]
+    if others and want not in _UMBRELLA_PERIODS:
+        return {"status": CONTRADICTED, "observed": f"{where}: {others[0]}"}
+    return None
 
 
 def infer_work_type(artwork: Mapping[str, Any]) -> str | None:
@@ -545,10 +705,12 @@ def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str,
         # East Asian ink paintings and watercolours count as painting; a drawing never does.
         return {"status": SATISFIED if observed in c.values else CONTRADICTED, "observed": observed}
     if c.facet == "period" and c.span:
-        if c.values and c.values[0] in ("neoclassical", "neoclassicism", "pre-raphaelite", "symbolism",
-                                        "symbolist", "impressionism", "impressionist", "baroque", "rococo"):
-            if _contains_phrase(f["culture"] + f["subjects"], c.values[0].split("-")[0]):
-                return {"status": SATISFIED, "observed": "movement named in metadata"}
+        # The museum's own style or movement label decides before the date: a 1760 work
+        # labelled Rococo is not Neoclassical because its date falls in the span.
+        if c.values and c.values[0] in PERIOD_SPANS:
+            verdict = _style_verdict(c.values[0], _museum_period_labels(artwork), "label")
+            if verdict is not None:
+                return verdict
         years = _work_years(artwork)
         if years is None:
             return {"status": UNKNOWN, "observed": None}
@@ -578,6 +740,13 @@ def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str,
         if cues:
             return {"status": CONTRADICTED, "observed": "scene: " + ", ".join(cues[:3])}
         return {"status": UNKNOWN, "observed": None}
+    if c.facet == "depicted_style":
+        # A style that describes what the work shows ("Gothic Cathedral"): a 1660 painting
+        # can show a Gothic church, so only the text and labels decide, never the date.
+        named = _periods_named(f["title"] + " " + f["description"])
+        named += [t for t in _museum_period_labels(artwork) if t not in named]
+        verdict = _style_verdict(c.values[0], named, "named")
+        return verdict or {"status": UNKNOWN, "observed": None}
     if c.facet == "place":
         shown = f["title"] + f["subjects"] + f["description"] + f["culture"]
         if any(_contains_phrase(shown, cue) for cue in c.values):
@@ -679,7 +848,23 @@ def assess_semantics(
     lead_hit = sem.lead_subject is None or any(h.startswith(sem.lead_subject[:6]) for h in anchor_hits)
 
     text = f["title"] + f["subjects"] + f["description"]
-    promise_hits = [p for p in sem.promises if any(_contains_phrase(text, s) for s in MOTIF_SYNONYMS[p])]
+    promise_hits = [p for p in sem.promises
+                    if any(_contains_phrase(text, s) for s in sem.promise_cues.get(p, MOTIF_SYNONYMS[p]))]
+
+    # A promise is met when the metadata shows it, when the work hits it as a topic term, or
+    # when the work's verified story includes it (Narcissus myth -> the pool).
+    entailed: set[str] = set()
+    if sense_result and sense_result["status"] == SATISFIED:
+        spec = SENSE_LEXICON[sense_result["subject"]]["senses"].get(sense_result["topic_sense"], {})
+        story = _norm(" ".join([*spec.get("cues", ()), *spec.get("phrases", ())]))
+        entailed = {p for p in sem.required_promises
+                    if p in MOTIF_SYNONYMS and any(_contains_phrase(story, s) for s in sem.promise_cues.get(p, ()))}
+    from src.curatorial_relevance import _same_term
+
+    promise_met = [
+        p for p in sem.required_promises
+        if p in promise_hits or p in entailed or any(h == p or _same_term(h, p) for h in anchor_hits)
+    ]
 
     other_episode = bool(sense_result and sense_result["status"] == "other_episode")
     contradicted = [c for c in checks if c["status"] == CONTRADICTED]
@@ -696,6 +881,9 @@ def assess_semantics(
         "decorative_motif": decorative,
         "other_episode": sense_result["work_sense"] if other_episode else None,
         "promise_hits": promise_hits,
+        "promise_required": list(sem.required_promises),
+        "promise_met": promise_met,
+        "promise_unmet": bool(sem.required_promises) and not promise_met,
         "contradictions": [f"{c['facet']}:{c.get('observed') or c.get('work_sense')}" for c in contradicted],
         "unknowns": [c["facet"] for c in unknown],
     }
