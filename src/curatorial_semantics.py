@@ -67,8 +67,26 @@ PERIOD_SPANS: dict[str, tuple[int, int]] = {
     "old masters": (1300, 1800),
     "belle epoque": (1871, 1914),
     "golden age": (1580, 1710),
+    "byzantine": (330, 1453),
+    "romanesque": (950, 1200),
+    "gothic": (1140, 1550),
+    "neo-classical": (1750, 1850),
+    "art nouveau": (1890, 1914),
 }
 PERIOD_TOLERANCE_YEARS = 10
+
+# Spellings of one period, and umbrella terms that contain several periods (a label naming
+# an umbrella neither confirms nor contradicts a specific period).
+_PERIOD_FAMILY: dict[str, str] = {
+    "neoclassicism": "neoclassical", "neo-classical": "neoclassical", "romanticism": "romantic",
+    "impressionist": "impressionism", "realist": "realism", "symbolist": "symbolism",
+    "mannerist": "mannerism", "old masters": "old master",
+}
+_UMBRELLA_PERIODS: frozenset[str] = frozenset({"old master", "golden age", "medieval"})
+
+
+def _period_family(term: str) -> str:
+    return _PERIOD_FAMILY.get(term, term)
 
 # Work types a title can require, and the metadata words that reveal each one.
 WORK_TYPE_WORDS: dict[str, str] = {
@@ -475,6 +493,21 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
     if span and not (criteria.get("year_range") or criteria.get("exact_year")):
         constraints.append(Constraint("period", (f"{span[0]}-{span[1]}",), "dates in title", span))
 
+    # A period word right before a subject word ("Gothic Cathedral Interiors") names the
+    # style of what is depicted, not when the work was made.
+    if category != "art_movement":
+        head_words = _WORD_RE.findall(normalize_text(title.replace(qualifier, " ") if qualifier else title))
+        from src.curatorial_relevance import _same_term as _same, stem as _stem
+
+        anchor_list = tuple(getattr(relevance_profile, "anchor_terms", ()) or ())
+        for i, word in enumerate(head_words[:-1]):
+            term = word if word in PERIOD_SPANS else None
+            if term is None or any(c.facet == "period" and term in c.values for c in constraints):
+                continue
+            nxt = _stem(head_words[i + 1])
+            if any(nxt == a or _same(nxt, a) for a in anchor_list):
+                constraints.append(Constraint("depicted_style", (term,), f"title names '{word} {head_words[i + 1]}'"))
+
     for genre, spec in GENRES.items():
         if any(_contains_phrase(norm_title, p) for p in spec["title_phrases"]):
             if genre == "portrait":
@@ -592,6 +625,48 @@ def _text_fields(artwork: Mapping[str, Any]) -> dict[str, str]:
     }
 
 
+def _periods_named(text: str) -> list[str]:
+    """Period terms named in ``text``, longest first ("post-impressionism" is not "impressionism")."""
+    found: list[str] = []
+    for term in sorted(PERIOD_SPANS, key=len, reverse=True):
+        phrase = normalize_text(term)
+        if _contains_phrase(text, phrase):
+            found.append(term)
+            text = re.sub(rf"(?<![a-z]){re.escape(phrase)}(?![a-z])", " ", text)
+    return found
+
+
+def _museum_period_labels(artwork: Mapping[str, Any]) -> list[str]:
+    """Period terms in the holding museum's own style, movement and subject labels.
+
+    Wikidata statements (P135 movement, depicts) and Wikidata-imported records are not
+    labels the museum asserts, so they never decide a period.
+    """
+    from src.curatorial_selector import _record_is_derived
+
+    if _record_is_derived(artwork):
+        return []
+    derived = {str(t).strip().lower() for t in artwork.get("derived_subject_terms") or ()}
+    subjects = artwork.get("subjects") or ()
+    if isinstance(subjects, str):
+        subjects = [subjects]
+    parts = [str(artwork.get(k) or "") for k in ("style_or_period", "movement_style", "style")]
+    parts += [str(x) for x in subjects if str(x).strip().lower() not in derived]
+    return _periods_named(_norm(" ".join(parts)))
+
+
+def _style_verdict(required: str, named: Sequence[str], where: str) -> dict[str, Any] | None:
+    """Satisfied when ``named`` includes the required period, contradicted when it names another one."""
+    want = _period_family(required)
+    families = [_period_family(t) for t in named]
+    if want in families:
+        return {"status": SATISFIED, "observed": f"{where}: {required}"}
+    others = [t for t, fam in zip(named, families) if fam != want and fam not in _UMBRELLA_PERIODS]
+    if others and want not in _UMBRELLA_PERIODS:
+        return {"status": CONTRADICTED, "observed": f"{where}: {others[0]}"}
+    return None
+
+
 def infer_work_type(artwork: Mapping[str, Any]) -> str | None:
     f = _text_fields(artwork)
     cls = f["classification"]
@@ -630,10 +705,12 @@ def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str,
         # East Asian ink paintings and watercolours count as painting; a drawing never does.
         return {"status": SATISFIED if observed in c.values else CONTRADICTED, "observed": observed}
     if c.facet == "period" and c.span:
-        if c.values and c.values[0] in ("neoclassical", "neoclassicism", "pre-raphaelite", "symbolism",
-                                        "symbolist", "impressionism", "impressionist", "baroque", "rococo"):
-            if _contains_phrase(f["culture"] + f["subjects"], c.values[0].split("-")[0]):
-                return {"status": SATISFIED, "observed": "movement named in metadata"}
+        # The museum's own style or movement label decides before the date: a 1760 work
+        # labelled Rococo is not Neoclassical because its date falls in the span.
+        if c.values and c.values[0] in PERIOD_SPANS:
+            verdict = _style_verdict(c.values[0], _museum_period_labels(artwork), "label")
+            if verdict is not None:
+                return verdict
         years = _work_years(artwork)
         if years is None:
             return {"status": UNKNOWN, "observed": None}
@@ -663,6 +740,13 @@ def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str,
         if cues:
             return {"status": CONTRADICTED, "observed": "scene: " + ", ".join(cues[:3])}
         return {"status": UNKNOWN, "observed": None}
+    if c.facet == "depicted_style":
+        # A style that describes what the work shows ("Gothic Cathedral"): a 1660 painting
+        # can show a Gothic church, so only the text and labels decide, never the date.
+        named = _periods_named(f["title"] + " " + f["description"])
+        named += [t for t in _museum_period_labels(artwork) if t not in named]
+        verdict = _style_verdict(c.values[0], named, "named")
+        return verdict or {"status": UNKNOWN, "observed": None}
     if c.facet == "place":
         shown = f["title"] + f["subjects"] + f["description"] + f["culture"]
         if any(_contains_phrase(shown, cue) for cue in c.values):

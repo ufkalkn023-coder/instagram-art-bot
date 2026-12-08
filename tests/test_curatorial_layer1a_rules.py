@@ -253,3 +253,77 @@ def test_work_type_words_in_the_title_are_constraints_not_promises():
         "selection_criteria": {"search_queries": ["Venice bridge", "Venice print"]},
     }
     assert _tier(topic, "A Bridge in Venice", medium="Oil on canvas")[0] == PRIMARY
+
+
+# --- RC3: a period or movement label comes before the date range; missing period terms ---------
+
+from src.curatorial_relevance import REJECTED  # noqa: E402
+
+NEOCLASSICAL_TOPIC = {
+    "topic_id": "philosophy_stoics_neoclassical",
+    "category": "philosophy_ideas",
+    "title_en": "Stoic Philosophers in Neoclassical Art",
+    "selection_criteria": {"search_queries": ["Stoic philosopher painting", "Seneca painting"]},
+}
+
+
+def _period_check(result) -> dict:
+    return next(c for c in result.semantic["checks"] if c["facet"] == "period")
+
+
+def test_museum_label_naming_another_period_contradicts_even_when_the_date_fits():
+    work = _museum_work("aic_p1", "Stoic Philosopher", subjects=["philosophers"], creation_date="1760",
+                        style_or_period="Rococo")
+    result = assess_artwork_relevance(work, NEOCLASSICAL_TOPIC)
+    assert result.tier == REJECTED
+    assert result.rejection_reason.startswith("semantic_mismatch:period")
+
+
+def test_museum_label_naming_the_period_satisfies_before_the_date():
+    work = _museum_work("aic_p2", "Stoic Philosopher", subjects=["philosophers", "Neoclassicism"],
+                        creation_date="1745")
+    result = assess_artwork_relevance(work, NEOCLASSICAL_TOPIC)
+    assert _period_check(result)["status"] == "satisfied"
+    assert "label" in _period_check(result)["observed"]
+
+
+def test_secondary_source_label_does_not_decide_the_period():
+    work = _museum_work("wikidata_Q9", "Stoic Philosopher", subjects=["Rococo"], creation_date="1790",
+                        source="wikidata", museum_code="wikidata", movement_style="Rococo")
+    result = assess_artwork_relevance(work, NEOCLASSICAL_TOPIC)
+    check = _period_check(result)
+    assert check["status"] == "satisfied"  # decided by the date, not by the Wikidata movement
+    assert "label" not in str(check["observed"])
+
+
+def test_gothic_is_a_period_term_and_a_qualifier_period_is_checked():
+    topic = {
+        "topic_id": "religion_saints_gothic",
+        "category": "religion_sacred",
+        "title_en": "Saints in Gothic Art",
+        "selection_criteria": {"search_queries": ["saint panel", "saint altarpiece"]},
+    }
+    late = _museum_work("met_g1", "Saint Barbara Panel", subjects=["saints"], creation_date="1650")
+    assert assess_artwork_relevance(late, topic).rejection_reason == "semantic_mismatch:period:1650-1650"
+    early = _museum_work("met_g2", "Saint Barbara Panel", subjects=["saints"], creation_date="1420")
+    assert _period_check(assess_artwork_relevance(early, topic))["status"] == "satisfied"
+
+
+def test_style_word_describing_the_depicted_subject_is_checked_on_text_not_on_the_painting_date():
+    topic = {
+        "topic_id": "religion_gothic_chapels",
+        "category": "religion_sacred",
+        "title_en": "Gothic Chapels in Old Paintings",
+        "selection_criteria": {"search_queries": ["chapel interior", "gothic chapel"]},
+    }
+    gothic = _museum_work("rijks_c1", "Interior of a Gothic Chapel", subjects=["chapel"], creation_date="1660")
+    result = assess_artwork_relevance(gothic, topic)
+    style = next(c for c in result.semantic["checks"] if c["facet"] == "depicted_style")
+    assert style["status"] == "satisfied"
+    romanesque = _museum_work("rijks_c2", "Chapel Interior", subjects=["chapel", "Romanesque architecture"],
+                              creation_date="1660")
+    assert assess_artwork_relevance(romanesque, topic).rejection_reason == "semantic_mismatch:depicted_style:named: romanesque"
+    plain = _museum_work("rijks_c3", "Chapel Interior", subjects=["chapel"], creation_date="1660")
+    plain_result = assess_artwork_relevance(plain, topic)
+    assert plain_result.tier != REJECTED
+    assert "depicted_style" in plain_result.semantic["unknowns"]
