@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import shutil
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from src.carousel_design import (
 from src.studio.common import (
     StudioError,
 )
+from src.studio.editorial_inner import editorial_slides_enabled, render_inner_slides
 
 
 def _validate_cover_image_file(path: Path) -> None:
@@ -79,7 +81,17 @@ def _render_slides_into(
     render_cover: bool = True,
     render_inner_indices: set[int] | None = None,
     per_slide_styles: dict[int, SlideStyle] | None = None,
+    editorial_slides: bool | None = None,
+    inner_slides_out: dict[str, Any] | None = None,
+    previous_inner_slides: dict[str, Any] | None = None,
 ) -> list[str]:
+    """Render the cover and inner slides into ``target_dir`` and return the slide file names.
+
+    Inner slides come from the editorial slide library unless the flag is off
+    (``editorial_slides`` > ``ARTFOLIO_EDITORIAL_SLIDES`` > config); the per-slide record
+    (designs, roles, QA, fallbacks) is written into ``inner_slides_out``. With the flag off
+    the legacy Pillow inner slides are drawn exactly as before and nothing is recorded.
+    """
     if cover_template in ARTFOLIO_COVER_PALETTES:
         if cover_artwork is None:
             raise StudioError(400, "Artfolio cover modes require a separate cover artwork.")
@@ -120,15 +132,9 @@ def _render_slides_into(
     slide_names.append(cover_name)
 
     total_artworks = len(artworks)
-    for art_idx, artwork in enumerate(artworks, start=1):
-        slide_name = f"slide_{art_idx + 1:02d}.jpg"
-        existing_slide = (existing_slides_dir / slide_name) if existing_slides_dir else None
-        should_render = render_inner_indices is None or art_idx in render_inner_indices
-        if not should_render and existing_slide is not None and existing_slide.is_file():
-            shutil.copy2(existing_slide, target_dir / slide_name)
-            slide_names.append(slide_name)
-            continue
 
+    def render_legacy(art_idx: int) -> None:
+        artwork = artworks[art_idx - 1]
         image_path = artwork.get("image_path") or artwork.get("path")
         if not image_path:
             raise StudioError(400, f"Artwork {art_idx} is missing image_path.")
@@ -147,7 +153,44 @@ def _render_slides_into(
             context_note=context_note if cover_artwork is None else None,
             slide_number_label=f"{art_idx}/{total_artworks}" if cover_artwork is None else None,
         )
-        rendered.save(target_dir / slide_name, format="JPEG", quality=92, optimize=True)
+        rendered.save(target_dir / f"slide_{art_idx + 1:02d}.jpg", format="JPEG", quality=92, optimize=True)
+
+    to_render: list[int] = []
+    for art_idx, artwork in enumerate(artworks, start=1):
+        slide_name = f"slide_{art_idx + 1:02d}.jpg"
+        existing_slide = (existing_slides_dir / slide_name) if existing_slides_dir else None
+        should_render = render_inner_indices is None or art_idx in render_inner_indices
+        if not should_render and existing_slide is not None and existing_slide.is_file():
+            shutil.copy2(existing_slide, target_dir / slide_name)
+        else:
+            if not (artwork.get("image_path") or artwork.get("path")):
+                raise StudioError(400, f"Artwork {art_idx} is missing image_path.")
+            to_render.append(art_idx)
         slide_names.append(slide_name)
 
+    if not editorial_slides_enabled(editorial_slides):
+        for art_idx in to_render:
+            render_legacy(art_idx)
+        return slide_names
+    if not to_render:  # cover-only change: inner slides were copied, their record stays
+        if inner_slides_out is not None and previous_inner_slides:
+            inner_slides_out.clear()
+            inner_slides_out.update(copy.deepcopy(previous_inner_slides))
+        return slide_names
+
+    report = render_inner_slides(
+        artworks,
+        slide_names=slide_names[1:],
+        target_dir=target_dir,
+        render_indices=set(to_render),
+        legacy_indices={i for i in to_render if per_slide_styles and i in per_slide_styles},
+        legacy_render=render_legacy,
+        cover_artwork=cover_artwork,
+        topic=topic,
+        headline=headline,
+        previous=previous_inner_slides,
+    )
+    if inner_slides_out is not None:
+        inner_slides_out.clear()
+        inner_slides_out.update(report)
     return slide_names

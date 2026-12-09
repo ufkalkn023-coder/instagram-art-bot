@@ -64,6 +64,16 @@ def _isolated_model_usage_ledger(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _legacy_inner_slides_by_default(monkeypatch):
+    """Inner slides stay on the legacy Pillow path in tests (no Chromium per package).
+
+    Production defaults to the editorial slide library (config.EDITORIAL_SLIDES_MODE);
+    tests that cover it set ARTFOLIO_EDITORIAL_SLIDES or pass editorial_slides explicitly.
+    """
+    monkeypatch.setenv("ARTFOLIO_EDITORIAL_SLIDES", "off")
+
+
+@pytest.fixture(autouse=True)
 def _isolated_image_host_gate(monkeypatch):
     """Per-host image politeness and circuit state is process-global; reset it per test."""
     from src import image_cache_policy

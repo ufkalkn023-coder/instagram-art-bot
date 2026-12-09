@@ -95,6 +95,21 @@ COVER_OPTIONS_INDEX = "options.json"
 
 
 
+def _inner_slides_after_legacy_rerender(
+    previous: dict[str, Any], render_inner_indices: set[int] | None, artwork_count: int
+) -> dict[str, Any] | None:
+    """Keep the inner-slide record truthful when the library flag is off for a re-render."""
+    if render_inner_indices is None:
+        return None  # every inner slide is legacy again: no record, as before the library
+    if not render_inner_indices:
+        return previous
+    record = copy.deepcopy(previous)
+    for entry in record.get("slides", []):
+        if entry.get("index") in render_inner_indices and entry.get("index", 0) <= artwork_count:
+            entry.update(engine="legacy", design_id=None, qa_issues=[], attempts=[], fallback_reason="flag_off")
+    return record
+
+
 def _inner_palette_hex(name: str | None) -> str | None:
     """Background hex of the inner-slide palette, used as a cover harmony hint (or None)."""
     from src.carousel_design import PALETTES_V2
@@ -803,6 +818,7 @@ class CarouselStudioService:
         slides_dir = pkg_dir / "slides"
         tmp_slides = pkg_dir / f".slides_tmp_{uuid4().hex[:8]}"
 
+        inner_slides: dict[str, Any] = {}
         try:
             with stage("slide_render"):
                 slide_names = _render_slides_into(
@@ -815,6 +831,7 @@ class CarouselStudioService:
                     slide_style=resolved_slide_style,  # type: ignore[arg-type]
                     topic=topic,
                     cover_artwork=cover_artwork,
+                    inner_slides_out=inner_slides,
                 )
             with stage("cover_render"):
                 cover_design = self._apply_cover_design(
@@ -864,6 +881,8 @@ class CarouselStudioService:
                 manifest["cover_artwork"] = cover_artwork
             if cover_design is not None:
                 manifest["cover_design"] = cover_design
+            if inner_slides:
+                manifest["inner_slides"] = inner_slides
             if headline_editor is not None:
                 manifest["cover_headline_editor"] = headline_editor
             if isinstance(raw.get("selection_audit"), dict):
@@ -1101,6 +1120,8 @@ class CarouselStudioService:
 
         tmp_slides = pkg_dir / f".slides_tmp_{uuid4().hex[:8]}"
         tmp_prev_cover: Path | None = None
+        inner_slides: dict[str, Any] = {}
+        previous_inner = manifest.get("inner_slides") if isinstance(manifest.get("inner_slides"), dict) else None
 
         try:
             slide_names = _render_slides_into(
@@ -1118,6 +1139,8 @@ class CarouselStudioService:
                 render_cover=render_cover,
                 render_inner_indices=render_inner_indices,
                 per_slide_styles=per_slide_styles,
+                inner_slides_out=inner_slides,
+                previous_inner_slides=previous_inner,
             )
             cover_design: dict[str, Any] | None = None
             if render_cover:
@@ -1170,6 +1193,15 @@ class CarouselStudioService:
                 updated.pop("cover_palette", None)
             if cover_design is not None:
                 updated["cover_design"] = cover_design
+            if inner_slides:
+                updated["inner_slides"] = inner_slides
+            elif previous_inner is not None:
+                # flag turned off since the last render: legacy slides replaced the library ones
+                updated["inner_slides"] = _inner_slides_after_legacy_rerender(
+                    previous_inner, render_inner_indices, len(artworks)
+                )
+                if updated["inner_slides"] is None:
+                    updated.pop("inner_slides")
             updated["slide_style"] = effective_slide_style
             updated["copy_bundle"] = _bundle_to_dict(bundle)
             updated["caption"] = caption

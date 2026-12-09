@@ -25,6 +25,11 @@ COVER_HEADLINE_GEMINI_MODEL = "gemini-4-hydrogen"
 # ARTFOLIO_SELECTION_JUDGE or the Studio --selection-judge flag override it at run time.
 SELECTION_JUDGE_MODE = "off"
 
+# Inner carousel slides from the owner-approved editorial slide library (src/editorial_slides,
+# selection 2026-12-08). "on" (default) or "off" (legacy Pillow inner slides, exactly as before).
+# ARTFOLIO_EDITORIAL_SLIDES overrides it at run time. Covers are not affected.
+EDITORIAL_SLIDES_MODE = "on"
+
 # Instagram Graph API Version & Endpoints. Keep one version source for publish
 # and read-only analytics; deployments can pin a newer tested version.
 INSTAGRAM_GRAPH_API_VERSION = os.environ.get("INSTAGRAM_GRAPH_API_VERSION", "v22.0").strip() or "v22.0"
