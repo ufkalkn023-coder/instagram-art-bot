@@ -1277,6 +1277,8 @@ def test_story_similarity_empty_history_warning_and_non_blocking_approval(tmp_pa
         art["id"] = art["canonical_id"]
         art["artist"] = f"Georges de La Tour {idx}"
         art["title"] = f"Solitude by a Single Candle {idx}"
+        # The headline says "17th-Century"; the cover claim check (round 4) blocks 1880s dates.
+        art["year"] = f"164{idx}"
 
     draft_specs = [
         {
