@@ -768,3 +768,9 @@ def test_caption_retry_has_its_own_allowance_under_the_package_cap(tmp_path):
             assert call["skip"] == "model_call_limit"
     purposes = [json.loads(line)["purpose"] for line in (tmp_path / "usage.jsonl").read_text().splitlines()]
     assert purposes[:3] == ["headline", "caption", "caption_retry"]
+
+
+def test_caption_prompt_forbids_hashtags_that_start_with_a_digit(monkeypatch):
+    """Stock 2026-12-09: '#1884Art' failed _SINGLE_HASHTAG_RE and the 1884 caption fell to template."""
+    prompt = _capture_caption_prompt(monkeypatch, _sample_artworks())
+    assert "never start with a digit" in prompt and "#Art1884" in prompt

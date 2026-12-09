@@ -735,7 +735,7 @@ def _generate_bundle_with_gemini(
     prompt = (
         "Return strict JSON with keys cover_headline (3-6 words), opening_hook (<=150 chars), "
         "narrative_paragraph (1 concise paragraph), closing_question (string or null), "
-        "hashtags (3-5 clean #Tags), seo_keywords (list of natural English terms). "
+        "hashtags (3-5 tags, each # then a letter, then only letters, digits or _; never start with a digit: #Art1884, not #1884Art), seo_keywords (list of natural English terms). "
         "Rules: natural English only, zero em-dashes, no AI cliches, only facts present in records.\n"
         f"Theme: {theme_title}\n"
         f"Include closing question: {include_closing_question}\n"
@@ -1734,7 +1734,7 @@ def _generate_curatorial_caption_with_gemini(
     prompt = (
         "Return strict JSON with keys: cover_headline (3-6 words), opening_hook (<=150 chars), "
         "narrative_paragraph (1 concise paragraph), closing_question (string or null, only if natural), "
-        "hashtags (3-5 clean #Tags), seo_keywords (list of English terms), caption_tr (natural Turkish review translation). "
+        "hashtags (3-5 tags, each # then a letter, then only letters, digits or _; never start with a digit: #Art1884, not #1884Art), seo_keywords (list of English terms), caption_tr (natural Turkish review translation). "
         "Rules: natural English for caption fields, zero em-dashes, no AI cliches, no mechanical catalogue openers, "
         "strictly grounded in provided artwork records. Tell the story specific to these works; never report how many "
         "works carry a catalogue tag and never quote raw catalogue labels or classification codes. "
