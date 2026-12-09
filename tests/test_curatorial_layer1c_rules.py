@@ -172,3 +172,80 @@ DISTRICT_TOPIC = {
 def test_multi_word_place_name_keeps_its_compound():
     work = _work("vam_d1", "A Moor at Dusk")
     assert assess_artwork_relevance(work, DISTRICT_TOPIC).tier != PRIMARY
+
+
+# --- 3. Parsing: required generic words, "in A and B", fillers, coordinated places --------
+
+DOOR_TOPIC = {
+    "topic_id": "motif_open_doors",
+    "category": "shared_motif",
+    "title_en": "Open Doors: Two Rooms at Once",
+    "selection_criteria": {"search_queries": ["open door painting", "by the door"],
+                           "required_keywords": ["door", "doorway", "threshold"]},
+}
+
+
+def test_generic_word_the_curator_requires_and_the_title_names_is_the_subject():
+    result = assess_artwork_relevance(_work("rm_d1", "Woman at a Door"), DOOR_TOPIC)
+    assert result.tier == PRIMARY
+
+
+def test_modifier_of_the_subject_is_not_the_lead_and_not_evidence_alone():
+    assert assess_artwork_relevance(_work("rm_d2", "Open Field at Noon"), DOOR_TOPIC).tier != PRIMARY
+
+
+YEAR_TOPIC = {
+    "topic_id": "year_1791_snapshot",
+    "category": "specific_year",
+    "title_en": "The Year 1791 in Landscapes and Portraits",
+    "selection_criteria": {"search_queries": ["1791 painting", "1791 landscape", "1791 portrait"],
+                           "exact_year": 1791},
+}
+
+
+def test_title_listing_two_genres_accepts_either():
+    portrait = _work("nm_y1", "Portrait of a Magistrate", date="1791")
+    landscape = _work("nm_y2", "River Landscape with Mill", date="1791")
+    for work in (portrait, landscape):
+        result = assess_artwork_relevance(work, YEAR_TOPIC)
+        assert result.tier != REJECTED, result.rejection_reason
+
+
+def test_title_listing_two_genres_still_rejects_a_third():
+    still_life = _work("nm_y3", "Still Life with Lemons", date="1791")
+    assert assess_artwork_relevance(still_life, YEAR_TOPIC).tier == REJECTED
+
+
+SELF_TOPIC = {
+    "topic_id": "compare_painters_saw_themselves",
+    "category": "comparative_art",
+    "title_en": "Why Painters Stared Back at Themselves",
+    "selection_criteria": {"search_queries": ["self-portrait painting", "self portrait"],
+                           "required_keywords": ["self-portrait", "self portrait"]},
+}
+
+
+def test_pronoun_is_never_a_title_promise():
+    from src.curatorial_relevance import build_topic_profile
+
+    sem = build_topic_profile(SELF_TOPIC).semantics
+    assert not any(p.startswith("themsel") for p in sem.required_promises)
+
+
+def test_required_keywords_define_the_subject_when_the_title_is_poetic():
+    assert assess_artwork_relevance(_work("mia_s1", "Self-Portrait with Palette"), SELF_TOPIC).tier == PRIMARY
+    assert assess_artwork_relevance(_work("mia_s2", "Woman Seen from the Back"), SELF_TOPIC).tier != PRIMARY
+
+
+TWIN_CITY_TOPIC = {
+    "topic_id": "geo_lahore_multan",
+    "category": "geography_city",
+    "title_en": "Lahore and Multan in Company Painting",
+    "selection_criteria": {"search_queries": ["Lahore fort", "Multan painting", "Lahore miniature"]},
+}
+
+
+def test_every_place_in_a_coordinated_title_head_is_a_lead_subject():
+    work = _work("vam_t1", "View of the Fort, Multan", medium="Watercolour on paper")
+    result = assess_artwork_relevance(work, TWIN_CITY_TOPIC)
+    assert result.tier == PRIMARY, (result.semantic or {}).get("demotions")

@@ -56,6 +56,8 @@ _STOPWORDS: frozenset[str] = frozenset(
     works museum museums collection collections picture pictures image images artist artists
     painter painters used use uses using
     grand great
+    themselves themselve ourselves ourselve yourselves yourselve himself herself itself myself yourself
+    oneself them they theirs him she hers ours yours
     """.split()
 )
 
@@ -90,6 +92,10 @@ _AMBIGUOUS_TERMS: frozenset[str] = frozenset(
 # "Ming dynasty", "barber shop". General vocabulary, never a topic list.
 _CLASSIFIER_QUALIFIERS: frozenset[str] = frozenset(
     {"period", "epoch", "dynasty", "reign", "shop", "store", "workshop"}
+)
+
+_REFLEXIVE_PRONOUNS: frozenset[str] = frozenset(
+    {"themselve", "ourselve", "yourselve", "himself", "herself", "itself", "myself", "yourself", "oneself"}
 )
 
 _STYLE_CATEGORIES: frozenset[str] = frozenset({"art_movement"})
@@ -268,7 +274,10 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
     artist = str(criteria.get("artist") or "").strip() or None
     artist_tokens = set(_tokens(artist)) if artist else set()
 
-    title_terms = [t for t in _tokens(title) if t not in _STOPWORDS]
+    # A reflexive pronoun ("Artists Looked Back at Themselves") names the self the queries
+    # look for ("self-portrait"); pronouns are never subject words otherwise.
+    title_terms = [("self" if t in _REFLEXIVE_PRONOUNS else t) for t in _tokens(title)]
+    title_terms = [t for t in title_terms if t not in _STOPWORDS]
     head_terms = [t for t in _tokens(_title_head(title)) if t not in _STOPWORDS]
 
     anchors: list[str] = []
@@ -279,6 +288,9 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
     def _add(bucket: list[str], term: str) -> None:
         if term not in bucket:
             bucket.append(term)
+
+    # Curator-listed required keywords are always evidence words, never mere modifiers.
+    required_terms = {t for phrase in required for t in _tokens(phrase) if t not in _STOPWORDS}
 
     def _classify(term: str) -> str:
         if term in artist_tokens:
@@ -292,8 +304,6 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         toks = [t for t in _tokens(phrase) if t not in _STOPWORDS]
         if toks:
             query_phrases.append(toks)
-    # Curator-listed required keywords are always evidence words, never mere modifiers.
-    required_terms = {t for phrase in required for t in _tokens(phrase) if t not in _STOPWORDS}
 
     # Anchors: specific query terms the title also names.
     for toks in query_phrases:
@@ -304,6 +314,18 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
                 continue
             if any(_same_term(term, t) for t in title_terms):
                 _add(anchors, term)
+
+    # "Open Windows" with the query "open window": the title and a query share the phrase
+    # <anchor> <common noun>, so that noun is the head of the subject, not a mood cue.
+    # It replaces a longer anchor that only stood in for it ("windowsill" ~ "window").
+    title_seq = [t for t in _tokens(title) if t not in _STOPWORDS]
+    for toks in query_phrases:
+        for first, second in zip(toks, toks[1:]):
+            if (first in anchors and _classify(second) == "generic" and second in required_terms
+                    and any(a == first and b == second for a, b in zip(title_seq, title_seq[1:]))):
+                for longer in [a for a in anchors if a != second and _same_term(a, second)]:
+                    anchors.remove(longer)
+                _add(anchors, second)
 
     anchor_source = "query" if anchors else "none"
     # A topic that is explicitly about a common motif ("Open Windows") promotes

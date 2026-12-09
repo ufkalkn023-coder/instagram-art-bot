@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from src.editorial_memory import normalize_text
+from src.text_folding import fold_diacritics
 
 SATISFIED = "satisfied"
 CONTRADICTED = "contradicted"
@@ -303,6 +304,8 @@ class Constraint:
 class SemanticProfile:
     constraints: tuple[Constraint, ...] = ()
     lead_subject: str | None = None
+    # Places listed with the lead in the title head ("Delhi and Agra"): each one is a lead.
+    co_leads: tuple[str, ...] = ()
     lead_enforced: bool = False
     senses: Mapping[str, str] = field(default_factory=dict)  # subject -> topic sense
     promises: tuple[str, ...] = ()
@@ -321,6 +324,7 @@ class SemanticProfile:
         return {
             "constraints": [c.to_dict() for c in self.constraints],
             "lead_subject": self.lead_subject,
+            "co_leads": list(self.co_leads),
             "lead_enforced": self.lead_enforced,
             "senses": dict(self.senses),
             "promises": list(self.promises),
@@ -358,6 +362,46 @@ def _title_place(title: str, category: str = "") -> str | None:
             if side != "european" and word in cues:
                 return side
     return None
+
+
+def _query_named(criteria: Mapping[str, Any]) -> frozenset[str]:
+    from src.curatorial_relevance import stem
+
+    return frozenset(stem(w.lower()) for q in (criteria.get("search_queries") or ())
+                     for w in re.findall(r"\b[A-Z][a-z'\-]+", str(q)))
+
+
+def _coordinated_places(
+    title: str, qualifier: str, lead: str | None, anchors: Sequence[str], named: frozenset[str]
+) -> tuple[str, ...]:
+    """Named places listed with the lead in the title head: 'Delhi and Agra in Mughal Art' -> ('agra',).
+
+    Only bare list items count: an item with a preposition ("Cliffs Along the Rhine")
+    attaches a setting, which stays a promise.
+    """
+    from src.curatorial_relevance import _same_term, stem
+
+    if not lead or lead not in named:
+        return ()
+    head = title.split(":", 1)[0]
+    if qualifier:
+        head = head.replace(qualifier, " ")
+    head = re.sub(r"\s+(?:in|across|through)\s*$", " ", head.strip())
+    items = [normalize_text(i) for i in re.split(r",|&|\band\b", head, flags=re.IGNORECASE)]
+    items = [i for i in items if i]
+    if len(items) < 2:
+        return ()
+    found = []
+    for item in items:
+        raw_words = _WORD_RE.findall(item)
+        if any(w in _PROMISE_PREPOSITIONS for w in raw_words):
+            found.append([])
+            continue
+        words = [stem(w) for w in raw_words]
+        found.append([a for a in anchors if a in named and any(w == a or _same_term(w, a) for w in words)])
+    if not any(lead in f for f in found):
+        return ()
+    return tuple(dict.fromkeys(a for f in found if lead not in f for a in f))
 
 
 def _title_qualifier(title: str) -> str:
@@ -508,11 +552,13 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
             if any(nxt == a or _same(nxt, a) for a in anchor_list):
                 constraints.append(Constraint("depicted_style", (term,), f"title names '{word} {head_words[i + 1]}'"))
 
-    for genre, spec in GENRES.items():
-        if any(_contains_phrase(norm_title, p) for p in spec["title_phrases"]):
-            if genre == "portrait":
-                continue  # "Rembrandt's Portraits": the genre is already the anchor
-            constraints.append(Constraint("genre", (genre,), f"title names the genre '{genre.replace('_', ' ')}'"))
+    named_genres = [g for g, spec in GENRES.items()
+                    if any(_contains_phrase(norm_title, p) for p in spec["title_phrases"])]
+    # "Rembrandt's Portraits": the genre is already the anchor. A title listing several
+    # genres ("in Landscapes and Portraits") accepts any of them.
+    if named_genres and named_genres != ["portrait"]:
+        label = " or ".join(g.replace("_", " ") for g in named_genres)
+        constraints.append(Constraint("genre", tuple(named_genres), f"title names the genre '{label}'"))
 
     anchors = tuple(getattr(relevance_profile, "anchor_terms", ()) or ())
     title_words = [w for w in _WORD_RE.findall(normalize_text(title))]
@@ -530,12 +576,30 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
             positions.append((m.start(), a))
     if positions:
         lead = min(positions)[1]
+        # A compound-only anchor right before a stand-alone one modifies it ("Open Windows"):
+        # the noun it modifies is the subject.
+        compound_only = frozenset(getattr(relevance_profile, "compound_only_anchors", ()) or ())
+        if lead in compound_only:
+            from src.curatorial_relevance import _same_term as _same_t, stem as _stem_t
+
+            raw = fold_diacritics(title).lower()
+            spans = list(re.finditer(r"[a-z][a-z'\-]*[a-z]|[a-z]", raw))
+            words = [_stem_t(m.group()) for m in spans]
+            idx = next((i for i, w in enumerate(words) if w == lead or _same_t(w, lead)), None)
+            # Only a word right after it, with nothing but a space between ("Fools, Jesters" is a list).
+            if idx is not None and idx + 1 < len(words) and not raw[spans[idx].end():spans[idx + 1].start()].strip():
+                nxt = words[idx + 1]
+                head = next((a for a in anchors if a not in compound_only and (a == nxt or _same_t(a, nxt))), None)
+                if head:
+                    lead = head
     lead_enforced = bool(
         lead
         and category in LEAD_SUBJECT_CATEGORIES
         and len(anchors) >= 2
         and not getattr(relevance_profile, "artist", None)
     )
+    co_leads = (_coordinated_places(title, qualifier, lead, anchors, _query_named(criteria))
+                if category == "geography_city" else ())
 
     topic_text = _norm(" ".join([title, str(topic.get("description_en") or ""), queries, category]))
     senses = {s: _topic_sense(s, topic_text) for s in SENSE_LEXICON if any(a.startswith(s[:6]) for a in anchors)}
@@ -568,7 +632,7 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
     qualifier_words = set()
     if qualifier and _work_type_constraint(qualifier, "") is not None:
         qualifier_words = {stem(w) for w in _WORD_RE.findall(normalize_text(qualifier))}
-    anchor_promises = [a for a in anchors if a not in work_type_stems and a != lead]
+    anchor_promises = [a for a in anchors if a not in work_type_stems and a != lead and a not in co_leads]
     required = _required_promises(
         title, lead,
         [t for t in [*promises, *anchor_promises]
@@ -593,6 +657,7 @@ def build_semantic_profile(topic: Mapping[str, Any], relevance_profile: Any) -> 
         promise_cues=promise_cues,
         constraints=tuple(constraints),
         lead_subject=lead,
+        co_leads=co_leads,
         lead_enforced=lead_enforced,
         senses=senses,
         promises=tuple(promises),
@@ -697,6 +762,29 @@ def _work_years(artwork: Mapping[str, Any]) -> tuple[int, int] | None:
     return None
 
 
+def _genre_verdict(genre: str, f: Mapping[str, str]) -> dict[str, Any]:
+    spec = GENRES[genre]
+    title = f["title"]
+
+    def _first(words: Sequence[str]) -> int:
+        hits = [m.start() for w in words
+                for m in [re.search(rf"(?<![a-z]){re.escape(normalize_text(w.strip()))}(?![a-z])", title)] if m]
+        return min(hits) if hits else 10**6
+
+    # The title's head decides: "Woman in Front of a Still Life" is a figure scene even if
+    # the museum tags it "still life"; "Still Life with Herring" stays a still life.
+    ev_pos, contra_pos = _first(spec["evidence"]), _first(spec["contradiction"])
+    if contra_pos < ev_pos:
+        return {"status": CONTRADICTED, "observed": "title head: " + title[contra_pos:contra_pos + 24].strip()}
+    text = title + f["subjects"] + f["classification"]
+    if any(_contains_phrase(text, e) for e in spec["evidence"]):
+        return {"status": SATISFIED, "observed": genre}
+    cues = [w for w in spec["contradiction"] if _contains_phrase(f["title"] + f["subjects"], w.strip())]
+    if cues:
+        return {"status": CONTRADICTED, "observed": "scene: " + ", ".join(cues[:3])}
+    return {"status": UNKNOWN, "observed": None}
+
+
 def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str, str]) -> dict[str, Any]:
     if c.facet == "work_type":
         observed = infer_work_type(artwork)
@@ -720,26 +808,12 @@ def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str,
         ok = (lo - PERIOD_TOLERANCE_YEARS) <= mid <= (hi + PERIOD_TOLERANCE_YEARS)
         return {"status": SATISFIED if ok else CONTRADICTED, "observed": f"{start}-{end}"}
     if c.facet == "genre":
-        spec = GENRES[c.values[0]]
-        title = f["title"]
-
-        def _first(words: Sequence[str]) -> int:
-            hits = [m.start() for w in words
-                    for m in [re.search(rf"(?<![a-z]){re.escape(normalize_text(w.strip()))}(?![a-z])", title)] if m]
-            return min(hits) if hits else 10**6
-
-        # The title's head decides: "Woman in Front of a Still Life" is a figure scene even if
-        # the museum tags it "still life"; "Still Life with Herring" stays a still life.
-        ev_pos, contra_pos = _first(spec["evidence"]), _first(spec["contradiction"])
-        if contra_pos < ev_pos:
-            return {"status": CONTRADICTED, "observed": "title head: " + title[contra_pos:contra_pos + 24].strip()}
-        text = title + f["subjects"] + f["classification"]
-        if any(_contains_phrase(text, e) for e in spec["evidence"]):
-            return {"status": SATISFIED, "observed": c.values[0]}
-        cues = [w for w in spec["contradiction"] if _contains_phrase(f["title"] + f["subjects"], w.strip())]
-        if cues:
-            return {"status": CONTRADICTED, "observed": "scene: " + ", ".join(cues[:3])}
-        return {"status": UNKNOWN, "observed": None}
+        verdicts = [_genre_verdict(g, f) for g in c.values]
+        for status in (SATISFIED, UNKNOWN):
+            hit = next((v for v in verdicts if v["status"] == status), None)
+            if hit is not None:
+                return hit
+        return verdicts[0]
     if c.facet == "depicted_style":
         # A style that describes what the work shows ("Gothic Cathedral"): a 1660 painting
         # can show a Gothic church, so only the text and labels decide, never the date.
@@ -845,7 +919,8 @@ def assess_semantics(
             decorative = (m.group(0) if m else "worn decoration").strip()
             break
 
-    lead_hit = sem.lead_subject is None or any(h.startswith(sem.lead_subject[:6]) for h in anchor_hits)
+    lead_hit = sem.lead_subject is None or any(
+        h.startswith(lead[:6]) for h in anchor_hits for lead in (sem.lead_subject, *sem.co_leads))
 
     text = f["title"] + f["subjects"] + f["description"]
     promise_hits = [p for p in sem.promises
