@@ -1961,6 +1961,52 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-093",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover layer split must break at a phrase boundary; a DL font rule with an undefined CSS var() drops every headline to the inherited font",
+      "project": "instagram-art-bot-push",
+      "category": "cover-rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "layered-typography",
+        "line-break",
+        "css-var",
+        "font"
+      ],
+      "file_paths": [
+        "src/cover_lab/creative_director.py",
+        "tests/cover_lab/test_layer_split_phrases.py",
+        "src/design_harvest/cover_lab_bridge.py",
+        "src/cover_lab/headline_visibility.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-094",
+      "shard": "instagram-art-bot-push",
+      "title": "Audit the judge against catalogue records before changing its prompt; a judge shortfall can be a retrieval-recall problem",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "judge",
+        "audit",
+        "recall",
+        "persian",
+        "retrieval"
+      ],
+      "file_paths": [
+        "src/selection_judge.py",
+        "src/curatorial_selector.py",
+        "tests/test_judge_audit_round4b.py",
+        "tests/fixtures/judge_audit_round4b.jsonl"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
