@@ -2974,6 +2974,120 @@
         "title-promise",
         "period"
       ]
+    },
+    {
+      "id": "EXP-BOT-076",
+      "title": "Fold diacritics with an explicit table for letters NFKD does not decompose",
+      "recorded_at": "2026-12-09",
+      "project": "instagram-art-bot-push",
+      "component": "text_folding",
+      "file_paths": [
+        "src/text_folding.py",
+        "src/editorial_memory.py",
+        "src/museum_pool.py",
+        "src/curatorial_relevance.py",
+        "scripts/studio.py"
+      ],
+      "task_type": "bugfix",
+      "category": "data-normalization",
+      "symptoms": [
+        "Artist topic written without accents (Hammershoi) found no works although the DB had publish_ready works by 'Vilhelm Hammershøi'",
+        "normalize_text split 'Brøndsted' into 'br ndsted' because ø was treated as a non-word character"
+      ],
+      "error_signature": "artist_mismatch / no candidates for an ASCII-spelled name whose DB spelling has ø, æ, œ, ß, ł, đ, ð, þ or ı",
+      "root_cause": "unicodedata NFKD decomposes é or å into base letter plus combining mark, but ø, æ, œ, ß, ł, đ, ð, þ, ı, ħ, ŧ are atomic letters, so stripping combining marks leaves them in place and ASCII comparison fails.",
+      "failed_approaches": [
+        "NFKD plus combining-mark removal alone",
+        "per-artist alias lists (forbidden: no person-specific exception lists)"
+      ],
+      "verified_solution": "src/text_folding.fold_diacritics: str.translate with a small table for non-decomposing letters (ø->o, æ->ae, œ->oe, ß->ss, ł->l, đ/ð->d, þ->th, ı->i, ħ->h, ŧ->t), then NFKD and drop combining marks; used by normalize_text, normalize_artist_name, relevance _find_hit (searches the folded segment, quotes the original) and the studio archive surname prefilter (both sides folded).",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_curatorial_layer1c_rules.py"
+      ],
+      "preconditions": [
+        "Topic terms are already folded ASCII; metadata must be folded at comparison time, not rewritten in the DB."
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "TDD with invented names (Brøndsted, Våxholm); offline audit of the Hammershøi topic: 0 -> 46 primary candidates, optimistic package of 6 works all by Vilhelm Hammershøi per DB (mode=ro); full suite 0 failures.",
+      "test_results": "tests/test_curatorial_layer1c_rules.py passed; full pytest suite exit 0 on fix/curator-layer-1c.",
+      "source_refs": [
+        "commit:d03322e",
+        "output/curation/curator_1c_2026-12/REPORT.md"
+      ],
+      "preventive_control": "test_fold_handles_letters_that_nfkd_does_not_decompose",
+      "regression_test": "tests/test_curatorial_layer1c_rules.py",
+      "confidence": 0.95,
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "tags": [
+        "unicode",
+        "nfkd",
+        "diacritics",
+        "artist-matching",
+        "curation"
+      ],
+      "related_ids": [],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-077",
+      "title": "Loosening a compound topic term must be audited work by work on the topics it recovers",
+      "recorded_at": "2026-12-09",
+      "project": "instagram-art-bot-push",
+      "component": "curatorial_relevance",
+      "file_paths": [
+        "src/curatorial_relevance.py",
+        "tests/test_curatorial_layer1c_rules.py"
+      ],
+      "task_type": "bugfix",
+      "category": "curation-accuracy",
+      "symptoms": [
+        "After dropping classifier qualifiers (shop, workshop, period, dynasty) from compound anchors, a recovered trade topic (potters) filled its package with 'Pottery' still lifes and works by painters surnamed Potter",
+        "Labelled replay sets showed zero transitions, so the regression was only visible in newly produced, unlabelled packages"
+      ],
+      "error_signature": "recovered topic package whose evidence is title 'Pottery ...' or field 'artist' for a non-artist topic",
+      "root_cause": "The compound requirement had been hiding two loose matchers: _term_pattern accepted a '-y' suffix for agent nouns (potter -> pottery, brewer -> brewery) and _collect_hits searched the artist name for every topic category, so a surname counted as secondary subject evidence.",
+      "failed_approaches": [
+        "Trusting labelled-set replays alone: they only cover topics that already produced packages"
+      ],
+      "verified_solution": "Agent nouns ending in -er/-or no longer take the -y suffix; the artist field is searched only when it is a strong field (artist and style categories). Then list every recovered topic's selected works with DB title and artist (mode=ro) before reporting coverage gains.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_curatorial_layer1c_rules.py",
+        "python3 output/curation/curator_1c_2026-12/compare_1c.py"
+      ],
+      "preconditions": [
+        "Offline audit rows (audit_1c.py) and replays for base and candidate trees exist."
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "TDD with an invented brewer topic (brewery and a maker surnamed Brewer rejected); offline re-audit of 197 topics and replay of the three labelled sets on the narrowed HEAD; full suite 0 failures.",
+      "test_results": "On c1d4e38: 97 rule-blocked topics -> 8 recovered, 0 lost; the intermediate tree had also 'recovered' potters with 6/6 wrong works, now blocked again. Three labelled sets: 0 labelled transitions, 0 new unlabelled works offline. Full suite 2697 passed, 0 failed.",
+      "source_refs": [
+        "commit:390795d",
+        "commit:c1d4e38",
+        "output/curation/curator_1c_2026-12/REPORT.md"
+      ],
+      "preventive_control": "test_place_or_product_derived_from_a_trade_word_is_not_the_trade; test_maker_surname_is_not_subject_evidence_outside_artist_topics",
+      "regression_test": "tests/test_curatorial_layer1c_rules.py",
+      "confidence": 0.9,
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "tags": [
+        "curation",
+        "false-positive",
+        "compound-terms",
+        "audit",
+        "coverage"
+      ],
+      "related_ids": [
+        "EXP-BOT-076"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }

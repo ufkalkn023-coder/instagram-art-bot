@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-09",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -1450,6 +1450,51 @@
         "src/curatorial_selector.py",
         "src/artwork_enrichment.py",
         "tests/test_curatorial_layer1a_rules.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-076",
+      "shard": "instagram-art-bot-push",
+      "title": "Fold diacritics with an explicit table for letters NFKD does not decompose",
+      "project": "instagram-art-bot-push",
+      "category": "data-normalization",
+      "status": "VERIFIED",
+      "tags": [
+        "unicode",
+        "nfkd",
+        "diacritics",
+        "artist-matching",
+        "curation"
+      ],
+      "file_paths": [
+        "src/text_folding.py",
+        "src/editorial_memory.py",
+        "src/museum_pool.py",
+        "src/curatorial_relevance.py",
+        "scripts/studio.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-077",
+      "shard": "instagram-art-bot-push",
+      "title": "Loosening a compound topic term must be audited work by work on the topics it recovers",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "curation",
+        "false-positive",
+        "compound-terms",
+        "audit",
+        "coverage"
+      ],
+      "file_paths": [
+        "src/curatorial_relevance.py",
+        "tests/test_curatorial_layer1c_rules.py"
       ],
       "last_verified": "2026-12-09",
       "superseded_by": null
