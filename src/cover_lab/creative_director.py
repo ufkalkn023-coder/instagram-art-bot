@@ -80,6 +80,17 @@ _EMOTION_KEYWORDS: dict[str, tuple[str, list[str], str]] = {
 _ITALIC_CONNECTORS: frozenset[str] = frozenset(
     {"as", "a", "an", "of", "in", "the", "to", "for", "with", "without", "behind", "beyond", "under", "on", "at", "by", "from", "into"}
 )
+# Words that open a new phrase: a layer split right before one never cuts a noun phrase.
+_PHRASE_OPENERS: frozenset[str] = _ITALIC_CONNECTORS | frozenset(
+    {"and", "or", "but", "nor", "vs", "versus", "across", "after", "before", "between", "beneath", "over",
+     "through", "toward", "towards", "against", "among", "around", "during", "like", "than", "where",
+     "when", "while", "near", "inside", "outside", "above", "below", "along", "within", "until"}
+)
+# First words of two-word prepositions ("out of", "because of", "instead of"): no phrase starts
+# between them.
+_COMPOUND_PREPOSITION_HEADS: frozenset[str] = frozenset(
+    {"out", "because", "instead", "ahead", "apart", "away", "up", "off", "next", "close"}
+)
 
 
 @dataclass
@@ -228,6 +239,13 @@ def split_headline_for_layers(headline: str) -> tuple[list[str], str]:
             cost -= 12  # a line opening on "and ..." keeps both noun phrases whole
         if words[idx - 1].endswith((":", ";")):
             cost -= 20  # break after a title colon, never inside the subtitle
+        # Between two content words the break may cut a noun phrase in half ("PEARLS FROM
+        # QUIET / Rooms to Theater Boxes", round 4b). The same penalty on every such break
+        # keeps the balanced choice when the headline has no phrase boundary at all.
+        opens_phrase = (words[idx].lower() in _PHRASE_OPENERS
+                        and words[idx - 1].lower() not in _COMPOUND_PREPOSITION_HEADS)  # "Out / of Frame"
+        if not (words[idx - 1].endswith((",", ":", ";")) or opens_phrase):
+            cost += 30
         if cost < best_cost:
             best_idx, best_cost = idx, cost
     return ([" ".join(words[:best_idx]), " ".join(words[best_idx:])], "")
