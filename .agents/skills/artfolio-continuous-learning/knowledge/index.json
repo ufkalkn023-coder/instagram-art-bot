@@ -1507,6 +1507,58 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-074",
+      "shard": "instagram-art-bot-push",
+      "title": "Studio inner slides from the editorial library: borrow Cover Lab's thread Chromium, plan per carousel, QA fallback per slide",
+      "project": "instagram-art-bot-push",
+      "category": "rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-slides",
+        "studio",
+        "playwright",
+        "cover-lab",
+        "fallback",
+        "feature-flag"
+      ],
+      "file_paths": [
+        "src/studio/editorial_inner.py",
+        "src/studio/rendering.py",
+        "src/editorial_slides/sequence.py",
+        "src/editorial_slides/engine.py",
+        "tests/test_studio_editorial_inner.py",
+        "tests/test_editorial_sequence.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-075",
+      "shard": "instagram-art-bot-push",
+      "title": "Slide QA probes miss wrong viewer text: look at real renders for surnames, credit separators and empty layout",
+      "project": "instagram-art-bot-push",
+      "category": "editorial-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-slides",
+        "surname",
+        "credits",
+        "visual-review",
+        "qa-gap"
+      ],
+      "file_paths": [
+        "src/editorial_slides/work.py",
+        "src/editorial_slides/family_a.py",
+        "src/editorial_slides/family_b.py",
+        "src/editorial_slides/family_c.py",
+        "src/editorial_slides/family_n.py",
+        "src/editorial_slides/sequence.py",
+        "tests/test_editorial_slides.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

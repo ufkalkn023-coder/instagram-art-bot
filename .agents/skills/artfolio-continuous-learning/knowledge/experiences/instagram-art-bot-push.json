@@ -3095,6 +3095,119 @@
         "backups",
         "holdout"
       ]
+    },
+    {
+      "id": "EXP-BOT-074",
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "confidence": 0.85,
+      "occurrences": 1,
+      "title": "Studio inner slides from the editorial library: borrow Cover Lab's thread Chromium, plan per carousel, QA fallback per slide",
+      "component": "studio-inner-slides",
+      "file_paths": [
+        "src/studio/editorial_inner.py",
+        "src/studio/rendering.py",
+        "src/editorial_slides/sequence.py",
+        "src/editorial_slides/engine.py",
+        "tests/test_studio_editorial_inner.py",
+        "tests/test_editorial_sequence.py"
+      ],
+      "task_type": "feature",
+      "category": "rendering",
+      "symptoms": [
+        "A second sync_playwright() in a Studio thread that already holds Cover Lab's driver fails, so a naive slide renderer would silently fall back to legacy after the first package",
+        "Rendering every Studio test package through Chromium would slow the suite and start a browser per test",
+        "Art-book carousels repeated A02, A05, A08, A06, A07 across topics"
+      ],
+      "error_signature": "Sync API inside the asyncio loop (second sync_playwright per thread)",
+      "root_cause": "Playwright sync allows one driver per thread and Cover Lab keeps a long-lived per-thread browser; suitability prefs (+0.5 each) dominate small tie-break jitter.",
+      "failed_approaches": [],
+      "verified_solution": "editorial_slides Renderer(browser=...) opens only its own context; Studio's thread_browser() reuses src.cover_lab.renderer._THREAD_BROWSER state (or starts and registers one) and releases via CoverRenderEngine._release_shared, so one Chromium per thread. --allow-file-access-from-files is not needed for file:// fonts/images (verified pixel-identical). Planner: opener, at most one detail (meaningful only), editorial middles, closer; one family plus adaptive bridges; no repeats; ranked candidates are QA fallbacks (3 tries) then legacy per slide; renderer failure -> legacy for the carousel; freshness penalty 0.6 per use in the latest 6 packages. Flag config.EDITORIAL_SLIDES_MODE / ARTFOLIO_EDITORIAL_SLIDES (tests/conftest sets off). Record in manifest['inner_slides'].",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/test_studio_editorial_inner.py tests/test_editorial_sequence.py tests/test_editorial_slides.py -q",
+        "SHARED_STUDIO=1 env -u GOOGLE_GEMINI_API_KEY PYTHONPATH=. ../../.venv/bin/python ../../output/launch_prep_2026-12/render_samples.py <scratch> <topic_id> ..."
+      ],
+      "verification_method": "Full pytest 0 failed; 5 labelled all-correct packages rendered offline through Studio with Cover Lab (copied home): all works match labels, 0 fallbacks, 0 qa_issues; production DB, Cover Lab DB, Second Brain and posted_history sha256 unchanged.",
+      "test_results": "2821 passed, 17 skipped; sample packages 7-9.5 s each, inner slides about 2 s per carousel (86-166 ms per slide), peak RSS python+Chromium about 1.2 GB",
+      "tags": [
+        "editorial-slides",
+        "studio",
+        "playwright",
+        "cover-lab",
+        "fallback",
+        "feature-flag"
+      ],
+      "source_refs": [
+        "output/launch_prep_2026-12/REPORT.md",
+        "output/launch_prep_2026-12/sample_carousels/summary.json"
+      ],
+      "preventive_control": "Any new Chromium renderer in Studio must borrow the per-thread browser; keep library rendering off in tests unless a test opts in.",
+      "regression_test": "tests/test_studio_editorial_inner.py::test_thread_browser_reuses_cover_lab_shared_browser",
+      "dependency_versions": {
+        "python": "3.10",
+        "playwright": "chromium headless"
+      },
+      "preconditions": [
+        "Studio artworks carry image_path",
+        "assets/cover_lab/fonts tracked in git"
+      ]
+    },
+    {
+      "id": "EXP-BOT-075",
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "confidence": 0.8,
+      "occurrences": 1,
+      "title": "Slide QA probes miss wrong viewer text: look at real renders for surnames, credit separators and empty layout",
+      "component": "editorial-slides",
+      "file_paths": [
+        "src/editorial_slides/work.py",
+        "src/editorial_slides/family_a.py",
+        "src/editorial_slides/family_b.py",
+        "src/editorial_slides/family_c.py",
+        "src/editorial_slides/family_n.py",
+        "src/editorial_slides/sequence.py",
+        "tests/test_editorial_slides.py"
+      ],
+      "task_type": "bugfix",
+      "category": "editorial-quality",
+      "symptoms": [
+        "'Wan Shouqi' printed SHOUQI as the monumental surname (East Asian family name comes first)",
+        "'Jan van Kessel the Elder' printed ELDER",
+        "Undated work credit ended with a dangling comma: 'Francesco Fontebasso,'",
+        "N2-08 under a very wide fan painting left the lower half of the slide empty"
+      ],
+      "error_signature": "qa_issues == [] while the slide text or layout is wrong",
+      "root_cause": "qa_issues checks size, em dash, font size, clipping and contrast only; surname() took the last token; templates joined artist and date with a literal separator.",
+      "failed_approaches": [],
+      "verified_solution": "surname() drops generation markers (the Elder/Younger, II, Jr.); Credits.line(sep)/paren() leave no separator when a part is missing; Studio blocks surname-led designs (A03, B01, B04, B10, N2-08) for East Asian makers (region/context_region east_asia or China/Japan/Korea/Vietnam in culture fields); planner guard keeps N2-08 off very wide works. HTML for dated works stayed byte-identical except the five surname designs for 'the Elder'.",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/test_editorial_slides.py tests/test_editorial_sequence.py -q"
+      ],
+      "verification_method": "HTML sha256 snapshot of 30 designs x 3 makers before/after; re-rendered the affected labelled packages and inspected previews.",
+      "test_results": "tests pass; only the 5 expected HTML hashes changed",
+      "tags": [
+        "editorial-slides",
+        "surname",
+        "credits",
+        "visual-review",
+        "qa-gap"
+      ],
+      "source_refs": [
+        "output/launch_prep_2026-12/sample_carousels"
+      ],
+      "preventive_control": "After any slide-design or credit change, render real labelled packages and read every slide's text; do not trust qa_issues alone for viewer copy.",
+      "regression_test": "tests/test_editorial_slides.py::test_slides_with_an_undated_work_have_no_dangling_comma",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "preconditions": [
+        "Studio artworks keep region/culture fields from the archive"
+      ]
     }
   ]
 }
