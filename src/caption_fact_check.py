@@ -326,6 +326,9 @@ class _Work:
     source_text: str
     source_years: set[int]
     note_text: str = ""
+    # "Monogrammist JDC(?)": an uncertainty mark that Artfolio credits drop by decision
+    # (Phase 10, cover_credit_line); reported for review, never blocking.
+    uncertain_mark: bool = False
 
 
 _QUALIFIER_RE = re.compile(
@@ -461,10 +464,13 @@ def _build_work(art: Mapping[str, Any], research: Mapping[str, list[str]]) -> _W
     ]
     artist_raw = next((c for c in raw_candidates if c), "")
     qualifier = ""
+    uncertain_mark = False
     for candidate in [*raw_candidates, _first_text(art.get("attribution_qualifier"))]:
-        if candidate and (match := _QUALIFIER_RE.search(candidate)):
-            qualifier = re.sub(r"\s+\S$", "", match.group(0)).strip(" ;,(") or "?"
-            break
+        for match in _QUALIFIER_RE.finditer(candidate or ""):
+            if "?" in match.group(0):
+                uncertain_mark = True
+                continue
+            qualifier = qualifier or re.sub(r"\s+\S$", "", match.group(0)).strip(" ;,(")
     artist_display = display_artist_name(artist_raw)
     date_text = _first_text(art.get("year"), art.get("date"), art.get("creation_date"), art.get("creation_date_display"))
     interval, approximate = _date_interval(date_text)
@@ -496,6 +502,7 @@ def _build_work(art: Mapping[str, Any], research: Mapping[str, list[str]]) -> _W
         source_text=source_text,
         source_years=source_years,
         note_text=note_text,
+        uncertain_mark=uncertain_mark,
     )
 
 
@@ -736,6 +743,10 @@ def _check_credit(index: int | None, text: str, package: _Package, lang: str) ->
     if work.qualifier and not _keeps_qualifier(text, work):
         findings.append(FactFinding("attribution_qualifier_dropped", ERROR, lang,
                                     f"metadata says '{work.qualifier}' for {work.artist_raw}", text[:140]))
+    if work.uncertain_mark and not work.qualifier and not re.search(r"\?|possibly|probably|attributed", text, re.I):
+        findings.append(FactFinding("attribution_uncertainty_dropped", UNVERIFIED, lang,
+                                    f"metadata marks '{work.artist_raw}' as uncertain; the credit does not",
+                                    text[:140]))
     if work.interval is not None:
         mentions = extract_date_mentions(remainder, "en")
         expected = {m.key for m in extract_date_mentions(fold(work.date_text), "en")}

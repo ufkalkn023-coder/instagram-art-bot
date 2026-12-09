@@ -283,7 +283,6 @@ def test_turkish_prose_needs_the_hedge_as_well():
         "Circle of Rembrandt van Rijn",
         "Rembrandt van Rijn (workshop of)",
         "Pieter Neefs the Younger; workshop",
-        "Monogrammist JDC(?)",
     ],
 )
 def test_qualifier_variants_are_detected_in_metadata(artist):
@@ -385,3 +384,11 @@ def test_nordic_letters_fold_for_name_matching():
     prose = "Christen Kobke paints a quiet lake under pale light."
     report = check_caption_facts(_manifest(_caption(prose, works=[work], cover=None), works=[work], cover=None))
     assert report.unverified == ()
+
+
+def test_uncertainty_mark_dropped_by_the_phase10_credit_rule_is_only_flagged():
+    work = _work("smk_2", "Roman Ruins and Gravemonuments", "Monogrammist JDC(?)", "1749-1848")
+    caption = "\n\n".join(["Ruins under a pale sky.", _credits([work])])
+    report = check_caption_facts(_manifest(caption, works=[work], cover=None))
+    assert report.errors == ()
+    assert "attribution_uncertainty_dropped" in _codes(report.to_dict()["unverified"])
