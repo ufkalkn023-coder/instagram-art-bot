@@ -1796,10 +1796,14 @@ def _qualify_candidates(
     allow_download: bool,
     rejected_log: list[dict[str, Any]] | None = None,
 ) -> tuple[list[tuple[float, dict[str, Any]]], Counter[str]]:
+    from src.topic_constraints import derive_topic_constraints
+
     criteria = topic.get("selection_criteria") or {}
     req_artist = criteria.get("artist")
     req_exact_year = criteria.get("exact_year")
-    req_year_range = criteria.get("year_range")
+    # Round 3: culture, technique/support and title period are hard constraints.
+    constraints = derive_topic_constraints(topic)
+    req_year_range = criteria.get("year_range") or constraints.year_range
     medium_hints = [normalize_text(m) for m in (criteria.get("medium_hints") or ()) if normalize_text(m)]
 
     rejected: Counter[str] = Counter()
@@ -1834,6 +1838,15 @@ def _qualify_candidates(
             item.get("artist_name") or item.get("artist"), str(req_artist)
         ):
             rejected["artist_mismatch"] += 1
+            continue
+
+        culture_verdict = constraints.culture_verdict(item)
+        if culture_verdict:
+            rejected[culture_verdict] += 1
+            continue
+
+        if not constraints.medium_ok(item):
+            rejected["technique_mismatch"] += 1
             continue
 
         if req_exact_year is not None and not matches_exact_year(item, int(req_exact_year)):
@@ -1926,6 +1939,43 @@ def _qualify_candidates(
 
     qualified.sort(key=lambda pair: (-pair[0], str(pair[1].get("canonical_id", ""))))
     return qualified, rejected
+
+
+_MULTIPLE_MEDIUM_RE = re.compile(
+    r"print|woodcut|woodblock|etching|engraving|lithograph|aquatint|mezzotint|drypoint|photograph|"
+    r"albumen|gelatin silver|\bcast\b|bronze", re.I)
+
+
+def _impression_key(item: Mapping[str, Any]) -> str | None:
+    """Same title + same artist + a multiple medium (prints, casts, photographs) = one work.
+
+    Unique objects (paintings, drawings, album leaves) keep same-title works: Rembrandt painted
+    many 'Self-Portrait's; an unknown artist's 'Bowl' is many bowls.
+    """
+    if not _MULTIPLE_MEDIUM_RE.search(str(item.get("medium") or "")):
+        return None
+    artist = normalize_artist_name(str(item.get("artist_name") or item.get("artist") or ""))
+    if not artist or artist in {"unknown", "unknown artist", "anonymous", "unidentified"}:
+        return None
+    title = re.sub(r"[^a-z0-9 ]", "", normalize_text(str(item.get("title") or "")))
+    return f"{title}|{artist}" if title else None
+
+
+def _collapse_print_impressions(
+    qualified: list[tuple[float, dict[str, Any]]], rejected: Counter[str]
+) -> list[tuple[float, dict[str, Any]]]:
+    """Keep the best-ranked impression of a print; later museum copies are dropped (round 3)."""
+    seen: set[str] = set()
+    kept: list[tuple[float, dict[str, Any]]] = []
+    for score, item in qualified:
+        key = _impression_key(item)
+        if key is not None and key in seen:
+            rejected["duplicate_impression"] += 1
+            continue
+        if key is not None:
+            seen.add(key)
+        kept.append((score, item))
+    return kept
 
 
 def _finalize_curatorial_selection(
@@ -2096,6 +2146,9 @@ def select_artworks_for_topic(
         # next candidate in this same order (pre-selected fallbacks below).
         ranked_with_cache.sort(key=lambda entry: (entry[0], entry[1], entry[2], entry[3]))
         qualified = [(-entry[1], entry[4]) for entry in ranked_with_cache]
+
+    if pinned_ids is None:
+        qualified = _collapse_print_impressions(qualified, rejected)
 
     # Explicitly pinned/manual selections are never silently replaced with fallbacks.
     if pinned_ids is not None:
