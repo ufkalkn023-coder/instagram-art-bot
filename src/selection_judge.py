@@ -348,6 +348,13 @@ def work_card(conn: sqlite3.Connection, cid: str) -> str:
     return "\n".join(lines)
 
 
+def _safe_card(conn: sqlite3.Connection, cid: str) -> str:
+    try:
+        return work_card(conn, cid)
+    except sqlite3.Error:
+        return "(no catalogue record available)"
+
+
 def open_knowledge_db(path: Path | None = None) -> sqlite3.Connection:
     """Read-only connection (``mode=ro``); the judge never writes the knowledge DB."""
     conn = sqlite3.connect(f"file:{path or DEFAULT_KNOWLEDGE_DB}?mode=ro", uri=True)
@@ -487,7 +494,7 @@ def judge_works(
         own_conn = conn is None
         db = conn or open_knowledge_db()
         try:
-            cards = {cid: work_card(db, cid) for cid in ordered}
+            cards = {cid: _safe_card(db, cid) for cid in ordered}
         finally:
             if own_conn:
                 db.close()

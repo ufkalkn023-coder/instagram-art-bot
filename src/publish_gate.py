@@ -30,6 +30,23 @@ def manual_copy_pending(manifest: Mapping[str, Any]) -> bool:
     return isinstance(manual, Mapping) and not manual.get("revalidated")
 
 
+def judge_review_flags(manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """Selection-judge review flag (owner decision 2026-12-09): information only.
+
+    It is reported next to the gate decision and never changes ``passed`` or the blocking
+    statuses; publishing stays a human approval.
+    """
+    audit = manifest.get("selection_audit") if isinstance(manifest.get("selection_audit"), Mapping) else {}
+    judge = (audit or {}).get("judge")
+    if not isinstance(judge, Mapping) or not judge.get("enabled"):
+        return {"needs_human_review": False, "reasons": [], "source": None}
+    return {
+        "needs_human_review": bool(judge.get("needs_human_review")),
+        "reasons": [str(r) for r in judge.get("review_reasons") or []],
+        "source": "selection_judge",
+    }
+
+
 def evaluate_publish_gate(manifest: Mapping[str, Any]) -> dict[str, Any]:
     """Gate decision for a manifest whose ``preflight`` and ``editorial_quality`` are fresh."""
     readiness = classify_package(manifest, model_policy="enabled")
@@ -62,4 +79,5 @@ def evaluate_publish_gate(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "stored_editorial_status": (production or {}).get("editorial_status"),
         "copy_origin": "manual" if manual is not None else readiness["copy_origin"],
         "model_status": readiness["model_status"],
+        "review_flags": judge_review_flags(manifest),
     }
