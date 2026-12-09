@@ -392,3 +392,76 @@ def test_uncertainty_mark_dropped_by_the_phase10_credit_rule_is_only_flagged():
     report = check_caption_facts(_manifest(caption, works=[work], cover=None))
     assert report.errors == ()
     assert "attribution_uncertainty_dropped" in _codes(report.to_dict()["unverified"])
+
+
+# ------------------------------------------------------------------ calibration regressions (real captions)
+def test_hyphen_spacing_in_a_credit_title_is_not_a_title_mismatch():
+    caption = _caption(CLEAN_EN).replace("Blue and Gold - Southampton", "Blue and Gold-Southampton")
+    assert "credit_title_mismatch" not in _codes(check_caption_facts(_manifest(caption)).to_dict()["unverified"])
+
+
+def test_approximate_prose_date_near_a_work_date_is_grounded():
+    prose = "Hartley returned to the desert around 1918 with a new palette."
+    assert "unsourced_date" not in _codes(check_caption_facts(_manifest(_caption(prose))).to_dict()["unverified"])
+
+
+def test_calendar_units_are_not_unsourced_numbers():
+    prose = "Hartley, Homer and Whistler worked across the same twelve months of light."
+    assert check_caption_facts(_manifest(_caption(prose))).unverified == ()
+
+
+def test_names_split_by_punctuation_are_reported_separately():
+    prose = "Returning home to Aix-en-Provence, Homer used the sea to rethink space."
+    found = check_caption_facts(_manifest(_caption(prose))).to_dict()["unverified"]
+    assert any("Aix-en-Provence" in f["detail"] and "Homer" not in f["detail"] for f in found)
+
+
+def test_leaked_catalogue_sentence_is_not_also_reported_as_unsourced():
+    prose = "Museum catalogue records tag 3 of these works with Venice and Grand Canal."
+    report = check_caption_facts(_manifest(_caption(prose))).to_dict()
+    assert "leak" in _codes(report["errors"])
+    assert "unsourced_claim" not in _codes(report["unverified"])
+
+
+def test_turkish_medium_that_contradicts_metadata_is_flagged():
+    work = _work("mia_9", "Mount Fuji in Winter", "Shibata Zeshin", "1870", medium="Hanging scroll; ink on paper")
+    tr = "Shibata Zeshin Fuji Dağı'nı soluk ipek ve ölçülü mürekkebe indirger."
+    report = check_caption_facts(
+        _manifest(_caption("Zeshin reduces Fuji to pale ink.", works=[work], cover=None), tr, works=[work], cover=None)
+    )
+    assert any(f["code"] == "unsourced_medium" and f["lang"] == "tr" for f in report.to_dict()["unverified"])
+
+
+def test_spelled_out_year_words_are_not_unsourced_numbers():
+    prose = "Whistler dissolves the shore in his eighteen seventy-two Nocturne, and Hartley follows in nineteen twenty."
+    assert check_caption_facts(_manifest(_caption(prose))).unverified == ()
+
+
+def test_common_museum_short_names_are_grounded():
+    met = {**WHISTLER, "museum": "The Metropolitan Museum of Art"}
+    caption = _caption("In the Met's twilight Nocturne, Whistler blurs the shore.", works=[met], cover=None)
+    report = check_caption_facts(_manifest(caption, works=[met], cover=None))
+    assert "unsourced_claim" not in _codes(report.to_dict()["unverified"])
+
+
+def test_a_range_inside_a_note_grounds_only_its_end_years():
+    hals = _work(
+        "cma_5",
+        "Portrait of a Woman, probably Aeltje Dircksdr. Pater",
+        "Frans Hals",
+        "1638",
+        description="The sitter has been identified as Aeltje Dircksdr. Pater (1597–1678).",
+        movement="1651 to 1700",
+    )
+    prose = "Hals finished Portrait of a Woman in 1675."
+    report = check_caption_facts(_manifest(_caption(prose, works=[hals], cover=None), works=[hals], cover=None))
+    assert "date_mismatch" in _codes(report.to_dict()["errors"])
+    ok = "The sitter of Portrait of a Woman lived until 1678."
+    assert check_caption_facts(_manifest(_caption(ok, works=[hals], cover=None), works=[hals], cover=None)).errors == ()
+
+
+def test_abbreviations_and_initials_do_not_split_sentences():
+    campo = _work("nga_7", "The Campo di SS. Giovanni e Paolo, Venice", "Bernardo Bellotto", "1743/1747")
+    prose = "The Campo di SS. Giovanni e Paolo dates from 1787."
+    report = check_caption_facts(_manifest(_caption(prose, works=[campo], cover=None), works=[campo], cover=None))
+    assert "date_mismatch" in _codes(report.to_dict()["errors"])

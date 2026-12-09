@@ -482,10 +482,12 @@ def _build_work(art: Mapping[str, Any], research: Mapping[str, list[str]]) -> _W
     source_text = " \n ".join(p for p in parts if p)
     notes = [_first_text(art.get("description")), _first_text(art.get("curator_note")), *research.get(cid, ())]
     note_text = " \n ".join(n for n in notes if n and len(n.split()) >= VERBATIM_WORDS)
+    # Only the stated years count: a range in a note ("Pater (1597–1678)", an NGA period
+    # bin "1651 to 1700") grounds its two end years, not every year in between.
     source_years: set[int] = set()
     for mention in extract_date_mentions(source_text, "en"):
         if mention.kind == "y":
-            source_years.update(range(mention.lo, mention.hi + 1))
+            source_years.update({mention.lo, mention.hi})
     return _Work(
         cid=cid,
         title=display_title(title) or title,
@@ -574,10 +576,24 @@ _CLAUSE_RE = re.compile(
 )
 
 
+_ABBREVIATION_END_RE = re.compile(
+    r"(?:\b(?:SS|St|Ste|Sta|Sto|Mr|Mrs|Ms|Dr|No|Nos|nr|inv|c|ca|cf|vol|fig|Jr|Sr|Mt|Ft|vs|Dircksdr|Jansdr)|"
+    r"(?<![\w.])[A-Z])\.$"
+)
+
+
 def _sentences(paragraphs: Iterable[str]) -> list[str]:
     out: list[str] = []
     for paragraph in paragraphs:
-        out.extend(s.strip() for s in _SENTENCE_RE.split(paragraph) if s.strip())
+        pieces = [p.strip() for p in _SENTENCE_RE.split(paragraph) if p.strip()]
+        merged: list[str] = []
+        for piece in pieces:
+            # "SS. Giovanni", "J. C. Dahl", "c. 1560" end in a dot without ending a sentence.
+            if merged and _ABBREVIATION_END_RE.search(merged[-1]):
+                merged[-1] = f"{merged[-1]} {piece}"
+            else:
+                merged.append(piece)
+        out.extend(merged)
     return out
 
 
@@ -702,17 +718,22 @@ def _excerpt(text: str, index: int, width: int = 90) -> str:
 
 
 # ------------------------------------------------------------------ credit checks
+def _hyphens(text: str) -> str:
+    """'Blue and Gold - Southampton' and 'Blue and Gold-Southampton' compare equal."""
+    return re.sub(r"\s*[-–]\s*", "-", str(text or ""))
+
+
 def _match_credit_work(index: int | None, text: str, package: _Package) -> _Work | None:
     if index is None:
         return package.cover
     folded = fold(text)
     best: tuple[int, _Work] | None = None
     for position, work in enumerate(package.works, start=1):
-        title = fold(work.title).rstrip("…").strip()
+        title = fold(_hyphens(work.title)).rstrip("…").strip()
         score = 0
         if title and (title in folded or (len(title) > 40 and title[:40] in folded)):
             score += 4
-        artist = fold(work.artist_display)
+        artist = fold(_hyphens(work.artist_display))
         if artist and (artist in folded or any(s in folded for s in work.surnames)):
             score += 2
         if position == index:
@@ -727,15 +748,16 @@ def _match_credit_work(index: int | None, text: str, package: _Package) -> _Work
 
 
 def _check_credit(index: int | None, text: str, package: _Package, lang: str) -> list[FactFinding]:
+    text = _hyphens(text)
     work = _match_credit_work(index, text, package)
     if work is None:
         return [FactFinding("credit_unmatched", UNVERIFIED, lang, "credit line has no matching work", text[:120])]
     findings: list[FactFinding] = []
     folded = fold(text)
-    title = fold(work.title).rstrip("…").strip()
+    title = fold(_hyphens(work.title)).rstrip("…").strip()
     title_ok = bool(title) and (title in folded or (len(title) > 40 and title[:40] in folded))
     remainder = folded.replace(title, " ") if title_ok else folded
-    expected_artist = fold(work.artist_display)
+    expected_artist = fold(_hyphens(work.artist_display))
     if expected_artist and expected_artist not in {"artist unknown", "unknown artist", "unknown", "anonymous"}:
         if expected_artist not in folded and not any(s in folded for s in work.surnames):
             findings.append(FactFinding("credit_artist_mismatch", ERROR, lang,
@@ -759,11 +781,11 @@ def _check_credit(index: int | None, text: str, package: _Package, lang: str) ->
     if not title_ok and title:
         findings.append(FactFinding("credit_title_mismatch", UNVERIFIED, lang,
                                     f"expected title '{work.title[:80]}'", text[:140]))
-    museum = fold(work.museum)
+    museum = fold(_hyphens(work.museum))
     if museum and museum not in folded:
         findings.append(FactFinding("credit_museum_mismatch", UNVERIFIED, lang,
                                     f"expected museum '{work.museum}'", text[:140]))
-    medium = fold(work.medium)
+    medium = fold(_hyphens(work.medium))
     if medium and medium not in folded and medium[:25] not in folded:
         findings.append(FactFinding("credit_medium_mismatch", UNVERIFIED, lang,
                                     f"expected medium '{work.medium[:60]}'", text[:140]))
@@ -800,6 +822,18 @@ def _named_artist_mismatch(sentence: str, package: _Package, lang: str) -> list[
     return findings
 
 
+_APPROX_BEFORE_RE = re.compile(
+    r"(?:around|about|circa|c\.|ca\.|roughly|nearly|approximately|yaklaşık|yaklasik|aşağı yukarı)\s*$", re.I
+)
+_APPROX_AFTER_RE = re.compile(r"^['’]?\w{0,4}\s*(?:civar|sular|dolay|gibi)", re.I)
+
+
+def _approximate_context(sentence: str, mention: DateMention) -> bool:
+    before = sentence[max(0, mention.start - 16) : mention.start]
+    after = sentence[mention.end : mention.end + 16]
+    return bool(_APPROX_BEFORE_RE.search(before) or _APPROX_AFTER_RE.search(after))
+
+
 def _date_findings(sentence: str, package: _Package, lang: str, grounded: callable) -> tuple[list[FactFinding], list[DateMention]]:
     findings: list[FactFinding] = []
     mentions = extract_date_mentions(sentence, lang)
@@ -826,7 +860,9 @@ def _date_findings(sentence: str, package: _Package, lang: str, grounded: callab
             expected = "; ".join(f"{w.title[:50]} ({w.date_text or 'undated'})" for w in strong.values())
             code = "century_mismatch" if mention.kind == "c" else "date_mismatch"
             findings.append(FactFinding(code, ERROR, lang, f"prose says {mention.label()}; {expected}", sentence[:160]))
-        elif not strong and not grounded(mention):
+        elif not strong and not grounded(
+            mention, APPROX_TOLERANCE_YEARS if _approximate_context(sentence, mention) else 0
+        ):
             findings.append(FactFinding("unsourced_date", UNVERIFIED, lang,
                                         f"{mention.label()} matches no work date or source", sentence[:160]))
     return findings, mentions
@@ -918,10 +954,14 @@ def _unsourced_claims(sentence: str, package: _Package, corpus_tokens: set[str],
     """Proper names and numbers in an English sentence that no source mentions."""
     missing: list[str] = []
     stripped = re.sub(r"[\"“”‘’']", " ", sentence)
-    words = re.findall(r"[^\W_]+(?:-[^\W_]+)*", stripped)
+    matches = list(re.finditer(r"[^\W_]+(?:-[^\W_]+)*", stripped))
+    words = [m.group(0) for m in matches]
     entities: list[list[str]] = []
     current: list[str] = []
     for index, word in enumerate(words):
+        if current and index and stripped[matches[index - 1].end() : matches[index].start()].strip():
+            entities.append(current)  # punctuation between words ends a name
+            current = []
         is_cap = word[:1].isupper() and not word.isupper() or (word.isupper() and len(word) > 1 and not word.isdigit())
         if is_cap and fold(word) not in {"of", "the", "and"}:
             current.append(word)
@@ -953,11 +993,16 @@ def _unsourced_claims(sentence: str, package: _Package, corpus_tokens: set[str],
         if value in counts or match.group(1) in corpus_tokens:
             continue
         missing.append(match.group(1))
-    for word in re.findall(r"[a-z]+", fold(sentence)):
+    without_dates = sentence
+    for mention in reversed(extract_date_mentions(sentence, "en")):
+        without_dates = without_dates[: mention.start] + " " + without_dates[mention.end :]
+    for word in re.findall(r"[a-z]+", fold(without_dates)):
         value = _NUMBER_WORDS.get(word)
         if value is None or value in counts or word in corpus_tokens or str(value) in corpus_tokens:
             continue
-        if word in {"one"} or re.search(rf"\b{word}\s+or\s+(?:more|fewer|so)\b", fold(sentence)):
+        if word in {"one"} or re.search(
+            rf"\b{word}\s+(?:or\s+(?:more|fewer|so)|months|weeks|days|hours|seasons)\b", fold(sentence)
+        ):
             continue
         missing.append(word)
     return missing
@@ -981,13 +1026,21 @@ _DEMONYMS: dict[str, tuple[str, ...]] = {
     "danish": ("denmark", "copenhagen"),
     "russian": ("russia", "moscow"),
     "persian": ("iran", "persia"),
+    # Museum short names writers use for the holding institution.
+    "met": ("metropolitan",),
+    "rijks": ("rijksmuseum",),
+    "aic": ("art institute of chicago", "chicago"),
+    "nga": ("national gallery",),
+    "smk": ("statens museum",),
+    "mia": ("minneapolis",),
+    "cma": ("cleveland",),
 }
 
 
 def _token_supported(token: str, corpus_tokens: set[str]) -> bool:
     if token in corpus_tokens:
         return True
-    if any(alias in corpus_tokens for alias in _DEMONYMS.get(token, ())):
+    if any(all(part in corpus_tokens for part in alias.split()) for alias in _DEMONYMS.get(token, ())):
         return True
     # Light stemming so "Venetian" meets "Venice" and "Dutch" meets "Dutch,": compare a
     # five-letter prefix for longer words only.
@@ -1054,10 +1107,10 @@ def check_caption_texts(
     counts |= {len({w.artist_display for w in package.all_works if w.artist_display})}
     counts |= {len({w.museum for w in package.all_works if w.museum})}
 
-    def grounded(mention: DateMention) -> bool:
+    def grounded(mention: DateMention, tolerance: int = 0) -> bool:
         if mention.kind == "c":
             return mention.lo in corpus_centuries
-        return any(mention.lo <= year <= mention.hi for year in corpus_years)
+        return any(mention.lo - tolerance <= year <= mention.hi + tolerance for year in corpus_years)
 
     errors: list[FactFinding] = []
     unverified: list[FactFinding] = []
@@ -1090,13 +1143,15 @@ def check_caption_texts(
                         continue  # judged below against the English caption
                     findings.append(finding)
                 for mention in mentions:
-                    if mention.key not in en_keys and not grounded(mention):
+                    tolerance = APPROX_TOLERANCE_YEARS if _approximate_context(sentence, mention) else 0
+                    if mention.key not in en_keys and not grounded(mention, tolerance):
                         findings.append(FactFinding("tr_en_date_mismatch", ERROR, "tr",
                                                     f"Turkish says {mention.label()}, which is neither in the "
                                                     "English caption nor in any source", sentence[:160]))
             findings.extend(_named_artist_mismatch(sentence, package, lang))
             findings.extend(_medium_findings(sentence, package, lang))
-            if lang == "en":
+            if lang == "en" and not _leaks(sentence, lang):
+                # A leaked sentence is already an error; its catalogue counts need no second report.
                 missing = _unsourced_claims(sentence, package, corpus_tokens, counts)
                 if missing:
                     findings.append(FactFinding("unsourced_claim", UNVERIFIED, lang,
