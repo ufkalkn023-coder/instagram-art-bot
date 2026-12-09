@@ -381,11 +381,23 @@ def has_unresolved_artist_id(item: Mapping[str, Any]) -> bool:
 
 
 def matches_artist_criteria(candidate_artist: Any, required_artist: str) -> bool:
-    """Strict artist match supporting 'Last, First' and full-name checks while rejecting followers."""
+    """Strict artist match supporting 'Last, First' and full-name checks while rejecting followers.
+
+    Name forms come from the single alias table (src/artist_aliases.py): "Tiziano Vecellio"
+    matches "Titian". A generation suffix the requirement lacks ("Hokusai II") is a different artist.
+    """
+    from src.artist_aliases import GENERATION_TOKENS, artist_name_forms
+
     raw = str(candidate_artist or "").strip()
     if not raw or _FOLLOWER_PREFIX_RE.search(raw):
         return False
+    cand_tokens = set(normalize_artist_name(raw).split())
+    if (cand_tokens & GENERATION_TOKENS) - set(normalize_artist_name(required_artist).split()):
+        return False
+    return any(_matches_single_artist_name(raw, form) for form in artist_name_forms(required_artist))
 
+
+def _matches_single_artist_name(raw: str, required_artist: str) -> bool:
     cand_norm = normalize_artist_name(raw)
     req_norm = normalize_artist_name(required_artist)
     if cand_norm in {"unknown", "unknown artist", "anonymous", "unidentified"}:

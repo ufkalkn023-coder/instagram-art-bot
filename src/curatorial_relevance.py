@@ -246,15 +246,10 @@ def headline_alignment_terms(profile: TopicProfile) -> list[str]:
     """Lower-case subject terms a cover headline may name: anchors, related terms, artist surname, year."""
     terms = [profile.display(t).lower() for t in (*profile.anchor_terms, *profile.related_terms)]
     if profile.artist:
-        surname = profile.artist.split()[-1].lower()
-        terms.append(surname)
-        title = str(profile.title_en or "").lower()
-        if not re.search(rf"\b{re.escape(surname)}\b", title):
-            # "Rembrandt van Rijn" topics say "Rembrandt"; "Pieter Bruegel the Elder" ones say "Bruegel".
-            named = [tok for tok in re.findall(r"[\w'-]+", profile.artist.lower())
-                     if len(tok) > 2 and re.search(rf"\b{re.escape(tok)}\b", title)]
-            if named:
-                terms.append(named[-1])
+        # Single alias source: known-as names ("Rembrandt", "Bruegel") plus the surname.
+        from src.artist_aliases import artist_headline_terms
+
+        terms.extend(artist_headline_terms(profile.artist))
     if profile.exact_year is not None:
         terms.append(str(profile.exact_year))
     return terms
