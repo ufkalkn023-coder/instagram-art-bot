@@ -49,6 +49,7 @@ from src.editorial_story_similarity import detect_story_similarity
 from src.grid_preview import render_instagram_grid
 from src.model_usage import active_guard, default_guard, use_guard
 from src.production_metrics import stage
+from src.caption_fact_check import check_caption_facts
 from src.publish_gate import evaluate_publish_gate
 from src.studio.review_feedback import StudioReviewFeedback, normalize_rejection_reasons
 from src.studio.cover_lab_adapter import (
@@ -457,6 +458,8 @@ class CarouselStudioService:
             pkg,
             past_manifests=all_manifests,
         )
+        # Fresh on every read so edited copy is checked before approval (offline, cheap).
+        result["caption_fact_check"] = check_caption_facts(pkg).to_dict()
         saved_review = result.pop("cover_alignment", None)
         if saved_review:
             try:
@@ -1453,7 +1456,9 @@ class CarouselStudioService:
                     payload={
                         "error": "Publish gate blocked this package.",
                         "publish_gate": manifest["publish_gate"],
-                        "violations": [f"editorial_status:{status}" for status in gate["blocking_statuses"]],
+                        "violations": [f"editorial_status:{status}" for status in gate["blocking_statuses"]]
+                        + [f"caption_fact:{f['code']}:{f['lang']}: {f['detail']}"
+                           for f in gate["caption_fact_check"]["errors"]],
                     },
                 )
             if isinstance(manifest.get("manual_copy"), dict):

@@ -923,6 +923,17 @@ def render_studio_html() -> str:
     color: var(--bad);
     font-size: 12px;
   }}
+  .fact-check {{
+    margin: 8px 0 0;
+    padding: 8px 10px 8px 26px;
+    font-size: 12px;
+    line-height: 1.45;
+    border-radius: 6px;
+  }}
+  .fact-check:empty {{ display: none; }}
+  .fact-check li.fact-error {{ color: var(--bad); }}
+  .fact-check li.fact-unverified {{ color: var(--warn); font-weight: 600; }}
+  .fact-check.has-unverified {{ background: var(--warn-bg); border: 1px solid var(--warn-border); }}
   .action-bar {{
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1180,6 +1191,7 @@ def render_studio_html() -> str:
       </div>
       <div class="caption-box" id="caption-box"></div>
       <ul class="violations" id="violations-list"></ul>
+      <ul class="fact-check" id="fact-check-list" aria-label="Caption olgu kontrolü"></ul>
     </div>
 
     <div class="card">
@@ -2234,6 +2246,16 @@ def render_studio_html() -> str:
     const allViolations = [...(pf.errors || []), ...((eq && eq.blocking_reasons) || [])];
     document.getElementById("violations-list").innerHTML = allViolations
       .map(e => `<li>${{esc(e)}}</li>`).join("");
+    const facts = pkg.caption_fact_check || {{ errors: [], unverified: [] }};
+    const factEl = document.getElementById("fact-check-list");
+    const factLine = (f, label) =>
+      `<li class="fact-${{f.severity}}">${{label}} [${{esc(f.lang.toUpperCase())}}] ${{esc(f.code)}}: ${{esc(f.detail)}}` +
+      (f.excerpt ? ` <em>"${{esc(f.excerpt)}}"</em>` : "") + `</li>`;
+    factEl.innerHTML = [
+      ...(facts.errors || []).map(f => factLine(f, "KESİN HATA")),
+      ...(facts.unverified || []).map(f => factLine(f, "DOĞRULANAMADI")),
+    ].join("");
+    factEl.classList.toggle("has-unverified", (facts.unverified || []).length > 0);
   }}
 
   async function refreshStatus(preferId) {{
