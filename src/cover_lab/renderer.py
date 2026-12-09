@@ -195,6 +195,53 @@ def _prepare_assets_for_brief(
     )
 
 
+_FONT_VAR_PROBE_JS = r"""
+() => {
+  const rules = [];
+  const walk = (list) => {
+    for (const r of list) {
+      if (r instanceof CSSStyleRule) rules.push(r);
+      else if (r.cssRules) walk(r.cssRules);
+    }
+  };
+  for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch (e) {} }
+  const varRe = /var\(\s*(--[\w-]+)\s*(,)?/g;
+  const fontDecls = (style) => [style.getPropertyValue('font-family'), style.getPropertyValue('font')]
+    .filter((v) => v && v.includes('var('));
+  const targets = [];
+  for (const r of rules) {
+    const decls = fontDecls(r.style);
+    if (!decls.length) continue;
+    let els = [];
+    try { els = Array.from(document.querySelectorAll(r.selectorText)); } catch (e) {}
+    for (const el of els) targets.push([el, decls]);
+  }
+  for (const el of document.querySelectorAll('[style]')) {
+    const decls = fontDecls(el.style);
+    if (decls.length) targets.push([el, decls]);
+  }
+  const unresolved = new Set();
+  for (const [el, decls] of targets) {
+    const cs = getComputedStyle(el);
+    for (const d of decls) {
+      for (const m of d.matchAll(varRe)) {
+        if (!m[2] && !cs.getPropertyValue(m[1]).trim()) unresolved.add(m[1]);
+      }
+    }
+  }
+  const families = new Set();
+  const hlSel = '[data-role="headline"], [data-sync-mirror], .hl-front, .hl-back, .knockout-front, .knockout-back';
+  for (const el of document.querySelectorAll(hlSel)) families.add(getComputedStyle(el).fontFamily);
+  return {
+    status: 'measured',
+    checked_declarations: targets.length,
+    unresolved_vars: Array.from(unresolved).sort(),
+    computed_families: Array.from(families),
+  };
+}
+"""
+
+
 def _inject_before_body_end(html_doc: str, snippet: str) -> str:
     idx = html_doc.rfind("</body>")
     if idx == -1:
@@ -550,6 +597,7 @@ class CoverRenderEngine:
                 )
                 page.screenshot(path=str(output_png), type="png")
                 dom_metrics = dict(dom_metrics or {})
+                dom_metrics["font_probe"] = self._probe_font_vars(page)
                 dom_metrics["headline_visibility"] = self._probe_headline_visibility(page, output_png)
                 return dom_metrics
             finally:
@@ -559,6 +607,20 @@ class CoverRenderEngine:
                     except Exception:
                         pass
                     self._release_shared(shared)
+
+    @staticmethod
+    def _probe_font_vars(page: Any) -> dict[str, Any]:
+        """List custom properties used in font-family/font declarations that resolve to nothing.
+
+        A ``var(--x)`` without a fallback whose ``--x`` is undefined on the element makes the
+        whole declaration invalid at computed-value time: Chromium silently falls back to the
+        inherited family (Times by default). Computed styles cannot show this, so the probe
+        reads the matched stylesheet rules and inline styles.
+        """
+        try:
+            return page.evaluate(_FONT_VAR_PROBE_JS)
+        except Exception as exc:  # a probe failure must not pass silently as "resolved"
+            return {"status": "probe_error", "error": str(exc)[:200], "unresolved_vars": [], "computed_families": []}
 
     @staticmethod
     def _probe_headline_visibility(page: Any, full_png: Path) -> dict[str, Any]:

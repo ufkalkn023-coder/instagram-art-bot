@@ -200,6 +200,22 @@ def audit_cover_render(
     if not vis_ok:
         failures.append("headline_words_occluded:" + ",".join(occluded_words))
 
+    # 7c. Every CSS custom property used in a font declaration must resolve. An undefined
+    # ``var()`` without fallback silently drops the declaration and the headline falls back
+    # to the browser default serif; no box, contrast or pixel check can see that.
+    font_probe = dom.get("font_probe") or {}
+    unresolved_font_vars = list(font_probe.get("unresolved_vars") or [])
+    font_vars_ok = not unresolved_font_vars and font_probe.get("status") != "probe_error"
+    checks["font_vars_resolved"] = font_vars_ok
+    metrics["font_probe_status"] = font_probe.get("status", "not_measured")
+    metrics["unresolved_font_vars"] = unresolved_font_vars
+    if font_probe.get("computed_families"):
+        metrics["headline_computed_font_families"] = list(font_probe["computed_families"])
+    if not font_vars_ok:
+        failures.append(
+            "font_var_unresolved:" + (",".join(unresolved_font_vars) or str(font_probe.get("error", "")))
+        )
+
     # 8. Rights & provenance verification
     rights_ok = artwork.rights_verified
     if brief.is_ai_generated_visual and "museum" in (brief.source_provenance or "").lower():

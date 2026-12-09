@@ -369,10 +369,12 @@ def apply_design_library_enrichment_to_html(
                 f'@font-face {{ font-family: "DL_{fam_name}"; font-weight: 100 900; font-style: normal; '
                 f'src: url("{fpath.resolve().as_uri()}") format("{fmt}"); font-display: block; }}'
             )
-            # Apply harvested display font to BOTH primary headlines AND dual-plane knockout mirrors for exact sub-pixel registration
+            # Apply harvested display font to BOTH primary headlines AND dual-plane knockout mirrors for exact
+            # sub-pixel registration. The fallback must be a plain generic family: an undefined var() here
+            # invalidates the whole declaration and the headline drops to the browser default serif.
             extra_css_parts.append(
                 f'[data-role="headline"], [data-sync-mirror], .hl-front, .hl-back, .knockout-front, .knockout-back '
-                f'{{ font-family: "DL_{fam_name}", var(--font-display), serif !important; }}'
+                f'{{ font-family: "DL_{fam_name}", sans-serif !important; }}'
             )
 
     # 2. Real CC0 2D surface texture overlay (ambientCG Color 1K JPG)
