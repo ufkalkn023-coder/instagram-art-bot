@@ -374,3 +374,14 @@ def test_research_context_curator_notes_ground_claims():
 def test_empty_captions_produce_no_findings():
     report = check_caption_facts({"artworks": WORKS})
     assert report.errors == () and report.unverified == ()
+
+
+def test_nordic_letters_fold_for_name_matching():
+    from src.caption_fact_check import fold
+
+    assert fold("Christen Købke") == "christen kobke"
+    assert fold("Vilhelm Hammershøi") == "vilhelm hammershoi"
+    work = _work("smk_1", "View of Lake Sortedam", "Christen Købke", "1838", museum="Statens Museum for Kunst")
+    prose = "Christen Kobke paints a quiet lake under pale light."
+    report = check_caption_facts(_manifest(_caption(prose, works=[work], cover=None), works=[work], cover=None))
+    assert report.unverified == ()

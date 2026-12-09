@@ -44,9 +44,14 @@ VERBATIM_WORDS = 22
 
 
 # ------------------------------------------------------------------ normalization
+# Letters that NFKD does not decompose into a base letter plus a mark.
+_TRANSLITERATE = str.maketrans({"ø": "o", "Ø": "o", "æ": "ae", "Æ": "ae", "œ": "oe", "Œ": "oe", "ß": "ss",
+                                "ł": "l", "Ł": "l", "đ": "d", "Đ": "d", "þ": "th", "ð": "d"})
+
+
 def fold(text: object) -> str:
     """Accent-, case- and Turkish-dotless-i-insensitive form for comparisons."""
-    value = str(text or "").replace("İ", "i").replace("ı", "i")
+    value = str(text or "").replace("İ", "i").replace("ı", "i").translate(_TRANSLITERATE)
     value = unicodedata.normalize("NFKD", value)
     value = "".join(ch for ch in value if not unicodedata.combining(ch))
     value = value.replace("’", "'").replace("‘", "'").replace("–", "-").replace("‑", "-")
@@ -135,10 +140,10 @@ _EN_SPELLED_YEAR_RE = re.compile(
     rf"\b({_TEENS})[\s-]+(hundred|(?:{_TENS_WORDS})(?:[\s-]+(?:{_UNIT_WORDS}))?|ten|{_TEENS}|oh[\s-]+(?:{_UNIT_WORDS}))\b",
     re.IGNORECASE,
 )
-_RANGE_RE = re.compile(r"(?<![\d.,])(1\d{3}|20\d{2})\s*(?:-|–|/|to|ila|ile)\s*(\d{2,4})(?![\d'’])")
-_DECADE_EN_RE = re.compile(r"(?<![\d.,])(1\d{3}|20\d{2})['’]?s\b")
-_DECADE_TR_RE = re.compile(r"(?<![\d.,])(1\d{3}|20\d{2})['’]?\s*(?:l[eı]r|l[iı])", re.IGNORECASE)
-_YEAR_RE = re.compile(r"(?<![\d.,#])(1\d{3}|20\d{2})(?![\d.,]?\d)")
+_RANGE_RE = re.compile(r"(?<!\d[.,])(?<!\d)(1\d{3}|20\d{2})\s*(?:-|–|/|to|ila|ile)\s*(\d{2,4})(?![\d'’])")
+_DECADE_EN_RE = re.compile(r"(?<!\d[.,])(?<!\d)(1\d{3}|20\d{2})['’]?s\b")
+_DECADE_TR_RE = re.compile(r"(?<!\d[.,])(?<!\d)(1\d{3}|20\d{2})['’]?\s*(?:l[ae]r|l[ıiuü])", re.IGNORECASE)
+_YEAR_RE = re.compile(r"(?<!\d[.,])(?<![\d#])(1\d{3}|20\d{2})(?![\d.,]?\d)")
 _EN_ORD_TOKEN = (
     r"(?:\d{1,2}(?:st|nd|rd|th)|twenty[\s-]first|" + "|".join(sorted(_EN_ORDINALS, key=len, reverse=True)) + r"|[IVXL]{1,5})"
 )
@@ -320,6 +325,7 @@ class _Work:
     museum: str
     source_text: str
     source_years: set[int]
+    note_text: str = ""
 
 
 _QUALIFIER_RE = re.compile(
@@ -457,17 +463,19 @@ def _build_work(art: Mapping[str, Any], research: Mapping[str, list[str]]) -> _W
     qualifier = ""
     for candidate in [*raw_candidates, _first_text(art.get("attribution_qualifier"))]:
         if candidate and (match := _QUALIFIER_RE.search(candidate)):
-            qualifier = match.group(0).strip(" ;,(")
+            qualifier = re.sub(r"\s+\S$", "", match.group(0)).strip(" ;,(") or "?"
             break
     artist_display = display_artist_name(artist_raw)
     date_text = _first_text(art.get("year"), art.get("date"), art.get("creation_date"), art.get("creation_date_display"))
     interval, approximate = _date_interval(date_text)
-    medium = _first_text(display_medium(_json_list_text(art.get("medium"))), _json_list_text(art.get("technique")),
-                         _json_list_text(art.get("artistic_technique_json")))
+    medium = display_medium(_first_text(_json_list_text(art.get("medium")), _json_list_text(art.get("technique")),
+                                        _json_list_text(art.get("artistic_technique_json"))))
     museum = _first_text(art.get("museum"), art.get("museum_name"), art.get("source"))
     parts = [_json_list_text(art.get(key)) for key in _SOURCE_FIELDS]
     parts.extend(research.get(cid, ()))
     source_text = " \n ".join(p for p in parts if p)
+    notes = [_first_text(art.get("description")), _first_text(art.get("curator_note")), *research.get(cid, ())]
+    note_text = " \n ".join(n for n in notes if n and len(n.split()) >= VERBATIM_WORDS)
     source_years: set[int] = set()
     for mention in extract_date_mentions(source_text, "en"):
         if mention.kind == "y":
@@ -487,6 +495,7 @@ def _build_work(art: Mapping[str, Any], research: Mapping[str, list[str]]) -> _W
         museum=museum,
         source_text=source_text,
         source_years=source_years,
+        note_text=note_text,
     )
 
 
@@ -629,7 +638,8 @@ _LEAK_PHRASES_EN: tuple[str, ...] = (
     "as an ai", "language model", "here is the caption", "here's the caption", "here is your caption",
     "here is the translation", "translation:", "note to editor", "editor's note", "internal note",
     "do not publish", "draft only", "review required", "uncertain:", "research notes", "curator notes:",
-    "no quotable curator note", "source data", "warning:", "system note",
+    "no quotable curator note", "source data", "warning:", "system note", "catalogue records tag",
+    "catalogue record for", "among its subjects", "museum subject tags", "catalogue tags",
 )
 _LEAK_PHRASES_TR: tuple[str, ...] = (
     "birincil ozne", "ikincil ozne", "kuratoryel baglam notu", "eser adinda", "konu etiketlerinde",
@@ -652,7 +662,9 @@ def _leaks(text: str, lang: str) -> list[FactFinding]:
     for phrase in (_LEAK_PHRASES_TR if lang == "tr" else ()) + _LEAK_PHRASES_EN:
         index = folded.find(fold(phrase))
         if index >= 0:
+            # One system-note finding per text: the phrases usually travel together.
             findings.append(FactFinding("leak", ERROR, lang, f"system_note: {phrase}", _excerpt(folded, index)))
+            break
     return findings
 
 
@@ -661,15 +673,18 @@ def _verbatim_leaks(prose: str, package: _Package, lang: str) -> list[FactFindin
     if len(words) < VERBATIM_WORDS:
         return []
     shingles = {" ".join(words[i : i + VERBATIM_WORDS]) for i in range(len(words) - VERBATIM_WORDS + 1)}
+    titles = [" ".join(_tokens(w.title)) for w in package.all_works]
     for work in package.all_works:
-        # Titles and credit fields are not research text; only long prose sources count.
-        source = " ".join(_tokens(work.source_text))
+        # Titles and credit fields are not research text; only long prose notes count.
+        source = " ".join(_tokens(work.note_text))
         if len(source.split()) < VERBATIM_WORDS:
             continue
         for shingle in shingles:
+            if any(shingle in title or title and title in shingle for title in titles):
+                continue
             if shingle in source:
                 return [FactFinding("leak", ERROR, lang, "raw_research_text: verbatim copy of a source note",
-                                    _excerpt(prose, 0))]
+                                    shingle)]
     return []
 
 
@@ -684,10 +699,21 @@ def _match_credit_work(index: int | None, text: str, package: _Package) -> _Work
     if index is None:
         return package.cover
     folded = fold(text)
-    for work in package.works:
+    best: tuple[int, _Work] | None = None
+    for position, work in enumerate(package.works, start=1):
         title = fold(work.title).rstrip("…").strip()
-        if title and title in folded:
-            return work
+        score = 0
+        if title and (title in folded or (len(title) > 40 and title[:40] in folded)):
+            score += 4
+        artist = fold(work.artist_display)
+        if artist and (artist in folded or any(s in folded for s in work.surnames)):
+            score += 2
+        if position == index:
+            score += 1
+        if score and (best is None or score > best[0]):
+            best = (score, work)
+    if best is not None and best[0] >= 2:
+        return best[1]
     if 1 <= index <= len(package.works):
         return package.works[index - 1]
     return None
@@ -707,7 +733,7 @@ def _check_credit(index: int | None, text: str, package: _Package, lang: str) ->
         if expected_artist not in folded and not any(s in folded for s in work.surnames):
             findings.append(FactFinding("credit_artist_mismatch", ERROR, lang,
                                         f"expected artist '{work.artist_display}'", text[:140]))
-    if work.qualifier and not (_EN_HEDGE_RE.search(text) or _TR_HEDGE_RE.search(text)):
+    if work.qualifier and not _keeps_qualifier(text, work):
         findings.append(FactFinding("attribution_qualifier_dropped", ERROR, lang,
                                     f"metadata says '{work.qualifier}' for {work.artist_raw}", text[:140]))
     if work.interval is not None:
@@ -795,6 +821,21 @@ def _date_findings(sentence: str, package: _Package, lang: str, grounded: callab
     return findings, mentions
 
 
+def _keeps_qualifier(text: str, work: _Work) -> bool:
+    """True when ``text`` (EN or TR) keeps some attribution hedge for ``work``.
+
+    The qualifier may be kept verbatim in English inside Turkish text ("After Jean
+    Restout"), so both hedge vocabularies apply to both languages.
+    """
+    folded = fold(text)
+    if _EN_HEDGE_RE.search(text) or _TR_HEDGE_RE.search(text) or _TR_HEDGE_RE.search(folded):
+        return True
+    first = fold(work.qualifier).split()[:1]
+    if first and first[0] not in {"?", ")"} and re.search(rf"(?<![a-z]){re.escape(first[0])}(?![a-z])", folded):
+        return True
+    return any(re.search(rf"\b(?:after|naar|nach)\s+(?:\w+\s+){{0,3}}{re.escape(s)}\b", folded) for s in work.surnames)
+
+
 def _attribution_prose(sentences: Sequence[str], package: _Package, lang: str) -> list[FactFinding]:
     findings: list[FactFinding] = []
     qualified_only: dict[str, _Work] = {}
@@ -806,14 +847,11 @@ def _attribution_prose(sentences: Sequence[str], package: _Package, lang: str) -
                 qualified_only[surname] = work
     if not qualified_only:
         return findings
-    hedge = _TR_HEDGE_RE if lang == "tr" else _EN_HEDGE_RE
     for sentence in sentences:
         folded = fold(sentence)
         for surname, work in qualified_only.items():
             if re.search(rf"(?<![a-z0-9]){re.escape(surname)}(?![a-z0-9])", folded):
-                if lang != "tr" and re.search(rf"\bafter\s+(?:\w+\s+){{0,2}}{re.escape(surname)}\b", folded):
-                    continue
-                if not hedge.search(sentence) and not hedge.search(folded):
+                if not _keeps_qualifier(sentence, work):
                     findings.append(FactFinding("attribution_qualifier_dropped", ERROR, lang,
                                                 f"'{work.title[:60]}' is '{work.artist_raw}', prose names "
                                                 f"{surname.title()} without the qualifier", sentence[:160]))
@@ -838,7 +876,7 @@ _MEDIUM_TERMS_TR = (
 
 
 def _medium_findings(sentence: str, package: _Package, lang: str) -> list[FactFinding]:
-    corpus = fold(" ".join(f"{w.medium} {w.source_text}" for w in package.all_works))
+    corpus = fold(" ".join([*(f"{w.medium} {w.source_text}" for w in package.all_works), package.topic_text]))
     folded = fold(sentence)
     terms = (
         [(t, t) for t in _MEDIUM_TERMS_EN]
@@ -887,13 +925,13 @@ def _unsourced_claims(sentence: str, package: _Package, corpus_tokens: set[str],
         entities.append(current)
     first_word = words[0] if words else ""
     for entity in entities:
-        if entity[0] is first_word and len(entity) == 1 and fold(entity[0]) in _EN_COMMON_CAPS:
-            continue
-        significant = [fold(w) for w in entity if fold(w) not in _EN_COMMON_CAPS and fold(w) not in _NAME_PARTICLES and len(w) >= 3]
-        if entity[0] is first_word and len(entity) == 1:
-            # A capitalised first word is usually just the start of the sentence.
-            if not significant or significant[0] in corpus_tokens or len(significant[0]) < 5:
-                continue
+        significant: list[str] = []
+        for position, word in enumerate(entity):
+            if position == 0 and word is first_word:
+                continue  # a capitalised first word is usually just the start of the sentence
+            for part in fold(word).split("-"):
+                if len(part) >= 3 and part not in _EN_COMMON_CAPS and part not in _NAME_PARTICLES:
+                    significant.append(part)
         unsupported = [w for w in significant if not _token_supported(w, corpus_tokens)]
         if unsupported:
             missing.append(" ".join(entity))
@@ -908,14 +946,37 @@ def _unsourced_claims(sentence: str, package: _Package, corpus_tokens: set[str],
         value = _NUMBER_WORDS.get(word)
         if value is None or value in counts or word in corpus_tokens or str(value) in corpus_tokens:
             continue
-        if word in {"one"}:
+        if word in {"one"} or re.search(rf"\b{word}\s+or\s+(?:more|fewer|so)\b", fold(sentence)):
             continue
         missing.append(word)
     return missing
 
 
+_DEMONYMS: dict[str, tuple[str, ...]] = {
+    "dutch": ("netherlands", "holland", "amsterdam", "haarlem", "leiden", "utrecht", "delft", "rijksmuseum"),
+    "flemish": ("flanders", "antwerp", "bruges", "brussels", "ghent", "netherlands"),
+    "french": ("france", "paris"),
+    "italian": ("italy", "venice", "florence", "rome", "naples", "milan", "siena"),
+    "venetian": ("venice", "venezia"),
+    "spanish": ("spain", "madrid", "seville"),
+    "german": ("germany", "berlin", "munich", "nuremberg"),
+    "english": ("england", "london", "britain"),
+    "british": ("britain", "england", "london", "scotland"),
+    "american": ("america", "united states", "usa"),
+    "japanese": ("japan", "edo", "tokyo", "kyoto"),
+    "chinese": ("china", "qing", "ming"),
+    "korean": ("korea", "joseon"),
+    "indian": ("india", "mughal", "rajput"),
+    "danish": ("denmark", "copenhagen"),
+    "russian": ("russia", "moscow"),
+    "persian": ("iran", "persia"),
+}
+
+
 def _token_supported(token: str, corpus_tokens: set[str]) -> bool:
     if token in corpus_tokens:
+        return True
+    if any(alias in corpus_tokens for alias in _DEMONYMS.get(token, ())):
         return True
     # Light stemming so "Venetian" meets "Venice" and "Dutch" meets "Dutch,": compare a
     # five-letter prefix for longer words only.
@@ -926,6 +987,23 @@ def _token_supported(token: str, corpus_tokens: set[str]) -> bool:
 
 
 # ------------------------------------------------------------------ main entry point
+def _topic_text(topic: Mapping[str, Any] | str | None) -> str:
+    """Owner-approved topic title plus its date constraints (the works satisfy them)."""
+    if not isinstance(topic, Mapping):
+        return str(topic or "")
+    criteria = topic.get("selection_criteria") if isinstance(topic.get("selection_criteria"), Mapping) else {}
+    parts = [_first_text(topic.get("title_en"))]
+    for source in (criteria, topic):
+        exact = source.get("exact_year")
+        if exact:
+            parts.append(str(exact))
+        span = source.get("year_range")
+        if isinstance(span, (list, tuple)) and len(span) == 2 and all(isinstance(v, int) for v in span):
+            parts.append(f"{span[0]}-{span[1]}")
+    return " ".join(p for p in parts if p)
+
+
+
 def check_caption_texts(
     caption_en: str,
     caption_tr: str,
@@ -936,7 +1014,7 @@ def check_caption_texts(
     topic: Mapping[str, Any] | None = None,
 ) -> CaptionFactReport:
     research = _research_texts(research_context)
-    topic_text = _first_text((topic or {}).get("title_en")) if isinstance(topic, Mapping) else ""
+    topic_text = _topic_text(topic)
     package = _Package(
         works=[_build_work(a, research) for a in artworks],
         cover=_build_work(cover_artwork, research) if isinstance(cover_artwork, Mapping) else None,
@@ -951,6 +1029,11 @@ def check_caption_texts(
         if work.interval:
             for year in range(work.interval[0], work.interval[1] + 1):
                 corpus_years.add(year)
+    for year in corpus_years:
+        corpus_centuries.update({(year - 1) // 100 + 1, year // 100 + 1})
+    for mention in extract_date_mentions(package.topic_text, "en"):
+        if mention.kind == "y":
+            corpus_years.update(range(mention.lo, mention.hi + 1))
     for year in corpus_years:
         corpus_centuries.update({(year - 1) // 100 + 1, year // 100 + 1})
     for mention in extract_date_mentions(corpus, "en"):
@@ -1033,6 +1116,12 @@ def check_caption_facts(package: Mapping[str, Any]) -> CaptionFactReport:
     caption_tr = str(package.get("caption_tr") or "")
     research = package.get("research_context")
     topic = package.get("topic")
+    if not isinstance(topic, Mapping):
+        # Run records keep the approved topic title as a plain field.
+        profile = package.get("profile") if isinstance(package.get("profile"), Mapping) else {}
+        topic = {"title_en": _first_text(package.get("topic_title"), package.get("theme_title"), package.get("headline"),
+                                         topic if isinstance(topic, str) else ""),
+                 "year_range": profile.get("year_range"), "exact_year": profile.get("exact_year")}
     return check_caption_texts(
         caption_en,
         caption_tr,
