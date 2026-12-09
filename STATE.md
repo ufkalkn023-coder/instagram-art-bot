@@ -37,6 +37,7 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - 1b'deki Scorel vakası (rijksmuseum_SK-A-372, "made in dutch" ile tamamen ret): olası hata.
 - Metadata kalitesi: NGA'da kültür alanı yok; Städel ve jpsearch koleksiyon varsayılanı yazıyor; bu değerler düşük güvenli bilgi olarak işaretlenmeli.
 - Geçici worktree: .worktrees/eval-old2 (kaldırılabilir).
+- Temizlik (Ufuk onayı, 2026-12-09): yanlış --kb-root ile oluşan kopya KB dosyaları (output/launch_prep_2026-12/stock/cl_misplaced_wrong_kb_root/, EXP-BOT-076..080 kopyaları; asılları knowledge/ altında) silindi. Klasör output/ altında olduğu için git'te izlenmiyordu.
 - Zamanlayıcı: instagram_bot.yml ("Instagram Art Bot Scheduler") Ufuk tarafından 2026-12-09'da devre dışı bırakıldı (gh workflow disable). Yayına geçerken bilinçli olarak `gh workflow enable instagram_bot.yml` ile açılacak. main dalı onaysız auto modda; refactor main'e alınmadan açılmamalı.
 - TOKEN: 2026-12-09'da Ufuk tarafından güvenli betikle (scripts/refresh_instagram_token.py, dal fix/publish-history-compat) yenilendi; Keychain ve iki GitHub secret güncellendi, veri erişimi yaklaşık 90 gün uzadı (Mart 2027 civarı). Bir sonraki yenileme bitişten en az 1 hafta önce yapılmalı.
 - refactor dalı üretimdeki eski story kayıtlarını reddediyor; düzeltme aynı dalda yapılıyor.
