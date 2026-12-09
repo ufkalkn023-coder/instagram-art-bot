@@ -386,12 +386,59 @@ def test_nordic_letters_fold_for_name_matching():
     assert report.unverified == ()
 
 
-def test_uncertainty_mark_dropped_by_the_phase10_credit_rule_is_only_flagged():
-    work = _work("smk_2", "Roman Ruins and Gravemonuments", "Monogrammist JDC(?)", "1749-1848")
-    caption = "\n\n".join(["Ruins under a pale sky.", _credits([work])])
-    report = check_caption_facts(_manifest(caption, works=[work], cover=None))
-    assert report.errors == ()
-    assert "attribution_uncertainty_dropped" in _codes(report.to_dict()["unverified"])
+# Owner decision K1 (2026-12-09): the museum's "(?)" stays in the credit verbatim; prose
+# states the doubt in words. A dropped mark is a hard error (overrides the Phase 10 rule).
+JDC = _work("smk_2", "Roman Ruins and Gravemonuments", "Monogrammist JDC(?)", "1749-1848",
+            museum="Statens Museum for Kunst")
+VOIS = _work("stadel_1", "Portrait of a Scholar", "Ary de Vois (?)", "1660", museum="Städel Museum")
+
+
+def test_credit_block_keeps_the_uncertainty_mark_and_passes():
+    caption = "\n\n".join(["Ruins under a pale sky.", _credits([JDC])])
+    assert "Monogrammist JDC(?)" in caption
+    report = check_caption_facts(_manifest(caption, works=[JDC], cover=None))
+    assert "attribution_uncertainty_dropped" not in _codes(report.to_dict()["errors"])
+    assert "attribution_uncertainty_dropped" not in _codes(report.to_dict()["unverified"])
+
+
+def test_uncertainty_mark_dropped_from_a_credit_is_a_hard_error():
+    caption = "\n\n".join(["Ruins under a pale sky.", _credits([JDC]).replace("JDC(?)", "JDC")])
+    report = check_caption_facts(_manifest(caption, works=[JDC], cover=None))
+    assert "attribution_uncertainty_dropped" in _codes(report.to_dict()["errors"])
+    assert not report.passed
+
+
+def test_credit_that_rewords_the_mark_still_drops_it():
+    caption = "\n\n".join(["Ruins under a pale sky.", _credits([JDC]).replace("JDC(?)", "possibly JDC")])
+    report = check_caption_facts(_manifest(caption, works=[JDC], cover=None))
+    assert "attribution_uncertainty_dropped" in _codes(report.to_dict()["errors"])
+
+
+def test_turkish_credit_without_the_mark_is_a_hard_error():
+    en = "\n\n".join(["Ruins under a pale sky.", _credits([JDC])])
+    tr = "\n\n".join(["Soluk gök altında harabeler.", "Eser Künyeleri:\n" + _credits([JDC]).replace("JDC(?)", "JDC")])
+    report = check_caption_facts(_manifest(en, caption_tr=tr, works=[JDC], cover=None))
+    errors = report.to_dict()["errors"]
+    assert any(f["code"] == "attribution_uncertainty_dropped" and f["lang"] == "tr" for f in errors)
+
+
+def test_prose_naming_an_uncertain_artist_as_certain_is_a_hard_error():
+    caption = "\n\n".join(["Ary de Vois paints a scholar lost in a book.", _credits([VOIS])])
+    report = check_caption_facts(_manifest(caption, works=[VOIS], cover=None))
+    assert "attribution_uncertainty_dropped" in _codes(report.to_dict()["errors"])
+
+
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "Attributed to Ary de Vois, this scholar is lost in a book.",
+        "The portrait is given to Ary de Vois, though the attribution remains uncertain.",
+    ],
+)
+def test_prose_that_states_the_doubt_in_words_passes(prose):
+    caption = "\n\n".join([prose, _credits([VOIS])])
+    report = check_caption_facts(_manifest(caption, works=[VOIS], cover=None))
+    assert "attribution_uncertainty_dropped" not in _codes(report.to_dict()["errors"])
 
 
 # ------------------------------------------------------------------ calibration regressions (real captions)

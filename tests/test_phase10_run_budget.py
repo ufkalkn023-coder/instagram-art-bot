@@ -284,9 +284,11 @@ def test_moon_topic_requires_the_moon_not_just_night() -> None:
 def test_german_attribution_notes_are_translated_in_credits() -> None:
     from src.artwork_metadata import display_artist_name
 
+    # Owner decision K1 (2026-12-09): the museum's "(?)" stays in the credit verbatim.
     assert display_artist_name("Monogrammist AVD oder ADV; möglicherweise Ary de Vois (?)") == (
-        "Monogrammist AVD or ADV, possibly Ary de Vois"
+        "Monogrammist AVD or ADV, possibly Ary de Vois (?)"
     )
+    assert display_artist_name("Monogrammist JDC(?)") == "Monogrammist JDC(?)"
 
 
 def test_long_museum_titles_fit_the_inner_slide_plaque() -> None:
@@ -323,9 +325,10 @@ def test_nationality_in_a_movement_title_rejects_other_schools() -> None:
     assert assess_artwork_relevance(russian, profile).tier == PRIMARY
 
 
-def test_cover_credit_keeps_date_ranges_and_drops_catalogue_marks() -> None:
+def test_cover_credit_keeps_date_ranges_and_the_uncertainty_mark() -> None:
     from src.cover_lab.creative_director import cover_credit_line
 
     assert cover_credit_line("Peter Paul Rubens", "1633–34") == "Peter Paul Rubens, 1633-34"
     assert cover_credit_line("Gerrit Dou", "c. 1631 - c. 1632") == "Gerrit Dou, c. 1631-c. 1632"
-    assert cover_credit_line("Monogrammist JDC(?)", "1749-1848") == "Monogrammist JDC, 1749-1848"
+    # Owner decision K1 (2026-12-09) overrides the Phase 10 rule that dropped "(?)".
+    assert cover_credit_line("Monogrammist JDC(?)", "1749-1848") == "Monogrammist JDC(?), 1749-1848"

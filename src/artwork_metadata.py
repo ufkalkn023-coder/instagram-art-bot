@@ -245,14 +245,15 @@ def display_artist_name(value: object) -> str:
 
     "Jan Both (mentioned on object)" -> "Jan Both";
     "Rembrandt van Rijn (værksted)" -> "Workshop of Rembrandt van Rijn";
-    "Willem van de Velde (II)" keeps its generational marker.
+    "Willem van de Velde (II)" keeps its generational marker;
+    "Monogrammist JDC(?)" keeps its uncertainty mark (owner decision K1, 2026-12-09).
     """
     text = " ".join(str(value or "").replace("—", "-").split())
     if not text:
         return ""
     text = _CATALOGUE_NOTE_RE.sub(" ", text).strip()
     # Städel attribution notes are German: "Monogrammist AVD oder ADV; möglicherweise Ary de Vois (?)".
-    text = re.sub(r"\s*\(\?\)\s*", " ", text)
+    # The museum's "(?)" stays verbatim (owner decision K1, 2026-12-09; overrides Phase 10).
     text = re.sub(r"\s*;\s*möglicherweise\s+", ", possibly ", text, flags=re.IGNORECASE)
     text = re.sub(r"\bmöglicherweise\b", "possibly", text, flags=re.IGNORECASE)
     text = re.sub(r"\boder\b", "or", text)

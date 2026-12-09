@@ -326,8 +326,9 @@ class _Work:
     source_text: str
     source_years: set[int]
     note_text: str = ""
-    # "Monogrammist JDC(?)": an uncertainty mark that Artfolio credits drop by decision
-    # (Phase 10, cover_credit_line); reported for review, never blocking.
+    # "Monogrammist JDC(?)": the museum's uncertainty mark. Owner decision K1 (2026-12-09,
+    # overrides Phase 10): credits keep it verbatim, prose states the doubt in words; a
+    # dropped mark is a hard error.
     uncertain_mark: bool = False
 
 
@@ -765,9 +766,9 @@ def _check_credit(index: int | None, text: str, package: _Package, lang: str) ->
     if work.qualifier and not _keeps_qualifier(text, work):
         findings.append(FactFinding("attribution_qualifier_dropped", ERROR, lang,
                                     f"metadata says '{work.qualifier}' for {work.artist_raw}", text[:140]))
-    if work.uncertain_mark and not work.qualifier and not re.search(r"\?|possibly|probably|attributed", text, re.I):
-        findings.append(FactFinding("attribution_uncertainty_dropped", UNVERIFIED, lang,
-                                    f"metadata marks '{work.artist_raw}' as uncertain; the credit does not",
+    if work.uncertain_mark and "?" not in text:
+        findings.append(FactFinding("attribution_uncertainty_dropped", ERROR, lang,
+                                    f"metadata marks '{work.artist_raw}' with '(?)'; the credit must keep it",
                                     text[:140]))
     if work.interval is not None:
         mentions = extract_date_mentions(remainder, "en")
@@ -886,10 +887,14 @@ def _keeps_qualifier(text: str, work: _Work) -> bool:
 def _attribution_prose(sentences: Sequence[str], package: _Package, lang: str) -> list[FactFinding]:
     findings: list[FactFinding] = []
     qualified_only: dict[str, _Work] = {}
+
+    def hedged(work: _Work) -> bool:
+        return bool(work.qualifier or work.uncertain_mark)
+
     for work in package.all_works:
         for surname in work.surnames:
-            if work.qualifier and not any(
-                surname in other.surnames and not other.qualifier for other in package.all_works
+            if hedged(work) and not any(
+                surname in other.surnames and not hedged(other) for other in package.all_works
             ):
                 qualified_only[surname] = work
     if not qualified_only:
@@ -899,9 +904,13 @@ def _attribution_prose(sentences: Sequence[str], package: _Package, lang: str) -
         for surname, work in qualified_only.items():
             if re.search(rf"(?<![a-z0-9]){re.escape(surname)}(?![a-z0-9])", folded):
                 if not _keeps_qualifier(sentence, work):
-                    findings.append(FactFinding("attribution_qualifier_dropped", ERROR, lang,
+                    if work.qualifier:
+                        code, what = "attribution_qualifier_dropped", "the qualifier"
+                    else:
+                        code, what = "attribution_uncertainty_dropped", "saying the attribution is uncertain"
+                    findings.append(FactFinding(code, ERROR, lang,
                                                 f"'{work.title[:60]}' is '{work.artist_raw}', prose names "
-                                                f"{surname.title()} without the qualifier", sentence[:160]))
+                                                f"{surname.title()} without {what}", sentence[:160]))
                     break
     return findings
 

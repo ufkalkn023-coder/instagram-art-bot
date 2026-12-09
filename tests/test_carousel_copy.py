@@ -637,3 +637,38 @@ def test_deterministic_turkish_caption_keeps_selection_reasons_out():
     assert "Küratöryel bağlam notu" not in result.caption_tr
     report = check_caption_facts({"caption": result.caption_en, "caption_tr": result.caption_tr, "artworks": artworks})
     assert [f for f in report.to_dict()["errors"] if f["code"] == "leak"] == []
+
+
+def _capture_caption_prompt(monkeypatch, artworks):
+    from src import gemini_ai
+
+    seen: dict[str, str] = {}
+
+    class CaptionClient:
+        def __enter__(self):
+            return SimpleNamespace(models=self)
+
+        def __exit__(self, *args):
+            pass
+
+        def generate_content(self, *, model, contents, config=None):
+            seen["prompt"] = contents
+            return SimpleNamespace(text="{}")
+
+    monkeypatch.setenv("GOOGLE_GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(gemini_ai, "_create_client", lambda key: CaptionClient())
+    build_curatorial_caption_bundle({"title_en": "Quiet Rooms"}, artworks, allow_gemini=True)
+    return seen.get("prompt", "")
+
+
+def test_caption_prompt_asks_to_state_an_uncertain_attribution_in_words(monkeypatch):
+    """Owner decision K1 (2026-12-09): "(?)" stays in credits; prose says it in words."""
+    artworks = _sample_artworks()
+    artworks[0] = {**artworks[0], "artist": "Monogrammist JDC(?)"}
+    prompt = _capture_caption_prompt(monkeypatch, artworks)
+    assert "attributed to" in prompt and "(?)" in prompt
+
+
+def test_caption_prompt_has_no_attribution_note_without_an_uncertain_artist(monkeypatch):
+    prompt = _capture_caption_prompt(monkeypatch, _sample_artworks())
+    assert "the attribution remains uncertain" not in prompt
