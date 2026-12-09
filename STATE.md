@@ -20,6 +20,7 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - Model hakemi deneyi onaylandı: tavan 1,00 USD, çevrimdışı, mevcut etiketlere karşı ölçülecek. Prompt yalnızca geliştirme etiketlerinde ayarlanır; holdout2 etiketleri test için bir kez kullanılır.
 - Ufuk etiket kontrolü yapmayacak. Hakem ile etiketlerin çeliştiği vakalar birlikte incelenecek.
 - Model: Kota kısıtı yok (Ufuk, 2026-12-09); varsayılan Claude Opus. Paralel ve bağımsız işlerde AGY kullanılabilir. Devretme, görevde açıkça belirtilirse yapılır (AGENTS.md 6. bölüm).
+- Atıf belirsizliği (Ufuk, 2026-12-09): müze kaydındaki "(?)" işareti künyede AYNEN korunur (Faz 10'daki düşürme kararını geçersiz kılar); caption metninde belirsizlik doğal dille ifade edilir ("attributed to", "attribution uncertain"). Caption olgu kontrolü işaretin düşmesini kesin hata sayacak (feat/caption-fact-check, merge sırasında uygulanacak).
 - Ölçüm döngüsü pahalı. Küçük değişiklikleri toplayıp tek seferde ölç.
 
 ## Sıradaki işler (hızlı yol)
