@@ -1718,6 +1718,105 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-081",
+      "shard": "instagram-art-bot-push",
+      "title": "Gemini does not enforce JSON schema maxLength; one overlong optional field failed the whole headline call",
+      "project": "instagram-art-bot-push",
+      "category": "model-output-validation",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "schema",
+        "maxLength",
+        "thinking-tokens"
+      ],
+      "file_paths": [
+        "src/cover_headline_editor.py",
+        "tests/test_cover_headline_editor.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-082",
+      "shard": "instagram-art-bot-push",
+      "title": "One corrective caption retry naming the violated rules cut caption rejection from 6/24 to 1/24",
+      "project": "instagram-art-bot-push",
+      "category": "copy-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "retry",
+        "caption",
+        "budget-guard"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "src/model_usage.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-083",
+      "shard": "instagram-art-bot-push",
+      "title": "A prompt example is copied: '#Art1884, not #1884Art' produced year hashtags in 16 of 24 captions",
+      "project": "instagram-art-bot-push",
+      "category": "prompting",
+      "status": "VERIFIED",
+      "tags": [
+        "prompting",
+        "hashtags"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-084",
+      "shard": "instagram-art-bot-push",
+      "title": "Artist name forms live in one alias table; undated works are rejected at selection",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "aliases",
+        "selector",
+        "dates"
+      ],
+      "file_paths": [
+        "src/artist_aliases.py",
+        "src/curatorial_selector.py",
+        "src/curatorial_relevance.py",
+        "tests/test_artist_aliases.py",
+        "tests/test_curatorial_selector.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-085",
+      "shard": "instagram-art-bot-push",
+      "title": "Topic/artwork culture and technique mismatches come from any-of keywords and score-only medium hints",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "topic-fit",
+        "selector",
+        "analysis"
+      ],
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "output/launch_prep_2026-12/followup/topic_fit_scan.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

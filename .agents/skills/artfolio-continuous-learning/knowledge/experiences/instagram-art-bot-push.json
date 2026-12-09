@@ -3477,6 +3477,247 @@
         "correction",
         "prompt-version"
       ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 3,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-081",
+      "confidence": 0.9,
+      "related_ids": [],
+      "title": "Gemini does not enforce JSON schema maxLength; one overlong optional field failed the whole headline call",
+      "component": "cover-headline-editor",
+      "task_type": "bugfix",
+      "category": "model-output-validation",
+      "file_paths": [
+        "src/cover_headline_editor.py",
+        "tests/test_cover_headline_editor.py"
+      ],
+      "symptoms": [
+        "headline call model_output_invalid after alternative_headlines were added",
+        "finish STOP, valid JSON, still rejected"
+      ],
+      "error_signature": "ValidationError alternative_headlines.N.angle string_too_long",
+      "root_cause": "response_json_schema sent maxLength 240 for alternative angle; Gemini returned 246 chars and pydantic rejected the whole response. A second stock failure was a truncation at exactly max_output_tokens 4096, which counts thinking tokens.",
+      "failed_approaches": [],
+      "verified_solution": "Clip the alternative angle at a word boundary before validation, drop malformed alternatives one by one with a logged reason, keep the primary headline strict; HEADLINE_MAX_OUTPUT_TOKENS 4096 -> 6144 (commit fcc089c).",
+      "working_commands": [
+        "python -m pytest tests/test_cover_headline_editor.py -q"
+      ],
+      "preconditions": [
+        "Two earlier failures (3123, 3276 output tokens) predate field logging; attributed to the maxLength class only by mechanism"
+      ],
+      "verification_method": "Captured raw output (headline_diag/pkg-d95346f1_053456.txt, angles 237/246) now parses offline; 3 live headline calls ok",
+      "test_results": "tests/test_cover_headline_editor.py passed; full suite 2964 passed",
+      "source_refs": [
+        "output/launch_prep_2026-12/followup/headline_diag.jsonl"
+      ],
+      "preventive_control": "Treat schema length limits as hints for Gemini; validate optional list items individually and never let them fail the required field.",
+      "regression_test": "tests/test_cover_headline_editor.py::test_overlong_alternative_angle_is_clipped_not_fatal",
+      "tags": [
+        "gemini",
+        "schema",
+        "maxLength",
+        "thinking-tokens"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-082",
+      "confidence": 0.9,
+      "related_ids": [
+        "EXP-BOT-081"
+      ],
+      "title": "One corrective caption retry naming the violated rules cut caption rejection from 6/24 to 1/24",
+      "component": "carousel-copy",
+      "task_type": "feature",
+      "category": "copy-quality",
+      "file_paths": [
+        "src/carousel_copy.py",
+        "src/model_usage.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "symptoms": [
+        "validator-rejected captions fell back to template copy"
+      ],
+      "error_signature": "model_output_rejected (ungrounded_material_claim, ai_slop, hashtag_invalid_format)",
+      "root_cause": "No retry; the model never learned which rule it broke.",
+      "failed_approaches": [],
+      "verified_solution": "Purpose caption_retry, allowed once per package beyond the per-package call cap (RETRY_PURPOSES in model_usage), prompt + feedback listing banned terms, invalid hashtags, ungrounded materials/years (commit 9414017). Unparseable output is not retried.",
+      "working_commands": [
+        "python output/launch_prep_2026-12/followup/caption_measure.py"
+      ],
+      "preconditions": [],
+      "verification_method": "Same 24 stock packages, production caption path: first attempt rejected 6/24 (5 ungrounded_material_claim, 1 headline word count); after retry 1/24 rejected",
+      "test_results": "output/launch_prep_2026-12/followup/caption_measure.jsonl",
+      "source_refs": [
+        "output/launch_prep_2026-12/followup/caption_measure.jsonl"
+      ],
+      "preventive_control": "Retries must be scoped by purpose in the guard, never by raising the general per-package cap.",
+      "regression_test": "tests/test_carousel_copy.py",
+      "tags": [
+        "retry",
+        "caption",
+        "budget-guard"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-083",
+      "confidence": 0.9,
+      "related_ids": [
+        "EXP-BOT-082"
+      ],
+      "title": "A prompt example is copied: '#Art1884, not #1884Art' produced year hashtags in 16 of 24 captions",
+      "component": "carousel-copy",
+      "task_type": "bugfix",
+      "category": "prompting",
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "symptoms": [
+        "#Art1762, #Painting1865 style tags after the digit-first rule was added"
+      ],
+      "error_signature": "year hashtags following a prompt example",
+      "root_cause": "The model imitated the positive example in the rule text.",
+      "failed_approaches": [
+        "Rule with a year example (commit 8327663)"
+      ],
+      "verified_solution": "Ask for a topic word in CamelCase letters (#StillLife) with no years, numbers or leading digits; test forbids any digit hashtag in the prompt (commit 4d89e1e).",
+      "working_commands": [
+        "python output/launch_prep_2026-12/followup/caption_measure.py <package ids>"
+      ],
+      "preconditions": [],
+      "verification_method": "8 packages rerun: 0 digit hashtags, 8/8 accepted (2 after retry)",
+      "test_results": "output/launch_prep_2026-12/followup/caption_measure_hashtag_fix.jsonl",
+      "source_refs": [
+        "output/launch_prep_2026-12/followup/caption_measure_hashtag_fix.jsonl"
+      ],
+      "preventive_control": "Examples in prompts show only the wanted form, never a form near the banned one.",
+      "regression_test": "tests/test_carousel_copy.py::test_caption_prompt_forbids_hashtags_that_start_with_a_digit",
+      "tags": [
+        "prompting",
+        "hashtags"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-084",
+      "confidence": 0.9,
+      "related_ids": [],
+      "title": "Artist name forms live in one alias table; undated works are rejected at selection",
+      "component": "curatorial-selector",
+      "task_type": "feature",
+      "category": "curation-accuracy",
+      "file_paths": [
+        "src/artist_aliases.py",
+        "src/curatorial_selector.py",
+        "src/curatorial_relevance.py",
+        "tests/test_artist_aliases.py",
+        "tests/test_curatorial_selector.py"
+      ],
+      "symptoms": [
+        "Theotokopoulos, Tiziano Vecellio, Jacopo Robusti did not match their topic artist",
+        "Hokusai II matched Hokusai",
+        "Pearls and Narcissus blocked by missing_credit_metadata:year after paid copy"
+      ],
+      "error_signature": "artist_mismatch for museum name forms; missing_credit_metadata:N:year",
+      "root_cause": "Alias logic scattered (matcher, headline terms heuristic); selector did not check the credit date preflight requires.",
+      "failed_approaches": [],
+      "verified_solution": "src/artist_aliases.py (name_forms for matching, known_as for headlines) used by matches_artist_criteria and headline_alignment_terms (commit 19d1909); has_credit_date rejects empty and placeholder dates ('?-?', 'n.d.') as missing_credit_date (commit d550b70).",
+      "working_commands": [
+        "python -m pytest tests/test_artist_aliases.py tests/test_curatorial_selector.py -q"
+      ],
+      "preconditions": [
+        "caption_fact_check._surnames still has its own Rembrandt alias logic"
+      ],
+      "verification_method": "Tests written first and failing, then passing; offline dry run replaces nga_79365 and nga_54713 with dated works",
+      "test_results": "output/launch_prep_2026-12/followup/undated_dryrun.json",
+      "source_refs": [
+        "output/launch_prep_2026-12/followup/undated_dryrun.json"
+      ],
+      "preventive_control": "Every preflight credit requirement must have a matching selector filter.",
+      "regression_test": "tests/test_artist_aliases.py::test_every_artist_topic_title_names_its_artist",
+      "tags": [
+        "aliases",
+        "selector",
+        "dates"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-085",
+      "confidence": 0.85,
+      "related_ids": [
+        "EXP-BOT-084"
+      ],
+      "title": "Topic/artwork culture and technique mismatches come from any-of keywords and score-only medium hints",
+      "component": "curatorial-selector",
+      "task_type": "analysis",
+      "category": "curation-accuracy",
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "output/launch_prep_2026-12/followup/topic_fit_scan.py"
+      ],
+      "symptoms": [
+        "Sargent and Manet in Persian and Mughal gardens (matched only 'garden')",
+        "Mughal gum tempera on paper in Gold Leaf ... Medieval Panels (matched 'tempera')",
+        "Hokusai paintings and 3 Great Wave impressions in a woodblock topic"
+      ],
+      "error_signature": "matched_keywords holds one generic term",
+      "root_cause": "required_keywords is a single any-of pool mixing culture and subject terms; medium_hints only adds +4 to the score; title period/support constraints (Medieval, Panels) are not in selection_criteria; no same-title same-artist dedup.",
+      "failed_approaches": [],
+      "verified_solution": "Not applied (owner decision): proposals in output/launch_prep_2026-12/followup/REPORT_followup.md; overlaps curator layer 1b hard constraints.",
+      "working_commands": [
+        "python output/launch_prep_2026-12/followup/topic_fit_scan.py"
+      ],
+      "preconditions": [],
+      "verification_method": "Metadata scan of 25 stock packages: 6 packages flagged, 12 mismatched works; matched_keywords evidence per work; code read of evaluate_topic_evidence and score bonus",
+      "test_results": "output/launch_prep_2026-12/followup/topic_fit_scan.json",
+      "source_refs": [
+        "output/launch_prep_2026-12/followup/topic_fit_scan.md"
+      ],
+      "preventive_control": "Encode every constraint a topic title states (culture, period, support) as a hard criterion, not a keyword.",
+      "regression_test": "",
+      "tags": [
+        "topic-fit",
+        "selector",
+        "analysis"
+      ]
     }
   ]
 }
