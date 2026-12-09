@@ -249,3 +249,55 @@ def test_every_place_in_a_coordinated_title_head_is_a_lead_subject():
     work = _work("vam_t1", "View of the Fort, Multan", medium="Watercolour on paper")
     result = assess_artwork_relevance(work, TWIN_CITY_TOPIC)
     assert result.tier == PRIMARY, (result.semantic or {}).get("demotions")
+
+
+# --- 4. Medium named by the title: lead technique, not the department's classification ----
+
+COAST_TOPIC = {
+    "topic_id": "period_belle_epoque_coasts",
+    "category": "date_range_period",
+    "title_en": "Belle Epoque Coasts in Watercolor and Oil (1890-1910)",
+    "selection_criteria": {"search_queries": ["coast watercolor 1900", "French coast painting"],
+                           "year_range": [1890, 1910]},
+}
+
+
+def test_watercolor_filed_as_drawing_satisfies_a_watercolor_title():
+    work = _work("nga_w1", "Coast with Cliffs at Dawn", medium="Watercolor over graphite on wove paper",
+                 classification="Drawing", date="1901")
+    result = assess_artwork_relevance(work, COAST_TOPIC)
+    assert result.tier != REJECTED, result.rejection_reason
+
+
+def test_oil_still_satisfies_the_oil_half_of_the_title():
+    work = _work("nga_w2", "Coast near Fecamp", date="1899")
+    assert assess_artwork_relevance(work, COAST_TOPIC).tier != REJECTED
+
+
+def test_drawing_with_a_touch_of_watercolor_is_not_a_watercolor():
+    work = _work("nga_w3", "Study of the Coast", medium="Graphite with touches of watercolor",
+                 classification="Drawing", date="1901")
+    assert assess_artwork_relevance(work, COAST_TOPIC).rejection_reason == "semantic_mismatch:work_type:drawing"
+
+
+def test_lead_technique_ends_at_the_first_comma():
+    from src.curatorial_semantics import lead_medium
+
+    assert lead_medium({"medium": "Pen and brown ink, watercolor"}) is None
+    assert lead_medium({"medium": "Watercolor, with graphite, on ivory wove paper"}) == "watercolor"
+    assert lead_medium({"artistic_technique_json": '["Watercolour and gouache on paper"]'}) == "watercolor"
+
+
+HARBOR_TOPIC = {
+    "topic_id": "motif_harbors_watercolor",
+    "category": "shared_motif",
+    "title_en": "Quiet Harbors in Watercolor",
+    "selection_criteria": {"search_queries": ["harbor watercolor", "harbor"]},
+}
+
+
+def test_watercolor_only_title_rejects_an_oil_painting():
+    oil = _work("cma_h1", "Harbor at Noon")
+    watercolor = _work("cma_h2", "Harbor at Dusk", medium="Watercolor on paper", classification="watercolor")
+    assert assess_artwork_relevance(oil, HARBOR_TOPIC).tier == REJECTED
+    assert assess_artwork_relevance(watercolor, HARBOR_TOPIC).tier == PRIMARY

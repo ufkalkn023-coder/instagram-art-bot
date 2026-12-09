@@ -102,6 +102,32 @@ WORK_TYPE_WORDS: dict[str, str] = {
     "sculpture": "sculpture", "sculptures": "sculpture", "statue": "sculpture",
     "photograph": "photograph", "photographs": "photograph", "photography": "photograph",
 }
+# Media a title can name ("in Watercolor and Oil"). Museums file a watercolour as a drawing
+# or a painting by department, so the work's lead technique decides, not its classification.
+MEDIUM_WORDS: dict[str, str] = {
+    "watercolor": "watercolor", "watercolors": "watercolor", "watercolour": "watercolor",
+    "watercolours": "watercolor", "gouache": "gouache", "pastel": "pastel", "pastels": "pastel",
+}
+_MEDIUM_EVIDENCE: dict[str, re.Pattern[str]] = {
+    "watercolor": re.compile(r"\bwatercolou?rs?\b"),
+    "gouache": re.compile(r"\bgouaches?\b"),
+    "pastel": re.compile(r"\bpastels?\b"),
+}
+# The lead technique is the first statement before "with" or "over", a comma or a semicolon:
+# "Watercolor over graphite" is a watercolour, "Graphite with touches of watercolor" is not.
+_LEAD_TECHNIQUE_SPLIT_RE = re.compile(r"\s+(?:with|over)\s+|[,;(]")
+
+
+def lead_medium(artwork: Mapping[str, Any]) -> str | None:
+    """The medium named by a work's lead technique, or None when it names none of MEDIUM_WORDS."""
+    raw = artwork.get("medium") or artwork.get("artistic_technique_json") or ""
+    if not isinstance(raw, str) and isinstance(raw, Iterable):
+        raw = "; ".join(str(v) for v in raw)
+    technique = fold_diacritics(raw).lower().strip(' []"')  # punctuation kept: it ends the lead
+    lead = next((p for p in _LEAD_TECHNIQUE_SPLIT_RE.split(technique) if p.strip()), "")
+    return next((m for m, pattern in _MEDIUM_EVIDENCE.items() if pattern.search(lead)), None)
+
+
 _WORK_TYPE_EVIDENCE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("print", re.compile(r"\b(etching|engraving|lithograph|woodcut|woodblock|drypoint|mezzotint|aquatint|"
                          r"print|poster|chromolithograph|screenprint)s?\b")),
@@ -439,7 +465,7 @@ def _explicit_year_span(title: str) -> tuple[int, int] | None:
 def _work_type_constraint(text: str, source: str) -> Constraint | None:
     types = []
     for tok in _WORD_RE.findall(normalize_text(text)):
-        wt = WORK_TYPE_WORDS.get(tok)
+        wt = WORK_TYPE_WORDS.get(tok) or MEDIUM_WORDS.get(tok)
         if wt and wt not in types:
             types.append(wt)
     return Constraint("work_type", tuple(types), source) if types else None
@@ -787,6 +813,15 @@ def _genre_verdict(genre: str, f: Mapping[str, str]) -> dict[str, Any]:
 
 def _check_constraint(c: Constraint, artwork: Mapping[str, Any], f: Mapping[str, str]) -> dict[str, Any]:
     if c.facet == "work_type":
+        media = [v for v in c.values if v in _MEDIUM_EVIDENCE]
+        if media:
+            medium = lead_medium(artwork)
+            if medium in media:
+                return {"status": SATISFIED, "observed": medium}
+            if not [v for v in c.values if v not in _MEDIUM_EVIDENCE]:
+                # Only media were named ("in Watercolor"): another lead technique contradicts.
+                observed = medium or infer_work_type(artwork)
+                return {"status": CONTRADICTED if observed else UNKNOWN, "observed": observed}
         observed = infer_work_type(artwork)
         if observed is None:
             return {"status": UNKNOWN, "observed": None}
