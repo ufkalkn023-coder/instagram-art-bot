@@ -283,6 +283,19 @@ class PublicationRecord(BaseModel):
 
     @model_validator(mode="after")
     def require_type_appropriate_artwork_count(self):
+        if self.story_delivery is not None:
+            # Read-only legacy shape: the story defines its own source membership,
+            # including one-source v1 carousels (cover, artwork, details, closing).
+            from src.legacy_story_delivery import validate_legacy_story
+
+            if self.controlled_experiment is not None or self.controlled_cover_experiment is not None:
+                raise ValueError("Legacy story cannot carry a presentation experiment")
+            validate_legacy_story(
+                self.story_delivery, publication_type=self.type, artwork_ids=self.artwork_ids
+            )
+            if self.type == "single" and len(self.artwork_ids) != 1:
+                raise ValueError("single publications require exactly one artwork")
+            return self
         if self.type == "single" and len(self.artwork_ids) != 1:
             raise ValueError("single publications require exactly one artwork")
         if self.type == "carousel" and len(self.artwork_ids) < 2:
@@ -836,6 +849,16 @@ class PublicationReceipt(_StrictStateModel):
             raise ValueError("duplicate artwork within one receipt")
         if self.publication_type in {"single", "reel"} and len(ids) != 1:
             raise ValueError("single/reel receipts require one artwork")
+        if self.story_delivery is not None:
+            # Read-only legacy shape; see PublicationRecord.require_type_appropriate_artwork_count.
+            from src.legacy_story_delivery import validate_legacy_story
+
+            if self.record_origin != "NEW":
+                raise ValueError("Legacy story receipt must describe a new publication")
+            validate_legacy_story(
+                self.story_delivery, publication_type=self.publication_type, artwork_ids=ids
+            )
+            return self
         if self.publication_type == "carousel" and len(ids) < 2:
             raise ValueError("carousel receipts require multiple positions")
         return self
