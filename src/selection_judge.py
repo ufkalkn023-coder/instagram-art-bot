@@ -696,8 +696,12 @@ def judge_filtered_selection(
     bad = _exclude(ids, verdicts)
     if bad:
         kept = tuple(w for w in res.selected if _work_id(w) not in bad)
+        target = int(getattr(res, "target_works", 0) or len(res.selected))
+        # Studio's 422 message reads the shortfall; without it the owner saw "0 works missing".
+        shortfall = {**dict(res.shortfall or {}), "missing_works": max(0, target - len(kept)),
+                     "judge_excluded": len(excluded)}
         res = replace(res, selected=kept, fallbacks=tuple(w for w in res.fallbacks if _work_id(w) not in bad),
-                      sufficient=False)
+                      sufficient=False, shortfall=shortfall)
     return _with_exclusions(res, excluded), excluded
 
 

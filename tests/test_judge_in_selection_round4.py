@@ -163,6 +163,9 @@ def test_rounds_are_bounded_and_the_final_selection_is_still_clean(tmp_path):
     assert not (set(bad) & set(_ids(res)))
     assert not (set(bad) & {f["canonical_id"] for f in res.fallbacks})
     assert res.sufficient is False
+    # The Studio 422 message reads the shortfall: it must name the dropped works, not "0 missing".
+    assert res.shortfall["missing_works"] == res.target_works - len(res.selected) > 0
+    assert res.shortfall["judge_excluded"] >= res.shortfall["missing_works"]
 
 
 def test_live_mode_judges_only_new_works_each_round(tmp_path, monkeypatch):
