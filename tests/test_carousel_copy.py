@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import json
+import re
 import sys
 from types import SimpleNamespace
 
@@ -773,4 +774,6 @@ def test_caption_retry_has_its_own_allowance_under_the_package_cap(tmp_path):
 def test_caption_prompt_forbids_hashtags_that_start_with_a_digit(monkeypatch):
     """Stock 2026-12-09: '#1884Art' failed _SINGLE_HASHTAG_RE and the 1884 caption fell to template."""
     prompt = _capture_caption_prompt(monkeypatch, _sample_artworks())
-    assert "never start with a digit" in prompt and "#Art1884" in prompt
+    assert "no years, numbers or leading digits" in prompt
+    # A year example made the model copy it (#Art1762, #Painting1865 in the follow-up run).
+    assert not re.search(r"#[A-Za-z]*\d", prompt.split("Input:")[0])
