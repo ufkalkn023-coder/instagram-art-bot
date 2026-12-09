@@ -41,6 +41,12 @@ DETAIL_DESIGNS = frozenset({"A06", "B09", "B06", "C10"})
 CROPS_WHOLE_WORK = frozenset({"A05"})
 # needs a second work on the same slide; a Studio carousel shows each work once, so never planned
 NEEDS_COMPANION = frozenset({"C09"})
+# designs that set the maker's surname as monumental type; callers block them for works whose
+# maker's name order is unknown to the surname rule (East Asian names put the family name first)
+SURNAME_DESIGNS = frozenset({"A03", "B01", "B04", "B10", "N2-08"})
+# layout guards found in integration renders (2026-12-09): N2-08 leaves the lower half empty
+# under a very wide work, because its plate is capped at 780 px wide
+LAYOUT_GUARDS = {"N2-08": ("very_wide",)}
 
 PRIMARY_BONUS = 1.0
 ADAPTIVE_BONUS = 0.8
@@ -65,6 +71,7 @@ class SlotInput:
     kind: str = ""
     year: int | None = None
     multi_panel: bool = False
+    blocked: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -126,6 +133,8 @@ def _suitable(slot: SlotInput, role: str, allowed: frozenset[str]) -> dict[str, 
     out: dict[str, float] = {}
     for design_id in sorted(allowed):
         if design_id in CROPS_WHOLE_WORK and slot.multi_panel:
+            continue
+        if design_id in slot.blocked or any(slot.traits.get(t) for t in LAYOUT_GUARDS.get(design_id, ())):
             continue
         if not _role_fits(design_id, role, slot.traits):
             continue

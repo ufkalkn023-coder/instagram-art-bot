@@ -26,7 +26,7 @@ from src.editorial_slides.analysis import analyze, ensure_contrast, hexc
 from src.editorial_slides.engine import Renderer, SlideContext
 from src.editorial_slides.registry import get_design
 from src.editorial_slides.render import build_html
-from src.editorial_slides.sequence import SlotInput, plan_carousel
+from src.editorial_slides.sequence import SURNAME_DESIGNS, SlotInput, plan_carousel
 from src.editorial_slides.suitability import traits as slide_traits
 from src.editorial_slides.work import SlideWork, clean
 
@@ -51,6 +51,7 @@ ACCENT_MIN_CONTRAST = 4.6
 
 _MULTI_PANEL = re.compile(r"\b(triptych|diptych|polyptych|altarpiece|altar\s*piece|wings?|predella|folding screen)\b", re.I)
 _YEAR = re.compile(r"\b(1\d{3}|20\d{2})\b")
+_FAMILY_NAME_FIRST = re.compile(r"\b(chin(a|ese)|japan(ese)?|korea(n)?|vietnam(ese)?)\b", re.I)
 
 
 # ---------------------------------------------------------------- configuration
@@ -106,6 +107,31 @@ def is_multi_panel(artwork: Mapping[str, Any]) -> bool:
         return True
     text = " ".join(str(artwork.get(k) or "") for k in ("title", "medium", "classification"))
     return bool(_MULTI_PANEL.search(text))
+
+
+def family_name_first(artwork: Mapping[str, Any]) -> bool:
+    """East Asian makers: the family name comes first, so the library's surname rule would misfire."""
+    if "east_asia" in {str(artwork.get("region") or ""), str(artwork.get("context_region") or "")}:
+        return True
+    text = " ".join(str(artwork.get(k) or "") for k in ("culture", "cultural_origin", "origin_place"))
+    return bool(_FAMILY_NAME_FIRST.search(text))
+
+
+def _kind_text(artwork: Mapping[str, Any]) -> str:
+    parts = [str(artwork.get(k) or "").strip() for k in ("classification", "medium")]
+    return "; ".join(p for p in parts if p)
+
+
+def slot_input(artwork: Mapping[str, Any], work: SlideWork) -> SlotInput:
+    """Planner input for one work: suitability traits plus Studio-level guards."""
+    return SlotInput(
+        cid=work.cid,
+        traits=slide_traits(work),
+        kind=_kind_text(artwork),
+        year=_year(artwork),
+        multi_panel=is_multi_panel(artwork),
+        blocked=SURNAME_DESIGNS if family_name_first(artwork) else frozenset(),
+    )
 
 
 def _year(artwork: Mapping[str, Any]) -> int | None:
@@ -269,13 +295,7 @@ def render_inner_slides(
                 src = Path(str(art.get("image_path") or art.get("path") or ""))
                 work = SlideWork(record=slide_record(art), path=_working_image(src, scratch, i))
                 works[i] = work
-                slots.append(SlotInput(
-                    cid=work.cid,
-                    traits=slide_traits(work),
-                    kind=work.credits.kind,
-                    year=_year(art),
-                    multi_panel=is_multi_panel(art),
-                ))
+                slots.append(slot_input(art, work))
             except Exception as error:  # unreadable image or record: this slide stays legacy
                 broken[i] = f"work_unavailable: {type(error).__name__}"
                 slots.append(SlotInput(cid=str(art.get("canonical_id") or i), traits={}, kind=""))

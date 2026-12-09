@@ -176,3 +176,21 @@ def test_unsuitable_everywhere_gives_no_design():
     plan = plan_carousel([SlotInput(cid="x", traits=blocked_all)], seed="x", allowed=frozenset({"A03"}))
     assert plan.slots[0].design_id is None
     assert plan.slots[0].candidates == ()
+
+
+def test_per_work_blocked_designs_are_never_planned():
+    from src.editorial_slides.sequence import SURNAME_DESIGNS
+
+    slots = [SlotInput(cid=f"w{i}", traits=_traits(), kind="Ink on silk", year=1650, blocked=SURNAME_DESIGNS)
+             for i in range(6)]
+    for seed in ("a", "b", "c", "d"):
+        for slot in plan_carousel(slots, seed=seed).slots:
+            assert not set(slot.candidates) & SURNAME_DESIGNS
+
+
+def test_typographic_bridge_is_not_used_on_very_wide_works():
+    slots = [SlotInput(cid=f"w{i}", traits=_traits(very_wide=True, wide=True, portrait=False), kind="Ink on paper",
+                       year=1650) for i in range(6)]
+    for seed in ("a", "b", "c", "d", "e"):
+        for slot in plan_carousel(slots, seed=seed).slots:
+            assert "N2-08" not in slot.candidates

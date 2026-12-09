@@ -394,3 +394,29 @@ def test_record_stays_truthful_when_the_flag_is_turned_off_for_a_rerender():
     assert partial["slides"][1] == {"index": 2, "design_id": None, "engine": "legacy", "qa_issues": [],
                                     "attempts": [], "fallback_reason": "flag_off"}
     assert previous["slides"][1]["design_id"] == "A07"  # input untouched
+
+
+@pytest.mark.parametrize(
+    "fields, expected",
+    [
+        ({"region": "east_asia"}, True),
+        ({"context_region": "east_asia"}, True),
+        ({"culture": "China, Ming dynasty (1368-1644)"}, True),
+        ({"origin_place": "Japan"}, True),
+        ({"culture": "Korean"}, True),
+        ({"culture": "Dutch", "region": "europe"}, False),
+        ({}, False),
+    ],
+)
+def test_family_name_first_detection(fields, expected):
+    assert ei.family_name_first(fields) is expected
+
+
+def test_slot_blocks_surname_designs_for_family_name_first_makers_and_reads_kind_fully(tmp_path):
+    from src.editorial_slides.sequence import SURNAME_DESIGNS
+
+    art = _artworks(tmp_path, 1)[0] | {"region": "east_asia", "classification": "Painting",
+                                        "medium": "Hanging scroll; ink on silk"}
+    slot = ei.slot_input(art, ei.SlideWork(record=ei.slide_record(art), path=Path(art["image_path"])))
+    assert slot.blocked >= SURNAME_DESIGNS
+    assert "painting" in slot.kind.lower() and "silk" in slot.kind.lower()
