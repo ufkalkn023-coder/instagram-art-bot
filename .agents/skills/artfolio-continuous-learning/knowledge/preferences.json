@@ -368,6 +368,47 @@
       ],
       "status": "ACTIVE",
       "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-020",
+      "scope": "covers",
+      "rule": "Owner decision K4 (Ufuk, 2026-12-09): title_content_alignment passes when the topic term (artist name or alias, movement, subject term) appears in the cover headline, the cover subtitle OR the cover credit line. The headline alone need not name the topic; the headline prompt asks for an editorially strong headline and does not require repeating a topic already visible elsewhere on the cover. Headlines detached from the topic, misleading or clickbait stay forbidden. If the term appears in none of the three fields the gate still blocks.",
+      "rationale": "Explicit owner decision. Replaces the earlier gate behaviour that required the topic term in the headline itself; the artist alias table (src/artist_aliases.py) stays the source of artist terms.",
+      "trigger_keywords": [
+        "headline",
+        "title_content_alignment",
+        "cover subtitle",
+        "credit line",
+        "başlık",
+        "editorial gate"
+      ],
+      "anti_patterns": [
+        "Blocking a cover whose subtitle or credit already names the topic",
+        "Dropping the ban on detached, misleading or clickbait headlines",
+        "Passing a cover where no field names the topic"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-021",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K5 (Ufuk, 2026-12-09): the banned-term (AI slop) list keeps real AI cliches (meticulous, testament, tapestry, profound, delve, ...). Neutral function phrases and everyday patterns (in order to, ...) are removed. Context-dependent words with real literal uses (journey, realm, ...) are removed too, with no rule for separating figurative use. Terms whose category is unclear stay listed and are flagged in the report.",
+      "rationale": "Explicit owner decision after output/launch_prep_2026-12/followup/slop_review.md showed false positives on artwork titles and neutral English.",
+      "trigger_keywords": [
+        "slop",
+        "banned terms",
+        "ai cliche",
+        "caption validator",
+        "yasaklı terim"
+      ],
+      "anti_patterns": [
+        "Re-adding removed neutral or literal-use terms without owner approval",
+        "Writing a figurative-use classifier for removed words",
+        "Removing a term whose category is unclear without flagging it"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
     }
   ]
 }

@@ -24,6 +24,8 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - K1 Atıf belirsizliği (Ufuk, 2026-12-09, PREF-017): müze kaydındaki "(?)" işareti künyede AYNEN korunur (Faz 10'daki düşürme kararını geçersiz kılar); caption metninde belirsizlik doğal dille ifade edilir ("attributed to", "the attribution remains uncertain"). Caption olgu kontrolü işaretin düşmesini kesin hata sayar (uygulandı, c38bafc).
 - K2 Kapak (Ufuk, 2026-12-09, PREF-018): sy_generative_form ailesi devre dışı (config.COVER_DISABLED_FAMILIES, bd57fcf); orijinal eserin üzerine süsleme eklenmez. Benzer davranışlı tasarımlar raporda listelendi, kapatılmadı.
 - K3 Bütçe (Ufuk, 2026-12-09, PREF-019): yalnızca bu stok üretimi için ücretli Gemini onayı, toplam sınır 1,50 USD (1,35'te dur). Kalıcı onay değildir.
+- K4 Başlık uyumu (Ufuk, 2026-12-09, PREF-020): konu terimi kapak başlığında, alt başlıkta VEYA künyede geçiyorsa title_content_alignment geçer; hiçbirinde yoksa bloklar. Konudan kopuk, yanıltıcı, tık tuzağı başlık yasağı sürer.
+- K5 Yasaklı terimler (Ufuk, 2026-12-09, PREF-021): gerçek AI klişeleri kalır; nötr işlev ifadeleri ve gerçek anlamı olan bağlama bağlı kelimeler (journey, realm) çıkar; kategorisi belirsiz terimler kalır ve raporda işaretlenir.
 - Ölçüm döngüsü pahalı. Küçük değişiklikleri toplayıp tek seferde ölç.
 
 ## Sıradaki işler (hızlı yol)
