@@ -37,6 +37,7 @@ from src.curatorial_selector import (
     matches_year_range,
 )
 from src.editorial_memory import normalize_text
+from src.text_folding import fold_diacritics
 
 PRIMARY = "primary"
 SECONDARY = "secondary"
@@ -426,7 +427,10 @@ def _find_hit(text: str, term: str, *, filter_names: bool, prose: bool) -> tuple
     pattern = _term_pattern(term)
     segments = re.split(r"(?<=[.!?])\s+|\r?\n+", cleaned) if prose else [cleaned]
     weak: str | None = None
-    for seg in segments:
+    for original in segments:
+        # Topic terms are folded ASCII ("vaxholm"), so the metadata is searched folded too
+        # ("Våxholm", "Hammershøi"); a short segment is still quoted as the museum wrote it.
+        seg = fold_diacritics(original)
         if prose and pattern.search(seg):
             if _COMPANION_REFERENCE_RE.search(seg):
                 weak = weak or "companion_reference_only"
@@ -439,7 +443,7 @@ def _find_hit(text: str, term: str, *, filter_names: bool, prose: bool) -> tuple
                 weak = weak or "weak_name_only_match"
                 continue
             if len(seg) <= 140:
-                return seg.strip(), None
+                return original.strip(), None
             lo = max(0, m.start() - 60)
             return ("..." if lo else "") + seg[lo : m.end() + 60].strip() + "...", None
     return None, weak

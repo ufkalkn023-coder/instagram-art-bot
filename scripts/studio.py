@@ -61,6 +61,7 @@ from src.museum_pool import (  # noqa: E402
     fetch_verified_museum_pool,
 )
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
+from src.text_folding import fold_diacritics  # noqa: E402
 from src.studio.cover_lab_adapter import (  # noqa: E402
     StudioCoverDesigner,
     cover_lab_dependencies_missing,
@@ -427,7 +428,8 @@ def build_studio_draft_generator(
                     seen.add(cid)
                     merged.append(norm)
         terms = [t for t in profile.search_terms if len(t) >= 3]
-        surname = profile.artist.split()[-1].lower() if profile.artist else ""
+        # Folded on both sides: a topic spelled "Hammershoi" must find "Hammershøi" records.
+        surname = fold_diacritics(profile.artist.split()[-1]).lower() if profile.artist else ""
         for item in archive_eligible:
             cid = str(item.get("canonical_id") or item.get("id") or "").strip()
             if not cid or cid in seen:
@@ -435,7 +437,7 @@ def build_studio_draft_generator(
             blob = " ".join(
                 str(item.get(k) or "") for k in ("title", "description", "style_or_period", "culture", "medium")
             ).lower() + " " + " ".join(str(x) for x in (item.get("subjects") or ())).lower()
-            artist_blob = str(item.get("artist") or item.get("artist_name") or "").lower()
+            artist_blob = fold_diacritics(item.get("artist") or item.get("artist_name") or "").lower()
             if (surname and surname in artist_blob) or any(t in blob for t in terms) or (
                 profile.structural_is_subject and not profile.artist
             ):
