@@ -117,6 +117,11 @@ def review_override_valid(manifest: Mapping[str, Any]) -> bool:
 def approval_blockers(manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Reasons a package may not be approved or queued even when its publish gate passed."""
     blockers: list[dict[str, Any]] = []
+    superseded = manifest.get("superseded_by")
+    if isinstance(superseded, Mapping) and superseded.get("package_id"):
+        # Round 4 task 7: an old draft stays on disk but a newer package replaced it.
+        blockers.append({"code": "superseded", "package_id": superseded["package_id"],
+                         "message": f"Yerine yenisi geldi: {superseded['package_id']}; eski taslak onaylanamaz."})
     stale = stale_gate_results(manifest)
     if stale:
         blockers.append({"code": "stale_gate_result", "results": stale,

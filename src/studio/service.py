@@ -52,6 +52,7 @@ from src.production_metrics import stage
 from src.caption_fact_check import check_caption_facts
 from src.publish_gate import (
     MIN_OVERRIDE_REASON_CHARS,
+    approval_blockers,
     approvability,
     evaluate_publish_gate,
     gate_rule_version,
@@ -1481,6 +1482,22 @@ class CarouselStudioService:
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
+    def mark_superseded(self, package_id: str, new_package_id: str) -> dict[str, Any]:
+        """Mark an old draft "replaced by <new id>" (round 4 task 7). Nothing is deleted."""
+        if package_id == new_package_id:
+            raise StudioError(400, "Bir paket kendisinin yerine geçemez.")
+        with self._lock:
+            self._load_manifest(new_package_id)  # the replacement must exist
+            manifest = self._load_manifest(package_id)
+            if manifest.get("status") != "draft":
+                raise StudioError(409, "Yalnızca taslak paket eski olarak işaretlenebilir.")
+            manifest["superseded_by"] = {"package_id": new_package_id, "at": _utc_now_iso(),
+                                         "label": f"yerine yenisi geldi: {new_package_id}"}
+            manifest["sync_ready"] = False
+            manifest["updated_at"] = _utc_now_iso()
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return self._public_package(manifest)
+
     def recheck_package(self, package_id: str) -> dict[str, Any]:
         """Recompute preflight, editorial gate and publish gate with the current rules (round 4).
 
@@ -1510,16 +1527,16 @@ class CarouselStudioService:
     def approve_package(self, package_id: str) -> dict[str, Any]:
         with self._lock:
             manifest = self._load_manifest(package_id)
-            stale = stale_gate_results(manifest)
-            if stale:
-                # Round 4: a result computed with other rules is shown as stale and must be
-                # recomputed (recheck) before the owner can approve on it.
+            # Round 4: a replaced draft, or a result computed with other rules (stale, fixed
+            # by recheck), is refused before anything is recomputed.
+            early = [b for b in approval_blockers(manifest) if b["code"] in ("superseded", "stale_gate_result")]
+            if early:
                 status = approvability(manifest)
                 raise StudioError(
                     409,
-                    "Kapı sonucu eski kurallarla hesaplanmış; önce yeniden hesaplayın.",
-                    payload={"error": "Kapı sonucu eski kurallarla hesaplanmış; önce yeniden hesaplayın.",
-                             "approvability": status, "stale": stale},
+                    early[0]["message"],
+                    payload={"error": early[0]["message"], "approvability": status,
+                             "stale": stale_gate_results(manifest)},
                 )
             slides_dir = self.package_slides_dir(package_id)
             slide_paths = [slides_dir / name for name in manifest.get("slides", [])]
