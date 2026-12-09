@@ -281,6 +281,20 @@ PLAQUE_TITLE_MAX_CHARS = 90
 _SERIES_TAIL_RE = re.compile(r"(?:,?\s*(?:-\s*)?No\.\s*\d+)?,?\s+(?:from the series|from the album|also known as)\b.*$", re.IGNORECASE)
 
 
+_MUSEUM_DASH_RE = re.compile(r"\s*\u2014+\s*")
+
+
+def display_museum_text(raw: object) -> str:
+    """Viewer form of a museum title: every em-dash becomes ", " (owner decision K7, 2026-12-09).
+
+    Applied at display time only (plaques, credit lines); the raw record is unchanged and the
+    museum's "(?)" uncertainty mark stays.
+    """
+    text = _MUSEUM_DASH_RE.sub(", ", " ".join(str(raw or "").split()))
+    text = re.sub(r"(?:,\s*){2,}", ", ", text)
+    return text.strip(" ,")
+
+
 def display_title(raw: object) -> str:
     """Viewer title: the full museum title when it is short, else its core.
 
@@ -288,7 +302,7 @@ def display_title(raw: object) -> str:
     series ..." -> "Mitsuke: Ferries Crossing the Tenryu River". Used by the slide plaque and
     the caption credits (Instagram's 2,200 character limit); the raw record keeps the full title.
     """
-    title = " ".join(str(raw or "").replace("\u2014", " - ").split())
+    title = display_museum_text(raw)
     if len(title) <= PLAQUE_TITLE_MAX_CHARS:
         return title
     known = re.search(r"\bknown as [\u2018'\"\u201c](.+?)[\u2019'\"\u201d]", title)

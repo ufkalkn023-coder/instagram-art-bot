@@ -29,6 +29,7 @@ from typing import Any
 
 from src.autonomous_production import classify_package
 from src.caption_fact_check import check_caption_facts
+from src.cover_fact_check import check_cover_claims, viewer_text_dash_violations
 
 BLOCKED_EDITORIAL_STATUSES = frozenset({"awaiting_model", "editorial_blocked", "technical_failed"})
 
@@ -91,6 +92,16 @@ def judge_review_flags(manifest: Mapping[str, Any]) -> dict[str, Any]:
 MIN_OVERRIDE_REASON_CHARS = 15
 
 
+def review_state(manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """Open review requests: the selection judge plus unsettled cover claims (round 4)."""
+    judge = judge_review_flags(manifest)
+    cover = check_cover_claims(manifest)
+    reasons = [*judge["reasons"], *cover["review_reasons"]]
+    if judge["needs_human_review"] and not judge["reasons"]:
+        reasons.insert(0, "selection_judge")
+    return {"needs_human_review": bool(reasons), "reasons": reasons}
+
+
 def review_override_valid(manifest: Mapping[str, Any]) -> bool:
     """An owner override counts only for the judge findings it was written against."""
     override = manifest.get("review_override")
@@ -99,7 +110,7 @@ def review_override_valid(manifest: Mapping[str, Any]) -> bool:
     reason = str(override.get("reason") or "").strip()
     if len(reason) < MIN_OVERRIDE_REASON_CHARS:
         return False
-    current = sorted(judge_review_flags(manifest)["reasons"])
+    current = sorted(review_state(manifest)["reasons"])
     return sorted(str(r) for r in override.get("review_reasons") or []) == current
 
 
@@ -110,10 +121,11 @@ def approval_blockers(manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
     if stale:
         blockers.append({"code": "stale_gate_result", "results": stale,
                          "message": "Kapı sonucu eski kurallarla hesaplanmış; önce yeniden hesaplayın."})
-    flags = judge_review_flags(manifest)
-    if flags["needs_human_review"] and not review_override_valid(manifest):
-        blockers.append({"code": "review_required", "reasons": flags["reasons"],
-                         "message": "Model hakemi inceleme istiyor; sahibi gerekçe yazmadan onaylanamaz."})
+    review = review_state(manifest)
+    if review["needs_human_review"] and not review_override_valid(manifest):
+        blockers.append({"code": "review_required", "reasons": review["reasons"],
+                         "message": "İnceleme gerekli (model hakemi veya kapak iddiası); sahibi gerekçe yazmadan "
+                                    "onaylanamaz."})
     return blockers
 
 
@@ -147,7 +159,10 @@ def evaluate_publish_gate(manifest: Mapping[str, Any]) -> dict[str, Any]:
     if not preflight_ok:
         blocked.append("technical_failed")
     fact_check = check_caption_facts(manifest).to_dict()
-    if not editorial_ok or fact_check["errors"]:
+    # Round 4: contradicted cover claims and em-dashes in any viewer text block like caption errors.
+    cover_check = check_cover_claims(manifest)
+    dashes = viewer_text_dash_violations(manifest)
+    if not editorial_ok or fact_check["errors"] or cover_check["errors"] or dashes:
         blocked.append("editorial_blocked")
     if not model_copy and manual is None:
         blocked.append("awaiting_model")
@@ -168,4 +183,6 @@ def evaluate_publish_gate(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "model_status": readiness["model_status"],
         "review_flags": judge_review_flags(manifest),
         "caption_fact_check": fact_check,
+        "cover_fact_check": cover_check,
+        "viewer_text_dashes": dashes,
     }

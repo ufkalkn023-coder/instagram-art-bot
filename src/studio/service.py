@@ -55,7 +55,7 @@ from src.publish_gate import (
     approvability,
     evaluate_publish_gate,
     gate_rule_version,
-    judge_review_flags,
+    review_state,
     stale_gate_results,
     stamp_rule_version,
 )
@@ -1472,9 +1472,9 @@ class CarouselStudioService:
             manifest = self._load_manifest(package_id)
             if manifest.get("status") != "draft":
                 raise StudioError(409, "Yalnızca taslak paketin incelemesi geçilebilir.")
-            flags = judge_review_flags(manifest)
+            flags = review_state(manifest)
             if not flags["needs_human_review"]:
-                raise StudioError(409, "Bu paket için hakem incelemesi istenmiyor.")
+                raise StudioError(409, "Bu paket için inceleme istenmiyor.")
             manifest["review_override"] = {"reason": reason.strip(), "review_reasons": flags["reasons"],
                                            "at": _utc_now_iso(), "origin": "user"}
             manifest["updated_at"] = _utc_now_iso()
@@ -1586,7 +1586,9 @@ class CarouselStudioService:
                         "publish_gate": manifest["publish_gate"],
                         "violations": [f"editorial_status:{status}" for status in gate["blocking_statuses"]]
                         + [f"caption_fact:{f['code']}:{f['lang']}: {f['detail']}"
-                           for f in gate["caption_fact_check"]["errors"]],
+                           for f in gate["caption_fact_check"]["errors"]]
+                        + [f"cover_claim:{c['kind']}:{c['term']}" for c in gate["cover_fact_check"]["errors"]]
+                        + [f"em_dash:{d['field']}" for d in gate["viewer_text_dashes"]],
                     },
                 )
             # Round 4: the gate passing is not enough; the judge's review and other approval

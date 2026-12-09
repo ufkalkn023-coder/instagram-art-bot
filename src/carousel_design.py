@@ -1440,7 +1440,7 @@ def render_artwork_slide(
     pal = _get_palette(palette)
     cleaned_image = trim_scanner_borders(image)
 
-    title = plaque_title(_clean_viewer_text(str(artwork.get("title") or "")))
+    title = _clean_viewer_text(plaque_title(str(artwork.get("title") or "")))  # K7: museum dashes -> ", "
     credit = _format_short_credit(artwork)
     if not title and not credit:
         raise ValueError("Inner artwork slide requires at least a title or short credit")
@@ -1596,7 +1596,7 @@ def render_artwork_slide(
         cleaned_companion = trim_scanner_borders(companion_image)
         t1 = title or credit
         c1 = credit if title else ""
-        t2 = _clean_viewer_text(str(companion_artwork.get("title") or ""))
+        t2 = _clean_viewer_text(plaque_title(str(companion_artwork.get("title") or "")))
         c2 = _format_short_credit(companion_artwork)
         if not t2:
             t2, c2 = c2, ""
