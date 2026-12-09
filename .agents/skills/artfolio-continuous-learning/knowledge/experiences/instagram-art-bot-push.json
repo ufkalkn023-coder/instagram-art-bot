@@ -3864,6 +3864,211 @@
         "topic-fit",
         "judge-warn"
       ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "preconditions": [],
+      "confidence": 0.9,
+      "id": "EXP-BOT-089",
+      "related_ids": [
+        "EXP-BOT-088",
+        "EXP-BOT-085"
+      ],
+      "title": "The selection judge must act inside selection, judging outcomes, so every fallback path is covered",
+      "component": "selection-judge",
+      "task_type": "feature",
+      "category": "curation-accuracy",
+      "file_paths": [
+        "src/selection_judge.py",
+        "scripts/studio.py",
+        "tests/test_judge_in_selection_round4.py"
+      ],
+      "symptoms": [
+        "Willem Maris cow landscape and Seurat in Narcissus",
+        "Two battle scenes in Persian and Mughal gardens"
+      ],
+      "error_signature": "judge verdict does_not_fit stored but work kept (blocks_publish false)",
+      "failed_approaches": [
+        "Post-selection judge review that only flags works",
+        "Per-path fixes for the resolution fallback (EXP-BOT-088 proposal)"
+      ],
+      "root_cause": "The judge ran after selection and never removed a work; normal selection, resolution and download fallbacks all bypassed it. All four off-topic works had been judged does_not_fit already.",
+      "verified_solution": "judge_filtered_selection(topic, select, blocked): select, judge selected+fallbacks (cache first, live batch), add does_not_fit ids to the exclusion set and reselect, at most 4 rounds plus a final check that drops anything still off-topic and reports a shortfall. Studio's _select wraps every pass (archive, widened, local, pinned).",
+      "working_commands": [
+        "pytest tests/test_judge_in_selection_round4.py tests/test_studio_judge_flag.py",
+        "python output/launch_prep_2026-12/round4/selector_dryrun.py after"
+      ],
+      "verification_method": "10 unit tests with real cached verdicts (Narcissus, Persian excluded; Hokusai, Gold, Daoist unchanged); offline dry run on 25 stock topics: 0 judge does_not_fit after, 20 topics unchanged; live regeneration: Narcissus 6/6 Narcissus works, Persian honest 4/6 shortfall",
+      "test_results": "output/launch_prep_2026-12/round4/fit_before.json, fit_after.json, regen_check.json",
+      "source_refs": [
+        "f7459c0",
+        "9f1200a"
+      ],
+      "preventive_control": "Any new selection path must go through the select callable that judge_filtered_selection wraps.",
+      "regression_test": "tests/test_judge_in_selection_round4.py",
+      "tags": [
+        "topic-fit",
+        "selection-judge",
+        "fallback"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "preconditions": [],
+      "confidence": 0.9,
+      "id": "EXP-BOT-090",
+      "related_ids": [
+        "EXP-BOT-089"
+      ],
+      "title": "Approvability is the publish gate AND approval blockers; an owner override is bound to the findings it answers",
+      "component": "studio-approval",
+      "task_type": "feature",
+      "category": "publish-safety",
+      "file_paths": [
+        "src/publish_gate.py",
+        "src/studio/service.py",
+        "src/studio/server.py",
+        "scripts/studio.py",
+        "tests/test_approval_review_round4.py",
+        "tests/test_superseded_round4.py"
+      ],
+      "symptoms": [
+        "Judge-flagged package passed the gate and could be approved"
+      ],
+      "error_signature": "publish_gate.passed true with selection_audit.judge.needs_human_review true",
+      "failed_approaches": [
+        "Folding the judge into the gate's passed flag (owner wants the gate decision to stay its own)"
+      ],
+      "root_cause": "Approval only checked gate.passed; review signals (judge, later cover claims) were information only.",
+      "verified_solution": "approval_blockers(manifest): superseded, stale_gate_result, review_required (judge reasons + cover_claim_unsure). approve_package answers 409, the queue callback refuses. POST /review-override stores {reason>=15 chars, review_reasons}; it is valid only while review_reasons equal the current ones.",
+      "working_commands": [
+        "pytest tests/test_approval_review_round4.py tests/test_superseded_round4.py"
+      ],
+      "verification_method": "7 + 4 tests (409 with gate still passed, short reason 400, override then approval, queue refusal, superseded 409); full suite 3133 passed",
+      "test_results": "pytest output 2026-12-09",
+      "source_refs": [
+        "126ee6e",
+        "0d39dfe"
+      ],
+      "preventive_control": "New review signals join review_state(); never add a second approval path that skips approval_blockers.",
+      "regression_test": "tests/test_approval_review_round4.py",
+      "tags": [
+        "approval",
+        "selection-judge",
+        "override"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "preconditions": [],
+      "confidence": 0.9,
+      "id": "EXP-BOT-091",
+      "related_ids": [
+        "EXP-BOT-087"
+      ],
+      "title": "Stamp stored gate results with a rule version; a missing or different stamp is stale and not approvable",
+      "component": "publish-gate",
+      "task_type": "feature",
+      "category": "publish-safety",
+      "file_paths": [
+        "src/publish_gate.py",
+        "src/studio/service.py",
+        "src/studio/html.py",
+        "tests/test_gate_rule_stamp_round4.py"
+      ],
+      "symptoms": [
+        "Stored editorial results from before a rule change still read as passed (EXP-BOT-087)"
+      ],
+      "error_signature": "editorial_quality without rule_version",
+      "failed_approaches": [],
+      "root_cause": "Stored results carried no record of the rules that produced them.",
+      "verified_solution": "gate_rule_version(): 16-hex SHA-256 over the gate rule files; stamp_rule_version on editorial_quality and publish_gate; stale_gate_results; Studio shows ESKİ, approval 409; POST /recheck recomputes preflight, editorial and gate with no model call and no approval.",
+      "working_commands": [
+        "pytest tests/test_gate_rule_stamp_round4.py"
+      ],
+      "verification_method": "9 tests including a guarded no-model recheck and approval after recheck",
+      "test_results": "pytest output 2026-12-09",
+      "source_refs": [
+        "f694900"
+      ],
+      "preventive_control": "Add any new gate rule module to GATE_RULE_FILES.",
+      "regression_test": "tests/test_gate_rule_stamp_round4.py",
+      "tags": [
+        "stale-results",
+        "publish-gate"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "preconditions": [],
+      "confidence": 0.9,
+      "id": "EXP-BOT-092",
+      "related_ids": [],
+      "title": "Cover headline claims are checked per work: contradiction blocks, unsettled asks for review",
+      "component": "cover-fact-check",
+      "task_type": "feature",
+      "category": "fact-accuracy",
+      "file_paths": [
+        "src/cover_fact_check.py",
+        "src/artwork_metadata.py",
+        "src/carousel_design.py",
+        "src/carousel_preflight.py",
+        "tests/test_cover_fact_check_round4.py"
+      ],
+      "symptoms": [
+        "Hokusai 'He Made These Prints After Turning 70' over 1830/33 prints",
+        "Gold 'Carved, Punched, and Raised Gold Grounds' with one engraved and one pastiglia record",
+        "Test fixture '17th-Century' headline over 1881-1884 works passed the gate"
+      ],
+      "error_signature": "cover_headline never entered the fact check",
+      "failed_approaches": [],
+      "root_cause": "Caption facts were checked, cover headline and subtitle were not; viewer em-dash checks did not cover credit and plaques.",
+      "verified_solution": "check_cover_claims: age (birth year from '(1760-1849)' near the surname; birth month unknown so age in year Y is Y-b-1..Y-b; c. dates +-2), dates (no dated work in the period = error), technique (medium contradiction = error, unmentioned surface treatment = unsure), carousel counts. viewer_text_dash_violations over headline, subtitle, cover credit, plaques, caption; K7 display_museum_text shows museum em-dashes as ', '.",
+      "working_commands": [
+        "pytest tests/test_cover_fact_check_round4.py"
+      ],
+      "verification_method": "31 tests; real packages: Hokusai 4 works unsure 2 ok, Gold carved/punched/raised unsure; suggested headlines re-checked",
+      "test_results": "output/launch_prep_2026-12/round4/cover_fact_check.md",
+      "source_refs": [
+        "979f2ce",
+        "578359e"
+      ],
+      "preventive_control": "Approximate age phrases ('around seventy') are not parsed; treat as a known gap.",
+      "regression_test": "tests/test_cover_fact_check_round4.py",
+      "tags": [
+        "fact-check",
+        "cover",
+        "em-dash",
+        "K7"
+      ]
     }
   ]
 }

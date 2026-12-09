@@ -1875,6 +1875,92 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-089",
+      "shard": "instagram-art-bot-push",
+      "title": "The selection judge must act inside selection, judging outcomes, so every fallback path is covered",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "topic-fit",
+        "selection-judge",
+        "fallback"
+      ],
+      "file_paths": [
+        "src/selection_judge.py",
+        "scripts/studio.py",
+        "tests/test_judge_in_selection_round4.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-090",
+      "shard": "instagram-art-bot-push",
+      "title": "Approvability is the publish gate AND approval blockers; an owner override is bound to the findings it answers",
+      "project": "instagram-art-bot-push",
+      "category": "publish-safety",
+      "status": "VERIFIED",
+      "tags": [
+        "approval",
+        "selection-judge",
+        "override"
+      ],
+      "file_paths": [
+        "src/publish_gate.py",
+        "src/studio/service.py",
+        "src/studio/server.py",
+        "scripts/studio.py",
+        "tests/test_approval_review_round4.py",
+        "tests/test_superseded_round4.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-091",
+      "shard": "instagram-art-bot-push",
+      "title": "Stamp stored gate results with a rule version; a missing or different stamp is stale and not approvable",
+      "project": "instagram-art-bot-push",
+      "category": "publish-safety",
+      "status": "VERIFIED",
+      "tags": [
+        "stale-results",
+        "publish-gate"
+      ],
+      "file_paths": [
+        "src/publish_gate.py",
+        "src/studio/service.py",
+        "src/studio/html.py",
+        "tests/test_gate_rule_stamp_round4.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-092",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover headline claims are checked per work: contradiction blocks, unsettled asks for review",
+      "project": "instagram-art-bot-push",
+      "category": "fact-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "fact-check",
+        "cover",
+        "em-dash",
+        "K7"
+      ],
+      "file_paths": [
+        "src/cover_fact_check.py",
+        "src/artwork_metadata.py",
+        "src/carousel_design.py",
+        "src/carousel_preflight.py",
+        "tests/test_cover_fact_check_round4.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
