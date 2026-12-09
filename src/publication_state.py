@@ -336,8 +336,8 @@ def validate_live_receipt_coverage(
                 != artwork_ids):
             raise StateValidationError("Finalized live publication lacks an exact receipt")
         event = feed_events.get(publication_id, {})
-        delivered = receipt.story_delivery.model_dump(mode="json") if receipt.story_delivery else None
-        if event.get("story_delivery") != delivered:
+        # story_delivery is stored as a plain dict (legacy, read-only shape).
+        if event.get("story_delivery") != receipt.story_delivery:
             raise StateValidationError("Story receipt differs from finalized page delivery")
 
 
