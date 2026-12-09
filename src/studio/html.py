@@ -1329,6 +1329,7 @@ def render_studio_html() -> str:
 
     <div class="action-bar">
       <button class="approve" id="btn-approve">R2 Kuyruğu İçin Onayla</button>
+      <button id="btn-review-override" title="Hakem incelemesini yazılı gerekçeyle geç">İncelemeyi Gerekçeyle Geç</button>
       <button class="reject" id="btn-reject">Reddet ve Yenisini Üret</button>
     </div>
   </section>
@@ -2656,6 +2657,22 @@ def render_studio_html() -> str:
       await refreshStatus(pkg.id);
     }} catch (err) {{
       showError((err && err.message) || "Onaylama başarısız oldu");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }});
+  document.getElementById("btn-review-override").addEventListener("click", async () => {{
+    if (inFlight) return;
+    const pkg = activePkg();
+    if (!pkg) return;
+    const reason = window.prompt("Hakem incelemesini neden geçiyorsunuz? (en az 15 karakter)");
+    if (!reason) return;
+    setActionBusy(true);
+    try {{
+      await apiPost(`/api/packages/${{pkg.id}}/review-override`, {{ reason: reason }});
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "İnceleme geçilemedi");
     }} finally {{
       setActionBusy(false);
     }}

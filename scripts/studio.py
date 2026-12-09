@@ -1193,6 +1193,13 @@ def build_studio_on_approve(
         gate = manifest.get("publish_gate")
         if not isinstance(gate, dict) or gate.get("passed") is not True:
             raise StudioError(422, "Queue approval refused: publish gate has not passed for this package.")
+        # Round 4: an open judge review (or any other approval blocker) keeps it out of the queue.
+        from src.publish_gate import approval_blockers
+
+        blockers = approval_blockers(manifest)
+        if blockers:
+            codes = ", ".join(b["code"] for b in blockers)
+            raise StudioError(422, f"Queue approval refused: approval blockers open ({codes}); review required.")
         # Second, independent look at the copy being queued (dates, names, attribution, leaks).
         facts = check_caption_facts(manifest)
         if not facts.passed:

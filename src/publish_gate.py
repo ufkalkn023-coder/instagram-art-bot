@@ -36,10 +36,10 @@ def manual_copy_pending(manifest: Mapping[str, Any]) -> bool:
 
 
 def judge_review_flags(manifest: Mapping[str, Any]) -> dict[str, Any]:
-    """Selection-judge review flag (owner decision 2026-12-09): information only.
+    """Selection-judge review flag.
 
-    It is reported next to the gate decision and never changes ``passed`` or the blocking
-    statuses; publishing stays a human approval.
+    It never changes the gate's ``passed`` or blocking statuses. Since round 4 (owner brief
+    2026-12-09) it does decide approvability: see ``approval_blockers``.
     """
     audit = manifest.get("selection_audit") if isinstance(manifest.get("selection_audit"), Mapping) else {}
     judge = (audit or {}).get("judge")
@@ -50,6 +50,48 @@ def judge_review_flags(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "reasons": [str(r) for r in judge.get("review_reasons") or []],
         "source": "selection_judge",
     }
+
+
+# Round 4 (owner brief 2026-12-09): approvability = the publish gate AND the selection judge.
+# The gate may still pass; a judge "off-topic" or "unsure" verdict makes the package
+# "review required" until the owner writes a reason.
+MIN_OVERRIDE_REASON_CHARS = 15
+
+
+def review_override_valid(manifest: Mapping[str, Any]) -> bool:
+    """An owner override counts only for the judge findings it was written against."""
+    override = manifest.get("review_override")
+    if not isinstance(override, Mapping):
+        return False
+    reason = str(override.get("reason") or "").strip()
+    if len(reason) < MIN_OVERRIDE_REASON_CHARS:
+        return False
+    current = sorted(judge_review_flags(manifest)["reasons"])
+    return sorted(str(r) for r in override.get("review_reasons") or []) == current
+
+
+def approval_blockers(manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Reasons a package may not be approved or queued even when its publish gate passed."""
+    blockers: list[dict[str, Any]] = []
+    flags = judge_review_flags(manifest)
+    if flags["needs_human_review"] and not review_override_valid(manifest):
+        blockers.append({"code": "review_required", "reasons": flags["reasons"],
+                         "message": "Model hakemi inceleme istiyor; sahibi gerekçe yazmadan onaylanamaz."})
+    return blockers
+
+
+def approvability(manifest: Mapping[str, Any], gate: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    gate = gate if gate is not None else manifest.get("publish_gate")
+    gate_passed = isinstance(gate, Mapping) and gate.get("passed") is True
+    blockers = approval_blockers(manifest)
+    if not gate_passed:
+        status = "blocked"
+    elif blockers:
+        status = blockers[0]["code"]
+    else:
+        status = "approvable"
+    return {"approvable": gate_passed and not blockers, "status": status, "gate_passed": gate_passed,
+            "blockers": blockers}
 
 
 def evaluate_publish_gate(manifest: Mapping[str, Any]) -> dict[str, Any]:

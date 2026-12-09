@@ -50,7 +50,12 @@ from src.grid_preview import render_instagram_grid
 from src.model_usage import active_guard, default_guard, use_guard
 from src.production_metrics import stage
 from src.caption_fact_check import check_caption_facts
-from src.publish_gate import evaluate_publish_gate
+from src.publish_gate import (
+    MIN_OVERRIDE_REASON_CHARS,
+    approvability,
+    evaluate_publish_gate,
+    judge_review_flags,
+)
 from src.studio.review_feedback import StudioReviewFeedback, normalize_rejection_reasons
 from src.studio.cover_lab_adapter import (
     COVER_ENGINE_COVER_LAB,
@@ -1452,6 +1457,24 @@ class CarouselStudioService:
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
+    def override_review(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Owner override of the judge's review request, with a written reason (round 4)."""
+        reason = payload.get("reason")
+        if not isinstance(reason, str) or len(reason.strip()) < MIN_OVERRIDE_REASON_CHARS or len(reason) > 500:
+            raise StudioError(400, f"Gerekçe en az {MIN_OVERRIDE_REASON_CHARS} karakter olmalı.")
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            if manifest.get("status") != "draft":
+                raise StudioError(409, "Yalnızca taslak paketin incelemesi geçilebilir.")
+            flags = judge_review_flags(manifest)
+            if not flags["needs_human_review"]:
+                raise StudioError(409, "Bu paket için hakem incelemesi istenmiyor.")
+            manifest["review_override"] = {"reason": reason.strip(), "review_reasons": flags["reasons"],
+                                           "at": _utc_now_iso(), "origin": "user"}
+            manifest["updated_at"] = _utc_now_iso()
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return self._public_package(manifest)
+
     def approve_package(self, package_id: str) -> dict[str, Any]:
         with self._lock:
             manifest = self._load_manifest(package_id)
@@ -1522,6 +1545,18 @@ class CarouselStudioService:
                         + [f"caption_fact:{f['code']}:{f['lang']}: {f['detail']}"
                            for f in gate["caption_fact_check"]["errors"]],
                     },
+                )
+            # Round 4: the gate passing is not enough; the judge's review and other approval
+            # blockers must be clear (or overridden by the owner with a written reason).
+            status = approvability(manifest, manifest["publish_gate"])
+            if not status["approvable"]:
+                manifest["sync_ready"] = False
+                _atomic_write_json(self._manifest_path(package_id), manifest)
+                raise StudioError(
+                    409,
+                    status["blockers"][0]["message"],
+                    payload={"error": status["blockers"][0]["message"], "approvability": status,
+                             "publish_gate": manifest["publish_gate"]},
                 )
             if isinstance(manifest.get("manual_copy"), dict):
                 manifest["manual_copy"]["revalidated"] = True
