@@ -34,7 +34,7 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - Metadata kalitesi: NGA'da kültür alanı yok; Städel ve jpsearch koleksiyon varsayılanı yazıyor; bu değerler düşük güvenli bilgi olarak işaretlenmeli.
 - Geçici worktree: .worktrees/eval-old2 (kaldırılabilir).
 - Zamanlayıcı: instagram_bot.yml ("Instagram Art Bot Scheduler") Ufuk tarafından 2026-12-09'da devre dışı bırakıldı (gh workflow disable). Yayına geçerken bilinçli olarak `gh workflow enable instagram_bot.yml` ile açılacak. main dalı onaysız auto modda; refactor main'e alınmadan açılmamalı.
-- TOKEN: Instagram/Graph tokenının veri erişimi 2026-12-11 21:57 UTC'de (TR 12 Aralık 00:57) bitiyor. Bundan önce yenilenmeli (güvenli yenileme betiği: fix/publish-history-compat, .worktrees/publish-fix). Ayrıntı: output/publish_check_2026-12/REPORT.md
+- TOKEN: 2026-12-09'da Ufuk tarafından güvenli betikle (scripts/refresh_instagram_token.py, dal fix/publish-history-compat) yenilendi; Keychain ve iki GitHub secret güncellendi, veri erişimi yaklaşık 90 gün uzadı (Mart 2027 civarı). Bir sonraki yenileme bitişten en az 1 hafta önce yapılmalı.
 - refactor dalı üretimdeki eski story kayıtlarını reddediyor; düzeltme aynı dalda yapılıyor.
 
 ## Kalıcı sınırlar
