@@ -427,6 +427,26 @@ def _matches_single_artist_name(raw: str, required_artist: str) -> bool:
     return False
 
 
+_CREDIT_DATE_FIELDS = (
+    "year", "date", "creation_date", "date_text", "creation_date_display", "date_display", "year_created",
+)
+
+
+# Non-empty values that are not dates ("?-?" 121 and "n.d." 79 rows in the knowledge DB).
+_PLACEHOLDER_DATES = frozenset({"?-?", "?", "n.d.", "n.d", "nd", "undated", "not dated", "unknown",
+                                "unknown date", "date unknown"})
+
+
+def _is_real_date(value: Any) -> bool:
+    text = " ".join(str(value or "").split()).lower()
+    return bool(text) and text not in _PLACEHOLDER_DATES and not text.startswith("http")
+
+
+def has_credit_date(item: Mapping[str, Any]) -> bool:
+    """True when a field the credit line takes its year from holds a real date (not "n.d.")."""
+    return any(_is_real_date(item.get(key)) for key in _CREDIT_DATE_FIELDS)
+
+
 def matches_exact_year(item: Mapping[str, Any], target_year: int) -> bool:
     """Check whether artwork has an exact verified single-year date matching target_year."""
     date_val = item.get("creation_date") or item.get("date") or item.get("year")
@@ -1802,6 +1822,12 @@ def _qualify_candidates(
             # Walters rows carry a constituent id ("4486", "7053|18143") instead of a name;
             # the credit would show the number to viewers.
             rejected["unresolved_artist_id"] += 1
+            continue
+
+        if not has_credit_date(item):
+            # Preflight requires a year in every credit (missing_credit_metadata:year); an
+            # undated work would block the whole package after paid copy (follow-up 2026-12-09).
+            rejected["missing_credit_date"] += 1
             continue
 
         if req_artist and not matches_artist_criteria(
