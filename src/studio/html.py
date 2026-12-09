@@ -118,6 +118,7 @@ def render_studio_html() -> str:
   }}
   .status-badge.ok {{ background: rgba(37, 100, 66, 0.28); border-color: #3c8f62; color: #b9f0d0; }}
   .status-badge.bad {{ background: rgba(158, 47, 43, 0.30); border-color: #c25550; color: #f8c6c4; }}
+  .status-badge.warn {{ background: rgba(160, 120, 30, 0.30); border-color: #c9a040; color: #f6e2b0; }}
 
   #error-banner {{
     display: none;
@@ -1692,6 +1693,27 @@ def render_studio_html() -> str:
     }});
   }}
 
+  // One editorial state for the header and the package list: a caption fact error blocks
+  // (editorial_blocked), the selection judge flag only asks for review. A clean score alone
+  // must never read as "ready" while either is present.
+  function editorialState(pkg) {{
+    const eq = pkg.editorial_quality;
+    const score = eq && typeof eq.score === "number" ? eq.score : null;
+    const factErrors = ((pkg.caption_fact_check || {{}}).errors || []).length;
+    const judge = pkg.selection_audit?.judge;
+    const judgeReview = !!(judge && judge.enabled && judge.needs_human_review);
+    const pfPassed = !!(pkg.preflight && pkg.preflight.passed);
+    const eqPassed = !eq || !!eq.passed;
+    const blocked = !pfPassed || !eqPassed || factErrors > 0;
+    const parts = [];
+    if (score !== null) parts.push(`Editoryal ${{score}}/100`);
+    if (factErrors > 0) parts.push(`BLOKLU: caption olgu hatası (${{factErrors}})`);
+    else if (!eqPassed) parts.push("BLOKLU: editoryal QA");
+    if (judgeReview) parts.push("Hakem: inceleme gerekli");
+    const cls = blocked ? "bad" : (judgeReview ? "warn" : "ok");
+    return {{ score, factErrors, judgeReview, blocked, label: parts.join(" · "), cls }};
+  }}
+
   // Selection judge (review flag only; never removes a work or blocks publishing).
   const JUDGE_FLAG_LABELS = {{ ok: "Uygun", warn: "Uyar", unsure: "Emin değil", not_evaluated: "Değerlendirilemedi" }};
   function renderJudgeSummary(judge) {{
@@ -2080,9 +2102,9 @@ def render_studio_html() -> str:
     const visible = filteredPackages();
     const listEl = document.getElementById("pkg-list");
     listEl.innerHTML = visible.map(p => {{
-      const passed = p.preflight && p.preflight.passed && (!p.editorial_quality || p.editorial_quality.passed);
-      const badgeText = passed ? "GEÇTİ" : "HATA";
-      const badgeCls = passed ? "mini-badge ok" : "mini-badge bad";
+      const est = editorialState(p);
+      const badgeText = est.factErrors > 0 ? "BLOKLU" : (est.blocked ? "HATA" : (est.judgeReview ? "İNCELE" : "GEÇTİ"));
+      const badgeCls = "mini-badge " + est.cls;
       const simBadge = (p.story_similarity && p.story_similarity.has_warnings)
         ? `<span class="mini-badge warn">Benzer</span>`
         : "";
@@ -2170,13 +2192,13 @@ def render_studio_html() -> str:
     pfBadge.textContent = pfText;
     pfBadge.className = "pill " + (pf.passed ? "ok" : "bad");
 
-    const eq = pkg.editorial_quality;
-    if (eq && typeof eq.score === "number") {{
+    const est = editorialState(pkg);
+    if (est.label) {{
       edBadge.style.display = "inline-block";
-      edBadge.textContent = `Editoryal: ${{eq.score}}/100`;
-      edBadge.className = "pill " + (eq.passed ? "ok" : "bad");
-      topBadge.textContent = `${{pf.passed ? "Teknik GEÇTİ" : "Teknik HATA"}} · Editoryal ${{eq.score}}/100`;
-      topBadge.className = "status-badge " + (pf.passed && eq.passed ? "ok" : "bad");
+      edBadge.textContent = `Editoryal: ${{est.label.replace(/^Editoryal /, "")}}`;
+      edBadge.className = "pill " + est.cls;
+      topBadge.textContent = `${{pf.passed ? "Teknik GEÇTİ" : "Teknik HATA"}} · ${{est.label}}`;
+      topBadge.className = "status-badge " + (est.blocked ? "bad" : (est.judgeReview ? "warn" : "ok"));
     }} else {{
       edBadge.style.display = "none";
       topBadge.textContent = pfText;
