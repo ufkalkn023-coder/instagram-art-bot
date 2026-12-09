@@ -255,6 +255,12 @@ class _GeminiPayoffItem(_StrictSchemaModel):
     payoff_note: str = Field(min_length=8, max_length=280)
 
 
+class _GeminiAltHeadline(_StrictSchemaModel):
+    headline_en: str = Field(default="", max_length=120)
+    headline_tr: str = Field(default="", max_length=160)
+    angle: str = Field(default="", max_length=240)
+
+
 class _GeminiHeadlineOutput(_StrictSchemaModel):
     grounded: bool
     headline_en: str = Field(default="", max_length=120)
@@ -269,6 +275,8 @@ class _GeminiHeadlineOutput(_StrictSchemaModel):
     payoff_artworks: list[_GeminiPayoffItem] = Field(default_factory=list, max_length=4)
     review_reason_en: str = Field(default="", max_length=240)
     review_reason_tr: str = Field(default="", max_length=240)
+    # Launch prep 2026-12-09: two more title candidates from the same call (no extra cost).
+    alternative_headlines: list[_GeminiAltHeadline] = Field(default_factory=list, max_length=3)
 
 
 class _AlignmentSlide(_StrictSchemaModel):
@@ -369,6 +377,15 @@ def is_portable_generic_headline(headline: str) -> bool:
     return len(concrete_tokens) == 0
 
 
+# Teaser phrasing that promises more than the works show (title rule, launch prep 2026-12-09).
+_CLICKBAIT_RE = re.compile(
+    r"!|\b(?:you won'?t believe|nobody (?:tells|told|knows)|the secret|secrets? (?:of|behind)|shocking|"
+    r"mind[- ]?blowing|jaw[- ]?dropping|will (?:shock|blow)|what happens next|this is why|"
+    r"you need to|must[- ]see|insane|unbelievable)\b",
+    re.IGNORECASE,
+)
+
+
 def validate_cover_headline_text(headline: str) -> list[str]:
     """Return a list of editorial/surface issues for a cover headline (empty = valid)."""
     text = str(headline or "").strip()
@@ -387,7 +404,34 @@ def validate_cover_headline_text(headline: str) -> list[str]:
         issues.append("slop_or_em_dash")
     if is_portable_generic_headline(text):
         issues.append("portable_generic_headline")
+    if _CLICKBAIT_RE.search(text):
+        issues.append("clickbait")
     return issues
+
+
+def _headline_candidates(parsed: "_GeminiHeadlineOutput") -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Main headline first, then up to two valid, distinct alternatives (same call)."""
+    accepted: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    entries = [(parsed.headline_en, parsed.headline_tr, parsed.evidence_summary, True)]
+    entries += [(alt.headline_en, alt.headline_tr, alt.angle, False) for alt in parsed.alternative_headlines]
+    for text_en, text_tr, angle, is_main in entries:
+        text = " ".join(str(text_en or "").split())
+        key = text.lower()
+        if not text or key in seen:
+            continue
+        seen.add(key)
+        record = {"headline_en": text, "headline_tr": " ".join(str(text_tr or "").split()),
+                  "angle": " ".join(str(angle or "").split())[:240]}
+        issues = validate_cover_headline_text(text)
+        if is_main:
+            accepted.append({**record, "issues": issues})
+        elif issues:
+            rejected.append({**record, "issues": issues})
+        elif len(accepted) < 3:
+            accepted.append({**record, "issues": []})
+    return accepted, rejected
 
 
 def _serialize_slide_metadata(entry: Mapping[str, Any], *, has_visual_preview: bool) -> dict[str, Any]:
@@ -829,6 +873,10 @@ def generate_cover_headline(
         f"- {visual_honesty_rule}\n"
         "- If you cannot find a solid, truthful, selection-specific basis, set grounded=false and explain briefly "
         "in review_reason_en and review_reason_tr.\n"
+        "- alternative_headlines: exactly 2 more candidates, each from a different angle than headline_en and "
+        "each other, with headline_tr and a one-sentence angle naming the works that deliver it. Same rules: "
+        "short, no cliches, no clickbait or teaser phrasing, no fixed word pattern shared by all three, and "
+        "every promise must be visibly or factually delivered by the supplied works.\n"
         "Return ONLY valid JSON matching the required schema."
     )
 
@@ -946,6 +994,9 @@ def generate_cover_headline(
     }:
         issues.append("unseen_visual_claim_in_metadata_only")
 
+    candidates, rejected_candidates = _headline_candidates(parsed)
+    candidate_fields = {"headline_candidates": candidates, "rejected_headline_candidates": rejected_candidates}
+
     grounding_payload = {
         "evidence_summary": parsed.evidence_summary.strip(),
         "evidence_type": parsed.evidence_type,
@@ -954,7 +1005,7 @@ def generate_cover_headline(
     }
 
     if issues:
-        return _needs_review_record(
+        return {**_needs_review_record(
             headline_en=parsed.headline_en,
             headline_tr=parsed.headline_tr,
             source=source_tag,
@@ -966,7 +1017,7 @@ def generate_cover_headline(
             review_note_en="Generated cover headline failed specificity or grounding checks; review in Studio.",
             issues=issues,
             grounding=grounding_payload,
-        )
+        ), **candidate_fields}
 
     return {
         "status": "grounded",
@@ -981,6 +1032,7 @@ def generate_cover_headline(
         "review_note_tr": "",
         "review_note_en": "",
         "issues": [],
+        **candidate_fields,
     }
 
 

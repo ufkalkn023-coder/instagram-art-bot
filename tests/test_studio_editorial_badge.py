@@ -18,3 +18,11 @@ def test_header_badge_uses_one_editorial_state_helper() -> None:
     # Header and list both derive from the helper, not from editorial_quality alone.
     assert html.count("editorialState(") >= 3
     assert "Editoryal: ${eq.score}/100" not in html
+
+
+def test_headline_candidates_are_listed_with_a_use_button() -> None:
+    html = render_studio_html()
+    assert "editor.headline_candidates" in html
+    assert "Başlık adayları" in html
+    # Choosing a candidate fills the existing headline edit field; saving stays a manual step.
+    assert 'data-use-headline' in html and 'getElementById("edit-headline")' in html

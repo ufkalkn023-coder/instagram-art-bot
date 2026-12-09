@@ -691,6 +691,7 @@ def build_studio_draft_generator(
         required_total: int,
         *,
         download: bool,
+        pinned_ids: Sequence[str] | None = None,
     ):
         return select_artworks_for_topic(
             topic,
@@ -705,6 +706,7 @@ def build_studio_draft_generator(
             min_works=required_total,
             target_works=required_total,
             fallback_count=DEFAULT_FALLBACK_COUNT,
+            pinned_ids=list(pinned_ids) if pinned_ids else None,
         )
 
     def _pass_record(name: str, candidates: Sequence[Any], res: Any) -> dict[str, Any]:
@@ -799,16 +801,104 @@ def build_studio_draft_generator(
             },
         )
 
+    def _pinned_draft(
+        *,
+        topic_id: str,
+        pinned_ids: Sequence[str],
+        blocked_ids: set[str],
+        use_gemini: bool,
+        theme_title: str,
+    ) -> dict[str, Any]:
+        """Draft from an explicit ordered list (slot 0 is the cover), via the selector's pinned path.
+
+        Every pinned work must still pass topic, rights and image checks; a failing work fails
+        the draft (422) and is never replaced by another work.
+        """
+        pinned = [str(aid).strip() for aid in pinned_ids if str(aid).strip()]
+        archive_pool: list[dict[str, Any]] = []
+        if library_db is not None:
+            archive_rows, _ = _load_archive_candidates(library_db, cache_dirs=cache_dirs)
+            archive_pool = [c for c in archive_rows if c.get("id") and c["id"] not in blocked_ids]
+        local_rows = _load_local_pool_candidates(pool_dir)
+        discovered = discover_topics(archive_pool or local_rows, limit=80)
+        topic = next(
+            (t for t in [*load_topic_pool(), *discovered]
+             if str(t.get("topic_id") or "").strip().lower() == topic_id.strip().lower()),
+            None,
+        )
+        if topic is None:
+            raise StudioError(404, f"Konu bulunamadı: {topic_id}")
+        merged: dict[str, dict[str, Any]] = {}
+        groups: list[list[dict[str, Any]]] = []
+        if library_db is not None:
+            with stage("artwork_search"):
+                groups.append(_merge_topic_archive_candidates(topic, archive_pool))
+                groups.append(_merge_topic_archive_candidates(topic, [], widened=True))
+            # A pinned work the term search missed is still offered to the selector's checks.
+            groups.append([c for c in archive_pool if str(c.get("canonical_id") or c.get("id")) in set(pinned)])
+        groups.append(local_rows)
+        for group in groups:
+            for item in group:
+                merged.setdefault(str(item.get("canonical_id") or item.get("id")), item)
+        candidates = list(merged.values())
+        res = _run_pinned_selection(topic, candidates, blocked_ids, pinned)
+        if not (res.sufficient and len(res.selected) == len(pinned)):
+            message = (
+                f"Sabitlenmiş eser listesi '{topic.get('title_en') or topic_id}' konusu için kullanılamadı; "
+                "başarısız eserler başka eserle değiştirilmedi."
+            )
+            raise StudioError(422, message, payload={
+                "error": message,
+                "status": "pinned_selection_failed",
+                "topic_id": topic.get("topic_id"),
+                "pinned_ids": pinned,
+                "failed_candidates": list(res.failed_candidates),
+                "notes": list(res.notes),
+            })
+        return _finalize_draft(
+            chosen_topic=topic,
+            selected=[dict(item) for item in res.selected],
+            use_gemini=use_gemini,
+            theme_title=theme_title,
+            source="pinned_selection",
+            source_fallback_reason=None,
+            separate_cover=len(res.selected) >= MIN_CAROUSEL_ARTWORKS + 1,
+            failed_candidates=res.failed_candidates,
+            selection=res,
+            search_passes=[_pass_record("pinned_selection", candidates, res)],
+        )
+
+    def _run_pinned_selection(
+        topic: dict[str, Any],
+        candidates: list[dict[str, Any]],
+        blocked_ids: set[str],
+        pinned: list[str],
+    ):
+        with stage("artwork_search"):
+            return _select(topic, candidates, blocked_ids, len(pinned),
+                           download=allow_image_download, pinned_ids=pinned)
+
     def _generator(
         *,
         use_gemini: bool = False,
         theme_title: str = "",
         topic_id: str | None = None,
         exclude_ids: set[str] | None = None,
+        pinned_ids: Sequence[str] | None = None,
     ) -> dict[str, Any]:
         blocked_ids = set(exclude_ids or ())
         if published_ids_provider is not None:
             blocked_ids.update(published_ids_provider())
+        if pinned_ids:
+            if not topic_id:
+                raise StudioError(400, "pinned_ids requires topic_id.")
+            return _pinned_draft(
+                topic_id=topic_id,
+                pinned_ids=pinned_ids,
+                blocked_ids=blocked_ids,
+                use_gemini=use_gemini,
+                theme_title=theme_title,
+            )
 
         inner_target = min(max(MIN_CAROUSEL_ARTWORKS, default_count), MAX_CAROUSEL_ARTWORKS)
         required_total = inner_target + 1

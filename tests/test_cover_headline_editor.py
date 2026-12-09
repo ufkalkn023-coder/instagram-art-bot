@@ -344,3 +344,54 @@ def test_legacy_package_without_headline_editor_loads_cleanly():
     assert pkg["id"] == "pkg-08e05902"
     assert "cover_headline_editor" not in pkg
     assert sync_headline_grounding_to_selection(None, pkg["artworks"]) is None
+
+
+def test_headline_editor_returns_three_candidates_from_one_call(tmp_path: Path):
+    """Launch prep 2026-12-09: three title candidates, first one used by default, one call."""
+    topic = _sample_topic()
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    fake_client = _FakeGeminiClient(
+        {
+            "grounded": True,
+            "headline_en": "Cypresses and Wheat Under 1889 Skies",
+            "headline_tr": "1889 Gokyuzu Altinda Serviler ve Bugday Tarlalari",
+            "evidence_summary": "Van Gogh's cypresses on Slide 2 pair with Monet's stacked wheat on Slide 3, both dated 1889.",
+            "evidence_type": "visual_and_museum_record",
+            "payoff_artworks": [
+                {"artwork_id": "met_a", "payoff_note": "Dark cypresses cut vertically across the bright 1889 sky."},
+            ],
+            "alternative_headlines": [
+                {"headline_en": "Two Painters, One Summer of 1889",
+                 "headline_tr": "Iki Ressam, 1889 Yazi",
+                 "angle": "Same year, two farms: cypress against wheat stacks."},
+                {"headline_en": "You Won't Believe These Shocking Skies!",
+                 "headline_tr": "Inanamayacaksiniz",
+                 "angle": "Clickbait."},
+                {"headline_en": "Dark Cypress, Golden Stack",
+                 "headline_tr": "Koyu Servi, Altin Yigin",
+                 "angle": "Vertical dark form against a warm horizontal mass."},
+            ],
+            "review_reason_en": "",
+            "review_reason_tr": "",
+        }
+    )
+    result = generate_cover_headline(topic, artworks, cover_artwork=cover, allow_gemini=True, client=fake_client)
+    assert len(fake_client.models.calls) == 1
+    assert result["status"] == "grounded"
+    candidates = result["headline_candidates"]
+    assert [c["headline_en"] for c in candidates] == [
+        "Cypresses and Wheat Under 1889 Skies",
+        "Two Painters, One Summer of 1889",
+        "Dark Cypress, Golden Stack",
+    ]
+    assert candidates[0]["headline_en"] == result["headline_en"]
+    assert result["rejected_headline_candidates"][0]["headline_en"].startswith("You Won't Believe")
+    assert "clickbait" in result["rejected_headline_candidates"][0]["issues"]
+
+
+def test_clickbait_headlines_are_flagged():
+    from src.cover_headline_editor import validate_cover_headline_text
+
+    assert "clickbait" in validate_cover_headline_text("The Secret Nobody Tells You About Rembrandt")
+    assert "clickbait" in validate_cover_headline_text("Shocking Light in Delft")
+    assert "clickbait" not in validate_cover_headline_text("Night Watch, Seen From the Drum")

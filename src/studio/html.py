@@ -1610,7 +1610,32 @@ def render_studio_html() -> str:
         parts.push(`<ul style="margin:0;padding-left:18px">${{items}}</ul>`);
       }}
     }}
+    // Title candidates from the same headline call (launch prep 2026-12-09). The first one is
+    // used by default; "Bu başlığı kullan" only fills the edit field, saving stays manual.
+    const candidates = Array.isArray(editor.headline_candidates) ? editor.headline_candidates : [];
+    if (candidates.length > 1) {{
+      const rows = candidates.map((c, i) => {{
+        const current = c.headline_en === renderedHeadline;
+        const action = current
+          ? `<span class="mini-badge ok">Kullanılıyor</span>`
+          : `<button type="button" class="btn" data-use-headline="${{esc(c.headline_en)}}">Bu başlığı kullan</button>`;
+        const angle = c.angle ? `<div style="font-size:12px;color:var(--muted)">${{esc(c.angle)}}</div>` : "";
+        return `<li style="margin-bottom:6px"><strong>${{i + 1}}. ${{esc(c.headline_en)}}</strong> ${{action}}${{angle}}</li>`;
+      }}).join("");
+      parts.push(`<div style="margin-top:8px"><strong>Başlık adayları</strong><ol style="margin:4px 0 0;padding-left:18px">${{rows}}</ol></div>`);
+    }}
     body.innerHTML = parts.join("");
+    body.querySelectorAll("[data-use-headline]").forEach(btn => {{
+      btn.addEventListener("click", () => {{
+        const field = document.getElementById("edit-headline");
+        if (!field) return;
+        const details = field.closest("details");
+        if (details) details.open = true;
+        field.value = btn.dataset.useHeadline || "";
+        field.focus();
+        field.scrollIntoView({{ block: "center" }});
+      }});
+    }});
   }}
 
   function renderCoverAlignment(pkg) {{

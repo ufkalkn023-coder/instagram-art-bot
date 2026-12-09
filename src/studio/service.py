@@ -736,6 +736,7 @@ class CarouselStudioService:
         palette: PaletteMode | None = None,
         slide_style: SlideStyle = "auto",
         exclude_ids: set[str] | None = None,
+        pinned_ids: list[str] | None = None,
     ) -> dict[str, Any]:
         if self._draft_generator is None:
             raise StudioError(
@@ -755,6 +756,7 @@ class CarouselStudioService:
             theme_title=theme_title,
             topic_id=topic_id,
             exclude_ids=set(exclude_ids or ()),
+            **({"pinned_ids": list(pinned_ids)} if pinned_ids else {}),
         )
         artworks = [_normalize_artwork_metadata(dict(a)) for a in raw.get("artworks", [])]
         if not artworks:
@@ -958,11 +960,14 @@ class CarouselStudioService:
         cover_template: CoverTemplate | None = None,
         palette: PaletteMode | None = None,
         slide_style: SlideStyle = "auto",
+        pinned_ids: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         if not isinstance(use_gemini, bool):
             raise StudioError(400, "use_gemini must be a boolean.")
         if type(count) is not int or not (1 <= count <= MAX_GENERATE_COUNT):
             raise StudioError(400, f"count must be an integer between 1 and {MAX_GENERATE_COUNT}.")
+        if pinned_ids is not None and (count != 1 or not topic_id):
+            raise StudioError(400, "pinned_ids needs count=1 and a topic_id.")
         with self._lock:
             seen_ids: set[str] = set()
             for pkg in self.list_packages():
@@ -986,6 +991,7 @@ class CarouselStudioService:
                     palette=palette,
                     slide_style=slide_style,
                     exclude_ids=set(seen_ids),
+                    pinned_ids=pinned_ids,
                 )
                 generated.append(pkg)
                 gen_items = list(pkg.get("artworks", []))
