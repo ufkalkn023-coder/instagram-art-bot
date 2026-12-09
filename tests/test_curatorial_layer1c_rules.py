@@ -232,7 +232,7 @@ def test_pronoun_is_never_a_title_promise():
     assert not any(p.startswith("themsel") for p in sem.required_promises)
 
 
-def test_required_keywords_define_the_subject_when_the_title_is_poetic():
+def test_reflexive_pronoun_reads_as_self_and_back_views_stay_out():
     assert assess_artwork_relevance(_work("mia_s1", "Self-Portrait with Palette"), SELF_TOPIC).tier == PRIMARY
     assert assess_artwork_relevance(_work("mia_s2", "Woman Seen from the Back"), SELF_TOPIC).tier != PRIMARY
 
