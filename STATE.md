@@ -1,0 +1,39 @@
+# Artfolio — STATE (tek sayfalık güncel durum)
+
+Son güncelleme: 2026-12-09. Bu dosya koordinasyon için tek doğruluk kaynağıdır. Ayrıntı ve kanıt rapor dosyalarındadır; burada yalnızca durum, kararlar ve sıradaki işler tutulur. Kısa tut (bir sayfa).
+
+## Hedef
+Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hızlı yol, yoğun çalışmayla 2-3 gün. Otomatik yayın, görülmemiş konularda ölçülmüş >=%95 doğruluk ve bağımsız bir yayın kapısı olmadan yapılmaz.
+
+## Mevcut durum
+- Dal: refactor/artfolio-carousel-core (main'e merge yok, push yok).
+- Katman 1a merge edildi (1486d90): görülmemiş konularda kesin doğruluk %61,1 -> %69,4 (holdout30).
+- Katman 1b (fix/curator-layer-1b, worktree .worktrees/curator-1b) MERGE EDİLMEDİ. Görülmemiş holdout2'de kazanç yalnızca +2,7 puan; kültür kısıtı, metadata sessiz kaldığında doğru paketleri düşürüyor (Pearls, Antwerp). Teknik ve malzeme kısıtı ise genelleniyor; ileride ayrıca alınabilir.
+- holdout2'de doğruluk: eski kod %55,6, 1b %58,3. En büyük hata sınıfı anahtar kelime eşleşmesi (56 yanlışın 21'i).
+- Yayın kapısı bağımsız değil: holdout2'de pass alan 15 paketin 11'inde yanlış eser var.
+- Kapsam: konuların %30-60'ı paket üretemiyor. Nedenler: konu engelleri ve research_only katmanı (yaklaşık 42 bin eser).
+- Yaklaşık 450 bağımsız etiket var. Puanlamadaki etiket sırası için output/curation/README.md'ye bak; label_revisions_2026-12.json her zaman en sonda.
+- Tasarım lab: output/design_lab_v1/agy4 altında 52 render (Neon 2). Diğer ajanlar çıktı üretmedi. Henüz değerlendirilmedi. Slayt kütüphanesi kodda: src/editorial_slides/.
+
+## Kararlar
+- Deterministik seçici kurallarına yeni katman eklenmiyor (tavana ulaşıldı). Sıradaki kaldıraç model hakemi.
+- Model hakemi deneyi onaylandı: tavan 1,00 USD, çevrimdışı, mevcut etiketlere karşı ölçülecek. Prompt yalnızca geliştirme etiketlerinde ayarlanır; holdout2 etiketleri test için bir kez kullanılır.
+- Ufuk etiket kontrolü yapmayacak. Hakem ile etiketlerin çeliştiği vakalar birlikte incelenecek.
+- Kota: Opus yalnızca yargı gerektiren işlerde. Rutin işler AGY'ye (Hydrogen ve Neon) veya Sonnet'e. Devretme, görevde açıkça belirtilirse yapılır (AGENTS.md 6. bölüm).
+- Ölçüm döngüsü pahalı. Küçük değişiklikleri toplayıp tek seferde ölç.
+
+## Sıradaki işler (hızlı yol)
+1. Model hakemi deneyi (Sonnet Medium) -> output/curation/judge_2026-12/
+2. Paralel: 52 tasarımın Ufuk tarafından değerlendirilmesi; caption kontrolleri (tarih, isim, atıf) -> AGY Neon
+3. Hakemin seçiciye eklenmesi (uyarı veya eleme) -> AGY Hydrogen + Opus denetimi; seçilen tasarımların entegrasyonu -> AGY Hydrogen
+4. Uçtan uca deneme, ardından 15-20 gönderilik stok (başlık ve caption için Gemini çağrıları ayrı onay ister)
+5. Ufuk'un onayı ve hesabın yeniden başlatılması
+
+## Açık konular
+- 1b'deki Scorel vakası (rijksmuseum_SK-A-372, "made in dutch" ile tamamen ret): olası hata.
+- Metadata kalitesi: NGA'da kültür alanı yok; Städel ve jpsearch koleksiyon varsayılanı yazıyor; bu değerler düşük güvenli bilgi olarak işaretlenmeli.
+- Geçici worktree: .worktrees/eval-old2 (kaldırılabilir).
+- Zamanlayıcıların uzak sunucudaki durumu doğrulanmadı (instagram_bot.yml, prepare_feed_queue.yml).
+
+## Kalıcı sınırlar
+Ufuk'un açık onayı olmadan: main merge, push, deploy, yayın, zamanlayıcı, ücretli API çağrısı, dosya veya kayıt silme, üretim veritabanına yazma, mevcut bilgi tabanı kayıtlarını değiştirme, Ufuk adına tercih kaydetme yasaktır.
