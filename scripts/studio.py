@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 import webbrowser
@@ -12,6 +13,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -693,21 +696,50 @@ def build_studio_draft_generator(
         download: bool,
         pinned_ids: Sequence[str] | None = None,
     ):
-        return select_artworks_for_topic(
-            topic,
-            candidates=candidates,
-            fetch_live=False,
-            download_images=download,
-            validate_local_images=True,
-            prefer_cached=True,
-            cache_dir=effective_cache_dir,
-            cache_dirs=cache_dirs,
-            excluded_ids=blocked_ids,
-            min_works=required_total,
-            target_works=required_total,
-            fallback_count=DEFAULT_FALLBACK_COUNT,
-            pinned_ids=list(pinned_ids) if pinned_ids else None,
-        )
+        def _run(blocked: set[str]):
+            return select_artworks_for_topic(
+                topic,
+                candidates=candidates,
+                fetch_live=False,
+                download_images=download,
+                validate_local_images=True,
+                prefer_cached=True,
+                cache_dir=effective_cache_dir,
+                cache_dirs=cache_dirs,
+                excluded_ids=blocked,
+                min_works=required_total,
+                target_works=required_total,
+                fallback_count=DEFAULT_FALLBACK_COUNT,
+                pinned_ids=list(pinned_ids) if pinned_ids else None,
+            )
+
+        return _judged_selection(topic, _run, blocked_ids)
+
+    def _judged_selection(topic: dict[str, Any], run: Callable[[set[str]], Any], blocked_ids: set[str]):
+        """Round 4: the judge's topic-level verdict acts inside selection, for every slot.
+
+        Every pass (archive, widened archive, local pool, pinned) goes through here, and the
+        judge looks at the outcome, so image-resolution and download replacements are judged
+        like any other slot. A judge failure never stops production: the plain selection is
+        used and the post-selection review flags the package.
+        """
+        if selection_judge is None or getattr(selection_judge, "mode", "off") == "off":
+            return run(set(blocked_ids))
+        from src import selection_judge as sj
+
+        conn = None
+        try:
+            if library_db is not None and Path(library_db).is_file():
+                conn = sj.open_knowledge_db(Path(library_db))
+            res, _excluded = sj.judge_filtered_selection(topic, run, set(blocked_ids), config=selection_judge,
+                                                          conn=conn)
+            return res
+        except Exception as error:  # noqa: BLE001 - the judge must never stop draft production
+            logger.warning("[judge] selection-time judging failed (%s); plain selection used", type(error).__name__)
+            return run(set(blocked_ids))
+        finally:
+            if conn is not None:
+                conn.close()
 
     def _pass_record(name: str, candidates: Sequence[Any], res: Any) -> dict[str, Any]:
         comp = res.composition or {}

@@ -110,7 +110,9 @@ def test_offline_studio_downgrades_live_judge_to_cache_only(tmp_path, monkeypatc
     assert judge["status"] == "not_evaluated" and judge["needs_human_review"] is True
 
 
-def test_live_judge_flags_warn_works_proposes_backups_and_never_swaps_or_blocks(tmp_path, fake_judge):
+def test_live_judge_verdict_acts_inside_selection_and_replaces_an_off_topic_work(tmp_path, fake_judge):
+    """Round 4 (owner brief 2026-12-09) replaces the earlier flag-only rule: a work the judge
+    calls does_not_fit never reaches a slot; the next fitting candidate takes its place."""
     service, args = _service(tmp_path, "--selection-judge", "live")
     # First learn the selection with the judge off, then warn its second work.
     plain, _ = _service(tmp_path / "plain", "--offline")
@@ -119,32 +121,21 @@ def test_live_judge_flags_warn_works_proposes_backups_and_never_swaps_or_blocks(
     models = fake_judge({warned})
 
     draft = service.generate_drafts(count=1, use_gemini=False, topic_id=TOPIC_ID)[0]
-    assert _ids(draft) == _ids(baseline)  # the judge never removes or swaps a work
+    assert warned not in _ids(draft) and len(_ids(draft)) == len(_ids(baseline))
     judge = draft["selection_audit"]["judge"]
     assert judge["enabled"] is True and judge["mode"] == "live" and judge["status"] == "evaluated"
-    assert judge["needs_human_review"] is True and judge["blocks_publish"] is False
     assert [w["canonical_id"] for w in judge["works"]] == _ids(draft)
-    flags = {w["canonical_id"]: w["flag"] for w in judge["works"]}
-    assert flags[warned] == "warn" and sum(f == "ok" for f in flags.values()) == 5
-    assert judge["works"][1]["reason"] == f"why {warned}"
-    fallbacks = [f["canonical_id"] for f in draft["selection_audit"]["preselected_fallbacks"]]
-    assert [b["canonical_id"] for b in judge["backups"]] == [f for f in fallbacks if f not in _ids(draft)]
-    assert judge["suggestions"] == [{"replace": warned, "with": judge["backups"][0]["canonical_id"],
-                                     "backup_flag": "ok", "reason": "next_fitting_backup"}]
-    assert len(models.calls) == 2
+    assert {w["flag"] for w in judge["works"]} == {"ok"}
+    assert judge["needs_human_review"] is False and judge["suggestions"] == []
+    assert 1 <= len(models.calls) <= 3  # each round asks only about works without a cached verdict
 
     # Stored package JSON carries the same judge section.
     manifest = json.loads((args.studio_dir / "packages" / draft["id"] / "manifest.json").read_text())
-    assert manifest["selection_audit"]["judge"]["suggestions"] == judge["suggestions"]
+    assert manifest["selection_audit"]["judge"]["works"] == judge["works"]
 
-    # The publish gate reports the review flag but does not block on it.
     confirm_manual_copy(service, draft)
     approved = service.approve_package(draft["id"])
     assert approved["status"] == "approved"
-    gate = json.loads((args.studio_dir / "packages" / draft["id"] / "manifest.json").read_text())["publish_gate"]
-    assert gate["passed"] is True
-    assert gate["review_flags"]["needs_human_review"] is True
-    assert gate["review_flags"]["reasons"] == ["judge_warn:1"]
 
 
 def test_judge_failure_never_stops_draft_production(tmp_path, monkeypatch):

@@ -42,7 +42,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal, Mapping, Sequence
+from typing import Any, Callable, Literal, Mapping, Sequence
 
 from pydantic import BaseModel
 
@@ -630,6 +630,84 @@ def review_selection(
         "suggestions": suggestions,
         "usage": {k: usage[k] for k in ("calls", "skipped", "input_tokens", "output_tokens", "estimated_cost_usd")},
     }
+
+
+# ---------------------------------------------------------------------- selection-time fit
+MAX_SELECTION_ROUNDS = 4
+
+
+def _work_id(item: Any) -> str:
+    if isinstance(item, Mapping):
+        return str(item.get("canonical_id") or item.get("id") or "").strip()
+    return str(getattr(item, "canonical_id", "") or getattr(item, "id", "") or "").strip()
+
+
+def judge_filtered_selection(
+    topic: Mapping[str, Any],
+    select: Callable[[set[str]], Any],
+    blocked_ids: set[str],
+    *,
+    config: JudgeConfig | None,
+    conn: sqlite3.Connection | None = None,
+    client: Any = None,
+    max_rounds: int = MAX_SELECTION_ROUNDS,
+) -> tuple[Any, list[dict[str, Any]]]:
+    """Run ``select(blocked)`` until no selected or pre-selected fallback work is ``does_not_fit``.
+
+    Round 4 (owner brief, 2026-12-09): the judge's topic-level verdict acts inside selection.
+    The check looks at the outcome, not the path: a work that reached a slot through an image
+    resolution or download replacement is judged like any other. ``unsure`` never excludes.
+    Cached verdicts are reused, so each round only asks about new works; ``cache_only`` mode
+    never calls the model and never excludes a work it has no verdict for.
+    Returns the final ``SelectionResult`` and the excluded works.
+    """
+    blocked = set(blocked_ids)
+    if config is None or config.mode == "off":
+        return select(blocked), []
+    cache = JudgeCache(config.cache_path, config.extra_cache_paths)
+    guard = review_guard(replace(config, max_calls=max(1, max_rounds) + 1))
+    excluded: list[dict[str, Any]] = []
+
+    def _verdicts(res: Any) -> tuple[list[str], dict[str, dict[str, Any]]]:
+        ids = [c for c in dict.fromkeys(_work_id(w) for w in (*res.selected, *res.fallbacks)) if c]
+        return ids, judge_works(topic, ids, config=config, conn=conn, client=client, cache=cache, guard=guard)
+
+    def _exclude(ids: Sequence[str], verdicts: Mapping[str, Mapping[str, Any]]) -> set[str]:
+        bad = {c for c in ids if verdicts[c].get("verdict") == "does_not_fit"}
+        for c in ids:
+            if c in bad:
+                excluded.append({"canonical_id": c, "reason_code": "judge_does_not_fit",
+                                 "unmet_promise": verdicts[c].get("unmet_promise"),
+                                 "reason": verdicts[c].get("reason")})
+        return bad
+
+    res = None
+    for _ in range(max(1, max_rounds)):
+        res = select(blocked)
+        ids, verdicts = _verdicts(res)
+        bad = _exclude(ids, verdicts)
+        if not bad:
+            return _with_exclusions(res, excluded), excluded
+        blocked |= bad
+    # Rounds exhausted: one last selection without the excluded works; anything still judged
+    # off-topic is dropped, never kept (the package then reports a shortfall).
+    res = select(blocked)
+    ids, verdicts = _verdicts(res)
+    bad = _exclude(ids, verdicts)
+    if bad:
+        kept = tuple(w for w in res.selected if _work_id(w) not in bad)
+        res = replace(res, selected=kept, fallbacks=tuple(w for w in res.fallbacks if _work_id(w) not in bad),
+                      sufficient=False)
+    return _with_exclusions(res, excluded), excluded
+
+
+def _with_exclusions(res: Any, excluded: Sequence[Mapping[str, Any]]) -> Any:
+    if not excluded:
+        return res
+    counts = dict(res.rejected_counts or {})
+    counts["judge_does_not_fit"] = len(excluded)
+    return replace(res, rejected_counts=counts,
+                   rejected_candidates=(*[dict(e) for e in excluded], *tuple(res.rejected_candidates or ())))
 
 
 def with_mode(config: JudgeConfig, mode: str) -> JudgeConfig:
