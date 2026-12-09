@@ -583,6 +583,7 @@ class CarouselStudioService:
             cover_family=str(manifest.get("cover_template") or "hero_triptych"),
             palette=str(manifest.get("cover_palette") or manifest.get("palette") or "light"),
             cover_headline=(manifest.get("copy_bundle") or {}).get("cover_headline"),
+            cover_subtitle=(manifest.get("copy_bundle") or {}).get("cover_subtitle"),
             cover_artwork=cover_artwork if isinstance(cover_artwork, dict) else None,
             slide_paths=slide_paths,
             technical_preflight_passed=preflight_passed,

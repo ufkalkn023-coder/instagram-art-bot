@@ -432,22 +432,24 @@ def test_headline_names_topic_matches_editorial_gate_terms():
 
 
 def test_topic_aligned_alternative_becomes_default_headline(tmp_path: Path):
-    """A main headline that names none of the topic subjects is blocked by the editorial gate
-    (title_content_alignment); an aligned alternative from the same call becomes the default."""
+    """A cover whose headline, subtitle and credit line all miss the topic is blocked by the
+    editorial gate (title_content_alignment, K4); when the credit line does not name the topic,
+    an aligned alternative from the same call becomes the default."""
     cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    topic = {**_sample_topic(), "topic_id": "religion_x", "title_en": "Daoist Immortals", "category": "religion",
+             "selection_criteria": {"search_queries": ["Daoist immortals"]}}
     fake_client = _FakeGeminiClient(
-        _model_payload("Dark Cypress, Golden Stack", ["Two Painters, One Summer of 1889", "Wheat Against Cypress"])
+        _model_payload("Dark Cypress, Golden Stack", ["Where Daoist Masters Vanish", "Wheat Against Cypress"])
     )
-    result = generate_cover_headline(_sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
-                                     client=fake_client)
+    result = generate_cover_headline(topic, artworks, cover_artwork=cover, allow_gemini=True, client=fake_client)
     assert len(fake_client.models.calls) == 1
     assert result["status"] == "grounded"
-    assert result["headline_en"] == "Two Painters, One Summer of 1889"
+    assert result["headline_en"] == "Where Daoist Masters Vanish"
     assert result["headline_tr"] == "Alternatif 1"
     assert result["default_choice"] == "topic_aligned_alternative"
     assert result["model_main_headline_en"] == "Dark Cypress, Golden Stack"
     assert [c["headline_en"] for c in result["headline_candidates"]] == [
-        "Two Painters, One Summer of 1889",
+        "Where Daoist Masters Vanish",
         "Dark Cypress, Golden Stack",
         "Wheat Against Cypress",
     ]
@@ -471,14 +473,15 @@ def test_main_headline_stays_default_when_aligned_or_no_alternative_is(tmp_path:
 
 
 def test_headline_prompt_names_the_topic_subject_terms(tmp_path: Path):
-    """The prompt states the gate's title_content_alignment rule with the topic's own terms."""
+    """When no other cover field names the topic, the prompt states the gate's rule with the
+    topic's own terms (K4)."""
     cover, artworks = _sample_artworks(tmp_path, with_images=True)
     topic = {**_sample_topic(), "topic_id": "religion_x", "title_en": "Daoist Immortals", "category": "religion",
              "selection_criteria": {"search_queries": ["Daoist immortals"]}}
     fake_client = _FakeGeminiClient(_model_payload("Daoist Immortals in Cloud Courts", []))
     generate_cover_headline(topic, artworks, cover_artwork=cover, allow_gemini=True, client=fake_client)
     prompt = fake_client.models.calls[0]["contents"][0]
-    assert "must name the topic subject" in prompt
+    assert "headline_en must name it" in prompt
     assert "daoist" in prompt.lower() and "immortal" in prompt.lower()
 
 
@@ -567,3 +570,36 @@ def test_alternative_angle_clip_always_ends_on_a_whole_word():
         assert not clipped.endswith((" ", ",", ";", ":", "\n", "\t"))
     assert _clip_at_word("short angle", _ALT_ANGLE_MAX_CHARS) == "short angle"
     assert _clip_at_word("x" * 300, _ALT_ANGLE_MAX_CHARS) == "x" * _ALT_ANGLE_MAX_CHARS  # no space: hard cut
+
+
+def test_k4_prompt_drops_the_headline_naming_requirement_when_the_credit_names_the_topic(tmp_path: Path):
+    """K4: the credit line 'Vincent van Gogh, 1889' already shows the 1889 topic, so the prompt asks
+    for an editorially strong headline without repeating it; the anti-clickbait rule stays."""
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    fake_client = _FakeGeminiClient(_model_payload("Dark Cypress, Golden Stack", []))
+    generate_cover_headline(_sample_topic(), artworks, cover_artwork=cover, allow_gemini=True, client=fake_client)
+    prompt = fake_client.models.calls[0]["contents"][0]
+    assert "must name the topic subject" not in prompt
+    assert "editorially strong" in prompt and "need not repeat" in prompt
+    assert "misleading" in prompt and "clickbait" in prompt and "detached from the topic" in prompt
+
+
+def test_k4_prompt_asks_for_the_topic_when_no_other_cover_field_shows_it(tmp_path: Path):
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    topic = {**_sample_topic(), "topic_id": "religion_x", "title_en": "Daoist Immortals", "category": "religion",
+             "selection_criteria": {"search_queries": ["Daoist immortals"]}}
+    fake_client = _FakeGeminiClient(_model_payload("Daoist Immortals in Cloud Courts", []))
+    generate_cover_headline(topic, artworks, cover_artwork=cover, allow_gemini=True, client=fake_client)
+    prompt = fake_client.models.calls[0]["contents"][0]
+    assert "nothing else on the cover names the topic" in prompt
+    assert "daoist" in prompt.lower() and "immortal" in prompt.lower()
+
+
+def test_k4_main_headline_stays_default_when_the_credit_line_names_the_topic(tmp_path: Path):
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    result = generate_cover_headline(
+        _sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
+        client=_FakeGeminiClient(_model_payload("Dark Cypress, Golden Stack", ["Two Painters, One Summer of 1889"])),
+    )
+    assert result["headline_en"] == "Dark Cypress, Golden Stack"
+    assert result["default_choice"] == "model_main"

@@ -272,6 +272,27 @@ def headline_names_topic(headline: str, profile: TopicProfile) -> bool:
     )
 
 
+def cover_credit_text(artwork: Mapping[str, Any] | None) -> str:
+    """The cover credit line Cover Lab prints for ``artwork`` (artist and date)."""
+    if not artwork:
+        return ""
+    from src.cover_lab.creative_director import cover_credit_line
+
+    artist = artwork.get("artist") or artwork.get("artist_name") or ""
+    date = artwork.get("year") or artwork.get("date") or artwork.get("creation_date") or ""
+    return cover_credit_line(str(artist), str(date))
+
+
+def cover_names_topic(
+    headline: str, profile: TopicProfile, *, subtitle: str = "", credit_line: str = ""
+) -> bool:
+    """Owner decision K4 (PREF-020, 2026-12-09): the topic counts as named when the cover
+    headline, the cover subtitle OR the cover credit line names it."""
+    return any(headline_names_topic(text, profile) for text in (headline, subtitle, credit_line) if text) or (
+        not headline_alignment_terms(profile) and profile.structural
+    )
+
+
 def _is_generic(term: str, category: str) -> bool:
     if category in _STYLE_CATEGORIES and term in _STYLE_TERMS:
         return False
