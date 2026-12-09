@@ -44,7 +44,7 @@ def fake_client(**kwargs):
 
 
 def live_config(tmp_path: Path, **overrides) -> sj.JudgeConfig:
-    base = dict(mode="live", prompt_version="v3.1", model=sj.JUDGE_MODEL, cache_path=tmp_path / "judge_cache.jsonl")
+    base = dict(mode="live", prompt_version="v3", model=sj.JUDGE_MODEL, cache_path=tmp_path / "judge_cache.jsonl")
     base.update(overrides)
     return sj.JudgeConfig(**base)
 
@@ -170,11 +170,24 @@ def test_config_resolves_an_unavailable_model_to_its_fallback(monkeypatch):
     assert cfg.model_fallback_reason == "model_unavailable:gemini-2.5-flash-lite->gemini-3.5-flash-lite"
 
 
-def test_config_cache_path_and_prompt_override(monkeypatch, tmp_path):
+def test_default_prompt_is_the_measured_v3(monkeypatch):
+    # Owner decision 2026-12-09: v3.1 is unmeasured, so production uses v3 unless asked.
+    monkeypatch.delenv("ARTFOLIO_SELECTION_JUDGE_PROMPT", raising=False)
+    assert sj.DEFAULT_PROMPT_VERSION == "v3"
+    assert sj.JudgeConfig().prompt_version == "v3"
+    assert sj.judge_config_from_env(mode="live").prompt_version == "v3"
+
+
+def test_unknown_prompt_override_falls_back_to_v3(monkeypatch):
+    monkeypatch.setenv("ARTFOLIO_SELECTION_JUDGE_PROMPT", "v9")
+    assert sj.judge_config_from_env().prompt_version == "v3"
+
+
+def test_config_cache_path_and_opt_in_v3_1(monkeypatch, tmp_path):
     monkeypatch.setenv("ARTFOLIO_SELECTION_JUDGE_CACHE", str(tmp_path / "c.jsonl"))
-    monkeypatch.setenv("ARTFOLIO_SELECTION_JUDGE_PROMPT", "v3")
+    monkeypatch.setenv("ARTFOLIO_SELECTION_JUDGE_PROMPT", "v3.1")
     cfg = sj.judge_config_from_env()
-    assert cfg.cache_path == tmp_path / "c.jsonl" and cfg.prompt_version == "v3"
+    assert cfg.cache_path == tmp_path / "c.jsonl" and cfg.prompt_version == "v3.1"
 
 
 # ------------------------------------------------------------------ judging
@@ -201,9 +214,11 @@ def test_cache_key_includes_prompt_version_and_topic(tmp_path):
     other_topic = {**FLEMISH, "topic_id": "other"}
     sj.judge_works(other_topic, ["w1"], config=live_config(tmp_path), cards=CARDS, client=client)
     assert len(client.models.calls) == 3
+    assert "Structured topic profile" not in client.models.calls[0]["contents"]
+    assert "Structured topic profile" in client.models.calls[1]["contents"]
     keys = [(r["prompt_version"], r["topic_id"], r["canonical_id"])
             for r in map(json.loads, (tmp_path / "judge_cache.jsonl").read_text().splitlines())]
-    assert keys == [("v3", FLEMISH["topic_id"], "w1"), ("v3.1", FLEMISH["topic_id"], "w1"), ("v3.1", "other", "w1")]
+    assert keys == [("v3", FLEMISH["topic_id"], "w1"), ("v3.1", FLEMISH["topic_id"], "w1"), ("v3", "other", "w1")]
 
 
 def test_experiment_cache_rows_are_readable(tmp_path):

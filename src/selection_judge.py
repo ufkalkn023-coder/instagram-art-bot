@@ -16,9 +16,12 @@ package gets ``needs_human_review`` when any work is not ``ok``.
 The prompt (``judge_prompts/prompt_v3.txt``) and the work cards are the frozen v3 of the
 2026-12 experiment (output/curation/judge_2026-12/FROZEN.json), so cached experiment
 verdicts are valid here under the same key ``(prompt_version, topic_id, canonical_id)``.
-``v3.1`` adds the topic profile's structural fields (type, period, place or culture,
-artist, anchor terms) and the title words none of them accounts for, so an ambiguous
-title word is read in the sense the profile implies.
+``v3`` is the production default because it is the only measured version. ``v3.1`` adds
+the topic profile's structural fields (type, period, place or culture, artist, anchor terms)
+and the title words none of them accounts for, so an ambiguous title word is read in the
+sense the profile implies. It is opt-in (``ARTFOLIO_SELECTION_JUDGE_PROMPT=v3.1``) and not
+measured: it was designed from the holdout2 "Studios" error, so it will be measured on the
+owner's stock-approval decisions, never on holdout2 (owner decision 2026-12-09).
 
 Calls: one batch call per topic for the selection, one for the backups, through the
 existing Gemini client and ``model_usage.guarded_call`` on the shared ledger and monthly
@@ -64,7 +67,8 @@ logger = logging.getLogger(__name__)
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 PROMPTS_DIR = Path(__file__).resolve().parent / "judge_prompts"
 PROMPT_VERSIONS = ("v3", "v3.1")
-DEFAULT_PROMPT_VERSION = "v3.1"
+# Measured version (judge_2026-12 test set). v3.1 is opt-in until measured (see module docstring).
+DEFAULT_PROMPT_VERSION = "v3"
 # v3 is byte-identical to the frozen experiment prompt (FROZEN.json prompt_sha256).
 FROZEN_PROMPT_SHA256 = {"v3": "d8ecb9e67f5eb650cca0bdd1d7d6dd359a57f5a17df122327ff308b4a9c9a920"}
 JUDGE_MODEL = "gemini-3.5-flash-lite"  # cheapest available model with a confirmed price (model_usage)
