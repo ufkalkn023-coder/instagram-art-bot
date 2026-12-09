@@ -672,3 +672,15 @@ def test_caption_prompt_asks_to_state_an_uncertain_attribution_in_words(monkeypa
 def test_caption_prompt_has_no_attribution_note_without_an_uncertain_artist(monkeypatch):
     prompt = _capture_caption_prompt(monkeypatch, _sample_artworks())
     assert "the attribution remains uncertain" not in prompt
+
+
+def test_caption_prompt_lists_the_banned_cliche_terms(monkeypatch):
+    """Launch prep 2026-12-09: 11 of 25 stock captions were rejected for words such as
+    'meticulous', 'profound', 'journey' and 'harness' that the prompt never named."""
+    from src.carousel_copy import _load_slop_rules
+
+    prompt = _capture_caption_prompt(monkeypatch, _sample_artworks())
+    for term in ("meticulous", "profound", "journey", "harness", "utilizing", "masterpiece"):
+        assert term in prompt
+    single_word_terms = [t for t, _ in _load_slop_rules()[0] if " " not in t]
+    assert all(term in prompt for term in single_word_terms)

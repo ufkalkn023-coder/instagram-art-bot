@@ -242,6 +242,41 @@ class TopicProfile:
         }
 
 
+def headline_alignment_terms(profile: TopicProfile) -> list[str]:
+    """Lower-case subject terms a cover headline may name: anchors, related terms, artist surname, year."""
+    terms = [profile.display(t).lower() for t in (*profile.anchor_terms, *profile.related_terms)]
+    if profile.artist:
+        surname = profile.artist.split()[-1].lower()
+        terms.append(surname)
+        title = str(profile.title_en or "").lower()
+        if not re.search(rf"\b{re.escape(surname)}\b", title):
+            # "Rembrandt van Rijn" topics say "Rembrandt"; "Pieter Bruegel the Elder" ones say "Bruegel".
+            named = [tok for tok in re.findall(r"[\w'-]+", profile.artist.lower())
+                     if len(tok) > 2 and re.search(rf"\b{re.escape(tok)}\b", title)]
+            if named:
+                terms.append(named[-1])
+    if profile.exact_year is not None:
+        terms.append(str(profile.exact_year))
+    return terms
+
+
+def headline_names_topic(headline: str, profile: TopicProfile) -> bool:
+    """The editorial gate's title_content_alignment rule: the headline names what the works show.
+
+    Long terms match on their stem (last letter dropped) so "Immortals" and "Daoist" both count.
+    A structural topic (artist or date) with no derivable subject term always aligns.
+    """
+    terms = headline_alignment_terms(profile)
+    if not terms and profile.structural:
+        return True
+    text = str(headline or "").lower()
+    return any(
+        re.search(rf"\b{re.escape(term[:-1] if len(term) > 5 else term)}", text)
+        for term in terms
+        if term
+    )
+
+
 def _is_generic(term: str, category: str) -> bool:
     if category in _STYLE_CATEGORIES and term in _STYLE_TERMS:
         return False

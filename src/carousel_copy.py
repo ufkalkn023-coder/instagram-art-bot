@@ -1712,6 +1712,14 @@ def _generate_curatorial_caption_with_gemini(
         if any("?" in str(a.get("artist") or "") for a in norm_artworks)
         else ""
     )
+    # Launch prep 2026-12-09: validate_editorial_copy rejects the whole output on any of these
+    # terms, so the model must see the exact list, not only "no AI cliches".
+    banned_terms_guidance = (
+        "Never use these words or phrases in any English field or hashtag "
+        "(any one of them rejects the whole caption): "
+        + ", ".join(term for term, _ in _load_slop_rules()[0])
+        + ". "
+    )
     headline_guidance = ""
     if headline_editor and headline_editor.get("status") == "grounded":
         payload_input["cover_story"] = {
@@ -1732,7 +1740,7 @@ def _generate_curatorial_caption_with_gemini(
         "works carry a catalogue tag and never quote raw catalogue labels or classification codes. "
         "caption_tr is an internal control translation and must use correct Turkish characters "
         "(c/ç, g/ğ, i/ı/İ, o/ö, s/ş, u/ü).\n"
-        f"{research_guidance}{attribution_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
+        f"{banned_terms_guidance}{research_guidance}{attribution_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
     )
     with guarded_call(
         "caption",

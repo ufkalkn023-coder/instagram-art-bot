@@ -395,3 +395,122 @@ def test_clickbait_headlines_are_flagged():
     assert "clickbait" in validate_cover_headline_text("The Secret Nobody Tells You About Rembrandt")
     assert "clickbait" in validate_cover_headline_text("Shocking Light in Delft")
     assert "clickbait" not in validate_cover_headline_text("Night Watch, Seen From the Drum")
+
+
+def _model_payload(main: str, alternatives: list[str]) -> dict[str, Any]:
+    return {
+        "grounded": True,
+        "headline_en": main,
+        "headline_tr": "Ana baslik",
+        "evidence_summary": "Van Gogh's cypresses on Slide 2 pair with Monet's stacked wheat on Slide 3, both dated 1889.",
+        "evidence_type": "visual_and_museum_record",
+        "payoff_artworks": [
+            {"artwork_id": "met_a", "payoff_note": "Dark cypresses cut vertically across the bright 1889 sky."},
+        ],
+        "alternative_headlines": [
+            {"headline_en": text, "headline_tr": f"Alternatif {i}", "angle": "Same selection, other angle."}
+            for i, text in enumerate(alternatives, start=1)
+        ],
+        "review_reason_en": "",
+        "review_reason_tr": "",
+    }
+
+
+def test_headline_names_topic_matches_editorial_gate_terms():
+    """Launch prep 2026-12-09: one shared rule for 'the headline names what the works show'."""
+    from src.curatorial_relevance import build_topic_profile, headline_names_topic
+
+    daoist = build_topic_profile(
+        {"topic_id": "religion_x", "title_en": "Daoist Immortals", "category": "religion",
+         "search_queries": ["Daoist immortals"]}
+    )
+    assert not headline_names_topic("From Cloud Courts to Cliffside Weiqi", daoist)
+    assert headline_names_topic("Where Daoist Masters Vanish Into Ink Mountains", daoist)
+    year = build_topic_profile(_sample_topic())
+    assert headline_names_topic("Two Painters, One Summer of 1889", year)
+    assert not headline_names_topic("Dark Cypress, Golden Stack", year)
+
+
+def test_topic_aligned_alternative_becomes_default_headline(tmp_path: Path):
+    """A main headline that names none of the topic subjects is blocked by the editorial gate
+    (title_content_alignment); an aligned alternative from the same call becomes the default."""
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    fake_client = _FakeGeminiClient(
+        _model_payload("Dark Cypress, Golden Stack", ["Two Painters, One Summer of 1889", "Wheat Against Cypress"])
+    )
+    result = generate_cover_headline(_sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
+                                     client=fake_client)
+    assert len(fake_client.models.calls) == 1
+    assert result["status"] == "grounded"
+    assert result["headline_en"] == "Two Painters, One Summer of 1889"
+    assert result["headline_tr"] == "Alternatif 1"
+    assert result["default_choice"] == "topic_aligned_alternative"
+    assert result["model_main_headline_en"] == "Dark Cypress, Golden Stack"
+    assert [c["headline_en"] for c in result["headline_candidates"]] == [
+        "Two Painters, One Summer of 1889",
+        "Dark Cypress, Golden Stack",
+        "Wheat Against Cypress",
+    ]
+
+
+def test_main_headline_stays_default_when_aligned_or_no_alternative_is(tmp_path: Path):
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    aligned = generate_cover_headline(
+        _sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
+        client=_FakeGeminiClient(_model_payload("Cypresses Under 1889 Skies", ["Two Painters, One Summer of 1889"])),
+    )
+    assert aligned["headline_en"] == "Cypresses Under 1889 Skies"
+    assert aligned["default_choice"] == "model_main"
+    none_aligned = generate_cover_headline(
+        _sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
+        client=_FakeGeminiClient(_model_payload("Dark Cypress, Golden Stack", ["Wheat Against Cypress"])),
+    )
+    assert none_aligned["headline_en"] == "Dark Cypress, Golden Stack"
+    assert none_aligned["default_choice"] == "model_main"
+    assert none_aligned["headline_candidates"][0]["headline_en"] == "Dark Cypress, Golden Stack"
+
+
+def test_headline_prompt_names_the_topic_subject_terms(tmp_path: Path):
+    """The prompt states the gate's title_content_alignment rule with the topic's own terms."""
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    topic = {**_sample_topic(), "topic_id": "religion_x", "title_en": "Daoist Immortals", "category": "religion",
+             "selection_criteria": {"search_queries": ["Daoist immortals"]}}
+    fake_client = _FakeGeminiClient(_model_payload("Daoist Immortals in Cloud Courts", []))
+    generate_cover_headline(topic, artworks, cover_artwork=cover, allow_gemini=True, client=fake_client)
+    prompt = fake_client.models.calls[0]["contents"][0]
+    assert "must name the topic subject" in prompt
+    assert "daoist" in prompt.lower() and "immortal" in prompt.lower()
+
+
+def test_artist_alignment_uses_the_name_the_topic_title_uses():
+    """'Rembrandt van Rijn' topics are titled 'Rembrandt', 'Pieter Bruegel the Elder' ones 'Bruegel':
+    the gate must accept that name, not only the last token of the artist field."""
+    from src.curatorial_relevance import build_topic_profile, headline_names_topic
+
+    rembrandt = build_topic_profile({"topic_id": "artist_focus_rembrandt_van_rijn", "category": "artist_focus",
+                                     "title_en": "Shadow and Face in Rembrandt's Portraits",
+                                     "selection_criteria": {"artist": "Rembrandt van Rijn"}})
+    assert headline_names_topic("When Rembrandt Painted Standing at Full Scale", rembrandt)
+    assert not headline_names_topic("Gloves, a Fan, and a Single Carnation", rembrandt)
+    bruegel = build_topic_profile({"topic_id": "artist_focus_bruegel", "category": "artist_focus",
+                                   "title_en": "Crowded Worlds of Pieter Bruegel",
+                                   "selection_criteria": {"artist": "Pieter Bruegel the Elder"}})
+    assert headline_names_topic("Bruegel's Village Feasts", bruegel)
+    cassatt = build_topic_profile({"topic_id": "artist_focus_mary_cassatt", "category": "artist_focus",
+                                   "title_en": "Intimate Gestures in Mary Cassatt's Art",
+                                   "selection_criteria": {"artist": "Mary Cassatt"}})
+    assert not headline_names_topic("Mary at the Window", cassatt)
+
+
+def test_invalid_headline_output_logs_failing_fields(tmp_path: Path, caplog):
+    """Raw model text is not stored, so the warning must say which schema fields failed."""
+    import logging
+
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    payload = _model_payload("Cypresses Under 1889 Skies", ["Two Painters, One Summer of 1889"])
+    payload["alternative_headlines"][0]["angle"] = "x" * 400
+    with caplog.at_level(logging.WARNING, logger="src.cover_headline_editor"):
+        result = generate_cover_headline(_sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
+                                         client=_FakeGeminiClient(payload))
+    assert result["issues"] == ["model_call_failed"]
+    assert "alternative_headlines.0.angle:string_too_long" in caplog.text
