@@ -110,6 +110,25 @@ def _inner_slides_after_legacy_rerender(
     return record
 
 
+RECENT_INNER_PACKAGES = 6
+
+
+def _recent_inner_designs(manifests: Sequence[Mapping[str, Any]], *, limit: int = RECENT_INNER_PACKAGES) -> dict[str, int]:
+    """Design use in the latest non-rejected packages with library inner slides (freshness hint)."""
+    with_inner = [
+        m for m in manifests
+        if isinstance(m.get("inner_slides"), dict) and m.get("status") != "rejected"
+    ]
+    with_inner.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
+    counts: dict[str, int] = {}
+    for m in with_inner[:limit]:
+        for slide in m["inner_slides"].get("slides", []):
+            design = slide.get("design_id") if isinstance(slide, dict) else None
+            if design:
+                counts[design] = counts.get(design, 0) + 1
+    return counts
+
+
 def _inner_palette_hex(name: str | None) -> str | None:
     """Background hex of the inner-slide palette, used as a cover harmony hint (or None)."""
     from src.carousel_design import PALETTES_V2
@@ -832,6 +851,7 @@ class CarouselStudioService:
                     topic=topic,
                     cover_artwork=cover_artwork,
                     inner_slides_out=inner_slides,
+                    recent_inner_designs=_recent_inner_designs(self._load_all_manifests()),
                 )
             with stage("cover_render"):
                 cover_design = self._apply_cover_design(
@@ -1141,6 +1161,9 @@ class CarouselStudioService:
                 per_slide_styles=per_slide_styles,
                 inner_slides_out=inner_slides,
                 previous_inner_slides=previous_inner,
+                recent_inner_designs=_recent_inner_designs(
+                    [m for m in self._load_all_manifests() if m.get("id") != package_id]
+                ),
             )
             cover_design: dict[str, Any] | None = None
             if render_cover:

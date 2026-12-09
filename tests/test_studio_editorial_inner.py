@@ -420,3 +420,16 @@ def test_slot_blocks_surname_designs_for_family_name_first_makers_and_reads_kind
     slot = ei.slot_input(art, ei.SlideWork(record=ei.slide_record(art), path=Path(art["image_path"])))
     assert slot.blocked >= SURNAME_DESIGNS
     assert "painting" in slot.kind.lower() and "silk" in slot.kind.lower()
+
+
+def test_recent_designs_are_counted_from_the_latest_other_packages():
+    from src.studio.service import _recent_inner_designs
+
+    manifests = [
+        {"id": "p1", "created_at": "2026-12-01T00:00:00Z", "inner_slides": {"slides": [{"design_id": "A02"}, {"design_id": "A07"}]}},
+        {"id": "p2", "created_at": "2026-12-03T00:00:00Z", "inner_slides": {"slides": [{"design_id": "A02"}, {"design_id": None}]}},
+        {"id": "p3", "created_at": "2026-12-02T00:00:00Z", "status": "rejected", "inner_slides": {"slides": [{"design_id": "B05"}]}},
+        {"id": "p4", "created_at": "2026-12-04T00:00:00Z"},
+    ]
+    assert _recent_inner_designs(manifests, limit=5) == {"A02": 2, "A07": 1}
+    assert _recent_inner_designs(manifests, limit=1) == {"A02": 1}

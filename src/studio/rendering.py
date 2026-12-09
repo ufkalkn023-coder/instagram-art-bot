@@ -84,6 +84,7 @@ def _render_slides_into(
     editorial_slides: bool | None = None,
     inner_slides_out: dict[str, Any] | None = None,
     previous_inner_slides: dict[str, Any] | None = None,
+    recent_inner_designs: dict[str, int] | None = None,
 ) -> list[str]:
     """Render the cover and inner slides into ``target_dir`` and return the slide file names.
 
@@ -189,6 +190,7 @@ def _render_slides_into(
         topic=topic,
         headline=headline,
         previous=previous_inner_slides,
+        recent=recent_inner_designs,
     )
     if inner_slides_out is not None:
         inner_slides_out.clear()

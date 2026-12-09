@@ -194,3 +194,14 @@ def test_typographic_bridge_is_not_used_on_very_wide_works():
     for seed in ("a", "b", "c", "d", "e"):
         for slot in plan_carousel(slots, seed=seed).slots:
             assert "N2-08" not in slot.candidates
+
+
+def test_recently_used_designs_give_way_to_fresh_ones():
+    slots = _slots(5)
+    base = plan_carousel(slots, seed="fresh")
+    recent = {s.design_id: 2 for s in base.slots}
+    again = plan_carousel(slots, seed="fresh", recent=recent)
+    assert again.family == base.family  # freshness never changes the creative direction
+    changed = sum(a.design_id != b.design_id for a, b in zip(again.slots, base.slots))
+    assert changed >= 2
+    assert len({s.design_id for s in again.slots}) == len(again.slots)

@@ -250,6 +250,7 @@ def render_inner_slides(
     topic: Mapping[str, Any] | None,
     headline: str,
     previous: Mapping[str, Any] | None = None,
+    recent: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Render inner slides (1-based ``render_indices``) and return the package record.
 
@@ -308,7 +309,8 @@ def render_inner_slides(
         }
         slot_plan = {}
         if idx_map:
-            plan = plan_carousel([slots[k - 1] for k in idx_map], seed=_seed(topic, headline), pinned=pinned)
+            plan = plan_carousel([slots[k - 1] for k in idx_map], seed=_seed(topic, headline), pinned=pinned,
+                                recent=recent)
             report["family"] = plan.family
             slot_plan = {idx_map[p.index]: p for p in plan.slots}
         accent = carousel_accent(cover_artwork, list(works.values()))

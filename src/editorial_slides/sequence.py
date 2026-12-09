@@ -52,6 +52,8 @@ PRIMARY_BONUS = 1.0
 ADAPTIVE_BONUS = 0.8
 ROLE_BONUS = 1.0
 JITTER = 0.6
+# a design used in recent carousels gives way to a fresh one (per recent use, at most 3)
+FRESHNESS_PENALTY = 0.6
 MODERN_YEAR = 1860
 
 _CATALOGUE_KINDS = re.compile(
@@ -171,7 +173,7 @@ def _choose_family(slots, roles, allowed, seed) -> tuple[str, dict[str, float]]:
     return max(FAMILIES, key=lambda f: (scores[f], f)), scores
 
 
-def _ranked(slot, role, index, family, allowed, seed) -> list[str]:
+def _ranked(slot, role, index, family, allowed, seed, recent) -> list[str]:
     suitable = _suitable(slot, role, allowed)
     ranked: list[tuple[int, float, str]] = []
     for design_id, base in suitable.items():
@@ -187,6 +189,7 @@ def _ranked(slot, role, index, family, allowed, seed) -> list[str]:
         elif role != ROLE_DETAIL and design_id in DETAIL_DESIGNS - {"B06", "C10"}:
             continue  # A06 and B09 only ever appear as the planned detail slide
         score += JITTER * _jitter(seed, index, design_id)
+        score -= FRESHNESS_PENALTY * min(int(recent.get(design_id, 0)), 3)
         ranked.append((tier, -score, design_id))
     return [d for _, _, d in sorted(ranked)]
 
@@ -197,14 +200,20 @@ def plan_carousel(
     seed: str = "",
     pinned: Mapping[int, str] | None = None,
     allowed: frozenset[str] | None = None,
+    recent: Mapping[str, int] | None = None,
 ) -> CarouselPlan:
-    """Plan roles and designs for the inner slides (cover excluded) in carousel order."""
+    """Plan roles and designs for the inner slides (cover excluded) in carousel order.
+
+    ``recent`` counts design use in the latest carousels; it lowers a design's rank inside
+    the chosen direction but never changes the direction itself.
+    """
+    recent = dict(recent or {})
     allowed = frozenset(DESIGNS) if allowed is None else frozenset(allowed) & frozenset(DESIGNS)
     pinned = {i: d for i, d in (pinned or {}).items() if 0 <= i < len(slots) and d in DESIGNS}
     roles = _assign_roles(slots)
     family, family_scores = _choose_family(slots, roles, allowed, seed)
 
-    ranked = {i: _ranked(slot, roles[i], i, family, allowed, seed) for i, slot in enumerate(slots)}
+    ranked = {i: _ranked(slot, roles[i], i, family, allowed, seed, recent) for i, slot in enumerate(slots)}
     chosen: dict[int, str] = dict(pinned)
     order = [0, len(slots) - 1, *[i for i, r in enumerate(roles) if r == ROLE_DETAIL], *range(1, len(slots) - 1)]
     for i in order:
