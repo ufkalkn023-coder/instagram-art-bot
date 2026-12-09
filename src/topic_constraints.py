@@ -53,6 +53,63 @@ _ART_NOUNS = (
 _CULTURE_FIELDS = ("culture", "cultural_origin", "context_culture", "context_cultural_origin", "origin_place")
 _CULTURE_SUPPORT_FIELDS = ("department", "classification", "style_or_period", "movement_style")
 
+# K9 (PREF-025): cultural regions for "across cultures" topics. Two European schools are one region.
+REGION_BY_FAMILY: dict[str, str] = {
+    "italian": "europe", "dutch": "europe", "flemish": "europe", "french": "europe", "spanish": "europe",
+    "german": "europe", "british": "europe", "european": "europe", "american": "americas",
+    "chinese": "east_asia", "japanese": "east_asia", "korean": "east_asia",
+    "indian": "south_asia", "mughal": "south_asia",
+    "persian": "west_asia_islamic", "islamic": "west_asia_islamic", "ottoman": "west_asia_islamic",
+}
+_REGIONS = frozenset(REGION_BY_FAMILY.values())
+_CROSS_CULTURAL_RE = re.compile(
+    r"\bacross cultures\b|\bdifferent cultures\b|\bcross-cultural\b|\bmany cultures\b|"
+    r"\bacross civili[sz]ations\b|\bworld cultures\b")
+CROSS_CULTURAL_MIN_REGIONS = 3
+# K8 (PREF-024): a material or surface-quality topic. Light words (golden hour), periods
+# (Golden Age) and metaphors (social armor) are not materials.
+_MATERIAL_TOPIC_RE = re.compile(
+    r"\b(?:lust(?:er|re)|sheen|shimmer\w*|gleam\w*|glitter\w*|sparkl\w*|iridescen\w*|translucen\w*|"
+    r"velvet\w*|silk(?:en)?|satin|lace|fur|pearls?|jewel\w*|gems?|glass(?!\s+towers)|gold|"
+    r"silver(?!\s+(?:skies|moonlight|light))|copper|brass|enamel|polished|burnished|metal\w*)\b")
+# Topics about line, ink or prints keep drawings and works on paper.
+_LINE_TOPIC_RE = re.compile(
+    r"\b(?:drawings?|drawn|sketch\w*|chalk|pen|ink|lines?|graphite|pencil|charcoal|etch\w*|engrav\w*|"
+    r"woodcuts?|woodblocks?|drypoint|prints?|printmaking|lithograph\w*|silverpoint)\b")
+_DRAWING_MEDIUM_RE = re.compile(r"\b(?:pen|chalk|graphite|pencil|charcoal|silverpoint|metalpoint|crayon)\b")
+
+
+def cultural_region(item: Mapping[str, Any]) -> str | None:
+    """Region named by the work's own culture fields (then its department/period fields)."""
+    for key in ("context_region", "region"):  # an explicit region label wins
+        label = str(item.get(key) or "").strip().lower().replace(" ", "_").replace("-", "_")
+        if label in _REGIONS:
+            return label
+    for fields in (_CULTURE_FIELDS, _CULTURE_SUPPORT_FIELDS):
+        text = " ".join(str(item.get(k) or "") for k in fields).lower()
+        if not text.strip():
+            continue
+        for family, (_, pattern, _) in CULTURE_FAMILIES.items():
+            if family != "european" and re.search(pattern, text):
+                return REGION_BY_FAMILY[family]
+        if re.search(CULTURE_FAMILIES["european"][1], text):
+            return "europe"
+    return None
+
+
+_COLOUR_MEDIUM_RE = re.compile(r"\b(?:pastel|watercolou?r|gouache|tempera|oil|colou?rs?|enamel|fresco)\b")
+
+
+def is_drawing(item: Mapping[str, Any]) -> bool:
+    """A monochrome drawing: a drawing tool or a 'drawing' classification with no colour medium.
+    Pastels and watercolours are often filed under drawings but carry colour and surface."""
+    text = _medium_text(item)
+    classification = str(item.get("classification") or "").lower()
+    if _COLOUR_MEDIUM_RE.search(text):
+        return False
+    return "drawing" in classification or bool(_DRAWING_MEDIUM_RE.search(text))
+
+
 # Title technique/support words -> (required medium pattern, forbidden medium pattern)
 MEDIA_RULES: dict[str, tuple[str, str]] = {
     "panel": (r"panel|wood|poplar|oak|linden|lime", ""),
@@ -149,6 +206,8 @@ class TopicConstraints:
     media_terms: tuple[str, ...] = ()  # every term must hold
     hint_terms: tuple[str, ...] = ()   # any one must hold (medium_hints)
     year_range: tuple[int, int] | None = None
+    exclude_drawings: bool = False  # K8
+    min_regions: int = 0            # K9
 
     def culture_verdict(self, item: Mapping[str, Any]) -> str | None:
         """None when the work fits; otherwise 'culture_mismatch' or 'culture_unverified'."""
@@ -175,6 +234,8 @@ class TopicConstraints:
             if not re.search(need, text) or (forbid and re.search(forbid, text)):
                 return False
         if self.hint_terms and not any(re.search(MEDIA_RULES.get(h, (re.escape(h), ""))[0], text) for h in self.hint_terms):
+            return False
+        if self.exclude_drawings and is_drawing(item):
             return False
         return True
 
@@ -220,4 +281,6 @@ def derive_topic_constraints(topic: Mapping[str, Any]) -> TopicConstraints:
             if all(per_side):
                 spans = [span for side in per_side for span in side]
                 year_range = (min(s[0] for s in spans), max(s[1] for s in spans))
-    return TopicConstraints(tuple(cultures), tuple(media), hints, year_range)
+    exclude_drawings = bool(_MATERIAL_TOPIC_RE.search(title)) and not _LINE_TOPIC_RE.search(title)
+    min_regions = CROSS_CULTURAL_MIN_REGIONS if _CROSS_CULTURAL_RE.search(title) else 0
+    return TopicConstraints(tuple(cultures), tuple(media), hints, year_range, exclude_drawings, min_regions)

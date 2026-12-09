@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -2079,7 +2079,51 @@ def _finalize_curatorial_selection(
     return final, sufficient, notes, composition, shortfall
 
 
-def select_artworks_for_topic(
+def select_artworks_for_topic(topic: Mapping[str, Any], **kwargs: Any) -> SelectionResult:
+    """Select verified artworks strictly matching a topic (see ``_select_artworks_for_topic``).
+
+    K9 (PREF-025): an "across cultures" topic whose selection spans fewer than 3 cultural regions
+    is a shortfall, never a filled package.
+    """
+    from src.topic_constraints import cultural_region, derive_topic_constraints
+
+    result = _select_artworks_for_topic(topic, **kwargs)
+    min_regions = derive_topic_constraints(topic).min_regions
+    if not min_regions or kwargs.get("pinned_ids") is not None:
+        return result
+    regions = sorted({r for r in (cultural_region(item) for item in result.selected) if r})
+    if len(regions) >= min_regions:
+        return result
+    shortfall = dict(result.shortfall or {})
+    shortfall["cross_cultural_regions"] = {"required": min_regions, "found": regions}
+    return replace(result, sufficient=False, shortfall=shortfall,
+                   notes=(*result.notes, f"cross_cultural_regions:{len(regions)}<{min_regions}"))
+
+
+def _spread_regions(ordered: list[dict[str, Any]], target: int, min_regions: int) -> list[dict[str, Any]]:
+    """K9: bring the best work of a missing cultural region into the first ``target`` slots,
+    replacing the weakest work of the most represented (or unknown) region."""
+    from src.topic_constraints import cultural_region
+
+    ordered = list(ordered)
+    while True:
+        head = ordered[:target]
+        counts = Counter(cultural_region(item) for item in head)
+        present = {r for r in counts if r}
+        if len(present) >= min_regions:
+            return ordered
+        newcomer = next((i for i in range(target, len(ordered))
+                         if cultural_region(ordered[i]) and cultural_region(ordered[i]) not in present), None)
+        if newcomer is None:
+            return ordered
+        crowded = max(counts, key=lambda r: (r is None, counts[r]))
+        if crowded is not None and counts[crowded] < 2:
+            return ordered  # every slot already holds a distinct region
+        victim = max(i for i in range(len(head)) if cultural_region(head[i]) == crowded)
+        ordered[victim], ordered[newcomer] = ordered[newcomer], ordered[victim]
+
+
+def _select_artworks_for_topic(
     topic: Mapping[str, Any],
     *,
     candidates: Sequence[Mapping[str, Any] | NormalizedArtwork] | None = None,
@@ -2266,6 +2310,11 @@ def select_artworks_for_topic(
         ordered_candidates.extend(deferred)
 
     from src.curatorial_relevance import build_topic_profile
+    from src.topic_constraints import derive_topic_constraints
+
+    _min_regions = derive_topic_constraints(topic).min_regions
+    if _min_regions:
+        ordered_candidates = _spread_regions(ordered_candidates, effective_target, _min_regions)
 
     profile = build_topic_profile(topic)
     qualified_counts = Counter(item.get("curatorial_tier") for item in ordered_candidates)
