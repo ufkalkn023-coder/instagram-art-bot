@@ -572,6 +572,7 @@ class PublicationStateStore:
                 raise StateValidationError("Existing protection evidence is immutable")
         if candidate.recovery_quarantine != current.recovery_quarantine:
             raise StateValidationError("Recovery quarantine requires a reviewed migration")
+        _forbid_new_story_records(current, candidate)
         from src.feed_schedule import require_control_update, initial_control
         require_control_update(current.feed_schedule_control, candidate.feed_schedule_control)
         if current.feed_schedule_control is None and candidate.feed_schedule_control is not None:
@@ -692,6 +693,8 @@ class PublicationStateStore:
                 if existing.model_dump(mode="json") != receipt:
                     raise StateValidationError("Receipt replay conflicts with immutable event")
                 return
+            if receipt.get("story_delivery") is not None:
+                raise StateValidationError("Legacy story receipts are read-only; new story receipts cannot be written")
             value = ledger.model_dump(mode="json")
             value["records"].append(receipt)
             value["record_count"] += 1
@@ -704,6 +707,20 @@ class PublicationStateStore:
                 continue
             return
         raise StateConflictError("Receipt append lost repeated CAS conflicts")
+
+
+def _forbid_new_story_records(current: PublicationSafetyState, candidate: PublicationSafetyState) -> None:
+    """Legacy story deliveries stay readable, but no new one may enter durable state."""
+    old_publications = {item["id"] for item in current.operational_projection.publications}
+    if any(item["id"] not in old_publications and item.get("story_delivery") is not None
+           for item in candidate.operational_projection.publications):
+        raise StateValidationError("Legacy story publications are read-only; new story publications cannot be written")
+    old_rows = {(row["publication_id"], row["id"]) for row in current.active_publication_state.posted_artworks}
+    for row in candidate.active_publication_state.posted_artworks:
+        metadata = row.get("publication_metadata")
+        if ((row["publication_id"], row["id"]) not in old_rows
+                and isinstance(metadata, Mapping) and metadata.get("story_delivery") is not None):
+            raise StateValidationError("Legacy story reservations are read-only; new story reservations cannot be written")
 
 
 def _new_receipt_from_state(state: PublicationSafetyState, publication_id: str) -> dict[str, Any]:
