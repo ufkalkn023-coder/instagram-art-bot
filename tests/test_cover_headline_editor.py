@@ -508,9 +508,45 @@ def test_invalid_headline_output_logs_failing_fields(tmp_path: Path, caplog):
 
     cover, artworks = _sample_artworks(tmp_path, with_images=True)
     payload = _model_payload("Cypresses Under 1889 Skies", ["Two Painters, One Summer of 1889"])
-    payload["alternative_headlines"][0]["angle"] = "x" * 400
+    payload["headline_en"] = "Cypresses " * 20
     with caplog.at_level(logging.WARNING, logger="src.cover_headline_editor"):
         result = generate_cover_headline(_sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
                                          client=_FakeGeminiClient(payload))
     assert result["issues"] == ["model_call_failed"]
-    assert "alternative_headlines.0.angle:string_too_long" in caplog.text
+    assert "headline_en:string_too_long" in caplog.text
+
+
+def test_overlong_alternative_angle_is_clipped_not_fatal(tmp_path: Path):
+    """Follow-up 2026-12-09, proven live (pkg-d95346f1): STOP, valid JSON, but a 246-char
+    alternative angle broke maxLength 240 and the whole response, main headline included, was lost."""
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    payload = _model_payload("Cypresses Under 1889 Skies", ["Two Painters, One Summer of 1889", "Wheat Against Cypress"])
+    payload["alternative_headlines"][1]["angle"] = ("Van Gogh's dark cypress and Monet's wheat stack face each "
+                                                    "other across one summer of 1889 ") * 3
+    result = generate_cover_headline(_sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
+                                     client=_FakeGeminiClient(payload))
+    assert result["status"] == "grounded"
+    assert result["headline_en"] == "Cypresses Under 1889 Skies"
+    angle = result["headline_candidates"][2]["angle"]
+    assert 0 < len(angle) <= 240 and payload["alternative_headlines"][1]["angle"].startswith(angle)
+    assert not angle.endswith(" ") and payload["alternative_headlines"][1]["angle"][len(angle)] == " "
+
+
+def test_malformed_alternative_is_dropped_not_fatal(tmp_path: Path):
+    cover, artworks = _sample_artworks(tmp_path, with_images=True)
+    payload = _model_payload("Cypresses Under 1889 Skies", ["Two Painters, One Summer of 1889"])
+    payload["alternative_headlines"].append({"headline_en": "Summer " * 30, "headline_tr": "x", "angle": "y"})
+    payload["alternative_headlines"].append({"headline_en": "Wheat Against Cypress", "unexpected": 1})
+    result = generate_cover_headline(_sample_topic(), artworks, cover_artwork=cover, allow_gemini=True,
+                                     client=_FakeGeminiClient(payload))
+    assert result["status"] == "grounded"
+    assert [c["headline_en"] for c in result["headline_candidates"]] == [
+        "Cypresses Under 1889 Skies", "Two Painters, One Summer of 1889"]
+
+
+def test_headline_output_cap_leaves_room_for_thinking():
+    """The 2026-12-09 stock lost a 1914 headline at exactly 4096 output tokens (thinking included);
+    the same package used 3794 of 4096 in the follow-up diagnosis."""
+    from src import cover_headline_editor
+
+    assert cover_headline_editor.HEADLINE_MAX_OUTPUT_TOKENS >= 6144

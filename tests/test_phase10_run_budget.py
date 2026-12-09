@@ -144,7 +144,8 @@ def test_run_cap_without_a_bound_refuses_instead_of_guessing(tmp_path: Path) -> 
 def test_headline_call_is_capped_and_bounded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from src import cover_headline_editor
 
-    assert cover_headline_editor.HEADLINE_MAX_OUTPUT_TOKENS <= 4096
+    # Raised 4096 -> 6144 on 2026-12-09: medium thinking reached the old cap (1914 package).
+    assert cover_headline_editor.HEADLINE_MAX_OUTPUT_TOKENS <= 6144
     source = Path(cover_headline_editor.__file__).read_text(encoding="utf-8")
     # Every generate_content call in the headline editor carries the output cap.
     assert source.count("max_output_tokens=HEADLINE_MAX_OUTPUT_TOKENS,") >= source.count("generate_content(")

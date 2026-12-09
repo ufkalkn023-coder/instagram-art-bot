@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from PIL import Image, ImageOps
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from src import gemini_ai
 from src.model_usage import guarded_call, input_token_bound
@@ -45,7 +45,9 @@ PREVIEW_MAX_EDGE = 512
 
 # Upper bound on output (answer plus thinking) so a headline call's worst-case cost is known
 # before it is sent (Phase 10 run budget). A short JSON answer with medium thinking fits.
-HEADLINE_MAX_OUTPUT_TOKENS = 4096
+# Raised 4096 -> 6144 on 2026-12-09: the 1914 stock headline was cut at exactly 4096
+# (thinking + answer) and the same package used 3794 in the follow-up diagnosis.
+HEADLINE_MAX_OUTPUT_TOKENS = 6144
 
 _WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*")
 _DECORATIVE_DASH_RE = re.compile(r"(?:^[\s\-–—]+|[\s\-–—]+$|\s[\-–—]\s|[–—])")
@@ -255,10 +257,30 @@ class _GeminiPayoffItem(_StrictSchemaModel):
     payoff_note: str = Field(min_length=8, max_length=280)
 
 
+_ALT_ANGLE_MAX_CHARS = 240
+
+
+def _clip_at_word(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[: limit + 1]
+    space = cut.rfind(" ")
+    return (cut[:space] if space > 0 else text[:limit]).rstrip(" ,;:")
+
+
 class _GeminiAltHeadline(_StrictSchemaModel):
     headline_en: str = Field(default="", max_length=120)
     headline_tr: str = Field(default="", max_length=160)
-    angle: str = Field(default="", max_length=240)
+    angle: str = Field(default="", max_length=_ALT_ANGLE_MAX_CHARS)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _clip_angle(cls, data: Any) -> Any:
+        # Gemini does not enforce maxLength strictly (a 246-char angle was returned on
+        # 2026-12-09); an overlong optional note is clipped, never fatal.
+        if isinstance(data, dict) and isinstance(data.get("angle"), str):
+            data = {**data, "angle": _clip_at_word(data["angle"].strip(), _ALT_ANGLE_MAX_CHARS)}
+        return data
 
 
 class _GeminiHeadlineOutput(_StrictSchemaModel):
@@ -277,6 +299,23 @@ class _GeminiHeadlineOutput(_StrictSchemaModel):
     review_reason_tr: str = Field(default="", max_length=240)
     # Launch prep 2026-12-09: two more title candidates from the same call (no extra cost).
     alternative_headlines: list[_GeminiAltHeadline] = Field(default_factory=list, max_length=3)
+
+    @field_validator("alternative_headlines", mode="before")
+    @classmethod
+    def _drop_malformed_alternatives(cls, value: Any) -> Any:
+        """Optional candidates must never sink the grounded main headline: drop invalid ones."""
+        if not isinstance(value, list):
+            return value
+        kept: list[Any] = []
+        for item in value:
+            try:
+                kept.append(_GeminiAltHeadline.model_validate(item))
+            except ValidationError as error:
+                logger.warning(
+                    "cover_headline_alternative_dropped fields=%s",
+                    ",".join(f"{'.'.join(str(p) for p in e.get('loc', ()))}:{e.get('type')}" for e in error.errors()[:4]),
+                )
+        return kept[:3]
 
 
 class _AlignmentSlide(_StrictSchemaModel):
