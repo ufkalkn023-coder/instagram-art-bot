@@ -3,7 +3,7 @@
 ## Prodüksiyon kontrolü
 
 - İlk saniyelerin anlaşılır bir görsel kancası, ortanın yeni bir keşfi ve finalin bir karşılığı var mı? Yüzeysel kalan bilgi, atlanmış gerekçe ve sonuca katkısız sahneleri düzelt.
-- Başlangıcı, ilk kesimi, önemli detayları, yoğun metni, geçişleri ve finali telefon ölçeğinde incele. Yazı okunurluğu, Türkçe karakterler, kontrast, kadraj, kaynak görsel kalitesi ve arayüz örtüşmesini kontrol et.
+- Başlangıcı, ilk kesimi, önemli detayları, yoğun metni, geçişleri ve finali telefon ölçeğinde incele. Yazı okunurluğu, em-dash olmaması, kontrast, kadraj, kaynak görsel kalitesi ve arayüz örtüşmesini kontrol et.
 - Mümkünse projeyi baştan sona izle ve dinle. Sesin doğru noktada girdiğini, müzik ile hareketin ilişkisini ve rahatsız edici kesim, tepe veya sessizlik olup olmadığını kontrol et. Yalnızca kare örnekleri erişilebiliyorsa incelenen zaman aralıklarını ve sesin dinlenme durumunu yaz.
 - Dışa aktarılan dosyada varlık, oynatılabilirlik, süre, çözünürlük, yön ve hedefe uygun ses izini kontrol et. Gerekli olduğunda salt okunur `ffprobe` ve mevcut QA araçlarından yararlan. Katalogda görünen bir parça veya ses izi, parçanın doğru veya duyulur geldiğini tek başına doğrulamaz.
 
