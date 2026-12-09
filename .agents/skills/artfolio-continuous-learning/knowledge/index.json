@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-09",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -1450,6 +1450,58 @@
         "src/curatorial_selector.py",
         "src/artwork_enrichment.py",
         "tests/test_curatorial_layer1a_rules.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-069",
+      "shard": "instagram-art-bot-push",
+      "title": "A price table is not an availability table: gemini-2.5-flash-lite returns 404 for new keys; resolve the model and fall back before calling",
+      "project": "instagram-art-bot-push",
+      "category": "model-cost",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "pricing",
+        "model-availability",
+        "fallback",
+        "budget"
+      ],
+      "file_paths": [
+        "src/model_usage.py",
+        "tests/test_model_availability.py",
+        "docs/autonomous-production.md"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-070",
+      "shard": "instagram-art-bot-push",
+      "title": "Model judge as a human-review flag, not a gate: reuse frozen inputs byte-for-byte so cached verdicts stay valid, judge backups too, never block publish_gate",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "judge",
+        "gemini",
+        "review-flag",
+        "publish-gate",
+        "cache",
+        "backups",
+        "holdout"
+      ],
+      "file_paths": [
+        "src/selection_judge.py",
+        "src/judge_prompts/prompt_v3.txt",
+        "src/judge_prompts/prompt_v3.1.txt",
+        "scripts/studio.py",
+        "src/publish_gate.py",
+        "src/studio/html.py",
+        "scripts/eval_curation_batch.py",
+        "tests/test_selection_judge.py",
+        "tests/test_studio_judge_flag.py"
       ],
       "last_verified": "2026-12-09",
       "superseded_by": null
