@@ -3208,6 +3208,275 @@
       "preconditions": [
         "Studio artworks keep region/culture fields from the archive"
       ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-076",
+      "confidence": 0.85,
+      "related_ids": [
+        "EXP-BOT-070"
+      ],
+      "title": "Prompt/validator mismatch: the caption prompt must list the exact slop terms validate_editorial_copy rejects",
+      "component": "carousel-copy",
+      "task_type": "bugfix",
+      "category": "model-copy",
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py",
+        "output/launch_prep_2026-12/stock/caption_diag.py"
+      ],
+      "symptoms": [
+        "11 of 25 launch-stock captions ended model_output_rejected and fell back to template copy (publish gate awaiting_model)",
+        "Ledger rows show outcome rejected / model_output_rejected with normal token counts"
+      ],
+      "error_signature": "caption outcome=rejected reason=model_output_rejected; violations ai_slop:meticulous|profound|journey|harness|utilizing",
+      "root_cause": "The caption prompt only said 'no AI cliches' while validate_editorial_copy rejects the whole output on any of ~174 terms from .agents/skills/ig-human/slop.json plus extras; gemini-3.5-flash-lite uses words like meticulous and profound freely.",
+      "failed_approaches": [
+        "Guessing headline word count as the cause (not supported by the data)",
+        "A single instrumented rerun: it happened to pass, so one sample proves nothing"
+      ],
+      "verified_solution": "Commit db7a403: the prompt now includes every term from _load_slop_rules() (single source with the validator). Diagnosis by wrapping _caption_result_from_model to log validate_editorial_copy codes (caption_diag.py) without storing model text.",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/test_carousel_copy.py -q",
+        "ARTFOLIO_COVER_LAB_HOME=<scratch copy> .venv/bin/python output/launch_prep_2026-12/stock/caption_diag.py <pkg> ..."
+      ],
+      "preconditions": [
+        "Remaining non-slop rejections: hashtag_invalid_format (#1884Art starts with a digit) and ungrounded_material_claim"
+      ],
+      "verification_method": "Before fix 6 of 8 diagnostic reruns failed on slop; after fix 6 of 8 accepted with zero slop violations (the other two failed on hashtag format and material claim); full suite 2931 passed, 16 skipped",
+      "test_results": "tests/test_carousel_copy.py::test_caption_prompt_lists_the_banned_cliche_terms",
+      "source_refs": [
+        "output/launch_prep_2026-12/stock/caption_diag.jsonl",
+        "output/launch_prep_2026-12/stock/REPORT.md"
+      ],
+      "preventive_control": "Any validator that rejects model output must feed its rule list into the prompt from the same source; record rejection reason codes in the ledger or a diag log.",
+      "regression_test": "tests/test_carousel_copy.py",
+      "tags": [
+        "gemini",
+        "caption",
+        "slop",
+        "validator",
+        "prompt"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-077",
+      "confidence": 0.85,
+      "related_ids": [
+        "EXP-BOT-076"
+      ],
+      "title": "Cover headlines must name the topic subject: prompt gets the gate's terms, and a topic-aligned alternative from the same call becomes the default",
+      "component": "cover-headline-editor",
+      "task_type": "bugfix",
+      "category": "model-copy",
+      "file_paths": [
+        "src/cover_headline_editor.py",
+        "src/curatorial_relevance.py",
+        "src/editorial_quality_gate.py",
+        "tests/test_cover_headline_editor.py",
+        "output/launch_prep_2026-12/stock/headline_repair.py"
+      ],
+      "symptoms": [
+        "10 of 25 grounded headlines failed editorial title_content_alignment (score 49, editorial_blocked), e.g. 'From Cloud Courts to Cliffside Weiqi' for Daoist immortals",
+        "Rembrandt headline naming 'Rembrandt' still failed: gate only accepted 'rijn'"
+      ],
+      "error_signature": "title_content_alignment: Headline '...' names none of the topic subjects",
+      "root_cause": "The headline prompt asked for a visual angle but never stated the gate rule; the gate's artist term was only the last token of the artist field (Rijn, Elder, Younger).",
+      "failed_approaches": [],
+      "verified_solution": "Commit db7a403: headline_names_topic/headline_alignment_terms shared in curatorial_relevance (gate uses them); prompt lists the subject terms; _prefer_topic_aligned promotes a clean aligned alternative (default_choice recorded); artist terms add the artist token the topic title uses when the surname is absent. Existing packages repaired without model calls by re-ordering stored candidates and re-rendering with the pinned Cover Lab design (not marked as a manual edit).",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/test_cover_headline_editor.py tests/test_editorial_quality_gate.py -q",
+        "ARTFOLIO_COVER_LAB_HOME=<scratch copy> .venv/bin/python output/launch_prep_2026-12/stock/headline_repair.py [--regenerate] <pkg> ..."
+      ],
+      "preconditions": [
+        "3 title candidates come from one headline call (alternative_headlines); stored in cover_headline_editor.headline_candidates"
+      ],
+      "verification_method": "7 packages fixed from stored candidates with 0 model calls, 3 by one new headline call each; all 10 now pass title_content_alignment; full suite 2931 passed",
+      "test_results": "test_topic_aligned_alternative_becomes_default_headline, test_headline_prompt_names_the_topic_subject_terms, test_artist_alignment_uses_the_name_the_topic_title_uses",
+      "source_refs": [
+        "output/launch_prep_2026-12/stock/headline_repair.jsonl",
+        "output/launch_prep_2026-12/stock/REPORT.md"
+      ],
+      "preventive_control": "When a deterministic gate blocks model copy, state the gate rule in the prompt and pick among same-call candidates before paying for a new call.",
+      "regression_test": "tests/test_cover_headline_editor.py",
+      "tags": [
+        "gemini",
+        "headline",
+        "editorial-gate",
+        "title-alignment"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-078",
+      "confidence": 0.8,
+      "related_ids": [
+        "EXP-BOT-070"
+      ],
+      "title": "Studio pinned drafts: pinned_ids through the existing curatorial_selector path, plus a free dry-run plan before paid production",
+      "component": "studio",
+      "task_type": "feature",
+      "category": "curation-accuracy",
+      "file_paths": [
+        "scripts/studio.py",
+        "src/studio/service.py",
+        "tests/test_studio_pinned_selection.py",
+        "output/launch_prep_2026-12/stock/stock_run.py"
+      ],
+      "symptoms": [
+        "Current selector adds a known-wrong work for some labelled topics (Bread & Wine, Italian Renaissance, Narcissus)",
+        "Studio generate_drafts silently excludes works already in draft or approved packages"
+      ],
+      "error_signature": "pinned_selection_failed (422) when a pinned work no longer qualifies",
+      "root_cause": "No Studio entry point accepted a fixed work list; exclusion of works in existing drafts changes what the selector returns.",
+      "failed_approaches": [],
+      "verified_solution": "Commit 161ee32: generate_drafts(count=1, topic_id, pinned_ids) -> _generator(pinned_ids) -> _pinned_draft -> select_artworks_for_topic(pinned_ids=...); pinned works must still qualify and are never silently replaced (422). stock_run.py plan step replays the selector offline with the same draft exclusion, compares with labels and estimates cost before any call.",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/test_studio_pinned_selection.py -q",
+        ".venv/bin/python output/launch_prep_2026-12/stock/stock_run.py plan"
+      ],
+      "preconditions": [
+        "64 work ids were excluded because they sit in older drafts; a replaced work must be reported"
+      ],
+      "verification_method": "25 packages produced, ids_match_plan True for all; full suite passed",
+      "test_results": "tests/test_studio_pinned_selection.py (4 tests)",
+      "source_refs": [
+        "output/launch_prep_2026-12/stock/plan.json",
+        "output/launch_prep_2026-12/stock/results.json"
+      ],
+      "preventive_control": "Plan offline (free) and compare with labels before any paid run; production must reproduce the plan's ids.",
+      "regression_test": "tests/test_studio_pinned_selection.py",
+      "tags": [
+        "studio",
+        "pinned",
+        "selector",
+        "dry-run",
+        "budget"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-079",
+      "confidence": 0.85,
+      "related_ids": [],
+      "title": "Owner decisions K1/K2 implementation paths: '(?)' kept via display_artist_name single path; cover family disable at selection level with four entry points",
+      "component": "credits-and-cover-lab",
+      "task_type": "feature",
+      "category": "owner-decision",
+      "file_paths": [
+        "src/artwork_metadata.py",
+        "src/cover_lab/creative_director.py",
+        "src/caption_fact_check.py",
+        "src/carousel_copy.py",
+        "config.py",
+        "src/cover_lab/design_system.py",
+        "src/cover_lab/renderer.py",
+        "src/cover_lab/studio_service.py",
+        "src/studio/cover_lab_adapter.py"
+      ],
+      "symptoms": [
+        "K1: the museum '(?)' was stripped from credits",
+        "K2: sy_generative_form covers had to stop without touching design_library.sqlite3"
+      ],
+      "error_signature": "attribution_uncertainty_dropped (ERROR)",
+      "root_cause": "display_artist_name and cover_credit_line stripped '(?)'; the cover design system JSON is in the repo (data/cover_lab/design_system_v1.json), so a disable must act where compositions are selected.",
+      "failed_approaches": [],
+      "verified_solution": "K1: remove the strip in display_artist_name (the single viewer-credit path) and cover_credit_line; fact check makes a dropped mark a hard ERROR in credits and unhedged prose; caption prompt asks for 'attributed to' only when a work carries '(?)'. K2: config.COVER_DISABLED_FAMILIES (+ env can only add); CoverDesignSystem.is_selectable/selectable_compositions used by CreativeDirector.direct (also forced ids), renderer repair swaps, studio_service.list_catalog and StudioCoverDesigner.validate_selection.",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/test_caption_fact_check.py tests/cover_lab/test_disabled_cover_families.py -q"
+      ],
+      "preconditions": [
+        "Recorded as PREF-017/018/019 (K3 is one-time, not standing)"
+      ],
+      "verification_method": "Targeted tests plus full suite 0 failures; design_library.sqlite3 hash unchanged",
+      "test_results": "tests/cover_lab/test_disabled_cover_families.py (5 tests); K1 tests in tests/test_caption_fact_check.py",
+      "source_refs": [
+        "output/launch_prep_2026-12/stock/k2_similar_cover_designs.md",
+        "STATE.md"
+      ],
+      "preventive_control": "Disable creative assets at every selection entry point, not in the asset store; keep viewer credit text on one function.",
+      "regression_test": "tests/cover_lab/test_disabled_cover_families.py",
+      "tags": [
+        "K1",
+        "K2",
+        "attribution",
+        "cover-lab",
+        "owner-decision"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-080",
+      "confidence": 0.95,
+      "related_ids": [
+        "EXP-BOT-070"
+      ],
+      "title": "Correction to EXP-BOT-070: the production default judge prompt is v3, not v3.1",
+      "component": "selection-judge",
+      "task_type": "correction",
+      "category": "curation-accuracy",
+      "file_paths": [
+        "src/selection_judge.py"
+      ],
+      "symptoms": [
+        "EXP-BOT-070 preconditions say prompt v3.1 is the production default"
+      ],
+      "error_signature": "stale claim: v3.1 production default",
+      "root_cause": "Commit 513f225 ('default to the measured v3 prompt; v3.1 is opt-in') changed the default after EXP-BOT-070 was written.",
+      "failed_approaches": [],
+      "verified_solution": "src/selection_judge.py: DEFAULT_PROMPT_VERSION = \"v3\" (commit 513f225). v3.1 is opt-in only. EXP-BOT-070 is left unchanged; read it with this correction.",
+      "working_commands": [
+        "grep -n 'DEFAULT_PROMPT_VERSION' src/selection_judge.py"
+      ],
+      "preconditions": [],
+      "verification_method": "Code read on refactor/artfolio-carousel-core at 161ee32/db7a403; all 150 judge verdicts of the 2026-12-09 launch stock carry prompt_version v3",
+      "test_results": "output/launch_prep_2026-12/stock/judge_cache.jsonl: Counter({'v3': 150})",
+      "source_refs": [
+        "output/launch_prep_2026-12/stock/judge_cache.jsonl"
+      ],
+      "preventive_control": "Records that state a default must cite the constant and commit, and be re-verified when that constant changes.",
+      "regression_test": "tests/test_selection_judge.py",
+      "tags": [
+        "judge",
+        "correction",
+        "prompt-version"
+      ]
     }
   ]
 }

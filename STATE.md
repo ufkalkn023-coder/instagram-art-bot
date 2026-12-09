@@ -30,7 +30,7 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 1. Model hakemi deneyi (Opus Medium) -> output/curation/judge_2026-12/
 2. Paralel (2026-12-09 05:15'te başlatıldı): yayın hattı doğrulaması, hakemin inceleme bayrağı olarak entegrasyonu (feat/judge-review-flag), konu havuzu denetimi (output/curation/pool_audit_2026-12/). Sonra: caption olgu kontrolü.
 3. Hakem deneyi tamamlandı (test: yanlış yakalama %66,1, doğru eleme %15; yalnızca inceleme bayrağı olarak kullanılacak). Seçilen 30 slayt tasarımının Studio'ya entegrasyonu. Konu havuzu v2 (eserden konuya, eski havuz arşiv olarak kalır) pilotu, denetimden sonra.
-4. Stok: Studio'da onay bekleyen 20-25 paket (2026-12-09, K3 bütçesiyle). Liste ve öneri: output/launch_prep_2026-12/stock/INDEX.md
+4. Stok (2026-12-09, K3 bütçesiyle, harcama 1,175 USD): Studio'da 25 taslak, 20'si yayın kapısından geçiyor ve Ufuk'un onayını bekliyor; 5'i bloklu (Pearls ve Narcissus: tarihsiz eser, 1884 ve Persian: şablon caption, Bread & Wine: editoryal QA). Hiçbiri onaylanmadı veya kuyruğa gönderilmedi. Liste ve ilk 12 sıra önerisi: output/launch_prep_2026-12/stock/INDEX.md. Takip: seçici tarihsiz eser kabul ediyor, ön kontrol sonra blokluyor (missing_credit_metadata:year).
 5. Ufuk'un onayı ve hesabın yeniden başlatılması
 
 ## Açık konular

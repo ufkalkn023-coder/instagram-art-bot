@@ -1604,6 +1604,120 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-076",
+      "shard": "instagram-art-bot-push",
+      "title": "Prompt/validator mismatch: the caption prompt must list the exact slop terms validate_editorial_copy rejects",
+      "project": "instagram-art-bot-push",
+      "category": "model-copy",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "caption",
+        "slop",
+        "validator",
+        "prompt"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py",
+        "output/launch_prep_2026-12/stock/caption_diag.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-077",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover headlines must name the topic subject: prompt gets the gate's terms, and a topic-aligned alternative from the same call becomes the default",
+      "project": "instagram-art-bot-push",
+      "category": "model-copy",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "headline",
+        "editorial-gate",
+        "title-alignment"
+      ],
+      "file_paths": [
+        "src/cover_headline_editor.py",
+        "src/curatorial_relevance.py",
+        "src/editorial_quality_gate.py",
+        "tests/test_cover_headline_editor.py",
+        "output/launch_prep_2026-12/stock/headline_repair.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-078",
+      "shard": "instagram-art-bot-push",
+      "title": "Studio pinned drafts: pinned_ids through the existing curatorial_selector path, plus a free dry-run plan before paid production",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "studio",
+        "pinned",
+        "selector",
+        "dry-run",
+        "budget"
+      ],
+      "file_paths": [
+        "scripts/studio.py",
+        "src/studio/service.py",
+        "tests/test_studio_pinned_selection.py",
+        "output/launch_prep_2026-12/stock/stock_run.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-079",
+      "shard": "instagram-art-bot-push",
+      "title": "Owner decisions K1/K2 implementation paths: '(?)' kept via display_artist_name single path; cover family disable at selection level with four entry points",
+      "project": "instagram-art-bot-push",
+      "category": "owner-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "K1",
+        "K2",
+        "attribution",
+        "cover-lab",
+        "owner-decision"
+      ],
+      "file_paths": [
+        "src/artwork_metadata.py",
+        "src/cover_lab/creative_director.py",
+        "src/caption_fact_check.py",
+        "src/carousel_copy.py",
+        "config.py",
+        "src/cover_lab/design_system.py",
+        "src/cover_lab/renderer.py",
+        "src/cover_lab/studio_service.py",
+        "src/studio/cover_lab_adapter.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-080",
+      "shard": "instagram-art-bot-push",
+      "title": "Correction to EXP-BOT-070: the production default judge prompt is v3, not v3.1",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "judge",
+        "correction",
+        "prompt-version"
+      ],
+      "file_paths": [
+        "src/selection_judge.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
