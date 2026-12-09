@@ -40,11 +40,89 @@ from typing import Any, Iterator
 MODEL_PRICES_PER_MTOK: dict[str, tuple[float, float, bool]] = {
     "gemini-2.5-flash": (0.30, 2.50, True),  # routed to gemini-3.5-flash-lite
     "gemini-3.5-flash-lite": (0.30, 2.50, True),
+    # Kept only so historical ledger rows stay priced; the model is unavailable (see below)
+    # and the rate was not re-checked after the 404. Never a selectable option.
     "gemini-2.5-flash-lite": (0.10, 0.40, True),
     "gemini-3.8-flash": (1.50, 7.50, True),
     "gemini-4-hydrogen": (1.50, 7.50, True),
 }
 UNKNOWN_MODEL_PRICE = (1.50, 7.50, False)  # conservative assumption, reported as unconfirmed
+
+# Observed availability. A price in the table above says nothing about whether the model
+# can still be called; only an observation listed here marks a model as not selectable.
+# Models absent from this table are treated as available (no observation against them).
+MODEL_AVAILABILITY: dict[str, dict[str, Any]] = {
+    "gemini-2.5-flash-lite": {
+        "status": "unavailable",
+        "observed": "2026-12-09",
+        "source": "generateContent returned 404 NOT_FOUND ('no longer available to new users'), "
+        "output/curation/judge_2026-12/REPORT.md section 1",
+        "fallback": "gemini-3.5-flash-lite",
+    },
+    "gemini-2.5-flash": {
+        "status": "routed",
+        "observed": "2026-12-07",
+        "source": "shut down 2026-12-01; requests route to gemini-3.5-flash-lite (deprecations page)",
+        "fallback": "gemini-3.5-flash-lite",
+    },
+}
+
+
+class ModelUnavailableError(RuntimeError):
+    """The requested model cannot be called and no usable fallback is defined."""
+
+
+@dataclass(frozen=True)
+class ModelChoice:
+    requested: str
+    model: str
+    fallback_reason: str | None = None
+
+
+def is_model_available(model: str) -> bool:
+    return MODEL_AVAILABILITY.get(model, {}).get("status", "available") == "available"
+
+
+def resolve_model(model: str) -> ModelChoice:
+    """The model to call for ``model``: itself, or its defined fallback when unavailable.
+
+    Raises ``ModelUnavailableError`` with a readable message when the model is known to be
+    unavailable and no available fallback is defined (fallback chains are followed, cycles refused).
+    """
+    current, seen = model, [model]
+    while not is_model_available(current):
+        entry = MODEL_AVAILABILITY.get(current, {})
+        nxt = entry.get("fallback")
+        if not nxt:
+            raise ModelUnavailableError(
+                f"Model {current!r} is not available ({entry.get('status')}, observed {entry.get('observed')}: "
+                f"{entry.get('source')}); no fallback model is defined."
+            )
+        if nxt in seen:
+            raise ModelUnavailableError(f"Model fallback cycle for {model!r}: {' -> '.join([*seen, nxt])}")
+        seen.append(nxt)
+        current = nxt
+    reason = None if current == model else f"model_unavailable:{model}->{current}"
+    return ModelChoice(requested=model, model=current, fallback_reason=reason)
+
+
+def cheapest_available_model(candidates: list[str] | tuple[str, ...] | None = None) -> str:
+    """Cheapest model with a confirmed price that is not marked unavailable or routed."""
+    names = list(candidates) if candidates is not None else list(MODEL_PRICES_PER_MTOK)
+    priced = [
+        (MODEL_PRICES_PER_MTOK[m][0] + MODEL_PRICES_PER_MTOK[m][1], m)
+        for m in names
+        if m in MODEL_PRICES_PER_MTOK and MODEL_PRICES_PER_MTOK[m][2] and is_model_available(m)
+    ]
+    if not priced:
+        raise ModelUnavailableError(f"No available model with a confirmed price among {names}.")
+    return min(priced)[1]
+
+
+def is_model_not_found_error(error: BaseException) -> bool:
+    """True for a 404 / NOT_FOUND model response (model retired or not offered to this key)."""
+    text = f"{type(error).__name__} {error}".lower()
+    return "404" in text or "not_found" in text or "not found" in text
 
 # Conservative input bound. Measured 2026-12-07 with countTokens on gemini-4-hydrogen and
 # gemini-3.5-flash-lite: ~3 characters per token for English/JSON text and a fixed 1154

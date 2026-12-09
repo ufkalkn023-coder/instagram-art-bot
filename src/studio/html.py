@@ -1680,6 +1680,31 @@ def render_studio_html() -> str:
     }});
   }}
 
+  // Selection judge (review flag only; never removes a work or blocks publishing).
+  const JUDGE_FLAG_LABELS = {{ ok: "Uygun", warn: "Uyar", unsure: "Emin değil", not_evaluated: "Değerlendirilemedi" }};
+  function renderJudgeSummary(judge) {{
+    if (!judge) return "";
+    const counts = judge.counts || {{}};
+    const head = judge.status === "error"
+      ? "Hakem çalışamadı; eserleri elle kontrol edin."
+      : `Uygun ${{counts.ok || 0}} · Uyar ${{counts.warn || 0}} · Emin değil ${{counts.unsure || 0}} · Değerlendirilemedi ${{counts.not_evaluated || 0}}`;
+    const flagged = (judge.works || []).filter((w) => w.flag !== "ok");
+    const suggestions = Object.fromEntries((judge.suggestions || []).map((s) => [s.replace, s]));
+    const rows = flagged.map((w) => {{
+      const sug = suggestions[w.canonical_id];
+      const sugText = sug ? (sug.with ? ` · Önerilen yedek: ${{esc(sug.with)}}` : ` · Yedek yok (${{esc(sug.reason)}})`) : "";
+      const why = w.reason || w.not_evaluated_reason || "";
+      return `<div class="selection-audit-row"><span class="art-tag art-tag-fallback">${{esc(JUDGE_FLAG_LABELS[w.flag] || w.flag)}}</span> ${{esc(w.canonical_id)}}: ${{esc(why)}}${{sugText}}</div>`;
+    }}).join("");
+    const review = judge.needs_human_review ? "İnsan incelemesi gerekli" : "Hakem uyarısı yok";
+    return `
+      <div class="selection-audit-item">
+        <div class="selection-audit-head"><span>Model hakemi (${{esc(judge.prompt_version || "")}})</span><span class="art-tag">${{esc(review)}}</span></div>
+        <div class="selection-audit-row">${{esc(head)}}</div>
+        ${{rows}}
+      </div>`;
+  }}
+
   function renderSelectionAudit(pkg) {{
     const card = document.getElementById("selection-audit-card");
     const list = document.getElementById("selection-audit-list");
@@ -1688,7 +1713,8 @@ def render_studio_html() -> str:
     const audit = pkg?.selection_audit || null;
     const replacements = audit?.replacements || [];
     const sourceLabel = audit?.source_label || (pkg?.library_origin === "sqlite" ? "SQLite Arşiv" : pkg?.library_origin === "local_pool" ? "Yerel Havuz" : "");
-    if (!replacements.length && !sourceLabel) {{
+    const judge = audit?.judge && audit.judge.enabled ? audit.judge : null;
+    if (!replacements.length && !sourceLabel && !judge) {{
       card.hidden = true;
       list.innerHTML = "";
       if (countEl) countEl.textContent = "";
@@ -1699,12 +1725,13 @@ def render_studio_html() -> str:
       const parts = [];
       if (sourceLabel) parts.push(sourceLabel);
       if (replacements.length) parts.push(`${{replacements.length}} değişim`);
+      if (judge && judge.needs_human_review) parts.push("Hakem: inceleme gerekli");
       countEl.textContent = parts.join(" · ");
     }}
     const sourceSummary = sourceLabel
       ? `<div class="selection-audit-row"><strong>Kaynak:</strong> ${{esc(sourceLabel)}}${{audit?.source_fallback_reason ? ` (${{esc(audit.source_fallback_reason)}})` : ""}}</div>`
       : "";
-    list.innerHTML = sourceSummary + replacements.map((rep) => {{
+    list.innerHTML = sourceSummary + renderJudgeSummary(judge) + replacements.map((rep) => {{
       const slotLabel = rep.slot === "cover"
         ? "Kapak (Slayt 1)"
         : `Slayt ${{rep.slide_number || (Number(rep.slot_index || 0) + 1)}}`;

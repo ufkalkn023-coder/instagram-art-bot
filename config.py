@@ -20,6 +20,11 @@ GEMINI_MODEL = "gemini-3.8-flash"
 GEMINI_ENABLED = True
 COVER_HEADLINE_GEMINI_MODEL = "gemini-4-hydrogen"
 
+# Selection judge (src/selection_judge.py): review flag only, never a publish gate.
+# "off" (default), "cache" (cached verdicts only, no calls) or "live" (paid calls).
+# ARTFOLIO_SELECTION_JUDGE or the Studio --selection-judge flag override it at run time.
+SELECTION_JUDGE_MODE = "off"
+
 # Instagram Graph API Version & Endpoints. Keep one version source for publish
 # and read-only analytics; deployments can pin a newer tested version.
 INSTAGRAM_GRAPH_API_VERSION = os.environ.get("INSTAGRAM_GRAPH_API_VERSION", "v22.0").strip() or "v22.0"

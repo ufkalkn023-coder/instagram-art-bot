@@ -8,7 +8,7 @@ import json
 import os
 import sys
 import webbrowser
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -379,6 +379,54 @@ def _enrich_selected_artworks(
     return enriched
 
 
+def _selection_judge_review(
+    topic: dict[str, Any],
+    works: Sequence[dict[str, Any]],
+    fallbacks: Sequence[dict[str, Any]],
+    *,
+    config: Any,
+    library_db: Path | None,
+) -> dict[str, Any]:
+    """Model judge review flags for a finished selection (owner decision 2026-12-09).
+
+    Runs after selection, never removes or swaps a work and never blocks publishing: any
+    failure is recorded as a review flag and the draft continues.
+    """
+    from src import selection_judge
+
+    if config is None or getattr(config, "mode", "off") == "off":
+        return {"enabled": False, "status": "disabled", "needs_human_review": False, "blocks_publish": False}
+
+    def _cid(item: Mapping[str, Any]) -> str:
+        return str(item.get("canonical_id") or item.get("id") or "").strip()
+
+    try:
+        conn = None
+        if library_db is not None and Path(library_db).is_file():
+            conn = selection_judge.open_knowledge_db(Path(library_db))
+        try:
+            return selection_judge.review_selection(
+                topic,
+                [_cid(w) for w in works if _cid(w)],
+                [_cid(f) for f in fallbacks if _cid(f)],
+                config=config,
+                conn=conn,
+            )
+        finally:
+            if conn is not None:
+                conn.close()
+    except Exception as error:  # noqa: BLE001 - the judge must never stop draft production
+        return {
+            "enabled": True,
+            "mode": getattr(config, "mode", None),
+            "status": "error",
+            "error": type(error).__name__,
+            "needs_human_review": True,
+            "blocks_publish": False,
+            "review_reasons": ["judge_error"],
+        }
+
+
 def build_studio_draft_generator(
     pool_dir: Path,
     *,
@@ -388,8 +436,13 @@ def build_studio_draft_generator(
     library_db: Path | None = None,
     cache_dir: Path | None = None,
     allow_image_download: bool = True,
+    selection_judge: Any = None,
 ):
-    """Build a V2 Topic-First Studio draft_generator backed by SQLite publish_ready archive with local-pool fallback."""
+    """Build a V2 Topic-First Studio draft_generator backed by SQLite publish_ready archive with local-pool fallback.
+
+    ``selection_judge`` (a ``selection_judge.JudgeConfig``) adds the model judge's review flags
+    to ``selection_audit["judge"]``; ``None`` or mode ``off`` records it as disabled.
+    """
     recent_covers: list[str] = []
     recent_palettes: list[str] = []
     cache_dirs = _resolve_cache_dirs(pool_dir, cache_dir)
@@ -590,6 +643,14 @@ def build_studio_draft_generator(
             inner_artworks=inner_artworks,
             search_passes=search_passes,
         )
+        with stage("selection_judge"):
+            selection_audit["judge"] = _selection_judge_review(
+                chosen_topic,
+                [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
+                preselected_fallbacks,
+                config=selection_judge,
+                library_db=library_db,
+            )
 
         draft: dict[str, Any] = {
             "theme_title": copy_result.title_en or topic_copy.get("title_en") or "Historic Paintings",
@@ -1088,6 +1149,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Disable live museum image downloads and rely on local cached images only",
     )
     parser.add_argument(
+        "--selection-judge",
+        choices=("off", "cache", "live"),
+        default=None,
+        help="Model judge review flags for drafts: off, cache (cached verdicts only) or live (paid "
+        "Gemini calls under the monthly budget). Default: ARTFOLIO_SELECTION_JUDGE, else config "
+        "(off). --offline never allows live calls.",
+    )
+    parser.add_argument(
         "--queue-dir",
         type=Path,
         default=ROOT / "data" / "feed_queue",
@@ -1158,6 +1227,13 @@ def build_cover_designer(args: argparse.Namespace) -> StudioCoverDesigner | None
     return StudioCoverDesigner(use_design_library=not getattr(args, "no_design_library", False))
 
 
+def _selection_judge_config(args: argparse.Namespace) -> Any:
+    from src.selection_judge import judge_config_from_env
+
+    return judge_config_from_env(offline=bool(getattr(args, "offline", False)),
+                                 mode=getattr(args, "selection_judge", None))
+
+
 def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
     """Build the real CarouselStudioService wired to the SQLite archive with safe local-pool fallback."""
     cache_dirs = _resolve_cache_dirs(args.pool_dir, args.cache_dir)
@@ -1180,6 +1256,7 @@ def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
             library_db=args.library_db,
             cache_dir=args.cache_dir,
             allow_image_download=not args.offline,
+            selection_judge=_selection_judge_config(args),
         ),
         published_ids_provider=_published_provider,
         on_approve=build_studio_on_approve(args.queue_dir, use_r2=args.r2),

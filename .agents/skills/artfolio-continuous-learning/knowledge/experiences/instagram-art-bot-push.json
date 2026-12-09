@@ -2974,6 +2974,127 @@
         "title-promise",
         "period"
       ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-069",
+      "confidence": 0.9,
+      "related_ids": [],
+      "title": "A price table is not an availability table: gemini-2.5-flash-lite returns 404 for new keys; resolve the model and fall back before calling",
+      "component": "model-usage",
+      "task_type": "bugfix",
+      "category": "model-cost",
+      "file_paths": [
+        "src/model_usage.py",
+        "tests/test_model_availability.py",
+        "docs/autonomous-production.md"
+      ],
+      "symptoms": [
+        "The cheapest priced model in MODEL_PRICES_PER_MTOK (gemini-2.5-flash-lite, 0.10/0.40 USD per Mtok) answered generateContent with 404 NOT_FOUND 'no longer available to new users' (judge experiment 2026-12-09)",
+        "Choosing a model by price alone picks a model that cannot be called"
+      ],
+      "error_signature": "404 NOT_FOUND ... is no longer available to new users",
+      "root_cause": "MODEL_PRICES_PER_MTOK recorded prices only; nothing recorded that a model was retired or routed, so a price lookup looked like a valid option.",
+      "failed_approaches": [
+        "Deleting the price row would leave historical ledger rows of that model priced at the conservative unknown rate"
+      ],
+      "verified_solution": "Commit 709d802 on feat/judge-review-flag: MODEL_AVAILABILITY (observed status, date, source, fallback) separate from prices; resolve_model returns the defined fallback with fallback_reason or raises ModelUnavailableError with a readable message (cycles refused); cheapest_available_model skips unavailable, routed and unconfirmed-price models (returns gemini-3.5-flash-lite); is_model_not_found_error detects 404. classify_model_error unchanged so the guard's circuit-breaker reason stays model_unavailable.",
+      "working_commands": [
+        "env -u GOOGLE_GEMINI_API_KEY ../../.venv/bin/python -m pytest tests/test_model_availability.py -q"
+      ],
+      "preconditions": [
+        "Availability entries must come from an observation (date and source), never from assumption; models without an entry are treated as available"
+      ],
+      "verification_method": "TDD; full suite on feat/judge-review-flag 2727 passed, 17 skipped, 0 failed",
+      "test_results": "tests/test_model_availability.py 15 passed; selection judge config resolves gemini-2.5-flash-lite to gemini-3.5-flash-lite with fallback_reason model_unavailable:gemini-2.5-flash-lite->gemini-3.5-flash-lite",
+      "source_refs": [
+        "output/curation/judge_2026-12/REPORT.md",
+        "output/curation/judge_flag_2026-12/REPORT.md"
+      ],
+      "preventive_control": "Before picking a model by price, call resolve_model / cheapest_available_model; when a model returns 404, add an observed MODEL_AVAILABILITY entry with a fallback.",
+      "regression_test": "tests/test_model_availability.py",
+      "tags": [
+        "gemini",
+        "pricing",
+        "model-availability",
+        "fallback",
+        "budget"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "id": "EXP-BOT-070",
+      "confidence": 0.8,
+      "related_ids": [
+        "EXP-BOT-069",
+        "EXP-BOT-068"
+      ],
+      "title": "Model judge as a human-review flag, not a gate: reuse frozen inputs byte-for-byte so cached verdicts stay valid, judge backups too, never block publish_gate",
+      "component": "selection-judge",
+      "task_type": "feature",
+      "category": "curation-accuracy",
+      "file_paths": [
+        "src/selection_judge.py",
+        "src/judge_prompts/prompt_v3.txt",
+        "src/judge_prompts/prompt_v3.1.txt",
+        "scripts/studio.py",
+        "src/publish_gate.py",
+        "src/studio/html.py",
+        "scripts/eval_curation_batch.py",
+        "tests/test_selection_judge.py",
+        "tests/test_studio_judge_flag.py"
+      ],
+      "symptoms": [
+        "Judge v3 on unseen holdout2: catches 66.1% of wrong works but eliminates 15% of correct ones (half from reading 'Studios' in a period title as a depicted studio); batch vs single verdicts agree only 75%",
+        "Removing does_not_fit works drops 7 of 21 packages below the minimum"
+      ],
+      "error_signature": "judge does_not_fit on correct works of one topic; package below min_works after removal",
+      "root_cause": "Text-only judge precision is too low for automatic elimination or gating; the owner decided (2026-12-09) that publishing stays human-approved and the judge only flags.",
+      "failed_approaches": [
+        "Using the judge as an automatic publish gate or eliminator: one misread title word drops a whole clean package (Flemish Baroque)"
+      ],
+      "verified_solution": "Commits 0969eba, ce2fafa, 267eb0f on feat/judge-review-flag: review_selection flags works ok/warn/unsure/not_evaluated with a reason, judges the selector's pre-selected fallbacks and proposes the next fitting one for warn works, sets needs_human_review; blocks_publish always False and publish_gate only reports review_flags. Cache key (prompt_version, topic_id, canonical_id); budget, missing key, 404 or invalid output give not_evaluated, never an exception. Mode off by default, offline never live. v3 prompt and work cards proven identical to the experiment (53 topics, 453 cards), so experiment verdicts are reused.",
+      "working_commands": [
+        "env -u GOOGLE_GEMINI_API_KEY ../../.venv/bin/python -m pytest tests/test_selection_judge.py tests/test_studio_judge_flag.py -q",
+        "output/curation/judge_flag_2026-12/run_replay.sh <worktree> <name> <scratch> v3",
+        ".venv/bin/python output/curation/judge_flag_2026-12/simulate.py <replay.json> <out.json>"
+      ],
+      "preconditions": [
+        "Prompt v3.1 (structured topic profile + unaccounted title words) is the production default but was not measured against labels; v3 numbers do not transfer to it",
+        "Only 3 pre-selected fallbacks per topic: 37 of 48 warned works got no fitting backup on holdout2"
+      ],
+      "verification_method": "Offline cache-only replay of holdout2 (21 packages, same work sets as run_old) plus 12 paid backup calls (0.014 USD, approved cap 0.20); protected file hashes unchanged; full suite 2727 passed, 17 skipped, 0 failed",
+      "test_results": "Replay reproduces the experiment: accuracy 55.6% -> 74.4% after removing warn works; 9 of 11 false-accept pass packages flagged, 1 of 4 clean pass packages flagged. Backups: 37 judged (15 ok, 22 warn), 10 suggestions, packages below gate minimum 7 -> 6; 8 of 10 suggested backups are unlabelled.",
+      "source_refs": [
+        "output/curation/judge_flag_2026-12/REPORT.md",
+        "output/curation/judge_flag_2026-12/simulation_v3_with_backups.json",
+        "output/curation/judge_2026-12/REPORT.md"
+      ],
+      "preventive_control": "Before reusing cached model verdicts in production, assert input parity (prompt hash and every card) with the run that produced them; any input change needs a new prompt_version key.",
+      "regression_test": "tests/test_selection_judge.py",
+      "tags": [
+        "judge",
+        "gemini",
+        "review-flag",
+        "publish-gate",
+        "cache",
+        "backups",
+        "holdout"
+      ]
     }
   ]
 }
