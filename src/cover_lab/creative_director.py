@@ -431,10 +431,15 @@ class CreativeDirector:
         seed_key = f"{topic_id or topic_title}|{artwork.canonical_id}|{variation_index}"
 
         # 1. Rank all candidate compositions (honoring forced overrides if specified)
-        comp_candidates = list(self.ds.compositions.values())
-        if forced_composition_id and forced_composition_id in self.ds.compositions:
+        # Disabled families (owner decision K2) are never candidates, even when forced.
+        comp_candidates = self.ds.selectable_compositions()
+        if (
+            forced_composition_id
+            and forced_composition_id in self.ds.compositions
+            and self.ds.is_selectable(forced_composition_id)
+        ):
             comp_candidates = [self.ds.compositions[forced_composition_id]]
-        elif forced_family_id and forced_family_id in self.ds.families:
+        elif forced_family_id and forced_family_id in self.ds.families and self.ds.is_selectable(forced_family_id):
             comp_candidates = self.ds.compositions_for_family(forced_family_id)
         else:
             if exclude_families:

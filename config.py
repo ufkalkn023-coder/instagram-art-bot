@@ -30,6 +30,11 @@ SELECTION_JUDGE_MODE = "off"
 # ARTFOLIO_EDITORIAL_SLIDES overrides it at run time. Covers are not affected.
 EDITORIAL_SLIDES_MODE = "on"
 
+# Cover Lab families that selection never uses (owner decision K2, 2026-12-09: no ornament is
+# drawn over the original artwork). The design system JSON and the design library database
+# keep them; ARTFOLIO_COVER_DISABLED_FAMILIES (comma list) can only add families.
+COVER_DISABLED_FAMILIES = ("sy_generative_form",)
+
 # Instagram Graph API Version & Endpoints. Keep one version source for publish
 # and read-only analytics; deployments can pin a newer tested version.
 INSTAGRAM_GRAPH_API_VERSION = os.environ.get("INSTAGRAM_GRAPH_API_VERSION", "v22.0").strip() or "v22.0"

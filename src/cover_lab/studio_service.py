@@ -111,6 +111,7 @@ class CoverLabService:
                     ],
                 }
                 for f in self.ds.families.values()
+                if self.ds.is_selectable(f.id)
             ],
             "palettes": [
                 {

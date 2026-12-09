@@ -110,7 +110,10 @@ def test_cover_lab_server_end_to_end_generate_preview_feedback_and_security(tmp_
         status = _get_json(f"{base}/api/cover-lab/status")
         assert status["design_system"]["families_count"] == len(CoverDesignSystem.load().families)
         catalog = _get_json(f"{base}/api/cover-lab/catalog")
-        assert len(catalog["families"]) == len(CoverDesignSystem.load().families)
+        # Disabled families (owner decision K2) are left out of the selectable catalog.
+        ds_loaded = CoverDesignSystem.load()
+        assert len(catalog["families"]) == sum(ds_loaded.is_selectable(f) for f in ds_loaded.families)
+        assert "sy_generative_form" not in {f["id"] for f in catalog["families"]}
 
         # 7. Generate cover via authenticated API
         gen = _post_json(

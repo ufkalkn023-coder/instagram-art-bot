@@ -8,11 +8,29 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from src.cover_lab.paths import resolve_cover_lab_paths
+
+
+def disabled_cover_families() -> frozenset[str]:
+    """Families Cover Lab selection never uses (config.COVER_DISABLED_FAMILIES, owner decision K2).
+
+    The environment variable ``ARTFOLIO_COVER_DISABLED_FAMILIES`` can add families, never
+    re-enable one.
+    """
+    try:
+        import config
+
+        base = set(getattr(config, "COVER_DISABLED_FAMILIES", ()) or ())
+    except ImportError:  # pragma: no cover - config is always importable in the repo
+        base = set()
+    extra = os.environ.get("ARTFOLIO_COVER_DISABLED_FAMILIES", "")
+    base.update(x.strip() for x in extra.split(",") if x.strip())
+    return frozenset(base)
 
 
 def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
@@ -279,6 +297,16 @@ class CoverDesignSystem:
 
     def compositions_for_family(self, family_id: str) -> list[CompositionSpec]:
         return [c for c in self.compositions.values() if c.family_id == family_id]
+
+    def is_selectable(self, family_or_composition_id: str) -> bool:
+        """False for a disabled family (owner decision K2) or a composition in one."""
+        comp = self.compositions.get(family_or_composition_id)
+        family_id = comp.family_id if comp is not None else family_or_composition_id
+        return family_id not in disabled_cover_families()
+
+    def selectable_compositions(self) -> list[CompositionSpec]:
+        disabled = disabled_cover_families()
+        return [c for c in self.compositions.values() if c.family_id not in disabled]
 
     def summary(self) -> dict[str, Any]:
         return {
