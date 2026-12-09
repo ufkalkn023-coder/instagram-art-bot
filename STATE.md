@@ -33,7 +33,9 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - 1b'deki Scorel vakası (rijksmuseum_SK-A-372, "made in dutch" ile tamamen ret): olası hata.
 - Metadata kalitesi: NGA'da kültür alanı yok; Städel ve jpsearch koleksiyon varsayılanı yazıyor; bu değerler düşük güvenli bilgi olarak işaretlenmeli.
 - Geçici worktree: .worktrees/eval-old2 (kaldırılabilir).
-- Zamanlayıcıların uzak sunucudaki durumu doğrulanmadı (instagram_bot.yml, prepare_feed_queue.yml).
+- Zamanlayıcı: instagram_bot.yml ("Instagram Art Bot Scheduler") Ufuk tarafından 2026-12-09'da devre dışı bırakıldı (gh workflow disable). Yayına geçerken bilinçli olarak `gh workflow enable instagram_bot.yml` ile açılacak. main dalı onaysız auto modda; refactor main'e alınmadan açılmamalı.
+- TOKEN: Instagram/Graph tokenının veri erişimi 2026-12-11 21:57 UTC'de (TR 12 Aralık 00:57) bitiyor. Bundan önce yenilenmeli (güvenli yenileme betiği: fix/publish-history-compat, .worktrees/publish-fix). Ayrıntı: output/publish_check_2026-12/REPORT.md
+- refactor dalı üretimdeki eski story kayıtlarını reddediyor; düzeltme aynı dalda yapılıyor.
 
 ## Kalıcı sınırlar
 Ufuk'un açık onayı olmadan: main merge, push, deploy, yayın, zamanlayıcı, ücretli API çağrısı, dosya veya kayıt silme, üretim veritabanına yazma, mevcut bilgi tabanı kayıtlarını değiştirme, Ufuk adına tercih kaydetme yasaktır.
