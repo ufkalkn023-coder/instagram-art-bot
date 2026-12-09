@@ -1,6 +1,6 @@
 # Global Skill Overrides & Responsibility Split
 
-Artfolio's project specifications (`artfolio-reels/src/v2/design.ts`, `src/v2/schema.ts`, `src/reel_handoff.py`, and `artfolio-remotion-director`) **always override** conflicting defaults in generic global skills.
+Artfolio's project specifications (`artfolio-reels/src/v2/design.ts`, `src/v2/schema.ts`, `src/reel_handoff.py`, and `artfolio-remotion-director`) override conflicting defaults in generic global skills.
 
 ## 1. Global Skill Override Matrix
 
@@ -18,6 +18,6 @@ Artfolio's project specifications (`artfolio-reels/src/v2/design.ts`, `src/v2/sc
 | Skill | Location | Owns |
 | :--- | :--- | :--- |
 | **`artfolio-reels`** | `instagram-art-bot-push/.agents/skills/artfolio-reels/` | Art Bot → Remotion handoff contract (`src/reel_handoff.py`, `src/reel_production.py`), global skill orchestration & conflict overrides (`references/overrides.md`), and portable QA scripts (`scripts/safe_zone_overlay.py`, `scripts/verify_reel_mp4.py`). |
-| **`artfolio-remotion-director`** | `/Users/ufuk/Developer/artfolio-reels/.agents/skills/artfolio-remotion-director/` | Deep Remotion repo execution inside `artfolio-reels`: checkout map, Art Bot cover-to-Reel coordinate conversion (`references/camera-and-type.md`), monthly profile rehearsal, local `--muted` vs AFM render procedures (`references/render-and-qc.md`), and acceptance checklists. |
+| **`artfolio-remotion-director`** | `/Users/ufuk/Developer/artfolio-reels-v3/.agents/skills/artfolio-remotion-director/` | Deep Remotion repo execution inside `artfolio-reels-v3`: checkout map, Art Bot cover-to-Reel coordinate conversion (`references/camera-and-type.md`), monthly profile rehearsal, local `--muted` vs AFM render procedures (`references/render-and-qc.md`), and acceptance checklists. |
 
 **Cross-repo rule:** When a task spans both repositories, apply both skills without duplicating work — `artfolio-reels` governs the handoff, global skill orchestration, and QA scripts, while `artfolio-remotion-director` governs Remotion internals and editorial acceptance.

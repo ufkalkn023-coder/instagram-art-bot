@@ -9,7 +9,6 @@ description: >-
 
 # Artfolio Reels Bridge
 
-Communicate with the user in Turkish. Viewer-facing copy must be natural English with zero em-dashes (`—`).
 For V3/V4 Remotion composition, art direction, and Visual Critic QA inside `/Users/ufuk/Developer/artfolio-reels-v3`, activate `artfolio-remotion-director` and `artfolio-quality-critic`. For conflict overrides, see [references/overrides.md](./references/overrides.md).
 
 ## 1. Hard Artfolio Standards

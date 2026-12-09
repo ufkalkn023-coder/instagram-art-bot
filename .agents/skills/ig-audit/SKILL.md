@@ -10,7 +10,7 @@ description: >-
 
 # ig-audit
 
-> **Artfolio (`@artfolio.db`) Project Adaptation:** Read `.agents/skills/ig-human/voice.md`. In addition to pasted Instagram Insights screenshots, you can inspect local analytics/insights outputs in this repository (`src/insights_*.py`, `src/feed_analytics.py`, `src/reel_analytics.py`) when available. Present findings and summaries to the user in Turkish.
+> **Artfolio (`@artfolio.db`) Project Adaptation:** Read `.agents/skills/ig-human/voice.md`. In addition to pasted Instagram Insights screenshots, you can inspect local analytics/insights outputs in this repository (`src/insights_*.py`, `src/feed_analytics.py`, `src/reel_analytics.py`) when available.
 
 The only honest source of what works for an account is that account. Every
 rule in every Instagram guide, including the ones in this pack, is a prior.
@@ -25,9 +25,6 @@ Ask for whichever the user has:
 - Or the retention graph for their best and worst recent reels. This one
   screenshot is worth more than the rest combined.
 - Or just the posts and their view counts, which is enough for a first pass.
-
-Also read `~/.claude/instagram/log.md` if it exists, since it records which
-hook formula each post used.
 
 ## What to actually measure
 
@@ -54,7 +51,7 @@ and be willing to conclude something the user will not like:
 
 - **Hold at 3 seconds.** If the top and bottom differ here, it is the hook and
   nothing else, and everything downstream is a distraction.
-- **Hook formula.** Which ids from `ig-reel/hooks.json` are in the top five?
+- **Hook.** What kind of opening do the top five share?
 - **Format.** Reel, carousel, single image.
 - **Length.** Group into under 15s, 15 to 30s, 30 to 60s, over 60s.
 - **Theme.**
@@ -101,6 +98,5 @@ STOP: listicles.
 DO MORE: the ones with a cost you paid and a number attached.
 ```
 
-Then hand the conclusions to `/ig-plan` so next week is built on the user's own
-evidence rather than on defaults, and to `/ig-viral` so the swipe file gets
-filtered to the formulas that work for this account specifically.
+Close with what to make next, built on the account's own evidence rather than
+on generic defaults. If the gap is the profile, hand over to `ig-profile`.
