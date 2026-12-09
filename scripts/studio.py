@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.carousel_caption import format_ordered_museum_credits  # noqa: E402
+from src.caption_fact_check import check_caption_facts  # noqa: E402
 from src.carousel_copy import build_curatorial_caption_bundle, load_caption_skill_guidance  # noqa: E402
 from src.production_metrics import stage  # noqa: E402
 from src.studio.review_feedback import StudioReviewFeedback  # noqa: E402
@@ -1070,6 +1071,11 @@ def build_studio_on_approve(
         gate = manifest.get("publish_gate")
         if not isinstance(gate, dict) or gate.get("passed") is not True:
             raise StudioError(422, "Queue approval refused: publish gate has not passed for this package.")
+        # Second, independent look at the copy being queued (dates, names, attribution, leaks).
+        facts = check_caption_facts(manifest)
+        if not facts.passed:
+            codes = ", ".join(sorted({f.code for f in facts.errors}))
+            raise StudioError(422, f"Queue approval refused: caption fact check found errors ({codes}).")
         slides_dir = package_dir / "slides"
         slide_paths = tuple(str(slides_dir / name) for name in manifest.get("slides", []))
         artworks = tuple(_normalize_studio_artwork(art) for art in manifest.get("artworks", []))

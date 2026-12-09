@@ -1623,13 +1623,8 @@ def _build_deterministic_curatorial_copy(
         tr_context_parts.append(f"Seçkide {artist_list_tr} gibi isimlerin eserleri yer alıyor.")
     if museum_list_tr:
         tr_context_parts.append(f"Kaynak koleksiyonlar: {museum_list_tr}.")
-    tr_reasons = [
-        _clean_no_em_dash(a.get("inclusion_reason_tr") or "")
-        for a in norm_artworks
-        if str(a.get("inclusion_reason_tr") or "").strip()
-    ]
-    if tr_reasons:
-        tr_context_parts.append(f"Küratöryel bağlam notu: {tr_reasons[0]}")
+    # Selection reasons ("Birincil özne: ...", "year_range:...") are internal evidence shown
+    # on each artwork card in Studio; in the caption they are a system-note leak.
     if research_tr:
         tr_context_parts.append(research_tr)
     if tr_context_parts:
