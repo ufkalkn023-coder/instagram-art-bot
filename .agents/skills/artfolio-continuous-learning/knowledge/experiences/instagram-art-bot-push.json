@@ -3718,6 +3718,152 @@
         "selector",
         "analysis"
       ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "failed_approaches": [
+        "Deriving cultures from required_keywords and the description broke China-to-Dutch porcelain and Ming tests",
+        "Any period word anywhere in the title constrained subject topics"
+      ],
+      "preconditions": [],
+      "id": "EXP-BOT-086",
+      "confidence": 0.9,
+      "related_ids": [
+        "EXP-BOT-085"
+      ],
+      "title": "Topic constraints must come from the title phrase that qualifies the art, per comparison side",
+      "component": "curatorial-selector",
+      "task_type": "feature",
+      "category": "curation-accuracy",
+      "file_paths": [
+        "src/topic_constraints.py",
+        "src/curatorial_selector.py",
+        "tests/test_topic_constraints_round3.py"
+      ],
+      "symptoms": [
+        "Sargent/Manet in 'Persian and Mughal Painting'",
+        "Mughal gum tempera on paper in 'Gold Leaf and Egg Tempera on ... Panels'",
+        "Hokusai paintings and 3 Great Wave impressions in a woodblock topic"
+      ],
+      "error_signature": "generic keyword (garden, tempera) selected a work alone",
+      "root_cause": "Culture, technique, period and support stated in topic titles were never hard criteria; a first derivation over-constrained subject words (Medieval Stone, Gothic Cathedral), one-sided comparisons (Ancient Vases vs Baroque Canvases) and preposition gaps (Persian Carpets in Renaissance Painting).",
+      "verified_solution": "derive_topic_constraints: culture adjective must qualify an art noun with no preposition/and gap; every comparison side must yield the constraint kind; medium_hints a hard any-of; 'on ... Panels' support plus media named before it required; silent metadata rejected only for all-non-Western topics; one impression per print/cast/photo title+artist.",
+      "working_commands": [
+        "pytest tests/test_topic_constraints_round3.py tests/test_curatorial_topic_matching.py",
+        "python output/launch_prep_2026-12/round3/selector_dryrun.py after"
+      ],
+      "verification_method": "24 unit tests incl. 12 pool titles that must stay unconstrained; 913 selector-related tests; offline dry run on 25 stock topics: 12 flagged works before, 1 after; full suite 3030 passed",
+      "test_results": "output/launch_prep_2026-12/round3/fit_before.md, fit_after.md",
+      "source_refs": [
+        "ecc6260"
+      ],
+      "preventive_control": "Survey every pool topic that receives a derived constraint before wiring a new hard filter.",
+      "regression_test": "tests/test_topic_constraints_round3.py",
+      "tags": [
+        "topic-fit",
+        "hard-constraints",
+        "curator-1b"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "failed_approaches": [],
+      "preconditions": [],
+      "id": "EXP-BOT-087",
+      "confidence": 0.85,
+      "related_ids": [
+        "EXP-BOT-084"
+      ],
+      "title": "Stored editorial_quality goes stale after rule changes; re-gate offline before trusting package status",
+      "component": "editorial-gate",
+      "task_type": "analysis",
+      "category": "qa-process",
+      "file_paths": [
+        "output/launch_prep_2026-12/round3/regate_k4.py",
+        "src/editorial_quality_gate.py"
+      ],
+      "symptoms": [
+        "Hokusai stock package passed at creation but fails today with artist_mismatch for 'Katsushika Hokusai II'"
+      ],
+      "error_signature": "stored editorial_quality.passed true, recomputed false",
+      "root_cause": "The manifest keeps the gate result from generation time; the alias-table fix (19d1909) later made Hokusai II a different artist, so only a recompute shows it.",
+      "verified_solution": "regate_k4.py recomputes evaluate_editorial_quality and evaluate_publish_gate on an in-memory copy (no model call, no write) for all packages.",
+      "working_commands": [
+        "python output/launch_prep_2026-12/round3/regate_k4.py"
+      ],
+      "verification_method": "25 packages recomputed: K4 changed no status (all title_content_alignment already true); 1 status change from the earlier alias fix; 3 alternative-default packages whose model main headline now passes",
+      "test_results": "output/launch_prep_2026-12/round3/regate_k4.json",
+      "source_refs": [
+        "0032f32",
+        "19d1909"
+      ],
+      "preventive_control": "After any gate or alias rule change, recompute gates for all open drafts before reporting readiness.",
+      "regression_test": "tests/test_cover_topic_alignment_k4.py",
+      "tags": [
+        "publish-gate",
+        "stale-status",
+        "k4"
+      ]
+    },
+    {
+      "project": "instagram-art-bot-push",
+      "recorded_at": "2026-12-09",
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "preconditions": [],
+      "id": "EXP-BOT-088",
+      "confidence": 0.8,
+      "related_ids": [
+        "EXP-BOT-086"
+      ],
+      "title": "Image-resolution fallback can put off-topic works into an abstract topic while the gate still passes",
+      "component": "curatorial-selector",
+      "task_type": "analysis",
+      "category": "curation-accuracy",
+      "file_paths": [
+        "scripts/studio.py",
+        "src/curatorial_selector.py"
+      ],
+      "symptoms": [
+        "Regenerated Narcissus package holds Willem Maris 'Meadow with Cows beside the Water' and Seurat 'A Sunday on La Grande Jatte'; publish gate passed, selection judge warned on both"
+      ],
+      "error_signature": "selection_audit.replacements reason invalid_image_resolution_1920x442",
+      "root_cause": "Monet Water Lilies failed the image resolution check and the fallback replacement took a generic water/leisure candidate; a philosophy topic derives no hard constraint, so only the judge (warn, non-blocking) notices.",
+      "failed_approaches": [],
+      "verified_solution": "Not fixed this round; reported. Owner chooses in Studio. Candidate fix: fallback replacements must meet the same primary-depiction tier as the slot they replace.",
+      "working_commands": [
+        "python output/launch_prep_2026-12/round3/regen_check.py"
+      ],
+      "verification_method": "Manifest read of pkg-34924838: selection_audit.replacements and judge works flags",
+      "test_results": "output/launch_prep_2026-12/round3/regen_check.json",
+      "source_refs": [
+        "output/launch_prep_2026-12/round3/REPORT_round3.md"
+      ],
+      "preventive_control": "Check selection_audit.replacements and judge warn flags before ranking a package, even when the gate passes.",
+      "regression_test": "",
+      "tags": [
+        "fallback",
+        "topic-fit",
+        "judge-warn"
+      ]
     }
   ]
 }

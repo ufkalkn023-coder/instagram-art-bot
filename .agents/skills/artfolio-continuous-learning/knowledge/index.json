@@ -1817,6 +1817,64 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-086",
+      "shard": "instagram-art-bot-push",
+      "title": "Topic constraints must come from the title phrase that qualifies the art, per comparison side",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "topic-fit",
+        "hard-constraints",
+        "curator-1b"
+      ],
+      "file_paths": [
+        "src/topic_constraints.py",
+        "src/curatorial_selector.py",
+        "tests/test_topic_constraints_round3.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-087",
+      "shard": "instagram-art-bot-push",
+      "title": "Stored editorial_quality goes stale after rule changes; re-gate offline before trusting package status",
+      "project": "instagram-art-bot-push",
+      "category": "qa-process",
+      "status": "VERIFIED",
+      "tags": [
+        "publish-gate",
+        "stale-status",
+        "k4"
+      ],
+      "file_paths": [
+        "output/launch_prep_2026-12/round3/regate_k4.py",
+        "src/editorial_quality_gate.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-088",
+      "shard": "instagram-art-bot-push",
+      "title": "Image-resolution fallback can put off-topic works into an abstract topic while the gate still passes",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "fallback",
+        "topic-fit",
+        "judge-warn"
+      ],
+      "file_paths": [
+        "scripts/studio.py",
+        "src/curatorial_selector.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
