@@ -599,3 +599,41 @@ def test_long_topic_titles_are_shortened_at_phrase_boundaries(title: str, expect
     from src.carousel_copy import _sanitize_headline_words
 
     assert _sanitize_headline_words(title) == expected
+
+
+def test_deterministic_turkish_caption_keeps_selection_reasons_out():
+    """The Turkish control caption must not carry internal selection notes (caption fact check leak)."""
+    from src.caption_fact_check import check_caption_facts
+
+    artworks = [
+        {
+            "canonical_id": f"nga_{idx}",
+            "artist_name": artist,
+            "title": title,
+            "creation_date": "c. 1868",
+            "medium": "Oil on wood",
+            "museum_name": "National Gallery of Art",
+            "inclusion_reason_en": "Primary subject: 'hands' in title.",
+            "inclusion_reason_tr": "c. 1868 tarihli. Birincil özne: 'hands' in eser adı; year_range:1850-1880 koşulu sağlanıyor.",
+        }
+        for idx, (artist, title) in enumerate(
+            [("Camille Corot", "Woman with a Mandolin in her Hand"), ("Edgar Degas", "Hands of a Dancer"),
+             ("Gustave Courbet", "Hand Study")],
+            start=1,
+        )
+    ]
+    topic = {
+        "topic_id": "hands",
+        "category": "philosophy_ideas",
+        "format_type": "E",
+        "title_en": "The Rhetoric of Hands",
+        "title_tr": "Ellerin Retoriği",
+        "description_en": "Gesture as speech in painted hands.",
+        "description_tr": "Resmedilmiş ellerde konuşma olarak jest.",
+        "selection_criteria": {"required_keywords": ["hand"]},
+    }
+    result = build_curatorial_caption_bundle(topic, artworks, allow_gemini=False)
+    assert "Birincil özne" not in result.caption_tr
+    assert "Küratöryel bağlam notu" not in result.caption_tr
+    report = check_caption_facts({"caption": result.caption_en, "caption_tr": result.caption_tr, "artworks": artworks})
+    assert [f for f in report.to_dict()["errors"] if f["code"] == "leak"] == []
