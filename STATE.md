@@ -13,7 +13,7 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - Yayın kapısı bağımsız değil: holdout2'de pass alan 15 paketin 11'inde yanlış eser var.
 - Kapsam: konuların %30-60'ı paket üretemiyor. Nedenler: konu engelleri ve research_only katmanı (yaklaşık 42 bin eser).
 - Yaklaşık 450 bağımsız etiket var. Puanlamadaki etiket sırası için output/curation/README.md'ye bak; label_revisions_2026-12.json her zaman en sonda.
-- Tasarım lab: output/design_lab_v1/agy4 altında 52 render (Neon 2). Diğer ajanlar çıktı üretmedi. Henüz değerlendirilmedi. Slayt kütüphanesi kodda: src/editorial_slides/.
+- Tasarım lab TAMAMLANDI ve Ufuk 2026-12-08'de seçimini yaptı: 30 iç slayt tasarımı (A, B, C aileleri ve adaptif N2), kodda src/editorial_slides/ (89de1cd), seçim kaydı output/design_lab_v1/delivery/owner_selection_2026-12-08.json. Kütüphane Studio'ya ve üretime BAĞLI DEĞİL; sıradaki tasarım işi entegrasyon.
 
 ## Kararlar
 - Deterministik seçici kurallarına yeni katman eklenmiyor (tavana ulaşıldı). Sıradaki kaldıraç model hakemi.
@@ -24,8 +24,8 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 
 ## Sıradaki işler (hızlı yol)
 1. Model hakemi deneyi (Opus Medium) -> output/curation/judge_2026-12/
-2. Paralel: 52 tasarımın Ufuk tarafından değerlendirilmesi; caption kontrolleri (tarih, isim, atıf) -> AGY Neon
-3. Hakemin seçiciye eklenmesi (uyarı veya eleme) -> AGY Hydrogen + Opus denetimi; seçilen tasarımların entegrasyonu -> AGY Hydrogen
+2. Paralel (2026-12-09 05:15'te başlatıldı): yayın hattı doğrulaması, hakemin inceleme bayrağı olarak entegrasyonu (feat/judge-review-flag), konu havuzu denetimi (output/curation/pool_audit_2026-12/). Sonra: caption olgu kontrolü.
+3. Hakem deneyi tamamlandı (test: yanlış yakalama %66,1, doğru eleme %15; yalnızca inceleme bayrağı olarak kullanılacak). Seçilen 30 slayt tasarımının Studio'ya entegrasyonu. Konu havuzu v2 (eserden konuya, eski havuz arşiv olarak kalır) pilotu, denetimden sonra.
 4. Uçtan uca deneme, ardından 15-20 gönderilik stok (başlık ve caption için Gemini çağrıları ayrı onay ister)
 5. Ufuk'un onayı ve hesabın yeniden başlatılması
 
