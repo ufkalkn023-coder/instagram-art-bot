@@ -7,7 +7,7 @@ named cases.
 
 from __future__ import annotations
 
-from src.curatorial_relevance import PRIMARY, SECONDARY, assess_artwork_relevance
+from src.curatorial_relevance import PRIMARY, REJECTED, SECONDARY, assess_artwork_relevance
 from src.curatorial_selector import matches_artist_criteria
 from src.editorial_memory import normalize_text
 from src.museum_pool import normalize_artist_name
@@ -81,3 +81,94 @@ PLACE_TOPIC = {
 def test_place_term_matches_accented_metadata():
     work = _work("nm_x2", "Morning at Våxholm", subjects=("harbor",))
     assert assess_artwork_relevance(work, PLACE_TOPIC).tier == PRIMARY
+
+
+# --- 2. Compound terms: classifier qualifiers and a place that is the whole title head --------
+
+PERIOD_TOPIC = {
+    "topic_id": "period_momoyama_castle_towns",
+    "category": "date_range_period",
+    "title_en": "Momoyama Period Castle Towns (1568-1600)",
+    "selection_criteria": {"search_queries": ["Momoyama period painting", "castle town painting"],
+                           "year_range": [1568, 1600]},
+}
+
+
+def test_period_qualifier_does_not_have_to_co_occur_with_its_name():
+    work = _work("cma_m1", "Pleasures at Fushimi, from Famous Views of Momoyama", date="1590")
+    assert assess_artwork_relevance(work, PERIOD_TOPIC).tier == PRIMARY
+
+
+def test_period_qualifier_alone_is_not_evidence():
+    work = _work("cma_m2", "Period Room with Folding Screens", date="1590")
+    assert assess_artwork_relevance(work, PERIOD_TOPIC).tier != PRIMARY
+
+
+SHOP_TOPIC = {
+    "topic_id": "sociology_cobblers",
+    "category": "sociology_society",
+    "title_en": "Cobblers and Their Customers in Genre Painting",
+    "selection_criteria": {"search_queries": ["cobbler shop painting", "shoemaker at work"]},
+}
+
+
+def test_shop_qualifier_lets_the_trade_word_stand_alone():
+    work = _work("rm_c1", "The Village Cobbler")
+    assert assess_artwork_relevance(work, SHOP_TOPIC).tier == PRIMARY
+
+
+def test_shop_alone_does_not_make_any_shop_a_cobbler():
+    work = _work("rm_c2", "The Greengrocer's Shop")
+    assert assess_artwork_relevance(work, SHOP_TOPIC).tier != PRIMARY
+
+
+CITY_TOPIC = {
+    "topic_id": "geo_valparaiso",
+    "category": "geography_city",
+    "title_en": "Valparaiso: Hills, Stairs, and Painted Walls",
+    "selection_criteria": {"search_queries": ["Valparaiso street", "Valparaiso harbor"]},
+}
+
+
+def test_place_that_is_the_whole_title_head_is_not_narrowed_by_query_partners():
+    work = _work("nga_v1", "Pavement, Valparaiso")
+    assert assess_artwork_relevance(work, CITY_TOPIC).tier == PRIMARY
+
+
+def test_place_head_still_owes_the_promise_its_subtitle_makes():
+    # RC1 (layer 1a): "Harbor" in the subtitle is a promise, so the bare place is secondary.
+    topic = {**CITY_TOPIC, "title_en": "Valparaiso: Hills, Stairs, and Harbor Light"}
+    result = assess_artwork_relevance(_work("nga_v3", "Pavement, Valparaiso"), topic)
+    assert result.tier == SECONDARY
+    assert any(d.startswith("promise_unmet") for d in result.semantic["demotions"])
+
+
+def test_query_partner_alone_still_does_not_qualify():
+    work = _work("nga_v2", "Street in Lima")
+    assert assess_artwork_relevance(work, CITY_TOPIC).tier == REJECTED
+
+
+EVENT_TOPIC = {
+    "topic_id": "event_lyon_commune",
+    "category": "historical_event",
+    "title_en": "Barricades of 1834: The Lyon Uprising in Prints",
+    "selection_criteria": {"search_queries": ["Lyon uprising", "Lyon barricade"]},
+}
+
+
+def test_named_place_still_narrowed_when_it_is_not_the_title_head():
+    work = _work("bnf_l1", "View of Lyon from the River", medium="Etching", classification="Print")
+    assert assess_artwork_relevance(work, EVENT_TOPIC).tier != PRIMARY
+
+
+DISTRICT_TOPIC = {
+    "topic_id": "geo_moor_district",
+    "category": "geography_city",
+    "title_en": "Still Tarns of the Northern Moor District",
+    "selection_criteria": {"search_queries": ["Moor District tarn", "Moor District"]},
+}
+
+
+def test_multi_word_place_name_keeps_its_compound():
+    work = _work("vam_d1", "A Moor at Dusk")
+    assert assess_artwork_relevance(work, DISTRICT_TOPIC).tier != PRIMARY

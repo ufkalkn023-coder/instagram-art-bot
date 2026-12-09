@@ -86,7 +86,14 @@ _AMBIGUOUS_TERMS: frozenset[str] = frozenset(
     {"mary", "saint", "st", "holy", "christ", "virgin", "john", "god", "king", "queen", "lord"}
 )
 
+# Classifier nouns that only say what kind of thing their partner word is: "Edo period",
+# "Ming dynasty", "barber shop". General vocabulary, never a topic list.
+_CLASSIFIER_QUALIFIERS: frozenset[str] = frozenset(
+    {"period", "epoch", "dynasty", "reign", "shop", "store", "workshop"}
+)
+
 _STYLE_CATEGORIES: frozenset[str] = frozenset({"art_movement"})
+_CITY_CATEGORIES: frozenset[str] = frozenset({"geography_city"})
 _PLACE_CATEGORIES: frozenset[str] = frozenset({"geography_city", "cross_cultural_dialogue"})
 _TECHNIQUE_CATEGORIES: frozenset[str] = frozenset({"artistic_technique"})
 _ARTIST_CATEGORIES: frozenset[str] = frozenset({"artist_focus", "artist_biography"})
@@ -349,11 +356,25 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         display.setdefault(stem(raw), raw)
     groups: list[tuple[str, ...]] = []
     if anchor_source == "query":
+        # A classifier qualifier ("Edo period", "barber shop") only says what kind of thing
+        # its partner is. It never narrows the partner and is never evidence on its own, so
+        # it leaves the anchors whenever every query naming it also names another anchor.
+        def _anchors_in(toks: list[str]) -> list[str]:
+            return [a for a in anchors if any(_same_term(a, t) for t in toks)]
+
+        qualifier_only = {
+            a for a in anchors if a in _CLASSIFIER_QUALIFIERS
+            and all(any(o not in _CLASSIFIER_QUALIFIERS for o in _anchors_in(toks))
+                    for toks in query_phrases if a in _anchors_in(toks))
+        }
+        for q in qualifier_only:
+            anchors.remove(q)
+            _add(modifiers, q)
         solo: set[str] = set()
         multi: list[tuple[str, ...]] = []
-        partners = {m for m in modifiers if m not in _AMBIGUOUS_TERMS}
+        partners = {m for m in modifiers if m not in _AMBIGUOUS_TERMS and m not in _CLASSIFIER_QUALIFIERS}
         for toks in query_phrases:
-            present = tuple(dict.fromkeys(a for a in anchors if any(_same_term(a, t) for t in toks)))
+            present = tuple(dict.fromkeys(_anchors_in(toks)))
             if not present:
                 continue
             # A specific partner word in the same query narrows the anchor:
@@ -366,6 +387,17 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         for group in multi:
             if not all(member in solo for member in group) and group not in groups:
                 groups.append(group)
+        # A city topic whose title head is the place itself ("Cairo: ...") is about that
+        # place; query partners ("Cairo street", "Cairo mosque") only steer the search.
+        # A head naming more ("Still Lakes of the Lake District") keeps its compounds.
+        if category in _CITY_CATEGORIES:
+            head_specific = {t for t in _tokens(_title_head(title))
+                             if t not in _STOPWORDS and _classify(t) == "specific"}
+            named = {stem(w.lower()) for q in queries for w in re.findall(r"\b[A-Z][a-z'\-]+", q)}
+            if len(head_specific) == 1:
+                place = next(iter(head_specific))
+                if place in anchors and place in named:
+                    solo.add(place)
         compound_only = frozenset(a for g in groups for a in g if a in anchors and a not in solo)
     else:
         compound_only = frozenset()
