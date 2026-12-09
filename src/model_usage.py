@@ -135,6 +135,11 @@ CIRCUIT_REASONS = frozenset({"model_quota", "model_unavailable", "model_timeout"
 # Owner decision (Artfolio 1.0 closure, 2026-12-07): default monthly model budget is 5 USD.
 DEFAULT_MONTHLY_COST_CAP_USD = 5.0
 DEFAULT_MAX_CALLS_PER_PACKAGE = 2
+# Follow-up 2026-12-09: a caption the validator rejected gets one corrective retry with the
+# violated rules named. It has its own allowance so a draft's 2 calls (headline + caption)
+# do not silently block it; run, monthly and circuit limits still apply.
+RETRY_PURPOSES = frozenset({"caption_retry"})
+DEFAULT_MAX_RETRIES_PER_PACKAGE = 1
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -183,6 +188,7 @@ class ModelBudget:
     ledger_path: Path | None = None
     run_cost_cap_usd: float | None = None
     max_calls_per_run: int | None = None
+    max_retries_per_package: int = DEFAULT_MAX_RETRIES_PER_PACKAGE
 
 
 @dataclass
@@ -191,10 +197,12 @@ class ModelCallGuard:
     calls: list[dict[str, Any]] = field(default_factory=list)
     circuit_open_reason: str | None = None
     _package_calls: int = 0
+    _package_retries: int = 0
 
     # ---------------------------------------------------------------- lifecycle
     def start_package(self) -> None:
         self._package_calls = 0
+        self._package_retries = 0
 
     def month_spend_usd(self) -> float:
         path = self.budget.ledger_path
@@ -231,7 +239,9 @@ class ModelCallGuard:
         budget = self.budget
         if self.circuit_open_reason:
             reason = f"model_circuit_open:{self.circuit_open_reason}"
-        elif self._package_calls >= budget.max_calls_per_package:
+        elif self._package_calls >= budget.max_calls_per_package and not (
+            purpose in RETRY_PURPOSES and self._package_retries < budget.max_retries_per_package
+        ):
             reason = "model_call_limit"
         elif budget.max_calls_per_run is not None and self.run_calls() >= budget.max_calls_per_run:
             reason = "model_run_call_cap"
@@ -242,7 +252,10 @@ class ModelCallGuard:
         elif self.month_spend_usd() >= budget.monthly_cost_cap_usd:
             reason = "model_cost_cap"
         else:
-            self._package_calls += 1
+            if purpose in RETRY_PURPOSES and self._package_calls >= budget.max_calls_per_package:
+                self._package_retries += 1
+            else:
+                self._package_calls += 1
             return None
         self._log({"purpose": purpose, "model": model, "outcome": "skipped", "reason": reason})
         return reason

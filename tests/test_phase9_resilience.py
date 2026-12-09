@@ -92,7 +92,10 @@ def test_model_failures_fall_back_to_template_with_reason(tmp_path: Path, behavi
         result = build_curatorial_caption_bundle(TOPIC, WORKS, allow_gemini=True, client=client)
     assert result.used_gemini is False
     assert result.model_fallback_reason == reason
-    assert client.calls == 1  # never retried
+    # Transport failures and unparseable output are never retried. A parsed answer the
+    # validator rejects gets exactly one corrective retry (follow-up 2026-12-09).
+    validator_rejected = isinstance(behaviour, str) and behaviour.startswith("{")
+    assert client.calls == (2 if validator_rejected else 1)
 
 
 def test_valid_model_output_is_used_and_metered(tmp_path: Path) -> None:

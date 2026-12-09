@@ -1742,38 +1742,140 @@ def _generate_curatorial_caption_with_gemini(
         "(c/ç, g/ğ, i/ı/İ, o/ö, s/ş, u/ü).\n"
         f"{banned_terms_guidance}{research_guidance}{attribution_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
     )
+    with client_context as active_client:
+        attempt = _caption_model_attempt(
+            active_client, prompt, "caption", topic, norm_artworks, title_en=title_en, title_tr=title_tr
+        )
+        if attempt.skip:
+            raise ModelSkipped(attempt.skip)
+        if attempt.result is not None or not attempt.violations:
+            return attempt.result
+        # One corrective retry: name the violated rules and terms. Never a third call.
+        retry = _caption_model_attempt(
+            active_client,
+            prompt + "\n" + _caption_retry_feedback(attempt.bundle, norm_artworks, attempt.violations),
+            "caption_retry",
+            topic,
+            norm_artworks,
+            title_en=title_en,
+            title_tr=title_tr,
+        )
+        return retry.result
+
+
+@dataclass(frozen=True)
+class _CaptionAttempt:
+    result: "CuratorialCaptionResult | None" = None
+    violations: tuple[str, ...] = ()
+    bundle: "CarouselCopyBundle | None" = None
+    skip: str | None = None
+
+
+def _caption_model_attempt(
+    active_client: Any,
+    prompt: str,
+    purpose: str,
+    topic: Mapping[str, Any],
+    norm_artworks: Sequence[Mapping[str, Any]],
+    *,
+    title_en: str,
+    title_tr: str,
+) -> _CaptionAttempt:
+    """One guarded caption call. Validator violations are returned so a retry can name them."""
     with guarded_call(
-        "caption",
+        purpose,
         CAPTION_GEMINI_MODEL,
         input_tokens=input_token_bound(prompt),
         max_output_tokens=CAPTION_MAX_OUTPUT_TOKENS,
     ) as call:
         if call["skip"]:
-            raise ModelSkipped(call["skip"])
-        with client_context as active_client:
-            response = active_client.models.generate_content(
-                model=CAPTION_GEMINI_MODEL,
-                contents=prompt,
-                config=_caption_generation_config(),
-            )
+            return _CaptionAttempt(skip=call["skip"])
+        response = active_client.models.generate_content(
+            model=CAPTION_GEMINI_MODEL,
+            contents=prompt,
+            config=_caption_generation_config(),
+        )
         call["response"] = response
         raw_text = getattr(response, "text", "") or ""
         match = re.search(r"\{.*\}", raw_text, re.S)
-        if not match:
-            call.update(outcome="rejected", reason="model_output_invalid")
-            return None
-        try:
-            parsed = json.loads(match.group(0))
-        except ValueError:
-            call.update(outcome="rejected", reason="model_output_invalid")
-            return None
+        parsed: Any = None
+        if match:
+            try:
+                parsed = json.loads(match.group(0))
+            except ValueError:
+                parsed = None
         if not isinstance(parsed, dict):
             call.update(outcome="rejected", reason="model_output_invalid")
-            return None
-        result = _caption_result_from_model(parsed, topic, norm_artworks, title_en=title_en, title_tr=title_tr)
+            return _CaptionAttempt()
+        bundle = _bundle_from_model_output(parsed)
+        violations = validate_editorial_copy(bundle, norm_artworks)
+        result = (
+            None
+            if violations
+            else _caption_result_from_model(parsed, topic, norm_artworks, title_en=title_en, title_tr=title_tr)
+        )
         if result is None:
             call.update(outcome="rejected", reason="model_output_rejected")
-        return result
+            if not violations:
+                violations = ["mechanical_catalogue_caption"]
+        return _CaptionAttempt(result=result, violations=tuple(violations), bundle=bundle)
+
+
+def _bundle_from_model_output(parsed: Mapping[str, Any]) -> CarouselCopyBundle:
+    return CarouselCopyBundle(
+        cover_headline=_clean_no_em_dash(parsed.get("cover_headline") or ""),
+        opening_hook=_clean_no_em_dash(parsed.get("opening_hook") or ""),
+        narrative_paragraph=_clean_no_em_dash(parsed.get("narrative_paragraph") or ""),
+        closing_question=(
+            _clean_no_em_dash(parsed["closing_question"])
+            if parsed.get("closing_question")
+            else None
+        ),
+        hashtags=[str(t).strip() for t in (parsed.get("hashtags") or ())],
+        seo_keywords=[str(k).strip() for k in (parsed.get("seo_keywords") or ())],
+    )
+
+
+def _caption_retry_feedback(
+    bundle: CarouselCopyBundle | None,
+    norm_artworks: Sequence[Mapping[str, Any]],
+    violations: Sequence[str],
+) -> str:
+    """Plain-language list of what the validator rejected, with the offending terms."""
+    lines: list[str] = []
+    prose = ""
+    if bundle is not None:
+        prose = " ".join(
+            filter(None, [bundle.cover_headline, bundle.opening_hook, bundle.narrative_paragraph,
+                          bundle.closing_question or ""])
+        )
+    for code in dict.fromkeys(violations):
+        if code.startswith("ai_slop:"):
+            lines.append(f'- the banned term "{code.split(":", 1)[1]}" appeared; remove it and use no other banned term')
+        elif code.startswith("ai_slop_structure:"):
+            lines.append(f"- a banned sentence pattern ({code.split(':', 1)[1]}) appeared; rewrite that sentence")
+        elif code == "hashtag_invalid_format" and bundle is not None:
+            bad = [t for t in bundle.hashtags if not _SINGLE_HASHTAG_RE.fullmatch(t.strip())]
+            lines.append(f"- invalid hashtags {', '.join(bad)}: a hashtag is # then a letter, then only letters, "
+                         "digits or _ (never start with a digit)")
+        elif code == "ungrounded_material_claim":
+            evidence = _collect_artwork_text(norm_artworks, ("medium", "description"))
+            extra = sorted(_specific_materials(prose) - _specific_materials(evidence))
+            lines.append(f"- materials not in the records: {', '.join(extra) or 'see medium fields'}; "
+                         "name only materials the medium or description fields state")
+        elif code == "ungrounded_year_claim":
+            extra = sorted(set(_YEAR_RE.findall(prose)) - _collect_grounded_years(norm_artworks))
+            lines.append(f"- years not in the records: {', '.join(extra)}; use only the listed years")
+        elif code == "cover_headline_word_count_out_of_range":
+            lines.append(f"- cover_headline must have {MIN_COVER_HEADLINE_WORDS} to {MAX_COVER_HEADLINE_WORDS} words")
+        else:
+            lines.append(f"- {code.replace('_', ' ')}")
+    return (
+        "Your previous JSON was rejected by the validator for these reasons:\n"
+        + "\n".join(lines)
+        + "\nReturn the full corrected JSON with the same keys. Change only what is needed and keep every "
+        "claim grounded in the artwork records."
+    )
 
 
 def _caption_result_from_model(
@@ -1786,18 +1888,7 @@ def _caption_result_from_model(
 ) -> CuratorialCaptionResult | None:
     from src.carousel_caption import format_carousel_caption
 
-    bundle = CarouselCopyBundle(
-        cover_headline=_clean_no_em_dash(parsed.get("cover_headline") or ""),
-        opening_hook=_clean_no_em_dash(parsed.get("opening_hook") or ""),
-        narrative_paragraph=_clean_no_em_dash(parsed.get("narrative_paragraph") or ""),
-        closing_question=(
-            _clean_no_em_dash(parsed["closing_question"])
-            if parsed.get("closing_question")
-            else None
-        ),
-        hashtags=[str(t).strip() for t in (parsed.get("hashtags") or ())],
-        seo_keywords=[str(k).strip() for k in (parsed.get("seo_keywords") or ())],
-    )
+    bundle = _bundle_from_model_output(parsed)
     if validate_editorial_copy(bundle, norm_artworks):
         return None
     caption_en = format_carousel_caption(bundle, norm_artworks)

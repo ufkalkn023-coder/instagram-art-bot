@@ -684,3 +684,87 @@ def test_caption_prompt_lists_the_banned_cliche_terms(monkeypatch):
         assert term in prompt
     single_word_terms = [t for t, _ in _load_slop_rules()[0] if " " not in t]
     assert all(term in prompt for term in single_word_terms)
+
+
+_RETRY_VALID = {
+    "cover_headline": "Window Light in Painted Rooms",
+    "opening_hook": "Three museum paintings shaped by quiet window light.",
+    "narrative_paragraph": (
+        "Across Chicago and Amsterdam, these painters use stillness and framed daylight "
+        "to anchor each room without theatrical gesture."
+    ),
+    "closing_question": "Which interior holds your eye longest?",
+    "hashtags": ["#ArtHistory", "#MuseumArt", "#OilPainting", "#Artfolio"],
+    "seo_keywords": ["interior light", "oil on canvas", "museum collection"],
+    "caption_tr": "Pencere isigiyla sekillenen uc muze resmi.",
+}
+
+
+class _SequenceCaptionClient:
+    def __init__(self, payloads):
+        self._payloads = list(payloads)
+        self.prompts: list[str] = []
+        self.models = self
+
+    def generate_content(self, *, model, contents, config=None):
+        self.prompts.append(contents)
+        return SimpleNamespace(text=json.dumps(self._payloads.pop(0)))
+
+
+def test_rejected_caption_is_retried_once_with_the_violated_rules_named():
+    """Follow-up 2026-12-09: one retry that tells the model which rule and term failed."""
+    bad = {**_RETRY_VALID,
+           "narrative_paragraph": _RETRY_VALID["narrative_paragraph"].replace("stillness", "meticulous stillness"),
+           "hashtags": ["#ArtHistory", "#1884Art", "#OilPainting"]}
+    client = _SequenceCaptionClient([bad, _RETRY_VALID])
+    result = build_curatorial_caption_bundle({"title_en": "Quiet Rooms"}, _sample_artworks(), allow_gemini=True,
+                                             client=client)
+    assert result.used_gemini and result.bundle.cover_headline == "Window Light in Painted Rooms"
+    assert len(client.prompts) == 2
+    feedback = client.prompts[1][len(client.prompts[0]):]
+    assert '"meticulous"' in feedback and "#1884Art" in feedback
+
+
+def test_caption_retry_happens_at_most_once():
+    bad = {**_RETRY_VALID, "narrative_paragraph": "A profound and meticulous study of rooms in daylight."}
+    client = _SequenceCaptionClient([bad, bad, bad])
+    result = build_curatorial_caption_bundle({"title_en": "Quiet Rooms"}, _sample_artworks(), allow_gemini=True,
+                                             client=client)
+    assert len(client.prompts) == 2
+    assert not result.used_gemini and result.model_fallback_reason == "model_output_rejected"
+
+
+def test_unparseable_caption_output_is_not_retried():
+    client = SimpleNamespace(prompts=[])
+
+    def generate_content(*, model, contents, config=None):
+        client.prompts.append(contents)
+        return SimpleNamespace(text="not json")
+
+    client.models = SimpleNamespace(generate_content=generate_content)
+    result = build_curatorial_caption_bundle({"title_en": "Quiet Rooms"}, _sample_artworks(), allow_gemini=True,
+                                             client=client)
+    assert len(client.prompts) == 1 and not result.used_gemini
+
+
+def test_caption_retry_has_its_own_allowance_under_the_package_cap(tmp_path):
+    """A draft already spends its 2 calls (headline + caption); the retry gets one extra
+    caption_retry call, nothing else does, and money caps still apply."""
+    from src.model_usage import ModelBudget, ModelCallGuard, guarded_call, use_guard
+
+    guard = ModelCallGuard(ModelBudget(max_calls_per_package=2, ledger_path=tmp_path / "usage.jsonl"))
+    bad = {**_RETRY_VALID, "narrative_paragraph": "A meticulous study of rooms in daylight."}
+    client = _SequenceCaptionClient([bad, _RETRY_VALID])
+    with use_guard(guard):
+        guard.start_package()
+        with guarded_call("headline", "gemini-4-hydrogen") as call:
+            assert call["skip"] is None
+        result = build_curatorial_caption_bundle({"title_en": "Quiet Rooms"}, _sample_artworks(),
+                                                 allow_gemini=True, client=client)
+        assert result.used_gemini
+        with guarded_call("caption_retry", "gemini-3.5-flash-lite") as call:
+            assert call["skip"] == "model_call_limit"
+        with guarded_call("caption", "gemini-3.5-flash-lite") as call:
+            assert call["skip"] == "model_call_limit"
+    purposes = [json.loads(line)["purpose"] for line in (tmp_path / "usage.jsonl").read_text().splitlines()]
+    assert purposes[:3] == ["headline", "caption", "caption_retry"]
