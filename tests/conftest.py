@@ -57,6 +57,10 @@ def _isolated_model_usage_ledger(monkeypatch, tmp_path_factory):
         "ARTFOLIO_MODEL_USAGE_LEDGER", str(tmp_path_factory.mktemp("model_usage") / "model_usage.jsonl")
     )
     monkeypatch.delenv("ARTFOLIO_MODEL_MONTHLY_CAP_USD", raising=False)
+    # The selection judge is off in tests unless a test turns it on explicitly.
+    for name in ("ARTFOLIO_SELECTION_JUDGE", "ARTFOLIO_SELECTION_JUDGE_CACHE", "ARTFOLIO_SELECTION_JUDGE_MODEL",
+                 "ARTFOLIO_SELECTION_JUDGE_PROMPT"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
