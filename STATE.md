@@ -13,21 +13,24 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - Yayın kapısı bağımsız değil: holdout2'de pass alan 15 paketin 11'inde yanlış eser var.
 - Kapsam: konuların %30-60'ı paket üretemiyor. Nedenler: konu engelleri ve research_only katmanı (yaklaşık 42 bin eser).
 - Yaklaşık 450 bağımsız etiket var. Puanlamadaki etiket sırası için output/curation/README.md'ye bak; label_revisions_2026-12.json her zaman en sonda.
-- Tasarım lab TAMAMLANDI ve Ufuk 2026-12-08'de seçimini yaptı: 30 iç slayt tasarımı (A, B, C aileleri ve adaptif N2), kodda src/editorial_slides/ (89de1cd), seçim kaydı output/design_lab_v1/delivery/owner_selection_2026-12-08.json. Kütüphane Studio'ya ve üretime BAĞLI DEĞİL; sıradaki tasarım işi entegrasyon.
+- Tasarım lab TAMAMLANDI ve Ufuk 2026-12-08'de seçimini yaptı: 30 iç slayt tasarımı (A, B, C aileleri ve adaptif N2), kodda src/editorial_slides/ (89de1cd), seçim kaydı output/design_lab_v1/delivery/owner_selection_2026-12-08.json.
+- 2026-12-09: integration/launch-prep refactor'a merge edildi (a1da402; yedek dal backup/carousel-core-pre-launch-prep-2026-12-09). İçerik: geçmiş uyumluluğu, hakem inceleme bayrağı (v3), 30 iç slayt tasarımının Studio entegrasyonu, caption olgu kontrolü, K1, K2, Studio rozet düzeltmesi. Rapor: output/launch_prep_2026-12/stock/REPORT.md.
 
 ## Kararlar
 - Deterministik seçici kurallarına yeni katman eklenmiyor (tavana ulaşıldı). Sıradaki kaldıraç model hakemi.
 - Model hakemi deneyi onaylandı: tavan 1,00 USD, çevrimdışı, mevcut etiketlere karşı ölçülecek. Prompt yalnızca geliştirme etiketlerinde ayarlanır; holdout2 etiketleri test için bir kez kullanılır.
 - Ufuk etiket kontrolü yapmayacak. Hakem ile etiketlerin çeliştiği vakalar birlikte incelenecek.
 - Model: Kota kısıtı yok (Ufuk, 2026-12-09); varsayılan Claude Opus. Paralel ve bağımsız işlerde AGY kullanılabilir. Devretme, görevde açıkça belirtilirse yapılır (AGENTS.md 6. bölüm).
-- Atıf belirsizliği (Ufuk, 2026-12-09): müze kaydındaki "(?)" işareti künyede AYNEN korunur (Faz 10'daki düşürme kararını geçersiz kılar); caption metninde belirsizlik doğal dille ifade edilir ("attributed to", "attribution uncertain"). Caption olgu kontrolü işaretin düşmesini kesin hata sayacak (feat/caption-fact-check, merge sırasında uygulanacak).
+- K1 Atıf belirsizliği (Ufuk, 2026-12-09, PREF-017): müze kaydındaki "(?)" işareti künyede AYNEN korunur (Faz 10'daki düşürme kararını geçersiz kılar); caption metninde belirsizlik doğal dille ifade edilir ("attributed to", "the attribution remains uncertain"). Caption olgu kontrolü işaretin düşmesini kesin hata sayar (uygulandı, c38bafc).
+- K2 Kapak (Ufuk, 2026-12-09, PREF-018): sy_generative_form ailesi devre dışı (config.COVER_DISABLED_FAMILIES, bd57fcf); orijinal eserin üzerine süsleme eklenmez. Benzer davranışlı tasarımlar raporda listelendi, kapatılmadı.
+- K3 Bütçe (Ufuk, 2026-12-09, PREF-019): yalnızca bu stok üretimi için ücretli Gemini onayı, toplam sınır 1,50 USD (1,35'te dur). Kalıcı onay değildir.
 - Ölçüm döngüsü pahalı. Küçük değişiklikleri toplayıp tek seferde ölç.
 
 ## Sıradaki işler (hızlı yol)
 1. Model hakemi deneyi (Opus Medium) -> output/curation/judge_2026-12/
 2. Paralel (2026-12-09 05:15'te başlatıldı): yayın hattı doğrulaması, hakemin inceleme bayrağı olarak entegrasyonu (feat/judge-review-flag), konu havuzu denetimi (output/curation/pool_audit_2026-12/). Sonra: caption olgu kontrolü.
 3. Hakem deneyi tamamlandı (test: yanlış yakalama %66,1, doğru eleme %15; yalnızca inceleme bayrağı olarak kullanılacak). Seçilen 30 slayt tasarımının Studio'ya entegrasyonu. Konu havuzu v2 (eserden konuya, eski havuz arşiv olarak kalır) pilotu, denetimden sonra.
-4. Uçtan uca deneme, ardından 15-20 gönderilik stok (başlık ve caption için Gemini çağrıları ayrı onay ister)
+4. Stok: Studio'da onay bekleyen 20-25 paket (2026-12-09, K3 bütçesiyle). Liste ve öneri: output/launch_prep_2026-12/stock/INDEX.md
 5. Ufuk'un onayı ve hesabın yeniden başlatılması
 
 ## Açık konular

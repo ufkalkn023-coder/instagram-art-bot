@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "override_policy": "Explicit newer user instructions always override stored preferences. Technical facts and verified engineering solutions live in experiences/, never here.",
-  "updated_at": "2026-11-25",
+  "updated_at": "2026-12-09",
   "preferences": [
     {
       "id": "PREF-001",
@@ -309,6 +309,65 @@
       ],
       "status": "ACTIVE",
       "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-017",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K1 (Ufuk, 2026-12-09): keep the museum's attribution uncertainty mark '(?)' verbatim in every credit line; in caption prose state the doubt in natural words ('attributed to', 'the attribution remains uncertain'). A dropped mark is a hard caption fact error.",
+      "rationale": "Explicit owner decision. Overrides the Phase 10 rule that dropped '(?)' from credits (cover_credit_line, display_artist_name).",
+      "trigger_keywords": [
+        "attribution",
+        "(?)",
+        "credit",
+        "künye",
+        "uncertain",
+        "caption fact check"
+      ],
+      "anti_patterns": [
+        "Stripping '(?)' from an artist credit",
+        "Naming an uncertainly attributed artist as certain in caption prose"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-018",
+      "scope": "covers",
+      "rule": "Owner decision K2 (Ufuk, 2026-12-09): the Cover Lab family sy_generative_form (geometric forms and rings computed over the artwork) is disabled; no ornament is drawn over the original artwork.",
+      "rationale": "Explicit owner decision. Implemented as config.COVER_DISABLED_FAMILIES (code level); the design system JSON and the design library database keep the family.",
+      "trigger_keywords": [
+        "cover",
+        "cover lab",
+        "sy_generative_form",
+        "ornament",
+        "overlay",
+        "design family"
+      ],
+      "anti_patterns": [
+        "Re-enabling sy_generative_form or forcing one of its compositions",
+        "Adding new cover designs that draw shapes over the artwork without owner approval"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-019",
+      "scope": "workflow",
+      "rule": "Owner decision K3 (Ufuk, 2026-12-09): paid Gemini calls approved for the launch-prep stock run only (20-25 Studio packages), total spend limit 1.50 USD (stop at 1.35 USD cumulative, do not start if the estimate exceeds 1.20 USD).",
+      "rationale": "One-time, task-scoped approval. It is not a standing permission: every later paid run still needs its own explicit owner approval.",
+      "trigger_keywords": [
+        "gemini",
+        "paid",
+        "budget",
+        "stock",
+        "model call"
+      ],
+      "anti_patterns": [
+        "Treating K3 as approval for later paid runs",
+        "Exceeding 1.35 USD in the launch-prep stock run"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
     }
   ]
 }
