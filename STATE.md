@@ -19,11 +19,11 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - Deterministik seçici kurallarına yeni katman eklenmiyor (tavana ulaşıldı). Sıradaki kaldıraç model hakemi.
 - Model hakemi deneyi onaylandı: tavan 1,00 USD, çevrimdışı, mevcut etiketlere karşı ölçülecek. Prompt yalnızca geliştirme etiketlerinde ayarlanır; holdout2 etiketleri test için bir kez kullanılır.
 - Ufuk etiket kontrolü yapmayacak. Hakem ile etiketlerin çeliştiği vakalar birlikte incelenecek.
-- Kota: Opus yalnızca yargı gerektiren işlerde. Rutin işler AGY'ye (Hydrogen ve Neon) veya Sonnet'e. Devretme, görevde açıkça belirtilirse yapılır (AGENTS.md 6. bölüm).
+- Model: Kota kısıtı yok (Ufuk, 2026-12-09); varsayılan Claude Opus. Paralel ve bağımsız işlerde AGY kullanılabilir. Devretme, görevde açıkça belirtilirse yapılır (AGENTS.md 6. bölüm).
 - Ölçüm döngüsü pahalı. Küçük değişiklikleri toplayıp tek seferde ölç.
 
 ## Sıradaki işler (hızlı yol)
-1. Model hakemi deneyi (Sonnet Medium) -> output/curation/judge_2026-12/
+1. Model hakemi deneyi (Opus Medium) -> output/curation/judge_2026-12/
 2. Paralel: 52 tasarımın Ufuk tarafından değerlendirilmesi; caption kontrolleri (tarih, isim, atıf) -> AGY Neon
 3. Hakemin seçiciye eklenmesi (uyarı veya eleme) -> AGY Hydrogen + Opus denetimi; seçilen tasarımların entegrasyonu -> AGY Hydrogen
 4. Uçtan uca deneme, ardından 15-20 gönderilik stok (başlık ve caption için Gemini çağrıları ayrı onay ister)
