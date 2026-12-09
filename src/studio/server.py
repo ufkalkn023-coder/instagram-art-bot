@@ -219,7 +219,7 @@ def create_studio_server(
 
                 action_match = re.fullmatch(
                     r"/api/packages/([^/]+)/(approve|reject|slides|style|regenerate|review-note|undo-cover"
-                    r"|cover-alignment|cover-options|cover-option-select|cover-feedback|review-override)",
+                    r"|cover-alignment|cover-options|cover-option-select|cover-feedback|review-override|recheck)",
                     path,
                 )
                 if action_match:
@@ -239,6 +239,9 @@ def create_studio_server(
                         return
                     if action == "undo-cover":
                         self._json(200, service.undo_cover(pkg_id, payload))
+                        return
+                    if action == "recheck":
+                        self._json(200, service.recheck_package(pkg_id))
                         return
                     if action == "review-override":
                         self._json(200, service.override_review(pkg_id, payload))

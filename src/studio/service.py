@@ -54,7 +54,10 @@ from src.publish_gate import (
     MIN_OVERRIDE_REASON_CHARS,
     approvability,
     evaluate_publish_gate,
+    gate_rule_version,
     judge_review_flags,
+    stale_gate_results,
+    stamp_rule_version,
 )
 from src.studio.review_feedback import StudioReviewFeedback, normalize_rejection_reasons
 from src.studio.cover_lab_adapter import (
@@ -458,6 +461,8 @@ class CarouselStudioService:
     ) -> dict[str, Any]:
         result = copy.deepcopy(pkg)
         pkg_id = result["id"]
+        result["gate_rule_status"] = {"rule_version": gate_rule_version(), "stale": stale_gate_results(pkg)}
+        result["approvability"] = approvability(pkg)
         version = result.get("revision", 1)
         result["slide_urls"] = [
             f"/api/packages/{pkg_id}/slides/{name}?v={version}"
@@ -579,6 +584,7 @@ class CarouselStudioService:
                 ],
                 "warnings": [],
                 "artwork_relevance": [],
+                "rule_version": gate_rule_version(),
             }
         cover_artwork = manifest.get("cover_artwork")
         report = evaluate_editorial_quality(
@@ -594,7 +600,7 @@ class CarouselStudioService:
             technical_preflight_passed=preflight_passed,
             selection_audit=manifest.get("selection_audit") if isinstance(manifest.get("selection_audit"), dict) else None,
         )
-        return report.to_dict()
+        return stamp_rule_version(report.to_dict())
 
     def list_topics(
         self,
@@ -1475,9 +1481,46 @@ class CarouselStudioService:
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
+    def recheck_package(self, package_id: str) -> dict[str, Any]:
+        """Recompute preflight, editorial gate and publish gate with the current rules (round 4).
+
+        One click from Studio for a stale result. No model call, no copy change, no approval.
+        """
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            slides_dir = self.package_slides_dir(package_id)
+            slide_paths = [slides_dir / name for name in manifest.get("slides", [])]
+            preflight = run_carousel_preflight(
+                slide_paths,
+                str(manifest.get("caption") or ""),
+                manifest.get("artworks", []),
+                self._published_ids(),
+                cover_artwork=manifest.get("cover_artwork"),
+            )
+            manifest["preflight"] = _preflight_to_dict(preflight)
+            editorial = self._evaluate_editorial_quality(manifest, slide_paths, preflight_passed=preflight.passed)
+            if editorial is not None:
+                manifest["editorial_quality"] = editorial
+            gate = evaluate_publish_gate(manifest)
+            manifest["publish_gate"] = stamp_rule_version({**gate, "checked_at": _utc_now_iso()})
+            manifest["updated_at"] = _utc_now_iso()
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return self._public_package(manifest)
+
     def approve_package(self, package_id: str) -> dict[str, Any]:
         with self._lock:
             manifest = self._load_manifest(package_id)
+            stale = stale_gate_results(manifest)
+            if stale:
+                # Round 4: a result computed with other rules is shown as stale and must be
+                # recomputed (recheck) before the owner can approve on it.
+                status = approvability(manifest)
+                raise StudioError(
+                    409,
+                    "Kapı sonucu eski kurallarla hesaplanmış; önce yeniden hesaplayın.",
+                    payload={"error": "Kapı sonucu eski kurallarla hesaplanmış; önce yeniden hesaplayın.",
+                             "approvability": status, "stale": stale},
+                )
             slides_dir = self.package_slides_dir(package_id)
             slide_paths = [slides_dir / name for name in manifest.get("slides", [])]
             preflight = run_carousel_preflight(
@@ -1531,7 +1574,7 @@ class CarouselStudioService:
             # Publish-queue gate (owner decision 2026-12-07): recomputed from the fresh
             # preflight and editorial results above, never from stored status labels.
             gate = evaluate_publish_gate(manifest)
-            manifest["publish_gate"] = {**gate, "checked_at": _utc_now_iso()}
+            manifest["publish_gate"] = stamp_rule_version({**gate, "checked_at": _utc_now_iso()})
             if not gate["passed"]:
                 manifest["sync_ready"] = False
                 _atomic_write_json(self._manifest_path(package_id), manifest)

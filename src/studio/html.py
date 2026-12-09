@@ -1330,6 +1330,7 @@ def render_studio_html() -> str:
     <div class="action-bar">
       <button class="approve" id="btn-approve">R2 Kuyruğu İçin Onayla</button>
       <button id="btn-review-override" title="Hakem incelemesini yazılı gerekçeyle geç">İncelemeyi Gerekçeyle Geç</button>
+      <button id="btn-recheck" title="Ön kontrolü ve kapıları güncel kurallarla yeniden hesapla (model çağrısı yok)">Kapıyı Yeniden Hesapla</button>
       <button class="reject" id="btn-reject">Reddet ve Yenisini Üret</button>
     </div>
   </section>
@@ -1736,8 +1737,13 @@ def render_studio_html() -> str:
     if (factErrors > 0) parts.push(`BLOKLU: caption olgu hatası (${{factErrors}})`);
     else if (!eqPassed) parts.push("BLOKLU: editoryal QA");
     if (judgeReview) parts.push("Hakem: inceleme gerekli");
-    const cls = blocked ? "bad" : (judgeReview ? "warn" : "ok");
-    return {{ score, factErrors, judgeReview, blocked, label: parts.join(" · "), cls }};
+    // Round 4: a result computed with older rules is stale and cannot be approved on.
+    const stale = ((pkg.gate_rule_status || {{}}).stale || []).length > 0;
+    if (stale) parts.push("ESKİ kapı sonucu: yeniden hesaplayın");
+    const supersededBy = pkg.superseded_by && pkg.superseded_by.package_id;
+    if (supersededBy) parts.push(`Yerine yenisi geldi: ${{supersededBy}}`);
+    const cls = blocked ? "bad" : ((judgeReview || stale || supersededBy) ? "warn" : "ok");
+    return {{ score, factErrors, judgeReview, blocked, stale, supersededBy, label: parts.join(" · "), cls }};
   }}
 
   // Selection judge (review flag only; never removes a work or blocks publishing).
@@ -2129,7 +2135,8 @@ def render_studio_html() -> str:
     const listEl = document.getElementById("pkg-list");
     listEl.innerHTML = visible.map(p => {{
       const est = editorialState(p);
-      const badgeText = est.factErrors > 0 ? "BLOKLU" : (est.blocked ? "HATA" : (est.judgeReview ? "İNCELE" : "GEÇTİ"));
+      const badgeText = est.factErrors > 0 ? "BLOKLU" : (est.blocked ? "HATA" : (est.supersededBy ? "ESKİ TASLAK"
+        : (est.stale ? "ESKİ" : (est.judgeReview ? "İNCELE" : "GEÇTİ"))));
       const badgeCls = "mini-badge " + est.cls;
       const simBadge = (p.story_similarity && p.story_similarity.has_warnings)
         ? `<span class="mini-badge warn">Benzer</span>`
@@ -2657,6 +2664,20 @@ def render_studio_html() -> str:
       await refreshStatus(pkg.id);
     }} catch (err) {{
       showError((err && err.message) || "Onaylama başarısız oldu");
+    }} finally {{
+      setActionBusy(false);
+    }}
+  }});
+  document.getElementById("btn-recheck").addEventListener("click", async () => {{
+    if (inFlight) return;
+    const pkg = activePkg();
+    if (!pkg) return;
+    setActionBusy(true);
+    try {{
+      await apiPost(`/api/packages/${{pkg.id}}/recheck`, {{}});
+      await refreshStatus(pkg.id);
+    }} catch (err) {{
+      showError((err && err.message) || "Kapı yeniden hesaplanamadı");
     }} finally {{
       setActionBusy(false);
     }}

@@ -21,13 +21,46 @@ passed on the edited text; the edit itself always resets the package to
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from src.autonomous_production import classify_package
 from src.caption_fact_check import check_caption_facts
 
 BLOCKED_EDITORIAL_STATUSES = frozenset({"awaiting_model", "editorial_blocked", "technical_failed"})
+
+# Round 4 (EXP-BOT-087): stored gate results carry the version of the rules that produced
+# them. A missing or different stamp means the stored result is stale.
+_SRC = Path(__file__).resolve().parent
+GATE_RULE_FILES: tuple[Path, ...] = tuple(_SRC / name for name in (
+    "editorial_quality_gate.py", "publish_gate.py", "caption_fact_check.py", "carousel_preflight.py",
+    "curatorial_relevance.py", "cover_fact_check.py",
+))
+STAMPED_RESULTS = ("editorial_quality", "publish_gate")
+
+
+@lru_cache(maxsize=1)
+def gate_rule_version() -> str:
+    """Short SHA-256 over the rule files the editorial and publish gates are computed with."""
+    digest = hashlib.sha256()
+    for path in GATE_RULE_FILES:
+        digest.update(path.name.encode("utf-8") + b"\0")
+        digest.update(path.read_bytes() if path.is_file() else b"<missing>")
+    return digest.hexdigest()[:16]
+
+
+def stamp_rule_version(result: Mapping[str, Any]) -> dict[str, Any]:
+    return {**result, "rule_version": gate_rule_version()}
+
+
+def stale_gate_results(manifest: Mapping[str, Any]) -> list[str]:
+    """Stored results computed with other (or unknown) rules; absent results are not stale."""
+    current = gate_rule_version()
+    return [key for key in STAMPED_RESULTS
+            if isinstance(manifest.get(key), Mapping) and manifest[key].get("rule_version") != current]
 
 
 def manual_copy_pending(manifest: Mapping[str, Any]) -> bool:
@@ -73,6 +106,10 @@ def review_override_valid(manifest: Mapping[str, Any]) -> bool:
 def approval_blockers(manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Reasons a package may not be approved or queued even when its publish gate passed."""
     blockers: list[dict[str, Any]] = []
+    stale = stale_gate_results(manifest)
+    if stale:
+        blockers.append({"code": "stale_gate_result", "results": stale,
+                         "message": "Kapı sonucu eski kurallarla hesaplanmış; önce yeniden hesaplayın."})
     flags = judge_review_flags(manifest)
     if flags["needs_human_review"] and not review_override_valid(manifest):
         blockers.append({"code": "review_required", "reasons": flags["reasons"],
@@ -84,10 +121,12 @@ def approvability(manifest: Mapping[str, Any], gate: Mapping[str, Any] | None = 
     gate = gate if gate is not None else manifest.get("publish_gate")
     gate_passed = isinstance(gate, Mapping) and gate.get("passed") is True
     blockers = approval_blockers(manifest)
-    if not gate_passed:
-        status = "blocked"
-    elif blockers:
+    if blockers:
         status = blockers[0]["code"]
+    elif not isinstance(gate, Mapping):
+        status = "gate_not_checked"  # drafts: the gate runs at approval or recheck
+    elif not gate_passed:
+        status = "blocked"
     else:
         status = "approvable"
     return {"approvable": gate_passed and not blockers, "status": status, "gate_passed": gate_passed,

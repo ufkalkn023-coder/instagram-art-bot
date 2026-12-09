@@ -1193,6 +1193,11 @@ def build_studio_on_approve(
         gate = manifest.get("publish_gate")
         if not isinstance(gate, dict) or gate.get("passed") is not True:
             raise StudioError(422, "Queue approval refused: publish gate has not passed for this package.")
+        # Second, independent look at the copy being queued (dates, names, attribution, leaks).
+        facts = check_caption_facts(manifest)
+        if not facts.passed:
+            codes = ", ".join(sorted({f.code for f in facts.errors}))
+            raise StudioError(422, f"Queue approval refused: caption fact check found errors ({codes}).")
         # Round 4: an open judge review (or any other approval blocker) keeps it out of the queue.
         from src.publish_gate import approval_blockers
 
@@ -1200,11 +1205,6 @@ def build_studio_on_approve(
         if blockers:
             codes = ", ".join(b["code"] for b in blockers)
             raise StudioError(422, f"Queue approval refused: approval blockers open ({codes}); review required.")
-        # Second, independent look at the copy being queued (dates, names, attribution, leaks).
-        facts = check_caption_facts(manifest)
-        if not facts.passed:
-            codes = ", ".join(sorted({f.code for f in facts.errors}))
-            raise StudioError(422, f"Queue approval refused: caption fact check found errors ({codes}).")
         slides_dir = package_dir / "slides"
         slide_paths = tuple(str(slides_dir / name) for name in manifest.get("slides", []))
         artworks = tuple(_normalize_studio_artwork(art) for art in manifest.get("artworks", []))
