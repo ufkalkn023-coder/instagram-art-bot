@@ -261,11 +261,13 @@ _ALT_ANGLE_MAX_CHARS = 240
 
 
 def _clip_at_word(text: str, limit: int) -> str:
+    """Cut at the last whitespace (space, newline, tab) within ``limit``; never inside a word."""
     if len(text) <= limit:
         return text
     cut = text[: limit + 1]
-    space = cut.rfind(" ")
-    return (cut[:space] if space > 0 else text[:limit]).rstrip(" ,;:")
+    breaks = [m.start() for m in re.finditer(r"\s", cut)]
+    space = breaks[-1] if breaks else -1
+    return (cut[:space] if space > 0 else text[:limit]).rstrip(" ,;:\n\t\r")
 
 
 class _GeminiAltHeadline(_StrictSchemaModel):

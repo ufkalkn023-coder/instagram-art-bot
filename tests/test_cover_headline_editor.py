@@ -550,3 +550,20 @@ def test_headline_output_cap_leaves_room_for_thinking():
     from src import cover_headline_editor
 
     assert cover_headline_editor.HEADLINE_MAX_OUTPUT_TOKENS >= 6144
+
+
+def test_alternative_angle_clip_always_ends_on_a_whole_word():
+    """Round 3 check: the clip cuts at the last whitespace (space, newline or tab) inside the
+    limit, never inside a word, and drops trailing punctuation."""
+    from src.cover_headline_editor import _ALT_ANGLE_MAX_CHARS, _clip_at_word
+
+    words = ("silvery", "willows", "morning", "pond", "Ville-d'Avray", "light;")
+    for sep in (" ", "\n", "\t", " \n "):
+        text = sep.join(words[i % len(words)] for i in range(80))
+        clipped = _clip_at_word(text, _ALT_ANGLE_MAX_CHARS)
+        assert len(clipped) <= _ALT_ANGLE_MAX_CHARS
+        assert text.startswith(clipped)
+        assert text[len(clipped)].isspace() or text[len(clipped)] in ";,:", repr(sep)
+        assert not clipped.endswith((" ", ",", ";", ":", "\n", "\t"))
+    assert _clip_at_word("short angle", _ALT_ANGLE_MAX_CHARS) == "short angle"
+    assert _clip_at_word("x" * 300, _ALT_ANGLE_MAX_CHARS) == "x" * _ALT_ANGLE_MAX_CHARS  # no space: hard cut
