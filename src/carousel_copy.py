@@ -74,6 +74,42 @@ _ART_EXTRA_SLOP_TERMS = (
     "symbolises",
     "mentioned on object",
 )
+# Owner decision K5 (PREF-021, 2026-12-09): terms dropped from the banned list, with the reason.
+# Evidence: output/launch_prep_2026-12/followup/slop_review.md (knowledge DB title hits).
+# .agents/skills/ig-human/slop.json is unchanged (it is also the humanizer's rewrite lexicon).
+OWNER_REMOVED_SLOP_TERMS: dict[str, str] = {
+    # Neutral function phrases and everyday patterns.
+    "in order to": "neutral purpose phrase; 9 museum titles (Tuti-nama leaves)",
+    "thus": "neutral connective; 2 museum titles",
+    "hence": "neutral connective with no stylistic inflation",
+    "nevertheless": "neutral concessive connective",
+    "consequently": "neutral causal connective",
+    "when it comes to": "everyday pattern, not an AI marker on its own",
+    "a wide range of": "everyday quantity phrase",
+    "had the opportunity to": "everyday pattern in biographical prose",
+    # Words with real literal uses in art history (no figurative-use rule, per K5).
+    "journey": "literal travel subject; 30 museum titles (Rama's Journey, Journey of the Magi)",
+    "realm": "literal kingdom; 8 museum titles (Indian manuscript leaves)",
+    "foster": "surname and family term; 5 museum titles (Captain Isaac Foster)",
+    "arsenal": "place and building name; 3 museum titles (The Arsenal, Venice)",
+    "harness": "literal horse gear; museum title (Mending the Harness)",
+    "beacon": "literal signal fire and place name; museum title (Beacon Rock)",
+    "cornerstone": "literal architectural element",
+    "curate": "literal museum profession in art captions",
+    "curated": "literal museum profession in art captions",
+    "cultivate": "literal farming subject in rural genre scenes",
+    "unleash": "literal hunting-dog action in hunt scenes",
+    "spearhead": "literal weapon part in arms and armor collections",
+    "north star": "literal celestial object in night and navigation scenes",
+    "seamless": "literal garment term (the seamless robe of Christ)",
+    "at the end of the day": "literal time of day in genre scenes (evening return from the fields)",
+}
+# Category unclear: kept on the banned list and flagged in the round 3 report (K5).
+OWNER_UNCERTAIN_SLOP_TERMS: tuple[str, ...] = (
+    "moreover", "furthermore", "additionally", "notably", "importantly", "ultimately",
+    "myriad", "elevate", "robust", "showcase", "embark on", "treasure trove", "hack", "iconic",
+    "masterpiece", "closer look", "take a closer look", "remarkable", "innovative", "journey through",
+)
 _FALLBACK_SLOP_TERMS = (
     "delve",
     "delve into",
@@ -218,7 +254,9 @@ def _load_slop_rules() -> tuple[tuple[tuple[str, re.Pattern[str]], ...], tuple[t
     else:
         terms.extend(_FALLBACK_SLOP_TERMS)
 
-    unique_terms = _dedupe_preserving_order([t.casefold() for t in terms])
+    unique_terms = [
+        t for t in _dedupe_preserving_order([t.casefold() for t in terms]) if t not in OWNER_REMOVED_SLOP_TERMS
+    ]
     compiled_terms = tuple(
         (term, re.compile(rf"(?<!\w){re.escape(term)}(?!\w)", re.I)) for term in unique_terms
     )

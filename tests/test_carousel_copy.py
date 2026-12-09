@@ -681,8 +681,11 @@ def test_caption_prompt_lists_the_banned_cliche_terms(monkeypatch):
     from src.carousel_copy import _load_slop_rules
 
     prompt = _capture_caption_prompt(monkeypatch, _sample_artworks())
-    for term in ("meticulous", "profound", "journey", "harness", "utilizing", "masterpiece"):
+    for term in ("meticulous", "profound", "utilizing", "masterpiece"):
         assert term in prompt
+    # K5 (PREF-021): literal-use words such as "harness" and "realm" are no longer banned.
+    banned_segment = prompt.split("rejects the whole caption):", 1)[1].split(". ", 1)[0]
+    assert "harness" not in banned_segment.split(", ") and "realm" not in banned_segment.split(", ")
     single_word_terms = [t for t, _ in _load_slop_rules()[0] if " " not in t]
     assert all(term in prompt for term in single_word_terms)
 
