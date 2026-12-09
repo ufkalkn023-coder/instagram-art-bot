@@ -470,7 +470,10 @@ def _term_pattern(term: str) -> re.Pattern[str]:
         body = re.escape(term[:-1]) + "e?"  # Magdalene / Magdalen, Socrates / Socrate
     # Inflections and name variants only. Derivations change the meaning
     # ("fish" -> "fishing", "paint" -> "painter"), so they never count as the term.
-    return re.compile(rf"\b{body}(?:s|es|y|n|ns|an|ans|ian|ians)?\b", re.IGNORECASE)
+    # An agent noun plus "y" names a place or craft, not the person ("potter" -> "pottery",
+    # "brewer" -> "brewery", "inventor" -> "inventory").
+    suffixes = "s|es|n|ns|an|ans|ian|ians" if term.endswith(("er", "or")) else "s|es|y|n|ns|an|ans|ian|ians"
+    return re.compile(rf"\b{body}(?:{suffixes})?\b", re.IGNORECASE)
 
 
 def _find_hit(text: str, term: str, *, filter_names: bool, prose: bool) -> tuple[str | None, str | None]:
@@ -656,8 +659,10 @@ def assess_artwork_relevance(
     profile = topic if isinstance(topic, TopicProfile) else build_topic_profile(topic)
     fields = dict(_split_structured_and_prose_fields(artwork))
     artist_name = str(artwork.get("artist_name") or artwork.get("artist") or "").strip()
-    fields["artist"] = [artist_name] if artist_name else []
     strong = _strong_fields(profile.category)
+    # The maker's name is evidence only where the maker is the topic. Elsewhere a topic
+    # word in it is a surname ("Paulus Potter" for potters), never what the work shows.
+    fields["artist"] = [artist_name] if artist_name and "artist" in strong else []
     filter_names = profile.category not in _ARTIST_CATEGORIES
 
     structural: list[str] = []

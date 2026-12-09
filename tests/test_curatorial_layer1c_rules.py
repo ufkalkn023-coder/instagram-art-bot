@@ -122,6 +122,30 @@ def test_shop_alone_does_not_make_any_shop_a_cobbler():
     assert assess_artwork_relevance(work, SHOP_TOPIC).tier != PRIMARY
 
 
+BREWER_TOPIC = {
+    "topic_id": "sociology_brewers",
+    "category": "sociology_society",
+    "title_en": "Brewers and the Mash Tun",
+    "selection_criteria": {"search_queries": ["brewer workshop", "brewer at work"]},
+}
+
+
+def test_trade_word_alone_still_finds_the_trade():
+    work = _work("rm_b1", "The Brewer Tasting His Ale")
+    assert assess_artwork_relevance(work, BREWER_TOPIC).tier == PRIMARY
+
+
+def test_place_or_product_derived_from_a_trade_word_is_not_the_trade():
+    # "brewery" is where beer is made, not the brewer: a derivation, not an inflection.
+    work = _work("rm_b2", "View of the Old Brewery by the River")
+    assert assess_artwork_relevance(work, BREWER_TOPIC).tier == REJECTED
+
+
+def test_maker_surname_is_not_subject_evidence_outside_artist_topics():
+    work = _work("rm_b3", "A Ram", artist="Hendrick Brewer")
+    assert assess_artwork_relevance(work, BREWER_TOPIC).tier == REJECTED
+
+
 CITY_TOPIC = {
     "topic_id": "geo_valparaiso",
     "category": "geography_city",
