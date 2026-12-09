@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-09",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -8,6 +8,51 @@
     "workflow-and-agents": "knowledge/experiences/workflow-and-agents.json"
   },
   "entries": [
+    {
+      "id": "ART-CAPTION-001",
+      "shard": "artbot-and-publishing",
+      "title": "Deterministic caption fact check: ground dates per work, not per year span, and match credits by title+artist+position",
+      "project": "instagram-art-bot-push",
+      "category": "quality-gate",
+      "status": "VERIFIED",
+      "tags": [
+        "caption",
+        "fact-check",
+        "publish-gate",
+        "dates",
+        "turkish",
+        "attribution"
+      ],
+      "file_paths": [
+        "src/caption_fact_check.py",
+        "src/publish_gate.py",
+        "scripts/studio.py",
+        "src/studio/service.py",
+        "scripts/measure_caption_fact_check.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "ART-CAPTION-002",
+      "shard": "artbot-and-publishing",
+      "title": "Deterministic Turkish control caption leaked internal selection reasons into viewer copy",
+      "project": "instagram-art-bot-push",
+      "category": "copy-leak",
+      "status": "VERIFIED",
+      "tags": [
+        "caption",
+        "turkish",
+        "leak",
+        "template"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
     {
       "id": "EXP-AGT-001",
       "shard": "workflow-and-agents",
