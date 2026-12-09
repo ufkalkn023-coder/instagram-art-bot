@@ -127,6 +127,8 @@ class StudioCoverDesigner:
             value = str(raw).strip()
             if value not in known[key]:
                 raise ValueError(f"Unknown Cover Lab {key}: {value}")
+            if key in {"family_id", "composition_id"} and not ds.is_selectable(value):
+                raise ValueError(f"Cover Lab {key} {value} is disabled by owner decision (K2, 2026-12-09).")
             clean[key] = value
         comp_id = clean.get("composition_id")
         fam_id = clean.get("family_id")

@@ -1623,13 +1623,8 @@ def _build_deterministic_curatorial_copy(
         tr_context_parts.append(f"Seçkide {artist_list_tr} gibi isimlerin eserleri yer alıyor.")
     if museum_list_tr:
         tr_context_parts.append(f"Kaynak koleksiyonlar: {museum_list_tr}.")
-    tr_reasons = [
-        _clean_no_em_dash(a.get("inclusion_reason_tr") or "")
-        for a in norm_artworks
-        if str(a.get("inclusion_reason_tr") or "").strip()
-    ]
-    if tr_reasons:
-        tr_context_parts.append(f"Küratöryel bağlam notu: {tr_reasons[0]}")
+    # Selection reasons ("Birincil özne: ...", "year_range:...") are internal evidence shown
+    # on each artwork card in Studio; in the caption they are a system-note leak.
     if research_tr:
         tr_context_parts.append(research_tr)
     if tr_context_parts:
@@ -1708,6 +1703,15 @@ def _generate_curatorial_caption_with_gemini(
         if any(a.get("research_notes") for a in norm_artworks)
         else ""
     )
+    # Owner decision K1 (2026-12-09): the museum's "(?)" stays in the credits (added by the
+    # application); prose states the doubt in words. Only sent when a work carries the mark.
+    attribution_guidance = (
+        'Some artist fields end in "(?)": the museum is unsure of the attribution. Never name '
+        'that artist as certain; write "attributed to" or "the attribution remains uncertain" '
+        'in English and "atfedilen" in caption_tr. '
+        if any("?" in str(a.get("artist") or "") for a in norm_artworks)
+        else ""
+    )
     headline_guidance = ""
     if headline_editor and headline_editor.get("status") == "grounded":
         payload_input["cover_story"] = {
@@ -1728,7 +1732,7 @@ def _generate_curatorial_caption_with_gemini(
         "works carry a catalogue tag and never quote raw catalogue labels or classification codes. "
         "caption_tr is an internal control translation and must use correct Turkish characters "
         "(c/ç, g/ğ, i/ı/İ, o/ö, s/ş, u/ü).\n"
-        f"{research_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
+        f"{research_guidance}{attribution_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
     )
     with guarded_call(
         "caption",

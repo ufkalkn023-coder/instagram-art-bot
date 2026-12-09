@@ -175,13 +175,12 @@ def sanitize_editorial_headline(raw: str) -> str:
 def cover_credit_line(artist: str, date_display: str) -> str:
     """Cover footer credit: viewer artist name and a date range without dashes as punctuation.
 
-    The headline sanitizer turned "1633\u201334" into "1633, 34" and kept catalogue notes
-    such as "Monogrammist JDC(?)"; a credit needs neither.
+    The headline sanitizer turned "1633\u201334" into "1633, 34". The museum's uncertainty
+    mark ("Monogrammist JDC(?)") stays verbatim (owner decision K1, 2026-12-09).
     """
     from src.artwork_metadata import display_artist_name
 
-    name = display_artist_name(artist)
-    name = re.sub(r"\s*\(\?\)", "", name).strip()
+    name = display_artist_name(artist).strip()
     date = re.sub(r"\s*[\u2013\u2014-]\s*", "-", " ".join(str(date_display or "").split()))
     return ", ".join(part for part in (name, date) if part)
 
@@ -432,10 +431,15 @@ class CreativeDirector:
         seed_key = f"{topic_id or topic_title}|{artwork.canonical_id}|{variation_index}"
 
         # 1. Rank all candidate compositions (honoring forced overrides if specified)
-        comp_candidates = list(self.ds.compositions.values())
-        if forced_composition_id and forced_composition_id in self.ds.compositions:
+        # Disabled families (owner decision K2) are never candidates, even when forced.
+        comp_candidates = self.ds.selectable_compositions()
+        if (
+            forced_composition_id
+            and forced_composition_id in self.ds.compositions
+            and self.ds.is_selectable(forced_composition_id)
+        ):
             comp_candidates = [self.ds.compositions[forced_composition_id]]
-        elif forced_family_id and forced_family_id in self.ds.families:
+        elif forced_family_id and forced_family_id in self.ds.families and self.ds.is_selectable(forced_family_id):
             comp_candidates = self.ds.compositions_for_family(forced_family_id)
         else:
             if exclude_families:

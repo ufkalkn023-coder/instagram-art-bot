@@ -69,7 +69,7 @@ def b01_knockout(work: SlideWork, ctx: SlideContext):
         css += f".cap{{bottom:auto;top:{y + h + 150:.0f}px}}"
     body = f"""<div class="abs wd" data-deco><span data-fitw data-max="320" data-min="140">{word}</span></div>
     {art(work.path, x, y, w, h)}<div class="abs wd ko" data-deco><span data-fitw data-max="320" data-min="140">{word}</span></div>
-    <div class="abs cap"><div class="ti bal" data-fit data-min="30">{esc(c.title)}</div><div class="cr">{esc(c.artist)} / {esc(c.date)}</div></div>"""
+    <div class="abs cap"><div class="ti bal" data-fit data-min="30">{esc(c.title)}</div><div class="cr">{esc(c.line(" / "))}</div></div>"""
     return css, body, t["ground"]
 
 
@@ -146,7 +146,7 @@ def b04_spine(work: SlideWork, ctx: SlideContext):
     .cp .b{{font:500 24px 'PlexMono';margin-top:10px}}
     """
     body = f"""<div class="abs st"></div><div class="abs sp" data-deco><span data-fitw data-max="230" data-min="80">{esc(c.surname.upper())}</span></div>
-    {art(work.path, x, y, w, h)}<div class="abs cp"><div class="a bal" data-fit data-min="26" style="max-height:130px">{esc(c.title)}</div><div class="b">{esc(c.artist)} / {esc(c.date)}</div></div>"""
+    {art(work.path, x, y, w, h)}<div class="abs cp"><div class="a bal" data-fit data-min="26" style="max-height:130px">{esc(c.title)}</div><div class="b">{esc(c.line(" / "))}</div></div>"""
     return css, body, t["ground"]
 
 
@@ -166,7 +166,7 @@ def b05_aperture(work: SlideWork, ctx: SlideContext):
     .cr{{font:500 26px 'PlexMono';margin-top:18px}}
     .nb{{left:70px;top:70px;font:500 26px 'PlexMono';color:{ink}}}
     """
-    body = f"""<div class="abs nb">{ctx.number}</div>{art(work.path, x, y, w, h)}<div class="abs tx"><div class="ti bal" data-fit data-min="34">{esc(c.title)}</div><div class="cr">{esc(c.artist)}, {esc(c.date)}</div></div>"""
+    body = f"""<div class="abs nb">{ctx.number}</div>{art(work.path, x, y, w, h)}<div class="abs tx"><div class="ti bal" data-fit data-min="34">{esc(c.title)}</div><div class="cr">{esc(c.line(", "))}</div></div>"""
     return css, body, t["ground"]
 
 
@@ -245,7 +245,7 @@ def b10_poster(work: SlideWork, ctx: SlideContext):
     .gr .v{{font:400 30px/1.15 'SpaceGrotesk';font-weight:500;margin-top:6px;max-height:110px;overflow:hidden}}
     """
     body = f"""<div class="abs bd"></div><div class="abs sn" data-deco><span data-fitw data-max="190" data-min="70">{esc(c.surname)}</span></div>{art(work.path, x, y, w, h)}
-    <div class="abs gr"><div><div class="k">Work</div><div class="v" data-fit data-min="24">{esc(c.title)}</div></div><div><div class="k">Made by</div><div class="v">{esc(c.artist)}, {esc(c.date)}</div></div></div>"""
+    <div class="abs gr"><div><div class="k">Work</div><div class="v" data-fit data-min="24">{esc(c.title)}</div></div><div><div class="k">Made by</div><div class="v">{esc(c.line(", "))}</div></div></div>"""
     return css, body, t["ground"]
 
 

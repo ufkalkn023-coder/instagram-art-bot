@@ -57,6 +57,20 @@ def _isolated_model_usage_ledger(monkeypatch, tmp_path_factory):
         "ARTFOLIO_MODEL_USAGE_LEDGER", str(tmp_path_factory.mktemp("model_usage") / "model_usage.jsonl")
     )
     monkeypatch.delenv("ARTFOLIO_MODEL_MONTHLY_CAP_USD", raising=False)
+    # The selection judge is off in tests unless a test turns it on explicitly.
+    for name in ("ARTFOLIO_SELECTION_JUDGE", "ARTFOLIO_SELECTION_JUDGE_CACHE", "ARTFOLIO_SELECTION_JUDGE_MODEL",
+                 "ARTFOLIO_SELECTION_JUDGE_PROMPT"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _legacy_inner_slides_by_default(monkeypatch):
+    """Inner slides stay on the legacy Pillow path in tests (no Chromium per package).
+
+    Production defaults to the editorial slide library (config.EDITORIAL_SLIDES_MODE);
+    tests that cover it set ARTFOLIO_EDITORIAL_SLIDES or pass editorial_slides explicitly.
+    """
+    monkeypatch.setenv("ARTFOLIO_EDITORIAL_SLIDES", "off")
 
 
 @pytest.fixture(autouse=True)

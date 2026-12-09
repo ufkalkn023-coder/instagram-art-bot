@@ -118,6 +118,7 @@ def render_studio_html() -> str:
   }}
   .status-badge.ok {{ background: rgba(37, 100, 66, 0.28); border-color: #3c8f62; color: #b9f0d0; }}
   .status-badge.bad {{ background: rgba(158, 47, 43, 0.30); border-color: #c25550; color: #f8c6c4; }}
+  .status-badge.warn {{ background: rgba(160, 120, 30, 0.30); border-color: #c9a040; color: #f6e2b0; }}
 
   #error-banner {{
     display: none;
@@ -923,6 +924,17 @@ def render_studio_html() -> str:
     color: var(--bad);
     font-size: 12px;
   }}
+  .fact-check {{
+    margin: 8px 0 0;
+    padding: 8px 10px 8px 26px;
+    font-size: 12px;
+    line-height: 1.45;
+    border-radius: 6px;
+  }}
+  .fact-check:empty {{ display: none; }}
+  .fact-check li.fact-error {{ color: var(--bad); }}
+  .fact-check li.fact-unverified {{ color: var(--warn); font-weight: 600; }}
+  .fact-check.has-unverified {{ background: var(--warn-bg); border: 1px solid var(--warn-border); }}
   .action-bar {{
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1180,6 +1192,7 @@ def render_studio_html() -> str:
       </div>
       <div class="caption-box" id="caption-box"></div>
       <ul class="violations" id="violations-list"></ul>
+      <ul class="fact-check" id="fact-check-list" aria-label="Caption olgu kontrolü"></ul>
     </div>
 
     <div class="card">
@@ -1680,6 +1693,52 @@ def render_studio_html() -> str:
     }});
   }}
 
+  // One editorial state for the header and the package list: a caption fact error blocks
+  // (editorial_blocked), the selection judge flag only asks for review. A clean score alone
+  // must never read as "ready" while either is present.
+  function editorialState(pkg) {{
+    const eq = pkg.editorial_quality;
+    const score = eq && typeof eq.score === "number" ? eq.score : null;
+    const factErrors = ((pkg.caption_fact_check || {{}}).errors || []).length;
+    const judge = pkg.selection_audit?.judge;
+    const judgeReview = !!(judge && judge.enabled && judge.needs_human_review);
+    const pfPassed = !!(pkg.preflight && pkg.preflight.passed);
+    const eqPassed = !eq || !!eq.passed;
+    const blocked = !pfPassed || !eqPassed || factErrors > 0;
+    const parts = [];
+    if (score !== null) parts.push(`Editoryal ${{score}}/100`);
+    if (factErrors > 0) parts.push(`BLOKLU: caption olgu hatası (${{factErrors}})`);
+    else if (!eqPassed) parts.push("BLOKLU: editoryal QA");
+    if (judgeReview) parts.push("Hakem: inceleme gerekli");
+    const cls = blocked ? "bad" : (judgeReview ? "warn" : "ok");
+    return {{ score, factErrors, judgeReview, blocked, label: parts.join(" · "), cls }};
+  }}
+
+  // Selection judge (review flag only; never removes a work or blocks publishing).
+  const JUDGE_FLAG_LABELS = {{ ok: "Uygun", warn: "Uyar", unsure: "Emin değil", not_evaluated: "Değerlendirilemedi" }};
+  function renderJudgeSummary(judge) {{
+    if (!judge) return "";
+    const counts = judge.counts || {{}};
+    const head = judge.status === "error"
+      ? "Hakem çalışamadı; eserleri elle kontrol edin."
+      : `Uygun ${{counts.ok || 0}} · Uyar ${{counts.warn || 0}} · Emin değil ${{counts.unsure || 0}} · Değerlendirilemedi ${{counts.not_evaluated || 0}}`;
+    const flagged = (judge.works || []).filter((w) => w.flag !== "ok");
+    const suggestions = Object.fromEntries((judge.suggestions || []).map((s) => [s.replace, s]));
+    const rows = flagged.map((w) => {{
+      const sug = suggestions[w.canonical_id];
+      const sugText = sug ? (sug.with ? ` · Önerilen yedek: ${{esc(sug.with)}}` : ` · Yedek yok (${{esc(sug.reason)}})`) : "";
+      const why = w.reason || w.not_evaluated_reason || "";
+      return `<div class="selection-audit-row"><span class="art-tag art-tag-fallback">${{esc(JUDGE_FLAG_LABELS[w.flag] || w.flag)}}</span> ${{esc(w.canonical_id)}}: ${{esc(why)}}${{sugText}}</div>`;
+    }}).join("");
+    const review = judge.needs_human_review ? "İnsan incelemesi gerekli" : "Hakem uyarısı yok";
+    return `
+      <div class="selection-audit-item">
+        <div class="selection-audit-head"><span>Model hakemi (${{esc(judge.prompt_version || "")}})</span><span class="art-tag">${{esc(review)}}</span></div>
+        <div class="selection-audit-row">${{esc(head)}}</div>
+        ${{rows}}
+      </div>`;
+  }}
+
   function renderSelectionAudit(pkg) {{
     const card = document.getElementById("selection-audit-card");
     const list = document.getElementById("selection-audit-list");
@@ -1688,7 +1747,8 @@ def render_studio_html() -> str:
     const audit = pkg?.selection_audit || null;
     const replacements = audit?.replacements || [];
     const sourceLabel = audit?.source_label || (pkg?.library_origin === "sqlite" ? "SQLite Arşiv" : pkg?.library_origin === "local_pool" ? "Yerel Havuz" : "");
-    if (!replacements.length && !sourceLabel) {{
+    const judge = audit?.judge && audit.judge.enabled ? audit.judge : null;
+    if (!replacements.length && !sourceLabel && !judge) {{
       card.hidden = true;
       list.innerHTML = "";
       if (countEl) countEl.textContent = "";
@@ -1699,12 +1759,13 @@ def render_studio_html() -> str:
       const parts = [];
       if (sourceLabel) parts.push(sourceLabel);
       if (replacements.length) parts.push(`${{replacements.length}} değişim`);
+      if (judge && judge.needs_human_review) parts.push("Hakem: inceleme gerekli");
       countEl.textContent = parts.join(" · ");
     }}
     const sourceSummary = sourceLabel
       ? `<div class="selection-audit-row"><strong>Kaynak:</strong> ${{esc(sourceLabel)}}${{audit?.source_fallback_reason ? ` (${{esc(audit.source_fallback_reason)}})` : ""}}</div>`
       : "";
-    list.innerHTML = sourceSummary + replacements.map((rep) => {{
+    list.innerHTML = sourceSummary + renderJudgeSummary(judge) + replacements.map((rep) => {{
       const slotLabel = rep.slot === "cover"
         ? "Kapak (Slayt 1)"
         : `Slayt ${{rep.slide_number || (Number(rep.slot_index || 0) + 1)}}`;
@@ -2041,9 +2102,9 @@ def render_studio_html() -> str:
     const visible = filteredPackages();
     const listEl = document.getElementById("pkg-list");
     listEl.innerHTML = visible.map(p => {{
-      const passed = p.preflight && p.preflight.passed && (!p.editorial_quality || p.editorial_quality.passed);
-      const badgeText = passed ? "GEÇTİ" : "HATA";
-      const badgeCls = passed ? "mini-badge ok" : "mini-badge bad";
+      const est = editorialState(p);
+      const badgeText = est.factErrors > 0 ? "BLOKLU" : (est.blocked ? "HATA" : (est.judgeReview ? "İNCELE" : "GEÇTİ"));
+      const badgeCls = "mini-badge " + est.cls;
       const simBadge = (p.story_similarity && p.story_similarity.has_warnings)
         ? `<span class="mini-badge warn">Benzer</span>`
         : "";
@@ -2131,13 +2192,13 @@ def render_studio_html() -> str:
     pfBadge.textContent = pfText;
     pfBadge.className = "pill " + (pf.passed ? "ok" : "bad");
 
-    const eq = pkg.editorial_quality;
-    if (eq && typeof eq.score === "number") {{
+    const est = editorialState(pkg);
+    if (est.label) {{
       edBadge.style.display = "inline-block";
-      edBadge.textContent = `Editoryal: ${{eq.score}}/100`;
-      edBadge.className = "pill " + (eq.passed ? "ok" : "bad");
-      topBadge.textContent = `${{pf.passed ? "Teknik GEÇTİ" : "Teknik HATA"}} · Editoryal ${{eq.score}}/100`;
-      topBadge.className = "status-badge " + (pf.passed && eq.passed ? "ok" : "bad");
+      edBadge.textContent = `Editoryal: ${{est.label.replace(/^Editoryal /, "")}}`;
+      edBadge.className = "pill " + est.cls;
+      topBadge.textContent = `${{pf.passed ? "Teknik GEÇTİ" : "Teknik HATA"}} · ${{est.label}}`;
+      topBadge.className = "status-badge " + (est.blocked ? "bad" : (est.judgeReview ? "warn" : "ok"));
     }} else {{
       edBadge.style.display = "none";
       topBadge.textContent = pfText;
@@ -2234,6 +2295,16 @@ def render_studio_html() -> str:
     const allViolations = [...(pf.errors || []), ...((eq && eq.blocking_reasons) || [])];
     document.getElementById("violations-list").innerHTML = allViolations
       .map(e => `<li>${{esc(e)}}</li>`).join("");
+    const facts = pkg.caption_fact_check || {{ errors: [], unverified: [] }};
+    const factEl = document.getElementById("fact-check-list");
+    const factLine = (f, label) =>
+      `<li class="fact-${{f.severity}}">${{label}} [${{esc(f.lang.toUpperCase())}}] ${{esc(f.code)}}: ${{esc(f.detail)}}` +
+      (f.excerpt ? ` <em>"${{esc(f.excerpt)}}"</em>` : "") + `</li>`;
+    factEl.innerHTML = [
+      ...(facts.errors || []).map(f => factLine(f, "KESİN HATA")),
+      ...(facts.unverified || []).map(f => factLine(f, "DOĞRULANAMADI")),
+    ].join("");
+    factEl.classList.toggle("has-unverified", (facts.unverified || []).length > 0);
   }}
 
   async function refreshStatus(preferId) {{

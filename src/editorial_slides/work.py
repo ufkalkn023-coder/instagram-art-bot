@@ -20,6 +20,8 @@ QUALIFIERS = (
 UNKNOWN_PREFIXES = ("unknown", "unidentified", "anonymous")
 # "Vergós Workshop", "Rubens Studio": the trailing word names the shop, not the person
 TRAILING_QUALIFIERS = ("workshop", "studio", "school", "circle", "follower", "followers", "atelier")
+# "Jan van Kessel the Elder", "Willem van de Velde II": generation markers are not the surname
+GENERATION_MARKERS = ("the", "elder", "younger", "i", "ii", "iii", "iv", "jr", "jr.", "sr", "sr.", "de oude", "de jonge")
 
 
 def clean(text: str | None) -> str:
@@ -51,7 +53,9 @@ def surname(artist: str, culture: str = "") -> str:
     if base in SHORT_NAMES:
         return SHORT_NAMES[base]
     parts = base.split(" ")
-    while len(parts) > 1 and parts[-1].lower() in TRAILING_QUALIFIERS:
+    while len(parts) > 1 and (
+        parts[-1].lower() in TRAILING_QUALIFIERS or parts[-1].lower().rstrip(",") in GENERATION_MARKERS
+    ):
         parts = parts[:-1]
     if len(parts) == 1:
         return parts[0]
@@ -71,6 +75,14 @@ class Credits:
     museum: str
     kind: str
     artist_identified: bool
+
+    def line(self, sep: str = ", ") -> str:
+        """Artist and date joined by ``sep``; no dangling separator when either is missing."""
+        return sep.join(p for p in (self.artist, self.date) if p)
+
+    def paren(self) -> str:
+        """'Artist (date)', or just the artist when the date is unknown."""
+        return f"{self.artist} ({self.date})" if self.date else self.artist
 
 
 def credits_for(record: Mapping[str, Any]) -> Credits:

@@ -599,3 +599,76 @@ def test_long_topic_titles_are_shortened_at_phrase_boundaries(title: str, expect
     from src.carousel_copy import _sanitize_headline_words
 
     assert _sanitize_headline_words(title) == expected
+
+
+def test_deterministic_turkish_caption_keeps_selection_reasons_out():
+    """The Turkish control caption must not carry internal selection notes (caption fact check leak)."""
+    from src.caption_fact_check import check_caption_facts
+
+    artworks = [
+        {
+            "canonical_id": f"nga_{idx}",
+            "artist_name": artist,
+            "title": title,
+            "creation_date": "c. 1868",
+            "medium": "Oil on wood",
+            "museum_name": "National Gallery of Art",
+            "inclusion_reason_en": "Primary subject: 'hands' in title.",
+            "inclusion_reason_tr": "c. 1868 tarihli. Birincil özne: 'hands' in eser adı; year_range:1850-1880 koşulu sağlanıyor.",
+        }
+        for idx, (artist, title) in enumerate(
+            [("Camille Corot", "Woman with a Mandolin in her Hand"), ("Edgar Degas", "Hands of a Dancer"),
+             ("Gustave Courbet", "Hand Study")],
+            start=1,
+        )
+    ]
+    topic = {
+        "topic_id": "hands",
+        "category": "philosophy_ideas",
+        "format_type": "E",
+        "title_en": "The Rhetoric of Hands",
+        "title_tr": "Ellerin Retoriği",
+        "description_en": "Gesture as speech in painted hands.",
+        "description_tr": "Resmedilmiş ellerde konuşma olarak jest.",
+        "selection_criteria": {"required_keywords": ["hand"]},
+    }
+    result = build_curatorial_caption_bundle(topic, artworks, allow_gemini=False)
+    assert "Birincil özne" not in result.caption_tr
+    assert "Küratöryel bağlam notu" not in result.caption_tr
+    report = check_caption_facts({"caption": result.caption_en, "caption_tr": result.caption_tr, "artworks": artworks})
+    assert [f for f in report.to_dict()["errors"] if f["code"] == "leak"] == []
+
+
+def _capture_caption_prompt(monkeypatch, artworks):
+    from src import gemini_ai
+
+    seen: dict[str, str] = {}
+
+    class CaptionClient:
+        def __enter__(self):
+            return SimpleNamespace(models=self)
+
+        def __exit__(self, *args):
+            pass
+
+        def generate_content(self, *, model, contents, config=None):
+            seen["prompt"] = contents
+            return SimpleNamespace(text="{}")
+
+    monkeypatch.setenv("GOOGLE_GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(gemini_ai, "_create_client", lambda key: CaptionClient())
+    build_curatorial_caption_bundle({"title_en": "Quiet Rooms"}, artworks, allow_gemini=True)
+    return seen.get("prompt", "")
+
+
+def test_caption_prompt_asks_to_state_an_uncertain_attribution_in_words(monkeypatch):
+    """Owner decision K1 (2026-12-09): "(?)" stays in credits; prose says it in words."""
+    artworks = _sample_artworks()
+    artworks[0] = {**artworks[0], "artist": "Monogrammist JDC(?)"}
+    prompt = _capture_caption_prompt(monkeypatch, artworks)
+    assert "attributed to" in prompt and "(?)" in prompt
+
+
+def test_caption_prompt_has_no_attribution_note_without_an_uncertain_artist(monkeypatch):
+    prompt = _capture_caption_prompt(monkeypatch, _sample_artworks())
+    assert "the attribution remains uncertain" not in prompt

@@ -468,7 +468,7 @@ class CoverRenderEngine:
                 # (iii) Try the family's other compositions before handing back a failing QA.
                 if not visibility_ok(last_qa) and allow_composition_swap:
                     for alt in self.ds.compositions_for_family(comp.family_id):
-                        if alt.id == comp.id:
+                        if alt.id == comp.id or not self.ds.is_selectable(alt.id):
                             continue
                         alt_brief = replace(
                             brief,

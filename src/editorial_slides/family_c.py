@@ -75,7 +75,7 @@ def c03_specimen(work: SlideWork, ctx: SlideContext):
     .ft .c{{font:400 24px 'PlexMono';margin-top:12px;color:{t['muted']}}}
     """
     body = f"""<div class="abs hd"><span>OBJ. {ctx.number}</span><span>{esc(c.kind[:28])}</span></div>{art(work.path, x, y, w, h)}{marks}
-    <div class="abs ft"><div class="t bal" data-fit data-min="26">{esc(c.title)}</div><div class="c">{esc(c.artist)}, {esc(c.date)}</div></div>"""
+    <div class="abs ft"><div class="t bal" data-fit data-min="26">{esc(c.title)}</div><div class="c">{esc(c.line(", "))}</div></div>"""
     return css, body, t["ground"]
 
 
@@ -159,7 +159,7 @@ def c09_twoup(work: SlideWork, ctx: SlideContext):
         c = k.credits
         return (
             f'<div class="abs cp" style="left:{left:.0f}px;top:{top:.0f}px;width:{width:.0f}px"><div class="m">{"ab"[i]}</div>'
-            f'<div class="t" data-fit data-min="24">{esc(c.title)}</div><div class="c">{esc(c.artist)}, {esc(c.date)}</div></div>'
+            f'<div class="t" data-fit data-min="24">{esc(c.title)}</div><div class="c">{esc(c.line(", "))}</div></div>'
         )
 
     if total_aspect > 2.4:  # two wide works: stack them
@@ -206,7 +206,7 @@ def c10_chapter(work: SlideWork, ctx: SlideContext):
     .dl{{left:12px;bottom:14px;padding:4px 10px;background:{t['ground']};font:500 24px 'PlexMono';color:{t['ink']}}}
     """
     body = f"""{art(strip, 0, 0, sw, H, style='object-fit:cover')}<div class="abs dl">DETAIL</div>
-    <div class="abs nu" data-deco>{ctx.number}</div><div class="abs hd">{ctx.head('Chapter')}</div><div class="abs ti" data-fit data-min="26"><div class="bal">{esc(c.title)}</div><div class="cr2">{esc(c.artist)}, {esc(c.date)}</div></div>{art(work.path, x, y, w, h)}"""
+    <div class="abs nu" data-deco>{ctx.number}</div><div class="abs hd">{ctx.head('Chapter')}</div><div class="abs ti" data-fit data-min="26"><div class="bal">{esc(c.title)}</div><div class="cr2">{esc(c.line(", "))}</div></div>{art(work.path, x, y, w, h)}"""
     return css, body, t["ground"]
 
 

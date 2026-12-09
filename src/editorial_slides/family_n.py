@@ -172,7 +172,7 @@ def n2_08_typographic_bridge(work: SlideWork, ctx: SlideContext):
     bridge_html = f'<div class="abs bridge">{esc(bridge)}</div>' if left_margin >= 175 and bridge else ""
     body = f"""<div class="abs top-bar"><span>ARTFOLIO</span><span>{esc(c.museum)}</span></div>
     <div class="abs anchor" data-deco>{esc(anchor)}</div>{art(work.path, px, py, pw, ph)}{bridge_html}
-    <div class="abs footer"><div class="title bal">{esc(c.title)}</div><div class="artist">{esc(c.artist)} ({esc(c.date)})</div></div>"""
+    <div class="abs footer"><div class="title bal">{esc(c.title)}</div><div class="artist">{esc(c.paren())}</div></div>"""
     return css, body, pal["ground"]
 
 

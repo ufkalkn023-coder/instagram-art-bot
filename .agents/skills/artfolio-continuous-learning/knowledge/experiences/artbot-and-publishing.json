@@ -354,6 +354,123 @@
       ],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "recorded_at": "2026-12-09",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "confidence": 0.95,
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "superseded_by": null,
+      "id": "ART-CAPTION-001",
+      "title": "Deterministic caption fact check: ground dates per work, not per year span, and match credits by title+artist+position",
+      "component": "caption_fact_check",
+      "file_paths": [
+        "src/caption_fact_check.py",
+        "src/publish_gate.py",
+        "scripts/studio.py",
+        "src/studio/service.py",
+        "scripts/measure_caption_fact_check.py"
+      ],
+      "task_type": "feature",
+      "category": "quality-gate",
+      "symptoms": [
+        "A digit-only year check is bypassed by spelled years ('eighteen seventy-two') and Turkish centuries ('Yedinci yüzyıl' for seventeenth)",
+        "Invented years 'fit' a work because a note mentions a sitter's life dates (1597–1678) or an NGA period bin (1651 to 1700)",
+        "Credits with duplicate titles (several 'Portrait of a Woman', 'Vanitas Still Life') are matched to the wrong work",
+        "Turkish decade '1740'larda' not parsed (vowel harmony: lar/ler, la/le/lı/li)"
+      ],
+      "error_signature": "date_mismatch / credit_date_mismatch false negatives; tr_en_date_mismatch false positives on TR decades",
+      "root_cause": "Grounding expanded every range in source notes into all its years, and credit lines were matched by title alone.",
+      "failed_approaches": [
+        "Expanding note ranges into every year (lets any wrong year pass)",
+        "Title-only credit matching",
+        "Counting every number word as an unsourced claim (spelled-year words double-counted)"
+      ],
+      "verified_solution": "src/caption_fact_check.py: a range in a note grounds only its end years; credit-to-work match scores title 4, artist 2, index 1; sentence splitter keeps abbreviations/initials (SS., J. C., c.); TR decade suffix l[ae]r|l[ıiuü]. Hard errors add editorial_blocked in publish_gate and are re-checked at Studio approval (second guard); unverified findings never block and render amber in Studio.",
+      "working_commands": [
+        "PYTHONPATH=. .venv/bin/python -m pytest -q tests/test_caption_fact_check.py tests/test_caption_fact_check_gate.py",
+        "PYTHONPATH=. .venv/bin/python scripts/measure_caption_fact_check.py --root <repo> --dirs output data/studio --out output/caption_check_2026-12/results.json"
+      ],
+      "preconditions": [
+        "Run on Studio manifests or run records; summary records lack full artwork lists, so credit_unmatched there is an artifact"
+      ],
+      "verification_method": "80 targeted tests; full suite 2749 passed / 17 skipped; measurement on 164 stored captions; seeded-fault recall 263/266 on 29 full Studio manifests.",
+      "test_results": "tests/test_caption_fact_check.py + tests/test_caption_fact_check_gate.py: 80 passed; full suite 0 failures (4 pool tests need data/pool, gitignored).",
+      "source_refs": [
+        "branch:feat/caption-fact-check",
+        "commit:6707ccc",
+        "commit:ed77d00",
+        "commit:664a02a",
+        "output/caption_check_2026-12/REPORT.md"
+      ],
+      "preventive_control": "publish_gate editorial_blocked on caption fact errors; build_studio_on_approve re-runs check_caption_facts",
+      "regression_test": "tests/test_caption_fact_check.py::test_a_range_inside_a_note_grounds_only_its_end_years",
+      "tags": [
+        "caption",
+        "fact-check",
+        "publish-gate",
+        "dates",
+        "turkish",
+        "attribution"
+      ],
+      "related_ids": []
+    },
+    {
+      "recorded_at": "2026-12-09",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "confidence": 0.95,
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "superseded_by": null,
+      "id": "ART-CAPTION-002",
+      "title": "Deterministic Turkish control caption leaked internal selection reasons into viewer copy",
+      "component": "carousel_copy",
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "task_type": "bugfix",
+      "category": "copy-leak",
+      "symptoms": [
+        "Turkish captions end with 'Küratöryel bağlam notu: ... Birincil özne: ...' and tokens like year_range:/exact_year:",
+        "Seen in 140 of 159 stored Turkish captions, including model packages that fall back to the template TR caption"
+      ],
+      "error_signature": "leak system_note: birincil ozne / snake_case_token: year_range",
+      "root_cause": "The deterministic TR caption appended inclusion_reason_tr, an internal curator selection note, verbatim.",
+      "failed_approaches": [],
+      "verified_solution": "Stop appending inclusion_reason_tr in the deterministic Turkish caption (commit ecedb0c); the caption fact check now blocks such leaks as editorial_blocked.",
+      "working_commands": [
+        "PYTHONPATH=. .venv/bin/python -m pytest -q tests/test_carousel_copy.py"
+      ],
+      "preconditions": [
+        "Packages stored before ecedb0c still carry the leak and must be regenerated before approval"
+      ],
+      "verification_method": "Regression test plus measurement over stored captions.",
+      "test_results": "tests/test_carousel_copy.py::test_deterministic_turkish_caption_keeps_selection_reasons_out passed; full suite 0 failures.",
+      "source_refs": [
+        "commit:ecedb0c",
+        "output/caption_check_2026-12/REPORT.md"
+      ],
+      "preventive_control": "caption_fact_check leak rules (system-note phrases, snake_case tokens) block in publish_gate",
+      "regression_test": "tests/test_carousel_copy.py::test_deterministic_turkish_caption_keeps_selection_reasons_out",
+      "tags": [
+        "caption",
+        "turkish",
+        "leak",
+        "template"
+      ],
+      "related_ids": [
+        "ART-CAPTION-001"
+      ]
     }
   ]
 }

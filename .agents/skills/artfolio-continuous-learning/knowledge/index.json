@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-09",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -8,6 +8,51 @@
     "workflow-and-agents": "knowledge/experiences/workflow-and-agents.json"
   },
   "entries": [
+    {
+      "id": "ART-CAPTION-001",
+      "shard": "artbot-and-publishing",
+      "title": "Deterministic caption fact check: ground dates per work, not per year span, and match credits by title+artist+position",
+      "project": "instagram-art-bot-push",
+      "category": "quality-gate",
+      "status": "VERIFIED",
+      "tags": [
+        "caption",
+        "fact-check",
+        "publish-gate",
+        "dates",
+        "turkish",
+        "attribution"
+      ],
+      "file_paths": [
+        "src/caption_fact_check.py",
+        "src/publish_gate.py",
+        "scripts/studio.py",
+        "src/studio/service.py",
+        "scripts/measure_caption_fact_check.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "ART-CAPTION-002",
+      "shard": "artbot-and-publishing",
+      "title": "Deterministic Turkish control caption leaked internal selection reasons into viewer copy",
+      "project": "instagram-art-bot-push",
+      "category": "copy-leak",
+      "status": "VERIFIED",
+      "tags": [
+        "caption",
+        "turkish",
+        "leak",
+        "template"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
     {
       "id": "EXP-AGT-001",
       "shard": "workflow-and-agents",
@@ -1450,6 +1495,110 @@
         "src/curatorial_selector.py",
         "src/artwork_enrichment.py",
         "tests/test_curatorial_layer1a_rules.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-069",
+      "shard": "instagram-art-bot-push",
+      "title": "A price table is not an availability table: gemini-2.5-flash-lite returns 404 for new keys; resolve the model and fall back before calling",
+      "project": "instagram-art-bot-push",
+      "category": "model-cost",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "pricing",
+        "model-availability",
+        "fallback",
+        "budget"
+      ],
+      "file_paths": [
+        "src/model_usage.py",
+        "tests/test_model_availability.py",
+        "docs/autonomous-production.md"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-070",
+      "shard": "instagram-art-bot-push",
+      "title": "Model judge as a human-review flag, not a gate: reuse frozen inputs byte-for-byte so cached verdicts stay valid, judge backups too, never block publish_gate",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "judge",
+        "gemini",
+        "review-flag",
+        "publish-gate",
+        "cache",
+        "backups",
+        "holdout"
+      ],
+      "file_paths": [
+        "src/selection_judge.py",
+        "src/judge_prompts/prompt_v3.txt",
+        "src/judge_prompts/prompt_v3.1.txt",
+        "scripts/studio.py",
+        "src/publish_gate.py",
+        "src/studio/html.py",
+        "scripts/eval_curation_batch.py",
+        "tests/test_selection_judge.py",
+        "tests/test_studio_judge_flag.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-074",
+      "shard": "instagram-art-bot-push",
+      "title": "Studio inner slides from the editorial library: borrow Cover Lab's thread Chromium, plan per carousel, QA fallback per slide",
+      "project": "instagram-art-bot-push",
+      "category": "rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-slides",
+        "studio",
+        "playwright",
+        "cover-lab",
+        "fallback",
+        "feature-flag"
+      ],
+      "file_paths": [
+        "src/studio/editorial_inner.py",
+        "src/studio/rendering.py",
+        "src/editorial_slides/sequence.py",
+        "src/editorial_slides/engine.py",
+        "tests/test_studio_editorial_inner.py",
+        "tests/test_editorial_sequence.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-075",
+      "shard": "instagram-art-bot-push",
+      "title": "Slide QA probes miss wrong viewer text: look at real renders for surnames, credit separators and empty layout",
+      "project": "instagram-art-bot-push",
+      "category": "editorial-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-slides",
+        "surname",
+        "credits",
+        "visual-review",
+        "qa-gap"
+      ],
+      "file_paths": [
+        "src/editorial_slides/work.py",
+        "src/editorial_slides/family_a.py",
+        "src/editorial_slides/family_b.py",
+        "src/editorial_slides/family_c.py",
+        "src/editorial_slides/family_n.py",
+        "src/editorial_slides/sequence.py",
+        "tests/test_editorial_slides.py"
       ],
       "last_verified": "2026-12-09",
       "superseded_by": null
