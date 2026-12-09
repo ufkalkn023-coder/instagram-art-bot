@@ -1,0 +1,376 @@
+"""Deterministic caption fact check: dates, names, attribution, leaks, unsourced claims."""
+
+from __future__ import annotations
+
+import pytest
+
+from src.caption_fact_check import (
+    check_caption_facts,
+    extract_date_mentions,
+)
+
+
+# ------------------------------------------------------------------ fixtures
+def _work(cid, title, artist, date, medium="Oil on canvas", museum="Art Institute of Chicago", **extra):
+    return {
+        "id": cid,
+        "canonical_id": cid,
+        "title": title,
+        "artist": artist,
+        "date": date,
+        "year": date,
+        "medium": medium,
+        "museum": museum,
+        **extra,
+    }
+
+
+WHISTLER = _work("aic_1", "Nocturne: Blue and Gold - Southampton Water", "James McNeill Whistler", "1872")
+HOMER = _work(
+    "aic_2",
+    "The Herring Net",
+    "Winslow Homer",
+    "1885",
+    description="Homer spent time in 1881 in a fishing community in Tynemouth, England.",
+)
+HARTLEY = _work("aic_3", "Landscape No. 3, Cash Entry Mines, New Mexico", "Marsden Hartley", "1920")
+CASSATT = _work("aic_4", "The Child's Bath", "Mary Cassatt", "1893")
+WORKS = [WHISTLER, HOMER, HARTLEY]
+
+
+def _credits(works, cover=None):
+    from src.carousel_caption import format_ordered_museum_credits
+
+    block = format_ordered_museum_credits(works)
+    if cover is not None:
+        block += "\n\nCover: " + format_ordered_museum_credits([cover]).removeprefix("1. ")
+    return block
+
+
+def _caption(prose, works=WORKS, cover=CASSATT, tags="#ArtHistory #Artfolio #MuseumArt"):
+    return "\n\n".join([prose, _credits(works), "Which shift stays with you?", tags]) + (
+        "\n\nCover: " + _credits([cover]).removeprefix("1. ") if cover is not None else ""
+    )
+
+
+def _caption_tr(prose, works=WORKS, cover=CASSATT):
+    text = "\n\n".join([prose, "Eser Künyeleri:\n" + _credits(works), "Hangisi aklınızda kalıyor?"])
+    if cover is not None:
+        text += "\n\nKapak: " + _credits([cover]).removeprefix("1. ")
+    return text
+
+
+def _manifest(caption, caption_tr="", works=WORKS, cover=CASSATT, **extra):
+    manifest = {"caption": caption, "caption_tr": caption_tr, "artworks": list(works), **extra}
+    if cover is not None:
+        manifest["cover_artwork"] = cover
+    return manifest
+
+
+def _codes(findings):
+    return sorted({f["code"] for f in findings})
+
+
+CLEAN_EN = (
+    "Whistler dissolves shoreline and ships into twilight in his 1872 Nocturne, "
+    "while Hartley turns a New Mexico mining landscape into bold shapes in 1920."
+)
+CLEAN_TR = (
+    "Whistler 1872 tarihli Nocturne'de kıyıyı ve gemileri alacakaranlığa eritirken, "
+    "Hartley 1920'de bir maden manzarasını cesur biçimlere dönüştürüyor."
+)
+
+
+# ------------------------------------------------------------------ date parsing
+@pytest.mark.parametrize(
+    ("text", "lang", "expected"),
+    [
+        ("in 1872", "en", [("y", 1872, 1872)]),
+        ("in eighteen seventy-two", "en", [("y", 1872, 1872)]),
+        ("in nineteen twenty", "en", [("y", 1920, 1920)]),
+        ("around sixteen hundred", "en", [("y", 1600, 1600)]),
+        ("the 17th century", "en", [("c", 17, 17)]),
+        ("a seventeenth-century panel", "en", [("c", 17, 17)]),
+        ("the late nineteenth and early twentieth centuries", "en", [("c", 19, 19), ("c", 20, 20)]),
+        ("the XVII century", "en", [("c", 17, 17)]),
+        ("the 1870s", "en", [("y", 1870, 1879)]),
+        ("dated 1880–82", "en", [("y", 1880, 1882)]),
+        ("17. yüzyıl", "tr", [("c", 17, 17)]),
+        ("XVII. yüzyılda", "tr", [("c", 17, 17)]),
+        ("on yedinci yüzyılın sonunda", "tr", [("c", 17, 17)]),
+        ("on dokuzuncu yüzyılın sonlarından yirminci yüzyılın başlarına", "tr", [("c", 19, 19), ("c", 20, 20)]),
+        ("17. ve 18. yüzyıllarda", "tr", [("c", 17, 17), ("c", 18, 18)]),
+        ("1870'lerde", "tr", [("y", 1870, 1879)]),
+        ("1872'de", "tr", [("y", 1872, 1872)]),
+        ("7. yüzyıl", "tr", [("c", 7, 7)]),
+    ],
+)
+def test_extract_date_mentions_normalizes_years_decades_and_centuries(text, lang, expected):
+    assert [m.key for m in extract_date_mentions(text, lang)] == expected
+
+
+def test_plain_counts_are_not_dates():
+    assert extract_date_mentions("explored across 5 verified museum works", "en") == []
+    assert extract_date_mentions("5 doğrulanmış müze eseri", "tr") == []
+
+
+# ------------------------------------------------------------------ clean package
+def test_clean_caption_has_no_findings():
+    report = check_caption_facts(_manifest(_caption(CLEAN_EN), _caption_tr(CLEAN_TR)))
+    assert report.errors == ()
+    assert report.unverified == ()
+    assert report.passed is True
+
+
+def test_spelled_out_years_are_checked_like_digits():
+    prose = "Whistler dissolves the shore in his eighteen seventy-two Nocturne."
+    assert check_caption_facts(_manifest(_caption(prose))).errors == ()
+    wrong = "Whistler dissolves the shore in his eighteen ninety-two Nocturne."
+    report = check_caption_facts(_manifest(_caption(wrong)))
+    assert "date_mismatch" in _codes(report.to_dict()["errors"])
+
+
+def test_curation_run_record_shape_is_accepted():
+    record = {
+        "caption_en": _caption(CLEAN_EN),
+        "caption_tr": _caption_tr(CLEAN_TR),
+        "works": [{"slot": "cover", **CASSATT}] + [{"slot": f"inner_{i}", **w} for i, w in enumerate(WORKS, 1)],
+    }
+    report = check_caption_facts(record)
+    assert report.errors == ()
+
+
+# ------------------------------------------------------------------ dates
+def test_turkish_century_mistranslation_is_a_hard_error():
+    en = "These works span the 19th century and the early 20th century."
+    tr = "Bu eserler 9. yüzyılı ve 20. yüzyılın başını kapsıyor."
+    report = check_caption_facts(_manifest(_caption(en), _caption_tr(tr)))
+    errors = report.to_dict()["errors"]
+    assert "tr_en_date_mismatch" in _codes(errors)
+    assert any(f["lang"] == "tr" and "9" in f["detail"] for f in errors)
+
+
+def test_roman_and_ordinal_forms_count_as_the_same_century():
+    en = "Both belong to the nineteenth century."
+    tr = "İkisi de XIX. yüzyıla ait."
+    assert check_caption_facts(_manifest(_caption(en), _caption_tr(tr))).errors == ()
+
+
+def test_century_boundary_year_accepts_both_conventions():
+    work = _work("x_1", "View of Haarlem", "Jacob van Ruisdael", "1600")
+    report = check_caption_facts(
+        _manifest(_caption("A 17th-century view of Haarlem.", works=[work], cover=None), works=[work], cover=None)
+    )
+    assert report.errors == ()
+
+
+def test_date_bound_to_a_work_title_must_match_its_metadata():
+    prose = "Whistler dissolves shoreline and ships into twilight in his 1885 Nocturne."
+    report = check_caption_facts(_manifest(_caption(prose)))
+    errors = report.to_dict()["errors"]
+    assert _codes(errors) == ["date_mismatch"]
+    assert "1885" in errors[0]["detail"]
+
+
+def test_year_from_the_work_own_description_is_grounded():
+    prose = "Homer spent 1881 in Tynemouth before painting The Herring Net."
+    report = check_caption_facts(_manifest(_caption(prose)))
+    assert report.errors == ()
+    assert report.unverified == ()
+
+
+def test_unbound_unsourced_year_is_unverified_not_blocking():
+    prose = "The revolutions of 1848 changed how painters saw the street."
+    report = check_caption_facts(_manifest(_caption(prose)))
+    assert report.errors == ()
+    assert "unsourced_date" in _codes(report.to_dict()["unverified"])
+
+
+def test_turkish_year_absent_from_english_and_sources_is_a_hard_error():
+    tr = "Whistler 1827 tarihli Nocturne'de kıyıyı eritiyor."
+    report = check_caption_facts(_manifest(_caption(CLEAN_EN), _caption_tr(tr)))
+    assert "tr_en_date_mismatch" in _codes(report.to_dict()["errors"])
+
+
+def test_approximate_dates_get_a_small_tolerance():
+    work = _work("x_2", "The Wounded Monkey", "Dasavanta", "c. 1560", medium="gum tempera on paper")
+    prose = "Dasavanta painted The Wounded Monkey around 1562."
+    report = check_caption_facts(_manifest(_caption(prose, works=[work], cover=None), works=[work], cover=None))
+    assert report.errors == ()
+
+
+# ------------------------------------------------------------------ credits
+def test_credit_line_with_wrong_date_is_a_hard_error():
+    caption = _caption(CLEAN_EN).replace("Southampton Water, 1872", "Southampton Water, 1827")
+    report = check_caption_facts(_manifest(caption))
+    assert "credit_date_mismatch" in _codes(report.to_dict()["errors"])
+
+
+def test_credit_line_with_wrong_artist_is_a_hard_error():
+    caption = _caption(CLEAN_EN).replace("2. Winslow Homer,", "2. John Singer Sargent,")
+    report = check_caption_facts(_manifest(caption))
+    assert "credit_artist_mismatch" in _codes(report.to_dict()["errors"])
+
+
+def test_turkish_credits_are_checked_too():
+    tr = _caption_tr(CLEAN_TR).replace("The Herring Net, 1885", "The Herring Net, 1855")
+    report = check_caption_facts(_manifest(_caption(CLEAN_EN), tr))
+    errors = report.to_dict()["errors"]
+    assert any(f["code"] == "credit_date_mismatch" and f["lang"] == "tr" for f in errors)
+
+
+def test_wrong_museum_in_credit_is_flagged_for_review():
+    caption = _caption(CLEAN_EN).replace(
+        "1920, Oil on canvas, Art Institute of Chicago", "1920, Oil on canvas, Metropolitan Museum of Art"
+    )
+    report = check_caption_facts(_manifest(caption))
+    assert "credit_museum_mismatch" in _codes(report.to_dict()["unverified"])
+
+
+# ------------------------------------------------------------------ artists
+def test_title_credited_to_the_wrong_artist_in_prose_is_a_hard_error():
+    prose = "Hartley's The Herring Net shows two fishermen at work."
+    report = check_caption_facts(_manifest(_caption(prose)))
+    assert "wrong_artist" in _codes(report.to_dict()["errors"])
+
+
+def test_title_with_the_right_artist_passes():
+    prose = "Homer's The Herring Net shows two fishermen at work."
+    assert check_caption_facts(_manifest(_caption(prose))).errors == ()
+
+
+# ------------------------------------------------------------------ attribution qualifiers
+ATTRIBUTED = _work("x_3", "Portrait of an Old Man", "Attributed to Rembrandt van Rijn", "1650", museum="Rijksmuseum")
+
+
+def _attr_manifest(prose, artist_field=ATTRIBUTED, tr=""):
+    return _manifest(_caption(prose, works=[artist_field], cover=None), tr, works=[artist_field], cover=None)
+
+
+def test_attribution_qualifier_must_survive_in_the_credit_line():
+    caption = _caption("A quiet study of age.", works=[ATTRIBUTED], cover=None).replace(
+        "1. Attributed to Rembrandt van Rijn,", "1. Rembrandt van Rijn,"
+    )
+    report = check_caption_facts(_manifest(caption, works=[ATTRIBUTED], cover=None))
+    assert "attribution_qualifier_dropped" in _codes(report.to_dict()["errors"])
+
+
+def test_attributed_work_presented_as_certain_in_prose_is_a_hard_error():
+    report = check_caption_facts(_attr_manifest("Rembrandt painted this old man with heavy impasto."))
+    assert "attribution_qualifier_dropped" in _codes(report.to_dict()["errors"])
+
+
+def test_hedged_prose_keeps_the_attribution():
+    report = check_caption_facts(_attr_manifest("This old man, attributed to Rembrandt, is built from heavy impasto."))
+    assert report.errors == ()
+
+
+def test_turkish_prose_needs_the_hedge_as_well():
+    tr = "Rembrandt bu yaşlı adamı kalın boyayla resmetti."
+    report = check_caption_facts(_attr_manifest("This old man, attributed to Rembrandt, is built from impasto.", tr=tr))
+    errors = report.to_dict()["errors"]
+    assert any(f["code"] == "attribution_qualifier_dropped" and f["lang"] == "tr" for f in errors)
+    ok_tr = "Rembrandt'a atfedilen bu yaşlı adam portresi kalın boyayla kurulmuş."
+    ok = check_caption_facts(_attr_manifest("This old man, attributed to Rembrandt, is built from impasto.", tr=ok_tr))
+    assert ok.errors == ()
+
+
+@pytest.mark.parametrize(
+    "artist",
+    [
+        "Workshop of Peter Paul Rubens",
+        "Copy after Titian",
+        "Circle of Rembrandt van Rijn",
+        "Rembrandt van Rijn (workshop of)",
+        "Pieter Neefs the Younger; workshop",
+        "Monogrammist JDC(?)",
+    ],
+)
+def test_qualifier_variants_are_detected_in_metadata(artist):
+    work = _work("x_4", "A Church Interior", artist, "1650")
+    caption = "\n\n".join(["A quiet interior.", "1. Some Painter, A Church Interior, 1650, Oil on canvas, Art Institute of Chicago"])
+    report = check_caption_facts(_manifest(caption, works=[work], cover=None))
+    assert "attribution_qualifier_dropped" in _codes(report.to_dict()["errors"])
+
+
+# ------------------------------------------------------------------ leaks
+@pytest.mark.parametrize(
+    "leak",
+    [
+        "Primary subject: 'hands' in title.",
+        "Package pkg-c12c7948 is ready.",
+        "See aic_25865 for details.",
+        "A painting by {artist}.",
+        "Flagged date_approximate by research.",
+        "QA warning: cover needs review.",
+        "Note to editor: check the date.",
+        "Here is the caption you asked for.",
+        "Includes people, weather/seasons, and oil paint (paint).",
+    ],
+)
+def test_system_notes_placeholders_and_ids_are_leaks(leak):
+    report = check_caption_facts(_manifest(_caption(CLEAN_EN + " " + leak), _caption_tr(CLEAN_TR)))
+    assert "leak" in _codes(report.to_dict()["errors"])
+
+
+@pytest.mark.parametrize(
+    "leak",
+    [
+        "Küratöryel bağlam notu: c. 1868 tarihli. Birincil özne: 'hands' in eser adı.",
+        "Sistem notu: kapak yeniden üretilmeli.",
+    ],
+)
+def test_turkish_system_notes_are_leaks(leak):
+    report = check_caption_facts(_manifest(_caption(CLEAN_EN), _caption_tr(CLEAN_TR + " " + leak)))
+    errors = report.to_dict()["errors"]
+    assert any(f["code"] == "leak" and f["lang"] == "tr" for f in errors)
+
+
+def test_long_verbatim_curator_note_is_raw_research_leak():
+    note = (
+        "Long inspired by the sea, Winslow Homer spent time in a fishing community in Tynemouth, England, "
+        "and the experience fundamentally changed his life and his work for the rest of his career."
+    )
+    homer = {**HOMER, "description": note}
+    report = check_caption_facts(_manifest(_caption(note, works=[WHISTLER, homer, HARTLEY]), works=[WHISTLER, homer, HARTLEY]))
+    assert "leak" in _codes(report.to_dict()["errors"])
+
+
+# ------------------------------------------------------------------ unsourced claims
+def test_unsourced_proper_noun_and_number_are_unverified():
+    prose = "Whistler showed the Nocturne to Ruskin, who sued him over 200 guineas."
+    report = check_caption_facts(_manifest(_caption(prose)))
+    assert report.errors == ()
+    unverified = report.to_dict()["unverified"]
+    assert "unsourced_claim" in _codes(unverified)
+    assert any("Ruskin" in f["detail"] for f in unverified)
+
+
+def test_sourced_names_and_package_counts_are_not_flagged():
+    prose = "Three works trace Homer's months in Tynemouth, England, and Hartley's New Mexico."
+    assert check_caption_facts(_manifest(_caption(prose))).unverified == ()
+
+
+def test_unsourced_medium_claim_is_unverified():
+    prose = "Whistler built the Nocturne in thin layers of tempera."
+    report = check_caption_facts(_manifest(_caption(prose)))
+    assert "unsourced_medium" in _codes(report.to_dict()["unverified"])
+
+
+def test_research_context_curator_notes_ground_claims():
+    prose = "Cassatt tilts the floor so the picture plane feels shallow."
+    context = {
+        "works": [
+            {
+                "canonical_id": "aic_4",
+                "curator_notes": [{"text": "The steep angle from above creates a shallow picture plane."}],
+            }
+        ]
+    }
+    report = check_caption_facts(_manifest(_caption(prose), research_context=context))
+    assert report.unverified == ()
+
+
+def test_empty_captions_produce_no_findings():
+    report = check_caption_facts({"artworks": WORKS})
+    assert report.errors == () and report.unverified == ()
