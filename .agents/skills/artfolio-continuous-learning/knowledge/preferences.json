@@ -409,6 +409,83 @@
       ],
       "status": "ACTIVE",
       "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-022",
+      "scope": "data-files",
+      "rule": "Owner decision K6 (Ufuk, 2026-12-09): data/production/selection_judge_cache.jsonl stays. It is on the allowed-to-change list for protected-file hash checks and is gitignored.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). The live selection judge creates and appends this cache; it is not a protected source of truth.",
+      "trigger_keywords": [
+        "selection judge cache",
+        "hash check",
+        "protected files",
+        "gitignore"
+      ],
+      "anti_patterns": [
+        "Deleting the judge cache to restore a hash",
+        "Reporting judge cache growth as an unexplained protected-file change",
+        "Committing the judge cache"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-023",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K7 (Ufuk, 2026-12-09): museum titles shown in credit lines and plaques render ' — ' and '—' as ', ' at display time. Raw museum data is never changed. The K1 rule that keeps an attribution '(?)' exactly as recorded still applies.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). Zero em-dashes in viewer copy (PREF-004) must hold for museum titles such as 'A Sunday on La Grande Jatte — 1884'.",
+      "trigger_keywords": [
+        "em dash",
+        "museum title",
+        "plaque",
+        "credit line",
+        "normalize"
+      ],
+      "anti_patterns": [
+        "Rewriting the em-dash in the database or manifest raw fields",
+        "Dropping an attribution '(?)' while normalizing",
+        "Normalizing only the caption and not plaques or credit lines"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-024",
+      "scope": "curation",
+      "rule": "Owner decision K8 (Ufuk, 2026-12-09): topics about a material or visual quality (for example 'Luster of Pearls') exclude drawings and pen works that cannot carry the topic visually. The Isaac Fuller pen drawing leaves the Pearls package.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). A pen-and-ink sheet cannot show luster, sheen or color that the topic promises.",
+      "trigger_keywords": [
+        "drawing",
+        "pen and ink",
+        "material topic",
+        "luster",
+        "pearls",
+        "visual quality"
+      ],
+      "anti_patterns": [
+        "Keeping a pen or chalk drawing in a luster, color or surface topic",
+        "Excluding drawings from topics that are about drawing or line"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-025",
+      "scope": "curation",
+      "rule": "Owner decision K9 (Ufuk, 2026-12-09): when a topic title says 'across cultures' or an equivalent, the package holds works from at least 3 different cultural regions.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). The round 3 Flowers package had 5 of 6 European works under a cross-cultural title.",
+      "trigger_keywords": [
+        "across cultures",
+        "cross-cultural",
+        "cultural regions",
+        "comparison topic"
+      ],
+      "anti_patterns": [
+        "Filling a cross-cultural topic with one region",
+        "Counting two European schools as different cultural regions"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
     }
   ]
 }

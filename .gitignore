@@ -18,6 +18,8 @@ output/
 data/pool/
 data/studio/
 data/production/
+# Owner decision K6 (PREF-022): the live selection judge cache stays local, never committed.
+data/production/selection_judge_cache.jsonl
 data/knowledge_engine_*/
 *.zip
 

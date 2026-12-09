@@ -26,6 +26,10 @@ Kontrollü yeniden yayın: günde 1-2 carousel, her biri Ufuk'un onayıyla. Hız
 - K3 Bütçe (Ufuk, 2026-12-09, PREF-019): yalnızca bu stok üretimi için ücretli Gemini onayı, toplam sınır 1,50 USD (1,35'te dur). Kalıcı onay değildir.
 - K4 Başlık uyumu (Ufuk, 2026-12-09, PREF-020): konu terimi kapak başlığında, alt başlıkta VEYA künyede geçiyorsa title_content_alignment geçer; hiçbirinde yoksa bloklar. Konudan kopuk, yanıltıcı, tık tuzağı başlık yasağı sürer.
 - K5 Yasaklı terimler (Ufuk, 2026-12-09, PREF-021): gerçek AI klişeleri kalır; nötr işlev ifadeleri ve gerçek anlamı olan bağlama bağlı kelimeler (journey, realm) çıkar; kategorisi belirsiz terimler kalır ve raporda işaretlenir.
+- K6 Hakem önbelleği (Ufuk, 2026-12-09, PREF-022): data/production/selection_judge_cache.jsonl kalır; hash karşılaştırmasında değişmesine izin verilen dosyalardandır, git'e girmez.
+- K7 Müze başlığında uzun tire (Ufuk, 2026-12-09, PREF-023): künye ve plakada " — " ve "—" görüntülemede ", " olur; ham veri değişmez; "(?)" kuralı (K1) sürer.
+- K8 Malzeme/görsel nitelik konuları (Ufuk, 2026-12-09, PREF-024): konuyu görsel taşıyamayan çizim ve kalem eserleri elenir (Pearls'teki Isaac Fuller çizimi çıkar).
+- K9 Kültürler arası konular (Ufuk, 2026-12-09, PREF-025): başlıkta "across cultures" veya eşdeğeri varsa en az 3 farklı kültür bölgesinden eser.
 - Ölçüm döngüsü pahalı. Küçük değişiklikleri toplayıp tek seferde ölç.
 
 ## Sıradaki işler (hızlı yol)
