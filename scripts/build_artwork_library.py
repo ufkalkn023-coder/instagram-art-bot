@@ -406,7 +406,10 @@ def normalize_and_rebuild_fts(conn: sqlite3.Connection) -> int:
         source_tier = "aggregator_discovery" if m_low_code in AGGREGATOR_SOURCE_CODES else "official_museum"
         dk = _make_dedup_key(artist_name or "", title or "")
         is_dup_of_official = (source_tier == "aggregator_discovery" and bool(dk) and dk in official_dedup_keys)
-        if is_dup_of_official:
+        if existing_archive_tier == "licence_excluded":
+            # Rows excluded for licence reasons (e.g. V&A non-commercial) never come back.
+            archive_tier = "licence_excluded"
+        elif is_dup_of_official:
             archive_tier = "duplicate_shadow"
         elif verified_status == "verified_ok" and source_tier == "official_museum":
             archive_tier = "publish_ready"

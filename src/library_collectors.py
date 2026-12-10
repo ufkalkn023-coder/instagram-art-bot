@@ -16,6 +16,7 @@ is never retried or worked around: it raises ``SourceBlocked`` and the stream pa
 from __future__ import annotations
 
 import csv
+import functools
 import json
 import os
 import re
@@ -59,6 +60,12 @@ WALTERS_CSV = SOURCE_CACHE_DIR / "walters_art.csv"
 WALTERS_CREATORS_CSV = SOURCE_CACHE_DIR / "walters_creators.csv"
 WALTERS_RELATIONSHIPS_CSV = SOURCE_CACHE_DIR / "walters_relationships.csv"
 WALTERS_IMAGE_BASE = "https://art.thewalters.org/images/raw/"
+NGA_OBJECTS_CSV = SOURCE_CACHE_DIR / "nga_objects.csv"
+NGA_IMAGES_CSV = SOURCE_CACHE_DIR / "nga_published_images.csv"
+NGA_TERMS_CSV = SOURCE_CACHE_DIR / "nga_objects_terms.csv"
+# NGA "Index of American Design": 1930s watercolour renderings of American decorative objects.
+# Off Artfolio's focus and ~18k rows that would crowd out painting/drawing; flip to () to include.
+NGA_EXCLUDED_CLASSIFICATIONS = frozenset({"index of american design"})
 
 # Minimum seconds between requests per host (stricter than or equal to the enrichment pacer).
 HOST_INTERVALS = {
@@ -719,9 +726,122 @@ def fetch_walters(
     return PageResult(cands, {"row": nxt, "total": total}, exhausted=nxt >= total, scanned=scanned)
 
 
+@functools.lru_cache(maxsize=2)
+def _nga_image_index(path: Path, mtime: float) -> dict[str, dict[str, Any]]:
+    """objectid -> open-access image (primary view preferred). Same rules as build_artwork_library."""
+    del mtime  # cache key only: a refreshed CSV is re-read
+    index: dict[str, dict[str, Any]] = {}
+    with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
+        for row in csv.DictReader(fh):
+            if str(row.get("openaccess") or "").strip() != "1":
+                continue
+            oid = str(row.get("depictstmsobjectid") or "").strip()
+            iiif = str(row.get("iiifurl") or "").strip().rstrip("/")
+            if not oid or not iiif.startswith("https://"):
+                continue
+            primary = str(row.get("viewtype") or "").strip().lower() == "primary"
+            if oid not in index or primary:
+                index[oid] = {"iiif": iiif, "width": _int(row.get("width")), "height": _int(row.get("height"))}
+    return index
+
+
+@functools.lru_cache(maxsize=2)
+def _nga_terms_index(path: Path, mtime: float) -> dict[str, list[dict[str, str]]]:
+    """objectid -> official term rows (keyword, theme, style, school ...) for the enrichment extractor."""
+    del mtime
+    index: dict[str, list[dict[str, str]]] = {}
+    if not path.is_file():
+        return index
+    with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
+        for row in csv.DictReader(fh):
+            oid = str(row.get("objectid") or "").strip()
+            if oid:
+                index.setdefault(oid, []).append(
+                    {"termid": row.get("termid") or "", "termtype": row.get("termtype") or "", "term": row.get("term") or ""})
+    return index
+
+
+def normalize_nga(r: Mapping[str, str], image: Mapping[str, Any] | None,
+                  terms: list[Mapping[str, str]] | None = None) -> Candidate | None:
+    """One NGA objects.csv row joined with its open-access image. No image = not open = no candidate."""
+    oid = str(r.get("objectid") or "").strip()
+    if not oid or not image:
+        return None
+    classification = str(r.get("classification") or "").strip()
+    if classification.lower() in NGA_EXCLUDED_CLASSIFICATIONS:
+        return None
+    sub = str(r.get("subclassification") or "").strip()
+    medium = str(r.get("medium") or "").strip()
+    timespan = str(r.get("visualbrowsertimespan") or "").strip()
+    subjects = [str(x).strip() for x in (r.get("visualbrowserclassification"), sub) if str(x or "").strip()]
+    identifiers: list[tuple[str, str, str]] = []
+    if str(r.get("accessionnum") or "").strip():
+        identifiers.append(("accession_number", str(r["accessionnum"]).strip(), "museum_record"))
+    if str(r.get("wikidataid") or "").strip():
+        identifiers.append(("wikidata", str(r["wikidataid"]).strip(), "museum_record"))
+    row = _row(
+        # NGA publishes open-access images (openaccess=1 in published_images.csv) under CC0.
+        **open_rights("CC0-1.0"),
+        canonical_id=f"nga_{oid}", museum_code="nga", source_object_id=oid, museum_name="National Gallery of Art",
+        museum_record_url=f"https://www.nga.gov/collection/art-object-page.{oid}.html",
+        title=str(r.get("title") or "").strip(),
+        artist_name=str(r.get("attribution") or "").strip() or "Unknown Artist",
+        creation_date=str(r.get("displaydate") or "").strip(),
+        artistic_technique_json=json.dumps([medium] if medium else [], ensure_ascii=False),
+        subjects_json=json.dumps(subjects, ensure_ascii=False),
+        movement_style=timespan, style_or_period=timespan,
+        classification=" / ".join(x for x in (classification, sub) if x),
+        image_url=f"{image['iiif']}/full/!1600,1600/0/default.jpg",
+        image_width=image.get("width"), image_height=image.get("height"),
+    )
+    raw = dict(r)
+    raw["terms"] = list(terms or [])
+    raw["open_access_image"] = dict(image)
+    return Candidate(row=row, raw=raw, raw_ref=row["museum_record_url"], identifiers=identifiers,
+                     type_hint=f"{classification} | {sub} | {medium}", official_payload=True)
+
+
+def fetch_nga(
+    client: PoliteClient,
+    cursor: Mapping[str, Any],
+    *,
+    segment: str,
+    page_size: int,
+    objects_csv: Path | None = None,
+    images_csv: Path | None = None,
+    terms_csv: Path | None = None,
+) -> PageResult:
+    """NGA open-data bulk CSVs from the local source cache (scripts/fetch_bulk_open_data.sh). No network."""
+    o_path = objects_csv or NGA_OBJECTS_CSV
+    i_path = images_csv or NGA_IMAGES_CSV
+    t_path = terms_csv or NGA_TERMS_CSV
+    for path in (o_path, i_path):
+        if not path.is_file():
+            raise SourceUnavailable(f"local file missing: {path} (run scripts/fetch_bulk_open_data.sh nga)")
+    images = _nga_image_index(i_path, i_path.stat().st_mtime)
+    terms = _nga_terms_index(t_path, t_path.stat().st_mtime if t_path.is_file() else 0.0)
+    start = int(cursor.get("row") or 0)
+    csv.field_size_limit(10_000_000)
+    cands: list[Candidate] = []
+    scanned = 0
+    total = 0
+    with o_path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
+        for idx, rec in enumerate(csv.DictReader(fh)):  # streamed; never loads the whole file
+            total = idx + 1
+            if idx < start or scanned >= page_size:
+                continue
+            scanned += 1
+            oid = str(rec.get("objectid") or "").strip()
+            cand = normalize_nga(rec, images.get(oid), terms.get(oid))
+            if cand:
+                cands.append(cand)
+    nxt = start + scanned
+    return PageResult(cands, {"row": nxt, "total": total}, exhausted=nxt >= total, scanned=scanned)
+
+
 def unavailable_nga(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
-    raise SourceUnavailable("NGA has no API; objects.csv and published_images.csv are not cached locally "
-                            "(bulk download deferred by owner)")
+    """Kept for callers/tests that import it; the live registry now uses fetch_nga."""
+    raise SourceUnavailable("NGA bulk CSVs are not cached locally (run scripts/fetch_bulk_open_data.sh nga)")
 
 
 def unavailable_keyed(env: str) -> Callable[..., PageResult]:
@@ -739,7 +859,7 @@ FETCHERS: dict[str, Callable[..., PageResult]] = {
     "met": fetch_met,
     "rijksmuseum": fetch_rijksmuseum,
     "walters": fetch_walters,
-    "nga": unavailable_nga,
+    "nga": fetch_nga,
     "smithsonian": unavailable_keyed("SMITHSONIAN_API_KEY"),
     "europeana": unavailable_keyed("EUROPEANA_API_KEY"),
 }

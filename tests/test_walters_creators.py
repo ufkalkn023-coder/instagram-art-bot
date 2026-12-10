@@ -306,7 +306,7 @@ def test_migration_dry_run_apply_idempotency_and_fts(tmp_path: Path) -> None:
     assert rerun["facts_inserted"] == 0
 
 
-def test_collector_fetch_walters_streaming_and_per_process_cache(tmp_path: Path) -> None:
+def test_collector_fetch_walters_streaming_and_per_process_cache(tmp_path: Path, monkeypatch) -> None:
     creators_csv = tmp_path / "walters_creators.csv"
     rel_csv = tmp_path / "walters_relationships.csv"
     art_csv = tmp_path / "walters_art.csv"
@@ -384,7 +384,10 @@ def test_collector_fetch_walters_streaming_and_per_process_cache(tmp_path: Path)
     assert "artist_id_unresolved" in by_id["walters_10"].notes
     assert ("walters_creator_id", "999999", "creator name not in cached art.csv") in by_id["walters_10"].identifiers
 
-    # normalize_walters fallback when creators CSV is not passed / absent
+    # normalize_walters fallback when creators CSV is not passed / absent. Point the module default at a
+    # missing file so the result does not depend on the local source cache (fetch_bulk_open_data.sh).
+    import src.library_collectors as collectors
+    monkeypatch.setattr(collectors, "WALTERS_CREATORS_CSV", tmp_path / "missing_walters_creators.csv")
     fallback = normalize_walters({"ObjectID": "5", "Images": "5.jpg", "Creators": "6741", "Title": "T"})
     assert fallback is not None and fallback.row["artist_name"] == "Unknown Artist"
     assert "artist_id_unresolved" in fallback.notes

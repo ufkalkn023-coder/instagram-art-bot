@@ -143,7 +143,7 @@ LOCK_FILENAME = "collection.lock"
 ART_TYPES = ("painting", "drawing", "watercolor", "print", "miniature", "manuscript_illumination",
              "sculpture", "photograph")
 CENTURY_BUCKETS = ("pre_15c", "15c_16c", "17c_18c", "19c", "20c_plus", "unknown")
-EXCLUDED_ARCHIVE_TIERS = frozenset({"low_quality_excluded", "broken_image", "duplicate_shadow"})
+EXCLUDED_ARCHIVE_TIERS = frozenset({"low_quality_excluded", "broken_image", "duplicate_shadow", "licence_excluded"})
 
 
 def century_bucket(century: int | None) -> str:
@@ -197,7 +197,7 @@ STREAMS: tuple[Stream, ...] = (
     Stream("rijksmuseum", "drawing", 10, "drawing"),
     Stream("rijksmuseum", "print", 10, "print"),
     Stream("rijksmuseum", "photograph", 10, "photograph"),
-    Stream("nga", "all", 0),
+    Stream("nga", "all", 500),
     Stream("smithsonian", "all", 0),
     Stream("europeana", "all", 0),
 )
@@ -217,6 +217,7 @@ DEFAULT_BUDGETS: dict[str, SourceBudget] = {
     "smk": SourceBudget(80, 1500),
     "aic": SourceBudget(200, 1200),
     "walters": SourceBudget(0, 800),
+    "nga": SourceBudget(0, 1500),  # local bulk CSVs: no HTTP requests
     "met": SourceBudget(400, 300),
     "rijksmuseum": SourceBudget(600, 300),
 }
@@ -1174,7 +1175,7 @@ def collect(
 
 
 # Image hosts of the collected museums (registrable domains; subdomains match). Probing anything else is refused.
-IMAGE_HOST_ALLOWLIST = ("artic.edu", "clevelandart.org", "metmuseum.org", "micr.io", "rijksmuseum.nl",
+IMAGE_HOST_ALLOWLIST = ("artic.edu", "clevelandart.org", "metmuseum.org", "micr.io", "nga.gov", "rijksmuseum.nl",
                         "smk.dk", "thewalters.org")
 
 
