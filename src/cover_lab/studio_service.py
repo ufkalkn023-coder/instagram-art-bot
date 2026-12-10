@@ -280,6 +280,7 @@ class CoverLabService:
         exclude_artwork_from_history: bool = False,
         harmony_hex: str | None = None,
         exploration_bonus: float = 0.0,
+        headline_font: str | None = None,
     ) -> dict[str, Any]:
         """Direct and render one cover for an already-resolved, rights-verified local artwork.
 
@@ -334,8 +335,11 @@ class CoverLabService:
                     ground_hex=pal_spec.ground,
                     seed=f"{cover_id}|{brief.headline}",
                     variation_index=variation_index,
+                    pinned_font_title=headline_font,
                 )
             except Exception:
+                if headline_font:
+                    raise  # a pinned package font must never be swapped silently
                 enrichment = None
 
         result = self._get_engine().render(
@@ -392,6 +396,13 @@ class CoverLabService:
             "artwork": artwork.to_dict(),
             "visual_profile": vis_profile.to_dict(),
             "design_library_enrichment": enrichment.to_dict() if enrichment is not None else None,
+            # Font that actually sets the headline; typography-locked compositions keep their own.
+            "headline_font": (
+                enrichment.font_asset.get("title")
+                if enrichment is not None and enrichment.font_asset
+                and not (self.ds.compositions[brief.composition_id].params or {}).get("typography_lock")
+                else None
+            ),
         }
         # Save sidecar metadata JSON alongside PNG
         out_png.with_suffix(".json").write_text(

@@ -35,6 +35,7 @@ from src.cover_lab.design_system import CoverDesignSystem
 from src.cover_lab.headline_visibility import (
     evaluate_headline_visibility,
     plan_headline_shift,
+    score_brand_marks,
     score_word_visibility,
     subject_alpha_on_canvas,
 )
@@ -195,6 +196,40 @@ def _prepare_assets_for_brief(
     )
 
 
+_BRAND_PROBE_CSS = """
+html.qa-hide-brand [data-role="brand"], html.qa-hide-brand [data-role="brand"] * { visibility: hidden !important; }
+html.qa-brand-ref, html.qa-brand-ref body { background: #ffffff !important; background-image: none !important; }
+html.qa-brand-ref body * { visibility: hidden !important; }
+html.qa-brand-ref [data-role="brand"], html.qa-brand-ref [data-role="brand"] * {
+  visibility: visible !important; color: #000000 !important; -webkit-text-fill-color: #000000 !important;
+  -webkit-text-stroke: 0 !important; text-shadow: none !important; background: transparent !important;
+  mix-blend-mode: normal !important; filter: none !important; opacity: 1 !important;
+}
+html.qa-brand-ref.qa-hide-brand [data-role="brand"], html.qa-brand-ref.qa-hide-brand [data-role="brand"] * {
+  visibility: hidden !important;
+}
+"""
+
+_BRAND_STATE_JS = """
+(classes) => {
+  const root = document.documentElement;
+  root.classList.remove('qa-hide-brand', 'qa-brand-ref');
+  for (const c of classes) root.classList.add(c);
+  return document.body.getBoundingClientRect().width;
+}
+"""
+
+_BRAND_MARKS_JS = """
+() => Array.from(document.querySelectorAll('[data-role="brand"]')).map((el) => {
+  const cs = getComputedStyle(el);
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const r = range.getBoundingClientRect();
+  return { text: (el.textContent || '').trim(), x: r.left, y: r.top, w: r.width, h: r.height,
+           shown: cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0 };
+}).filter((m) => m.text && m.w > 0 && m.h > 0 && m.shown)
+"""
+
 _FONT_VAR_PROBE_JS = r"""
 () => {
   const rules = [];
@@ -232,8 +267,15 @@ _FONT_VAR_PROBE_JS = r"""
   const families = new Set();
   const hlSel = '[data-role="headline"], [data-sync-mirror], .hl-front, .hl-back, .knockout-front, .knockout-back';
   for (const el of document.querySelectorAll(hlSel)) families.add(getComputedStyle(el).fontFamily);
+  const italicAccents = [];
+  for (const el of document.querySelectorAll('[data-role="headline"] em, .hl-italic, .conn-italic, .front-title')) {
+    const cs = getComputedStyle(el);
+    if (!(el.textContent || '').trim()) continue;
+    italicAccents.push({ text: el.textContent.trim().slice(0, 40), family: cs.fontFamily, style: cs.fontStyle });
+  }
   return {
     status: 'measured',
+    italic_accents: italicAccents,
     checked_declarations: targets.length,
     unresolved_vars: Array.from(unresolved).sort(),
     computed_families: Array.from(families),
@@ -599,6 +641,7 @@ class CoverRenderEngine:
                 dom_metrics = dict(dom_metrics or {})
                 dom_metrics["font_probe"] = self._probe_font_vars(page)
                 dom_metrics["headline_visibility"] = self._probe_headline_visibility(page, output_png)
+                dom_metrics["brand_legibility"] = self._probe_brand_legibility(page, output_png)
                 return dom_metrics
             finally:
                 if ephemeral:
@@ -607,6 +650,50 @@ class CoverRenderEngine:
                     except Exception:
                         pass
                     self._release_shared(shared)
+
+    @staticmethod
+    def _probe_brand_legibility(page: Any, full_png: Path) -> dict[str, Any]:
+        """Measure how much of each ARTFOLIO brand mark survives in the final image.
+
+        Four captures per mark (see ``score_brand_marks``); the probe styles are injected here so
+        any page with ``data-role="brand"`` can be measured, and classes are always removed.
+        """
+        try:
+            marks = page.evaluate(_BRAND_MARKS_JS)
+        except Exception as exc:  # a failed probe must fail closed, not pass as "no brand"
+            return {"status": "probe_error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+        if not marks:
+            return {"status": "no_brand"}
+        cw, ch = CANVAS_SIZE
+        pad = 4
+        shots: list[dict[str, Any]] = []
+        try:
+            page.add_style_tag(content=_BRAND_PROBE_CSS)
+            with Image.open(full_png) as full_im:
+                full_rgb = full_im.convert("RGB")
+            for m in marks:
+                x0, y0 = max(0, int(m["x"]) - pad), max(0, int(m["y"]) - pad)
+                x1, y1 = min(cw, int(m["x"] + m["w"]) + pad + 1), min(ch, int(m["y"] + m["h"]) + pad + 1)
+                if x1 <= x0 or y1 <= y0:
+                    continue
+                clip = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+                shot: dict[str, Any] = {"text": m["text"], "clip": clip, "normal": full_rgb.crop((x0, y0, x1, y1))}
+                for key, classes in (
+                    ("no_brand", ["qa-hide-brand"]),
+                    ("reference", ["qa-brand-ref"]),
+                    ("reference_bare", ["qa-brand-ref", "qa-hide-brand"]),
+                ):
+                    page.evaluate(_BRAND_STATE_JS, classes)
+                    shot[key] = page.screenshot(clip=clip, type="png")
+                shots.append(shot)
+        except Exception as exc:  # pragma: no cover - defensive
+            return {"status": "probe_error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+        finally:
+            try:
+                page.evaluate(_BRAND_STATE_JS, [])
+            except Exception:
+                pass
+        return score_brand_marks(shots)
 
     @staticmethod
     def _probe_font_vars(page: Any) -> dict[str, Any]:

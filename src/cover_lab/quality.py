@@ -25,6 +25,7 @@ from src.cover_lab.headline_visibility import (
     MIN_CONTENT_LETTER_VISIBLE_RATIO,
     MIN_CONTENT_WORD_VISIBLE_RATIO,
     MIN_HEADLINE_VISIBLE_RATIO,
+    evaluate_brand_legibility,
     evaluate_headline_visibility,
 )
 
@@ -199,6 +200,20 @@ def audit_cover_render(
         ]
     if not vis_ok:
         failures.append("headline_words_occluded:" + ",".join(occluded_words))
+
+    # 7b'. Brand mark legibility: every ARTFOLIO letter must stay >= 60% visible against what
+    # is actually behind it (occluders and glare both count). Owner decision 2026-12-10.
+    brand = dom.get("brand_legibility")
+    brand_ok, brand_failures = evaluate_brand_legibility(brand)
+    checks["brand_mark_legible"] = brand_ok
+    metrics["brand_legibility_status"] = (brand or {}).get("status", "not_measured")
+    if brand and brand.get("marks"):
+        metrics["brand_marks"] = [
+            {"text": m.get("text"), "visible_ratio": m.get("visible_ratio"), "min_letter_ratio": m.get("min_letter_ratio")}
+            for m in brand["marks"]
+        ]
+    if not brand_ok:
+        failures.append("brand_mark_illegible:" + ",".join(brand_failures))
 
     # 7c. Every CSS custom property used in a font declaration must resolve. An undefined
     # ``var()`` without fallback silently drops the declaration and the headline falls back

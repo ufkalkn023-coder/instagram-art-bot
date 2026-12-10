@@ -22,11 +22,65 @@ from typing import Any
 
 from src.cover_lab.design_system import apca_contrast_lc, relative_luminance
 from src.design_harvest.database import DesignLibraryDB
+from src.design_harvest.headline_fonts import headline_font_verdict
 from src.design_harvest.paths import DesignLibraryPaths, resolve_design_library_paths
 
 _SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL)
 _ON_EVENT_RE = re.compile(r"\bon[a-z]+\s*=\s*(['\"]).*?\1", re.IGNORECASE)
 _SVG_TAG_RE = re.compile(r"<svg\b([^>]*)>", re.IGNORECASE)
+
+
+# Curated museum/magazine-grade OFL fonts harvested into the Design Library, per Cover Lab family.
+# Headline picks keep only the sans-serif members (headline_fonts.headline_font_verdict).
+FAMILY_EDITORIAL_FONT_POOLS: dict[str, set[str]] = {
+        "layered_typography": {
+            "big shoulders display", "league gothic", "staatliches", "antonio", "fjalla one",
+            "archivo narrow", "ibm plex sans condensed", "saira condensed", "bricolage grotesque",
+            "unbounded", "six caps", "pathway gothic one", "teko", "encode sans condensed",
+        },
+        "cinematic_editorial": {
+            "dm serif display", "gloock", "prata", "italiana", "yeseva one", "cinzel",
+            "marcellus", "vidaloka", "abril fatface", "newsreader", "big shoulders display",
+            "league gothic", "oranienbaum", "gilda display", "rozha one",
+        },
+        "color_block": {
+            "hanken grotesk", "schibsted grotesk", "bricolage grotesque", "plus jakarta sans",
+            "dm sans", "jost", "epilogue", "outfit", "sora", "work sans", "manrope",
+            "archivo", "red hat display", "albert sans", "figtree", "league spartan",
+        },
+        "quiet_editorial": {
+            "newsreader", "eb garamond", "libre baskerville", "spectral", "crimson pro",
+            "cardo", "lora", "cormorant", "cormorant sc", "castoro", "literata",
+            "bona nova", "young serif", "brygada 1918", "old standard tt", "sorts mill goudy",
+        },
+        "fragment_detail": {
+            "ibm plex sans", "hanken grotesk", "libre franklin", "newsreader", "spectral",
+            "dm serif display", "bricolage grotesque", "karla", "tenor sans", "marcellus",
+            "martian mono", "jetbrains mono", "dm mono",
+        },
+        "bold_statement": {
+            "unbounded", "staatliches", "big shoulders display", "league gothic", "alfa slab one",
+            "archivo", "bricolage grotesque", "antonio", "fjalla one", "russo one",
+            "passion one", "ultra", "abril fatface", "saira condensed", "ibm plex sans condensed",
+        },
+        "conceptual_editorial": {
+            "schibsted grotesk", "hanken grotesk", "jost", "epilogue", "dm sans", "dm mono",
+            "jetbrains mono", "martian mono", "azeret mono", "newsreader", "tenor sans",
+            "libre franklin", "ibm plex sans", "commissioner",
+        },
+        "experimental_graphic": {
+            "unbounded", "chakra petch", "bungee", "oxanium", "krona one", "syncopate",
+            "monoton", "tilt warp", "audiowide", "major mono display", "syne mono",
+            "bricolage grotesque", "big shoulders stencil display",
+        },
+        "archival_spine": {
+            "jetbrains mono", "martian mono", "dm mono", "courier prime", "cutive mono",
+            "inconsolata", "source code pro", "ibm plex sans", "libre baskerville",
+            "newsreader", "eb garamond", "cardo", "fragment mono", "azeret mono",
+        },
+    }
+# Techno display faces curated only for experimental_graphic never stand in for other families.
+_EXPERIMENTAL_FONT_FAMILY = "experimental_graphic"
 
 
 @dataclass
@@ -133,6 +187,43 @@ class DesignLibraryCoverBridge:
                     str(row["local_file_path"]), self.paths.assets_root
                 )
 
+    @staticmethod
+    def _tier_headline_fonts(family_id: str, fonts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """First non-empty tier: the family's curated sans, other families' curated sans
+        (experimental faces excluded), fonts tagged compatible with the family, then all."""
+        def title(f: dict[str, Any]) -> str:
+            return str(f.get("title") or "").lower()
+
+        own = FAMILY_EDITORIAL_FONT_POOLS.get(family_id, set())
+        editorial = set().union(*(v for k, v in FAMILY_EDITORIAL_FONT_POOLS.items() if k != _EXPERIMENTAL_FONT_FAMILY))
+        for tier in (
+            [f for f in fonts if title(f) in own],
+            [f for f in fonts if title(f) in editorial],
+            [f for f in fonts if family_id in (f.get("compatible_families") or [])],
+        ):
+            if tier:
+                return tier
+        return list(fonts)
+
+    def headline_font_candidates(self, family_id: str) -> list[dict[str, Any]]:
+        """Eligible headline fonts for ``family_id`` in pick priority (see ``_tier_headline_fonts``)."""
+        fonts = [f for f in self._query_ready(category="font_family", family_id="", limit=5000)
+                 if headline_font_verdict(f)[0]]
+        return self._tier_headline_fonts(family_id, fonts)
+
+    def find_headline_font(self, title: str) -> dict[str, Any]:
+        """Return the ready library font called ``title``; refuse one the headline pool excludes."""
+        match = next(
+            (f for f in self._query_ready(category="font_family", family_id="", limit=5000) if f.get("title") == title),
+            None,
+        )
+        if match is None:
+            raise ValueError(f"Headline font not in the design library: {title}")
+        ok, reason = headline_font_verdict(match)
+        if not ok:
+            raise ValueError(f"Headline font {title} is not allowed for headlines: {reason}")
+        return match
+
     def _query_ready(self, *, category: str, family_id: str, limit: int = 40) -> list[dict[str, Any]]:
         rows = self.db.search_assets(
             design_category=category,
@@ -178,6 +269,7 @@ class DesignLibraryCoverBridge:
         seed: str = "",
         variation_index: int = 0,
         exclude_record_ids: set[str] | None = None,
+        pinned_font_title: str | None = None,
     ) -> DesignLibraryEnrichment:
         excl = exclude_record_ids or set()
         seed_base = f"{family_id}|{composition_id}|{seed}|{variation_index}"
@@ -188,54 +280,6 @@ class DesignLibraryCoverBridge:
             "cormorant garamond", "fraunces", "ibm plex mono", "instrument serif",
             "inter", "oswald", "playfair display", "source sans 3", "source serif 4",
             "space grotesk", "space mono", "syne",
-        }
-        # Curated museum/magazine-grade OFL fonts harvested into Design Library per family
-        family_editorial_pools: dict[str, set[str]] = {
-            "layered_typography": {
-                "big shoulders display", "league gothic", "staatliches", "antonio", "fjalla one",
-                "archivo narrow", "ibm plex sans condensed", "saira condensed", "bricolage grotesque",
-                "unbounded", "six caps", "pathway gothic one", "teko", "encode sans condensed",
-            },
-            "cinematic_editorial": {
-                "dm serif display", "gloock", "prata", "italiana", "yeseva one", "cinzel",
-                "marcellus", "vidaloka", "abril fatface", "newsreader", "big shoulders display",
-                "league gothic", "oranienbaum", "gilda display", "rozha one",
-            },
-            "color_block": {
-                "hanken grotesk", "schibsted grotesk", "bricolage grotesque", "plus jakarta sans",
-                "dm sans", "jost", "epilogue", "outfit", "sora", "work sans", "manrope",
-                "archivo", "red hat display", "albert sans", "figtree", "league spartan",
-            },
-            "quiet_editorial": {
-                "newsreader", "eb garamond", "libre baskerville", "spectral", "crimson pro",
-                "cardo", "lora", "cormorant", "cormorant sc", "castoro", "literata",
-                "bona nova", "young serif", "brygada 1918", "old standard tt", "sorts mill goudy",
-            },
-            "fragment_detail": {
-                "ibm plex sans", "hanken grotesk", "libre franklin", "newsreader", "spectral",
-                "dm serif display", "bricolage grotesque", "karla", "tenor sans", "marcellus",
-                "martian mono", "jetbrains mono", "dm mono",
-            },
-            "bold_statement": {
-                "unbounded", "staatliches", "big shoulders display", "league gothic", "alfa slab one",
-                "archivo", "bricolage grotesque", "antonio", "fjalla one", "russo one",
-                "passion one", "ultra", "abril fatface", "saira condensed", "ibm plex sans condensed",
-            },
-            "conceptual_editorial": {
-                "schibsted grotesk", "hanken grotesk", "jost", "epilogue", "dm sans", "dm mono",
-                "jetbrains mono", "martian mono", "azeret mono", "newsreader", "tenor sans",
-                "libre franklin", "ibm plex sans", "commissioner",
-            },
-            "experimental_graphic": {
-                "unbounded", "chakra petch", "bungee", "oxanium", "krona one", "syncopate",
-                "monoton", "tilt warp", "audiowide", "major mono display", "syne mono",
-                "bricolage grotesque", "big shoulders stencil display",
-            },
-            "archival_spine": {
-                "jetbrains mono", "martian mono", "dm mono", "courier prime", "cutive mono",
-                "inconsolata", "source code pro", "ibm plex sans", "libre baskerville",
-                "newsreader", "eb garamond", "cardo", "fragment mono", "azeret mono",
-            },
         }
         non_editorial_blocklist = (
             "telugu", "devanagari", "bengali", "tamil", "arabic", "hebrew", "thai", "kannada",
@@ -250,15 +294,13 @@ class DesignLibraryCoverBridge:
             and Path(str(f["local_file_path"])).suffix.lower() in (".ttf", ".otf")
             and str(f.get("title") or "").lower() not in v1_core
             and not any(bad in str(f.get("title") or "").lower() for bad in non_editorial_blocklist)
+            # Headline pool is sans-serif only, proportional and above the stem floor (2026-12-10).
+            and headline_font_verdict(f)[0]
         ]
-        target_pool = family_editorial_pools.get(family_id, set())
-        curated_fonts = [f for f in all_local_fonts if str(f.get("title") or "").lower() in target_pool]
-        if not curated_fonts:
-            curated_fonts = [
-                f for f in all_local_fonts
-                if family_id in (f.get("compatible_families") or [])
-            ]
-        chosen_font = _stable_pick(curated_fonts or all_local_fonts, f"{seed_base}|font", variation_index)
+        curated_fonts = self._tier_headline_fonts(family_id, all_local_fonts)
+        chosen_font = _stable_pick(curated_fonts, f"{seed_base}|font", variation_index)
+        if pinned_font_title:
+            chosen_font = self.find_headline_font(pinned_font_title)
 
         # 2. Pick real CC0 2D surface texture (ambientCG Color 1K JPG)
         textures = [
@@ -373,7 +415,8 @@ def apply_design_library_enrichment_to_html(
             # sub-pixel registration. The fallback must be a plain generic family: an undefined var() here
             # invalidates the whole declaration and the headline drops to the browser default serif.
             extra_css_parts.append(
-                f'[data-role="headline"], [data-sync-mirror], .hl-front, .hl-back, .knockout-front, .knockout-back '
+                f'[data-role="headline"], [data-sync-mirror], .hl-front, .hl-back, .knockout-front, .knockout-back, '
+                f'[data-role="headline"] em, .hl-italic, .conn-italic, .front-title '
                 f'{{ font-family: "DL_{fam_name}", sans-serif !important; }}'
             )
 
