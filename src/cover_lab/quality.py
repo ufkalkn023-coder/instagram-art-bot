@@ -58,6 +58,20 @@ class CoverQAReport:
         }
 
 
+def headline_single_word_last_lines(probe: Any) -> list[str]:
+    """Last words that sit alone on the last line of a headline node of three or more words.
+
+    A node where every line holds one word is a designed column stack, not a widow.
+    """
+    out: list[str] = []
+    for node in (probe or {}).get("nodes") or []:
+        lines = [ln for ln in node.get("lines") or [] if ln]
+        total = sum(len(ln) for ln in lines)
+        if len(lines) >= 2 and total >= 3 and len(lines[-1]) == 1 and total > len(lines):
+            out.append(str(lines[-1][0].get("text", "")))
+    return out
+
+
 def audit_cover_render(
     *,
     png_path: Path,
@@ -230,6 +244,13 @@ def audit_cover_render(
         failures.append(
             "font_var_unresolved:" + (",".join(unresolved_font_vars) or str(font_probe.get("error", "")))
         )
+
+    # 7d. A wrapped headline never ends on a single word (owner rule 2026-12-10). Layouts bind
+    # the last two words; this catches explicit breaks and layouts outside the shared script.
+    widows = headline_single_word_last_lines(dom.get("headline_lines"))
+    checks["headline_last_line_ok"] = not widows
+    if widows:
+        failures.append("headline_single_word_last_line:" + ",".join(widows))
 
     # 8. Rights & provenance verification
     rights_ok = artwork.rights_verified

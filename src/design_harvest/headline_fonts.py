@@ -32,6 +32,13 @@ MIN_HEADLINE_STEM_PX = 3.5
 # Italiana 0.14, Federo 0.39, Tenor Sans 0.43, then a gap to Chivo 0.65 and the grotesks at
 # 0.7-0.95. High-contrast display faces below the gap read as fashion type, not headline sans.
 MIN_STROKE_CONTRAST_RATIO = 0.55
+
+# Hand-picked headline faces (owner decision 2026-12-10). The pool never grows from measurement;
+# the stem, monospace and contrast checks stay as safety checks on top of this list.
+HEADLINE_FONT_ALLOWLIST = frozenset({
+    "IBM Plex Sans", "DM Sans", "Hanken Grotesk", "Commissioner", "Libre Franklin", "Jost",
+    "Bricolage Grotesque", "Inter", "Work Sans", "Instrument Sans", "Archivo", "Schibsted Grotesk",
+})
 _RASTER_PX = 216  # rasterise at 4x and scale back for sub-pixel stem precision
 _STEM_GLYPHS = "lIH"
 
@@ -147,6 +154,8 @@ def headline_font_verdict(record: dict[str, Any]) -> tuple[bool, str]:
         return False, category
     if category != "sans serif":
         return False, "not_sans_serif"
+    if str(record.get("title") or "").strip() not in HEADLINE_FONT_ALLOWLIST:
+        return False, "not_allowlisted"
     path = str(record.get("local_file_path") or "")
     if not path or not Path(path).is_file():
         return False, "missing_file"

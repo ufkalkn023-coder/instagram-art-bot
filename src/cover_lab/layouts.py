@@ -164,6 +164,15 @@ def _size_for_multiline(headline: str, base_px: int, min_px: int = 62) -> int:
     return max(min_px, int(base_px * 0.58))
 
 
+# Italic correction (TeX's "\\/"): design-library fonts load one upright face, so Chromium
+# synthesizes italic by slanting glyphs about 14 degrees. The slant pushes the top of the last
+# glyph into the following word space while the advance width stays the same, which reads as
+# "toGraveyard" in condensed faces. Measured loss is 0.14-0.16 em; the margin gives it back.
+HEADLINE_TYPESETTING_CSS = """
+    [data-role="headline"] em, [data-role="headline"] .hl-italic { margin-right: 0.12em; }
+"""
+
+
 def _autofit_script() -> str:
     """Deterministic Chromium DOM auto-fit & measurement hook run before screenshotting.
 
@@ -209,8 +218,121 @@ def _autofit_script() -> str:
         return Math.max(ovX, ovY, edgeRight, edgeBottom, edgeLeft, edgeTop);
       }
 
-      const fitNodes = document.querySelectorAll('[data-autofit="true"]');
-      fitNodes.forEach((el) => {
+      function textNodes(el) {
+        const out = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = walker.nextNode())) out.push(n);
+        return out;
+      }
+
+      // Words of one headline node with their DOM positions and boxes (Range rects, layout
+      // untouched). Text that continues on the same line with no visible gap across an inline
+      // element ("<em>Tables</em>.") is one word; a <br> or block boundary is a break.
+      function headlineWords(el) {
+        const fs = parseFloat(window.getComputedStyle(el).fontSize) || 16;
+        const words = [];
+        let prevEndsGlued = false;
+        textNodes(el).forEach((n) => {
+          const v = n.nodeValue;
+          const italic = window.getComputedStyle(n.parentElement).fontStyle !== 'normal';
+          const re = /[^\s\u00A0]+/g;
+          let m;
+          while ((m = re.exec(v))) {
+            const r = document.createRange();
+            r.setStart(n, m.index);
+            r.setEnd(n, m.index + m[0].length);
+            const rects = Array.from(r.getClientRects()).filter((b) => b.width > 0);
+            if (!rects.length) continue;
+            const b = rects[0];
+            const last = words.length ? words[words.length - 1] : null;
+            const glued = m.index === 0 && prevEndsGlued && last
+              && Math.abs((b.top + b.bottom) / 2 - (last.y0 + last.y1) / 2) < fs * 0.5
+              && b.left - last.x1 < fs * 0.15;
+            if (glued) {
+              last.text += m[0];
+              last.x1 = Math.max(last.x1, b.right);
+              last.endNode = n;
+              last.endOffset = m.index + m[0].length;
+            } else {
+              words.push({text: m[0], x0: b.left, x1: b.right, y0: b.top, y1: b.bottom, italic: italic,
+                          startNode: n, startOffset: m.index, endNode: n, endOffset: m.index + m[0].length});
+            }
+          }
+          if (v.length) prevEndsGlued = !/[\s\u00A0]$/.test(v);
+        });
+        return {fs: fs, words: words};
+      }
+
+      function nodeLines(el) {
+        const hw = headlineWords(el);
+        const lines = [];
+        hw.words.forEach((w) => {
+          const cy = (w.y0 + w.y1) / 2;
+          const line = lines.find((l) => Math.abs(l.cy - cy) < hw.fs * 0.5);
+          if (line) line.words.push(w); else lines.push({cy: cy, words: [w]});
+        });
+        lines.sort((a, b) => a.cy - b.cy);
+        const r1 = (x) => Math.round(x * 10) / 10;
+        return {
+          words: hw.words.length,
+          lines: lines.map((l) => l.words.sort((a, b) => a.x0 - b.x0).map((w) => (
+            {text: w.text, x0: r1(w.x0), x1: r1(w.x1), y0: r1(w.y0), y1: r1(w.y1), italic: w.italic}
+          ))),
+        };
+      }
+
+      function headlineLines() {
+        const nodes = [];
+        document.querySelectorAll('[data-role="headline"]').forEach((el) => {
+          const cs = window.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return;
+          nodes.push(nodeLines(el));
+        });
+        return {status: 'measured', nodes: nodes};
+      }
+
+      // No single word on the last line of a wrapped headline. Only when a node actually ends on
+      // a lone word, its last two words (with anything inline between them, such as a rebus
+      // picture) move into one no-wrap span. A no-break space is not enough: Chromium still
+      // breaks next to an inline-block. Designed one-word stacks are left alone, matching the
+      // QA rule in quality.py; sync mirrors get the same span so knockouts stay aligned.
+      function hasWidow(el) {
+        const lines = nodeLines(el).lines;
+        const total = lines.reduce((n, ln) => n + ln.length, 0);
+        return lines.length >= 2 && total >= 3 && lines[lines.length - 1].length === 1 && total > lines.length;
+      }
+
+      function keepLastTwoTogether(el) {
+        const ws = window.getComputedStyle(el).whiteSpace || '';
+        if (ws.indexOf('nowrap') !== -1 || ws.indexOf('pre') !== -1) return false;
+        if (el.querySelector('.hl-keep')) return false;
+        const words = headlineWords(el).words;
+        if (words.length < 2) return false;
+        const a = words[words.length - 2];
+        const b = words[words.length - 1];
+        const r = document.createRange();
+        r.setStart(a.startNode, a.startOffset);
+        r.setEnd(b.endNode, b.endOffset);
+        const span = document.createElement('span');
+        span.className = 'hl-keep';
+        span.style.whiteSpace = 'nowrap';
+        span.appendChild(r.extractContents());
+        r.insertNode(span);
+        return true;
+      }
+
+      function bindLastWords(el) {
+        if (!keepLastTwoTogether(el)) return false;
+        const group = el.getAttribute('data-sync-group');
+        if (group) document.querySelectorAll('[data-sync-mirror="' + group + '"]').forEach(keepLastTwoTogether);
+        return true;
+      }
+
+      const headlineNodes = Array.from(document.querySelectorAll('[data-role="headline"]'));
+      headlineNodes.forEach((el) => { if (hasWidow(el)) bindLastWords(el); });
+
+      function fitNode(el) {
         const minPx = parseFloat(el.getAttribute('data-min-px') || '54');
         const maxLines = parseInt(el.getAttribute('data-max-lines') || '4', 10);
         const style = window.getComputedStyle(el);
@@ -235,6 +357,13 @@ def _autofit_script() -> str:
             });
           }
         }
+      }
+
+      const fitNodes = document.querySelectorAll('[data-autofit="true"]');
+      fitNodes.forEach(fitNode);
+      // Auto-fit can rewrap a node into a new widow; bind once more and refit that node.
+      headlineNodes.forEach((el) => {
+        if (hasWidow(el) && bindLastWords(el) && el.getAttribute('data-autofit') === 'true') fitNode(el);
       });
 
       let maxOverflow = 0;
@@ -271,7 +400,8 @@ def _autofit_script() -> str:
         clipped_nodes: clipped,
         headline_font_px: Math.round(headlinePx || 80),
         meta_font_px: Math.round(metaPx === 999 ? 18 : metaPx),
-        headline_within_1x1_crop: hlIn1x1
+        headline_within_1x1_crop: hlIn1x1,
+        headline_lines: headlineLines()
       };
     };
     </script>
@@ -1501,6 +1631,7 @@ def render_cover_html(
     }}
     {tex_css}
     {body_css}
+    {HEADLINE_TYPESETTING_CSS}
   </style>
 </head>
 <body>

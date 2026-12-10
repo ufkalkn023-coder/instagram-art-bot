@@ -21,6 +21,7 @@ from src.cover_lab.paths import resolve_cover_lab_paths
 from src.cover_lab.renderer import CoverRenderEngine
 from src.design_harvest.cover_lab_bridge import DesignLibraryCoverBridge, DesignLibraryEnrichment
 from src.design_harvest.headline_fonts import (
+    HEADLINE_FONT_ALLOWLIST,
     MIN_HEADLINE_STEM_PX,
     headline_font_verdict,
     nearest_headline_font,
@@ -72,10 +73,11 @@ def bridge(monkeypatch):
     ],
 )
 def test_ineligible_headline_fonts(title: str, reason: str) -> None:
-    assert headline_font_verdict(BY_TITLE[title]) == (False, reason)
+    # Labelled with an allowlisted name: being on the list never overrides a safety check.
+    assert headline_font_verdict(dict(BY_TITLE[title], title="Inter")) == (False, reason)
 
 
-@pytest.mark.parametrize("title", ["Schibsted Grotesk", "Hanken Grotesk", "Archivo", "Familjen Grotesk"])
+@pytest.mark.parametrize("title", ["Schibsted Grotesk", "Hanken Grotesk", "Archivo"])
 def test_eligible_headline_fonts(title: str) -> None:
     assert headline_font_verdict(BY_TITLE[title]) == (True, "ok")
 
@@ -96,7 +98,7 @@ def test_pick_enrichment_only_returns_eligible_headline_fonts(bridge) -> None:
             assert enr.font_asset is not None
             assert headline_font_verdict(enr.font_asset)[0], (comp_id, enr.font_asset["title"])
             picked.add(enr.font_asset["title"])
-    assert picked <= {"Schibsted Grotesk", "Hanken Grotesk", "Archivo", "Familjen Grotesk"}
+    assert picked <= HEADLINE_FONT_ALLOWLIST
 
 
 def test_pinned_headline_font_is_used_and_ineligible_pin_is_refused(bridge) -> None:
@@ -174,7 +176,7 @@ def test_italic_connectors_use_design_library_headline_font(tmp_path: Path, ital
 
 def test_family_without_curated_sans_falls_back_to_curated_editorial_sans(monkeypatch) -> None:
     """quiet_editorial's curated list is all serif; its headline font must then come from the
-    other families' curated sans (museum/magazine grade), not from any merely compatible face."""
+    allowlist, never from a merely compatible face."""
     library = [
         _rec("Familjen Grotesk", "FamiljenGrotesk-Regular.ttf", "Sans Serif", ("quiet_editorial",)),  # not curated
         _rec("Hanken Grotesk", "HankenGrotesk-Regular.ttf", "Sans Serif", ("color_block",)),  # curated elsewhere
@@ -200,7 +202,7 @@ def test_high_contrast_faces_are_excluded_even_when_labelled_sans(title: str, fi
     """Italiana-like faces: thin hairlines against thick stems read as fashion display, not headline sans."""
     from src.design_harvest.headline_fonts import MIN_STROKE_CONTRAST_RATIO, font_metrics
 
-    rec = _rec(title, file, "Sans Serif")
+    rec = _rec("Instrument Sans", file, "Sans Serif")  # allowlisted name on a high-contrast file
     assert font_metrics(rec["local_file_path"])["stroke_contrast"] < MIN_STROKE_CONTRAST_RATIO
     assert headline_font_verdict(rec) == (False, "high_contrast")
 
@@ -250,3 +252,44 @@ def test_locked_composition_with_sans_type_keeps_its_own_voice(tmp_path: Path) -
     result = _locked_render(tmp_path, "oswald_spacemono_ledger", "sans")
     families = result.dom_metrics["font_probe"]["computed_families"]
     assert families and not any("DL_ProbeFace" in f for f in families), families
+
+
+
+# ---- 2026-12-10 (c): hand-picked allowlist --------------------------------------------------
+
+
+def test_allowlist_is_the_owner_list() -> None:
+    assert HEADLINE_FONT_ALLOWLIST == frozenset({
+        "IBM Plex Sans", "DM Sans", "Hanken Grotesk", "Commissioner", "Libre Franklin", "Jost",
+        "Bricolage Grotesque", "Inter", "Work Sans", "Instrument Sans", "Archivo", "Schibsted Grotesk",
+    })
+
+
+@pytest.mark.parametrize("title,file", [("Familjen Grotesk", "FamiljenGrotesk-Regular.ttf"),
+                                        ("Russo One", "HankenGrotesk-Regular.ttf"),
+                                        ("League Gothic", "HankenGrotesk-Regular.ttf")])
+def test_font_outside_allowlist_is_refused_even_when_it_measures_fine(title: str, file: str) -> None:
+    assert headline_font_verdict(_rec(title, file, "Sans Serif")) == (False, "not_allowlisted")
+
+
+def test_allowlist_keeps_the_measured_safety_checks() -> None:
+    # An allowlisted title on a hairline file is still refused by the stem floor.
+    assert headline_font_verdict(_rec("Inter", "CormorantGaramond-Variable.ttf", "Sans Serif")) == (False, "too_thin")
+
+
+def test_pick_never_returns_a_font_outside_the_allowlist(monkeypatch) -> None:
+    library = [
+        _rec("Familjen Grotesk", "FamiljenGrotesk-Regular.ttf", "Sans Serif", ("quiet_editorial", "color_block")),
+        _rec("Hanken Grotesk", "HankenGrotesk-Regular.ttf", "Sans Serif", ("color_block",)),
+        _rec("Schibsted Grotesk", "SchibstedGrotesk-Variable.ttf", "Sans Serif", ("quiet_editorial",)),
+    ]
+    br = DesignLibraryCoverBridge.__new__(DesignLibraryCoverBridge)
+    monkeypatch.setattr(br, "_query_ready", lambda *, category, family_id, limit=40:
+                        [dict(r) for r in library] if category == "font_family" else [])
+    ds = CoverDesignSystem.load()
+    for comp_id, comp in ds.compositions.items():
+        for seed in range(3):
+            title = br.pick_enrichment(family_id=comp.family_id, composition_id=comp_id, seed=str(seed)).font_asset["title"]
+            assert title in HEADLINE_FONT_ALLOWLIST, (comp_id, title)
+    with pytest.raises(ValueError):
+        br.find_headline_font("Familjen Grotesk")
