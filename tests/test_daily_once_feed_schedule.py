@@ -72,3 +72,18 @@ def test_no_second_post_in_the_same_window():
     posted = datetime(2026, 12, 11, 17, 20, tzinfo=timezone.utc)
     nxt = feed_schedule.next_window_at_or_after(posted + timedelta(hours=12), DAILY_ONCE)
     assert nxt == datetime(2026, 12, 12, 17, 17, tzinfo=timezone.utc)
+
+
+def test_state_written_with_legacy_twenty_hour_deadline_still_loads():
+    from src.models import FeedScheduleControl
+    import pytest
+    store, _ = fixture_store()
+    initialize(store)
+    _enable(store, DAILY_ONCE)
+    raw = store.load_safety()[0].feed_schedule_control.model_dump(mode="json")
+    last = datetime.fromisoformat(LAST.replace("Z", "+00:00"))
+    raw["next_eligible_at"] = feed_schedule.stamp(last + timedelta(hours=20))
+    FeedScheduleControl.model_validate(raw)
+    raw["next_eligible_at"] = feed_schedule.stamp(last + timedelta(hours=13))
+    with pytest.raises(ValueError):
+        FeedScheduleControl.model_validate(raw)
