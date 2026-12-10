@@ -83,6 +83,7 @@ def test_vam_adapter_enforces_pre_1926_cutoff_and_builds_iiif(monkeypatch):
             },
         ]
     }
+    monkeypatch.setattr("src.museums.vam.VAM_ENABLED", True)
     monkeypatch.setattr("src.museums.vam.requests.get", lambda *a, **kw: _mock_response(200, payload))
 
     results = VAMAdapter().fetch_candidates(limit=5, query="landscape")
@@ -133,7 +134,18 @@ def test_wellcome_adapter_requires_pdm_or_cc0_and_upgrades_iiif(monkeypatch):
     (WellcomeAdapter, "src.museums.wellcome.requests.get"),
 ])
 def test_new_adapters_raise_on_429(monkeypatch, adapter_cls, module_path):
+    monkeypatch.setattr("src.museums.vam.VAM_ENABLED", True)
     monkeypatch.setattr(module_path, lambda *a, **kw: _mock_response(429))
     with pytest.raises(AdapterHTTPError) as exc_info:
         adapter_cls().fetch_candidates(limit=2, query="landscape")
     assert exc_info.value.status_code == 429
+
+
+def test_vam_adapter_disabled_by_default_for_non_commercial_licence(monkeypatch):
+    def _fail(*a, **kw):
+        raise AssertionError("disabled V&A adapter must not make network requests")
+
+    monkeypatch.setattr("src.museums.vam.requests.get", _fail)
+    adapter = VAMAdapter()
+    assert adapter.unavailable_reason() == "non_commercial_license"
+    assert adapter.fetch_candidates(limit=5, query="landscape") == []
