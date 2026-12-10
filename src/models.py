@@ -654,11 +654,13 @@ class FeedScheduleControl(_StrictStateModel):
     def consistent_control(self):
         FeedScheduleOutcome.utc_timestamp(self.latest_successful_feed_at)
         FeedScheduleOutcome.utc_timestamp(self.next_eligible_at)
-        from src.feed_cadence import SIX_HOURLY, eligibility_deadline
+        from src.feed_cadence import SIX_HOURLY, eligibility_deadline, legacy_daily_once_eligibility
         six_hour_history = any(a.cadence == SIX_HOURLY for a in self.continuous_approvals)
         if self.schema_version == 1 and six_hour_history or self.schema_version == 2 and not six_hour_history:
             raise ValueError("Six-hour scheduling requires an explicit version-2 approval history")
-        if parse_receipt_occurrence(self.next_eligible_at) != eligibility_deadline(self.model_dump(mode='json')):
+        stored = parse_receipt_occurrence(self.next_eligible_at)
+        dumped = self.model_dump(mode='json')
+        if stored != eligibility_deadline(dumped) and not legacy_daily_once_eligibility(dumped, stored):
             raise ValueError("Next eligibility must match the proven schedule policy")
         if len({p.permit_id for p in self.permits}) != len(self.permits):
             raise ValueError("duplicate permit ID")
