@@ -33,10 +33,11 @@ def test_workflow_has_dispatch_with_explicit_confirmation_phrase():
     )
 
 
-def test_workflow_schedule_cron_is_gated_by_repository_variable():
+def test_workflow_has_no_schedule_while_reels_are_closed():
+    # Owner decision (Artfolio 1.0 closure, 2026-12-07): Reels stay closed.
     text = _workflow_text()
-    assert "cron: \"0 7,12,17,22 * * *\"" in text
-    assert "vars.ARTFOLIO_REEL_SCHEDULE_ENABLED == 'true'" in text
+    assert "cron:" not in text
+    assert "schedule" not in text.split("jobs:")[0].replace("schedule trigger", "")
 
 
 def test_workflow_uses_shared_carousel_production_concurrency_group():

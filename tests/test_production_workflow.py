@@ -87,7 +87,7 @@ def test_schedule_checks_hourly_without_changing_format_rotation():
     assert CAROUSEL_CRON.split() == ["17", "*", "*", "*", "*"]
 
     publish = _steps_by_name()["Fetch artwork, process image, and post to Instagram"]
-    assert publish["run"] == "python main.py --mode auto"
+    assert publish["run"] == "python main.py --publish-scheduled"
 
 
 def test_every_run_reports_receipt_verified_publication_result():
@@ -124,7 +124,7 @@ def test_production_invocations_use_success_based_format_rotation():
     publish = _steps_by_name()["Fetch artwork, process image, and post to Instagram"]
     script = publish["run"]
     assert "--force-carousel" not in script
-    assert script == "python main.py --mode auto"
+    assert script == "python main.py --publish-scheduled"
 
 
 def test_production_workflow_retains_operational_safety_gates():

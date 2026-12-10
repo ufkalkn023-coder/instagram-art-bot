@@ -72,7 +72,7 @@ def test_planner_uses_seed_inventory_before_preparing_first_new_package(monkeypa
 def test_single_ranking_avoids_pending_artist_without_extra_downloads(monkeypatch,tmp_path):
     from src import art_fetcher
     from src.quality_filter import ImageValidationResult
-    from tests.test_single_post_diversity import _candidate
+    from tests._helpers import _candidate
     candidates=[_candidate('a',artist='Claude Monet'),_candidate('z',artist='Berthe Morisot')]
     class Adapter:
         source_id='test'

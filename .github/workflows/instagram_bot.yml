@@ -107,8 +107,6 @@ jobs:
           ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED: ${{ vars.ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED }}
           ARTFOLIO_FEED_QUEUE_ENABLED: 'true'
           ARTFOLIO_FEED_CONTENT_MODE: automatic
-          ARTFOLIO_CAPTION_EXPERIMENT_ENABLED: ${{ vars.ARTFOLIO_CAPTION_EXPERIMENT_ENABLED }}
-          ARTFOLIO_COVER_EXPERIMENT_ENABLED: ${{ vars.ARTFOLIO_COVER_EXPERIMENT_ENABLED }}
           ARTFOLIO_CONFIRM_PUBLISH: ${{ inputs.confirm_publish }}
           ARTFOLIO_AUTHORIZATION_ID: ${{ inputs.authorization_id }}
           ARTFOLIO_MANUAL_AUTHORIZATION_ID: ${{ vars.ARTFOLIO_MANUAL_AUTHORIZATION_ID }}
@@ -128,7 +126,7 @@ jobs:
           CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
           CLOUDFLARE_R2_PUBLIC_URL: ${{ secrets.CLOUDFLARE_R2_PUBLIC_URL }}
-        run: python main.py --mode auto
+        run: python main.py --publish-scheduled
 
       - name: Report verified Instagram publication result
         if: always()
@@ -153,3 +151,32 @@ jobs:
           CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
         run: python scripts/report_feed_status.py --r2 --notify --expected-sha "$GITHUB_SHA"
+
+      - name: Upload carousel archive and publish status
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: carousel-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            data/archive/
+            data/publish_status.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+      # Runs last and only reads state, so it can never block a publication.
+      # A safe skip (e.g. APPROVED_SHA_MISMATCH) is green; long silence turns the run red.
+      - name: Alert when Feed publication has stalled
+        if: always() && github.event_name == 'schedule'
+        env:
+          FEED_STALL_ALERT_HOURS: ${{ vars.ARTFOLIO_FEED_STALL_ALERT_HOURS || '24' }}
+          CLOUDFLARE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_ACCOUNT_ID }}
+          CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
+          CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_R2_BUCKET_NAME }}
+          CLOUDFLARE_STATE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_STATE_R2_BUCKET_NAME }}
+          CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
+          CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
+        run: >-
+          python scripts/manage_feed_schedule.py status
+          --expected-sha "$GITHUB_SHA"
+          --fail-if-quiet-hours "$FEED_STALL_ALERT_HOURS"

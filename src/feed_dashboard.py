@@ -7,24 +7,21 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from src.feed_analytics import build_feed_analytics_report
 from src.feed_calendar import build_feed_calendar
 from src.feed_operations import build_feed_operations
 from src.feed_selection_report import build_selection_report, render_selection_report
 from src.feed_source_report import build_source_report, render_source_report
-from src.feed_experiment_report import build_experiment_report, render_experiment_progress
-from src.insights_storage import parse_aware_timestamp
+from src.time_utils import parse_aware_timestamp
 
 
-def render_feed_dashboard(schedule, queue, history, snapshots, *, now: datetime,
+def render_feed_dashboard(schedule, queue, history, snapshots=(), *, now: datetime,
                           stories=(), feasibility=None) -> str:
     """Render a self-contained Turkish HTML snapshot from already loaded data."""
     local_now = now.astimezone(ZoneInfo("Europe/Istanbul"))
     operations = build_feed_operations(schedule, queue, history, snapshots, now=now)
-    analytics = build_feed_analytics_report(history, snapshots, now=now)
     selection_html = render_selection_report(build_selection_report(history, queue, now=now))
     source_html = render_source_report(build_source_report(feasibility, now=now) if feasibility is not None else None)
-    experiment_html = render_experiment_progress(build_experiment_report(history, snapshots, now=now))
+    experiment_html = ""
     def esc(value):
         return html.escape(str(value), quote=True)
 
@@ -73,29 +70,7 @@ def render_feed_dashboard(schedule, queue, history, snapshots, *, now: datetime,
         f"<div class=\"metric\"><dt>{esc(label)}</dt><dd>{shown(summary.get(key))}</dd></div>"
         for key, label in metric_names
     )
-    def number(value, *, percent=False):
-        if value is None:
-            return "kullanılamıyor"
-        rendered = f"{value * 100:.1f}%" if percent else f"{value:g}"
-        return rendered
-
-    cohort_rows = []
-    minimum_by_target = {item["target_age_hours"]: item["minimum_cohort_size"]
-                         for item in analytics["comparisons"]}
-    for cohort in analytics["cohorts"]:
-        if not cohort["usable_publications"] and not cohort["eligible_publications"]:
-            continue
-        rates = cohort["rates"]
-        cohort_rows.append(
-            f"<tr><th>{esc(cohort['publication_format'])} · {cohort['target_age_hours']} saat</th>"
-            f"<td>{cohort['usable_publications']} kullanılabilir / {cohort['eligible_publications']} uygun yayın; "
-            f"minimum örneklem {minimum_by_target[cohort['target_age_hours']]} "
-            f"({'karşılandı' if cohort['usable_publications'] >= minimum_by_target[cohort['target_age_hours']] else 'karşılanmadı'})</td>"
-            f"<td>{number(cohort['reach']['mean'])} · {cohort['reach']['observations']} gözlem</td>"
-            f"<td>{number(rates['save_rate']['mean_rate'], percent=True)} · {rates['save_rate']['observations']} gözlem</td>"
-            f"<td>{number(rates['like_rate']['mean_rate'], percent=True)} · {rates['like_rate']['observations']} gözlem</td></tr>"
-        )
-    cohort_html = "".join(cohort_rows) or '<tr><td colspan="5">Henüz değerlendirilebilir yayın yok.</td></tr>'
+    cohort_html = '<tr><td colspan="5">Henüz değerlendirilebilir yayın yok.</td></tr>'
     story_html = "".join(
         f"<li>{esc(story['title'])}: yerel editoryal onay geçerli ve içerik doğrulandı, {esc(story['source_count'])} kaynak, "
         f"{esc(story['page_count'])} sayfa</li>" if story.get("approved") else
@@ -122,24 +97,7 @@ def render_feed_dashboard(schedule, queue, history, snapshots, *, now: datetime,
             f'<small>Son kullanma: {shown(local_timestamp(row.get("expires_at")))}</small></div></article>'
         )
     calendar_html = "".join(calendar_cards) or '<p>Planlanacak paket bulunamadı.</p>'
-    story_labels = {"single_study": "Tek eser incelemesi", "comparison": "Karşılaştırma",
-                    "thematic_selection": "Eser seçkisi", "museum_journal": "Museum Journal",
-                    "artwork_first": "Artwork First", "detail_study": "Detail Study"}
-    story_rows = []
-    for cohort in analytics["story_cohorts"]:
-        if cohort["dimension"] not in {"narrative", "cover_variant"} or not cohort["eligible_publications"]:
-            continue
-        rates = cohort["rates"]
-        evidence = "Betimsel ölçümler" if cohort["minimum_cohort_met"] else "Örneklem yetersiz"
-        story_rows.append(
-            f'<tr><th>{esc(story_labels.get(cohort["value"], cohort["value"]))} · {cohort["target_age_hours"]} saat</th>'
-            f'<td>{cohort["usable_publications"]} kullanılabilir / {cohort["eligible_publications"]} uygun yayın'
-            f'<br><small>{esc(evidence)} · minimum {cohort["minimum_cohort_size"]}</small></td>'
-            f'<td>{number(cohort["coverage"], percent=True)}</td>'
-            f'<td>{number(rates["save_rate"]["mean_rate"], percent=True)} · {rates["save_rate"]["observations"]} gözlem</td>'
-            f'<td>{number(rates["like_rate"]["mean_rate"], percent=True)} · {rates["like_rate"]["observations"]} gözlem</td></tr>'
-        )
-    story_comparison_html = "".join(story_rows) or '<tr><td colspan="5">Karşılaştırılabilir hikâye ölçümü bulunamadı.</td></tr>'
+    story_comparison_html = '<tr><td colspan="5">Karşılaştırılabilir hikâye ölçümü bulunamadı.</td></tr>'
     status_labels = {
         "READY": "Yayın için uygun",
         "WAITING_COOLDOWN": "Yayın aralığının dolması bekleniyor",
@@ -153,10 +111,10 @@ def render_feed_dashboard(schedule, queue, history, snapshots, *, now: datetime,
     schedule_text = shown(status_labels.get(status, status))
     schedule_detail = f"{shown(status)} · {shown(schedule.get('reason'))}"
     freshness = {"fresh": "Güncel", "stale": "Eski", "missing": "Ölçüm bulunamadı",
-                 "cold_start": "İlk ölçüm bekleniyor"}.get(summary.get("freshness"), summary.get("freshness"))
+                 "cold_start": "İlk ölçüm bekleniyor", "disabled": "Devre dışı"}.get(summary.get("freshness"), summary.get("freshness"))
     coverage = {"complete": "Vadesi gelen pencereler tamamlandı", "incomplete": "Eksik pencereler var",
                 "collecting": "Vadesi gelen ölçümler bekleniyor", "pending": "İlk ölçüm zamanı bekleniyor",
-                "cold_start": "Henüz yayın yok"}[summary["coverage_status"]]
+                "cold_start": "Henüz yayın yok", "disabled": "Devre dışı"}.get(summary["coverage_status"], summary["coverage_status"])
     return f'''<!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ARTFOLIO · Feed Durumu</title><style>

@@ -8,7 +8,7 @@ import pytest
 import main
 from src import feed_schedule, history_tracker, publication_state, r2_media
 from tests.test_feed_schedule import NOW, SHA, auth, fixture_store, initialize, manager, armed
-from tests.test_single_feed_runtime import single_runtime
+from tests._helpers import single_runtime
 from scripts import manage_feed_schedule
 
 

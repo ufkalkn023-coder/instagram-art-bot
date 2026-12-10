@@ -1,0 +1,2192 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-10",
+  "shards": {
+    "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
+    "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
+    "remotion-and-rendering": "knowledge/experiences/remotion-and-rendering.json",
+    "workflow-and-agents": "knowledge/experiences/workflow-and-agents.json"
+  },
+  "entries": [
+    {
+      "id": "ART-CAPTION-001",
+      "shard": "artbot-and-publishing",
+      "title": "Deterministic caption fact check: ground dates per work, not per year span, and match credits by title+artist+position",
+      "project": "instagram-art-bot-push",
+      "category": "quality-gate",
+      "status": "VERIFIED",
+      "tags": [
+        "caption",
+        "fact-check",
+        "publish-gate",
+        "dates",
+        "turkish",
+        "attribution"
+      ],
+      "file_paths": [
+        "src/caption_fact_check.py",
+        "src/publish_gate.py",
+        "scripts/studio.py",
+        "src/studio/service.py",
+        "scripts/measure_caption_fact_check.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "ART-CAPTION-002",
+      "shard": "artbot-and-publishing",
+      "title": "Deterministic Turkish control caption leaked internal selection reasons into viewer copy",
+      "project": "instagram-art-bot-push",
+      "category": "copy-leak",
+      "status": "VERIFIED",
+      "tags": [
+        "caption",
+        "turkish",
+        "leak",
+        "template"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-001",
+      "shard": "workflow-and-agents",
+      "title": "Enforce 5-repo/worktree topology to prevent wrong-directory and concurrent-edit collisions",
+      "project": "artfolio-workspace",
+      "category": "parallel-execution-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "worktree",
+        "topology",
+        "parallel-agents",
+        "workspace"
+      ],
+      "file_paths": [
+        "knowledge/project-map.json"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-002",
+      "shard": "workflow-and-agents",
+      "title": "Pin Remotion 4.0.515 exactly and avoid unnecessary dependency installs",
+      "project": "artfolio-reels-v3",
+      "category": "dependency-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "version-pinning",
+        "4.0.515",
+        "dependencies"
+      ],
+      "file_paths": [
+        "package.json",
+        "docs/v3/DEPENDENCY_REGISTRY.md"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-003",
+      "shard": "workflow-and-agents",
+      "title": "Use progressive disclosure, compacting checkpoints, and subagent proposal isolation",
+      "project": "artfolio-workspace",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "progressive-disclosure",
+        "checkpoints",
+        "proposals",
+        "context-engineering"
+      ],
+      "file_paths": [
+        "knowledge/index.json",
+        "knowledge/preferences.json",
+        "knowledge/checkpoints/.gitkeep",
+        "knowledge/proposals/.gitkeep",
+        "references/schema.md"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-004",
+      "shard": "workflow-and-agents",
+      "title": "Prevent .agents/skills/ drift across Artfolio repos and worktrees via centralized symlinks",
+      "project": "artfolio-workspace",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "skills",
+        "symlinks",
+        "drift-prevention",
+        "multi-repo"
+      ],
+      "file_paths": [
+        "knowledge/project-map.json"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-005",
+      "shard": "instagram-art-bot-push",
+      "title": "Parallel multi-model design studios: one module per studio, blind seeded review, lead-only attribution map",
+      "project": "instagram-art-bot-push",
+      "category": "parallel-execution-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "multi-agent",
+        "parallel",
+        "blind-review",
+        "model-comparison",
+        "cover-lab",
+        "git-stash",
+        "phase-6-1"
+      ],
+      "file_paths": [
+        "src/cover_lab/layouts_lab/__init__.py",
+        "scripts/phase61_prototype_lab.py",
+        "scripts/phase61_review.py",
+        "scripts/phase61_integrate.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-006",
+      "shard": "instagram-art-bot-push",
+      "title": "Dispatch four Antigravity agents headlessly from Claude via agy CLI",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "antigravity",
+        "agy",
+        "delegation",
+        "parallel-agents",
+        "headless"
+      ],
+      "file_paths": [
+        "AGENTS.md"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-AGT-007",
+      "shard": "instagram-art-bot-push",
+      "title": "agy design agents stall when they open full-size artwork images; creative design stays with Claude",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "antigravity",
+        "agy",
+        "design-lab",
+        "inner-slides",
+        "playwright",
+        "delegation"
+      ],
+      "file_paths": [
+        "AGENTS.md",
+        "output/design_lab_v1/claude/lib/lab.py"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-001",
+      "shard": "artbot-and-publishing",
+      "title": "Use stable museum searches for prepared Feed public-domain rights",
+      "project": "instagram-art-bot-push",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "museum-api",
+        "rights",
+        "prepared-feed",
+        "public-domain"
+      ],
+      "file_paths": [
+        "src/museum_api.py",
+        "src/feed_queue.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-002",
+      "shard": "artbot-and-publishing",
+      "title": "Enforce explicit Gemini opt-in, strict JSON Schema, and redacted rejection diagnostics",
+      "project": "instagram-art-bot-push",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "json-schema",
+        "opt-in",
+        "redaction",
+        "editorial"
+      ],
+      "file_paths": [
+        "src/automatic_editorial_copy.py",
+        "tests/test_automatic_editorial.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-003",
+      "shard": "artbot-and-publishing",
+      "title": "Enforce carousel fact provenance, uncropped mobile layout, and full-description documented pairing",
+      "project": "instagram-art-bot-push",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "carousel",
+        "fact-provenance",
+        "mobile-layout",
+        "documented-pairs"
+      ],
+      "file_paths": [
+        "src/carousel_design.py",
+        "src/carousel_delivery.py",
+        "tests/test_carousel_delivery.py",
+        "docs/CAROUSEL-REFINEMENT.md",
+        "scripts/preview_carousel_cached.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-004",
+      "shard": "artbot-and-publishing",
+      "title": "Monthly calendar scheduling, zero-repeat cross-month reuse ledger, and delayed Feed schedule fix",
+      "project": "instagram-art-bot-push",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "scheduling",
+        "reuse-ledger",
+        "calendar",
+        "feed-cadence"
+      ],
+      "file_paths": [
+        "src/monthly_planner.py",
+        "src/carousel_delivery.py",
+        "src/feed_cadence.py",
+        "src/feed_calendar.py",
+        "src/feed_schedule.py",
+        "tests/test_feed_schedule_delay.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-005",
+      "shard": "artbot-and-publishing",
+      "title": "Production publishing safety: read-only dry-run, authorization fence, Insights isolation, and Python 3.10 timestamps",
+      "project": "instagram-art-bot-push",
+      "category": "regression-rule",
+      "status": "VERIFIED",
+      "tags": [
+        "safety",
+        "dry-run",
+        "insights",
+        "authorization",
+        "python-3.10"
+      ],
+      "file_paths": [
+        ".github/workflows/instagram_bot.yml",
+        "src/feed_schedule.py",
+        "src/carousel_delivery.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-006",
+      "shard": "artbot-and-publishing",
+      "title": "Deliver reviewed Artfolio stories in prepared Feed with fail-closed carousel adapter boundary",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "adapter",
+        "fail-closed",
+        "prepared-feed",
+        "stories"
+      ],
+      "file_paths": [
+        "src/carousel_production_adapter.py",
+        "src/carousel_delivery.py"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-010",
+      "shard": "instagram-art-bot-push",
+      "title": "Expand Artfolio archive with SMK keyless adapter, 6-adapter pool supply, and 9.6k+ local SQLite library",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "museum-api",
+        "sqlite",
+        "smk",
+        "archive"
+      ],
+      "file_paths": [
+        "src/museums/smk.py",
+        "src/museum_pool.py",
+        "scripts/build_artwork_library.py",
+        "tests/test_carousel_selection.py",
+        "tests/test_post_download_quality.py"
+      ],
+      "last_verified": "2026-12-06",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-011",
+      "shard": "instagram-art-bot-push",
+      "title": "Scale Artfolio SQLite library to 42.6k+ verified PD artworks with FTS5 BM25 search and 1,000-topic coverage audit",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "sqlite",
+        "fts5",
+        "bm25",
+        "museum-api",
+        "archive",
+        "coverage-audit"
+      ],
+      "file_paths": [
+        "src/museums/mia.py",
+        "src/museums/vam.py",
+        "src/museums/wellcome.py",
+        "scripts/build_artwork_library.py",
+        "scripts/audit_archive_coverage.py",
+        "src/curatorial_selector.py"
+      ],
+      "last_verified": "2026-12-06",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-019",
+      "shard": "instagram-art-bot-push",
+      "title": "Connect Artfolio Studio automatic carousel generation to SQLite publish_ready archive with cache-first fallback",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "studio",
+        "sqlite",
+        "publish_ready",
+        "carousel",
+        "fallback"
+      ],
+      "file_paths": [
+        "scripts/studio.py",
+        "src/curatorial_selector.py",
+        "src/carousel_studio_server.py",
+        "tests/test_studio_sqlite_archive.py"
+      ],
+      "last_verified": "2026-12-06",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-020",
+      "shard": "instagram-art-bot-push",
+      "title": "Isolate tests from ambient credential env vars",
+      "project": "instagram-art-bot-push",
+      "category": "test-isolation",
+      "status": "VERIFIED",
+      "tags": [
+        "pytest",
+        "env-isolation",
+        "python-3.10",
+        "uv"
+      ],
+      "file_paths": [
+        "tests/conftest.py",
+        "tests/test_carousel_preflight.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-021",
+      "shard": "instagram-art-bot-push",
+      "title": "Split a large module into a package while keeping monkeypatch-compatible facade (carousel_studio_server -> src/studio)",
+      "project": "instagram-art-bot-push",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "refactor",
+        "monkeypatch",
+        "facade",
+        "worktree",
+        "studio"
+      ],
+      "file_paths": [
+        "src/carousel_studio_server.py",
+        "src/studio/",
+        "tests/test_carousel_studio_server.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-022",
+      "shard": "instagram-art-bot-push",
+      "title": "Green scheduler runs hid a month without Feed publications (APPROVED_SHA_MISMATCH)",
+      "project": "instagram-art-bot-push",
+      "category": "observability",
+      "status": "VERIFIED",
+      "tags": [
+        "feed-scheduler",
+        "silent-failure",
+        "github-actions",
+        "approved-sha",
+        "observability"
+      ],
+      "file_paths": [
+        "src/feed_schedule.py",
+        "scripts/manage_feed_schedule.py",
+        ".github/workflows/instagram_bot.yml",
+        "tests/test_feed_publication_stall.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-023",
+      "shard": "instagram-art-bot-push",
+      "title": "Audit broad except handlers: log silent Gemini copy and museum adapter fallbacks",
+      "project": "instagram-art-bot-push",
+      "category": "silent-failure",
+      "status": "VERIFIED",
+      "tags": [
+        "silent-failure",
+        "logging",
+        "gemini",
+        "museum-api",
+        "observability"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "src/museum_pool.py",
+        "tests/test_carousel_copy.py",
+        "tests/test_museum_pool_observability.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-024",
+      "shard": "instagram-art-bot-push",
+      "title": "Split history_tracker into src/history package behind a monkeypatch-forwarding facade",
+      "project": "instagram-art-bot-push",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "refactor",
+        "monkeypatch",
+        "facade",
+        "history",
+        "publication-state"
+      ],
+      "file_paths": [
+        "src/history_tracker.py",
+        "src/history/",
+        "tests/test_history_tracker_facade.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-025",
+      "shard": "instagram-art-bot-push",
+      "title": "Back up Artfolio WAL-mode SQLite and orphaned worktrees without touching originals",
+      "project": "instagram-art-bot-push",
+      "category": "proven-workflow",
+      "status": "VERIFIED",
+      "tags": [
+        "backup",
+        "sqlite",
+        "wal",
+        "git-bundle",
+        "worktree"
+      ],
+      "file_paths": [
+        "/Users/ufuk/Backups/artfolio/phase1-20261207/MANIFEST.md"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-026",
+      "shard": "instagram-art-bot-push",
+      "title": "Wire Cover Lab into Carousel Studio by injection with legacy cover fallback",
+      "project": "instagram-art-bot-push",
+      "category": "architecture",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "studio",
+        "fallback",
+        "second-brain",
+        "diversity",
+        "dependency-injection"
+      ],
+      "file_paths": [
+        "src/studio/cover_lab_adapter.py",
+        "src/studio/service.py",
+        "src/cover_lab/studio_service.py",
+        "src/cover_lab/second_brain.py",
+        "src/cover_lab/paths.py",
+        "tests/test_studio_cover_lab.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-027",
+      "shard": "instagram-art-bot-push",
+      "title": "Offline cover headlines: cut long topic titles at phrase boundaries, never mid-phrase",
+      "project": "instagram-art-bot-push",
+      "category": "copy-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "headline",
+        "copy",
+        "offline",
+        "editorial-gate"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-028",
+      "shard": "instagram-art-bot-push",
+      "title": "Curatorial selection must require metadata evidence per work; no criteria-only pass-through",
+      "project": "instagram-art-bot-push",
+      "category": "editorial-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "curation",
+        "relevance",
+        "fallback",
+        "studio",
+        "editorial-gate"
+      ],
+      "file_paths": [
+        "src/curatorial_relevance.py",
+        "src/curatorial_selector.py",
+        "scripts/studio.py",
+        "tests/test_curatorial_relevance.py",
+        "tests/fixtures/phase2_offtopic_carousels.json"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-029",
+      "shard": "instagram-art-bot-push",
+      "title": "Editorial gate must re-derive relevance from metadata and cap scores on critical failure",
+      "project": "instagram-art-bot-push",
+      "category": "editorial-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-gate",
+        "studio",
+        "approval",
+        "score"
+      ],
+      "file_paths": [
+        "src/editorial_quality_gate.py",
+        "src/studio/service.py",
+        "tests/test_curatorial_relevance.py",
+        "tests/test_carousel_studio_server.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-030",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover Lab in the Python 3.10 Studio venv needs playwright 1.57 + Chromium and scipy 1.14.1",
+      "project": "instagram-art-bot-push",
+      "category": "dependencies",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "playwright",
+        "scipy",
+        "python3.10",
+        "macos"
+      ],
+      "file_paths": [
+        "requirements.in",
+        "requirements.lock",
+        "requirements-dev.lock",
+        "src/studio/cover_lab_adapter.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-031",
+      "shard": "instagram-art-bot-push",
+      "title": "Topic titles carry commitments (period, genre, space, medium, sense, lead, motifs) that keyword relevance ignores",
+      "project": "instagram-art-bot-push",
+      "category": "editorial-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "semantics",
+        "relevance",
+        "iconography",
+        "period",
+        "genre",
+        "homonym"
+      ],
+      "file_paths": [
+        "src/curatorial_semantics.py",
+        "src/curatorial_relevance.py",
+        "src/curatorial_selector.py",
+        "tests/test_curatorial_semantics.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-032",
+      "shard": "instagram-art-bot-push",
+      "title": "Editorial gate needs graded dimensions and a needs_human_review verdict, not a flat 100",
+      "project": "instagram-art-bot-push",
+      "category": "editorial-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-gate",
+        "calibration",
+        "verdict"
+      ],
+      "file_paths": [
+        "src/editorial_quality_gate.py",
+        "tests/test_editorial_quality_gate.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-033",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover Lab legibility QA must measure pixel occlusion, not DOM boxes or palette contrast",
+      "project": "instagram-art-bot-push",
+      "category": "visual-qa",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "legibility",
+        "occlusion",
+        "layered-typography"
+      ],
+      "file_paths": [
+        "src/cover_lab/headline_visibility.py",
+        "src/cover_lab/renderer.py",
+        "src/cover_lab/layouts.py",
+        "src/cover_lab/quality.py",
+        "tests/cover_lab/test_headline_visibility.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-034",
+      "shard": "instagram-art-bot-push",
+      "title": "Two thirds of publish_ready works have no depicted-content metadata beyond the title",
+      "project": "instagram-art-bot-push",
+      "category": "data-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "metadata",
+        "iconography",
+        "coverage",
+        "library"
+      ],
+      "file_paths": [
+        "data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3",
+        "scripts/eval_curation_batch.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-035",
+      "shard": "instagram-art-bot-push",
+      "title": "Match artworks to Wikidata by museum ID properties or inventory+collection, never by title",
+      "project": "instagram-art-bot-push",
+      "category": "data-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "wikidata",
+        "matching",
+        "identifiers",
+        "enrichment"
+      ],
+      "file_paths": [
+        "src/artwork_enrichment.py",
+        "scripts/enrich_artwork_library.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-036",
+      "shard": "instagram-art-bot-push",
+      "title": "Free official sources with depicted-content fields per museum (and which are blocked)",
+      "project": "instagram-art-bot-push",
+      "category": "data-source",
+      "status": "VERIFIED",
+      "tags": [
+        "aic",
+        "cleveland",
+        "met",
+        "rijksmuseum",
+        "vam",
+        "nga",
+        "walters",
+        "iconclass",
+        "licence"
+      ],
+      "file_paths": [
+        "scripts/enrich_artwork_library.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-037",
+      "shard": "instagram-art-bot-push",
+      "title": "Depicted-content enrichment raises verifiability but not curatorial accuracy on the 30-topic set",
+      "project": "instagram-art-bot-push",
+      "category": "curation-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "evaluation",
+        "curation",
+        "enrichment",
+        "false-accept"
+      ],
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "src/artwork_enrichment.py",
+        "scripts/eval_curation_batch.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-038",
+      "shard": "instagram-art-bot-push",
+      "title": "Tag-only depicted evidence is a secondary motif when the title names another subject",
+      "project": "instagram-art-bot-push",
+      "category": "curation-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "main-subject",
+        "motif",
+        "depicts",
+        "wikidata",
+        "evaluation",
+        "false-accept"
+      ],
+      "file_paths": [
+        "src/curatorial_relevance.py",
+        "src/artwork_enrichment.py",
+        "src/curatorial_selector.py",
+        "scripts/score_curation_eval.py",
+        "scripts/eval_curation_batch.py",
+        "tests/test_primary_subject_evidence.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-039",
+      "shard": "instagram-art-bot-push",
+      "title": "Open curation gaps after Phase 5.1: wrong secondary-motif demotions on non-English, place-name and prose-named titles",
+      "project": "instagram-art-bot-push",
+      "category": "curation-quality",
+      "status": "PARTIAL",
+      "tags": [
+        "curation",
+        "open-issue",
+        "secondary-motif",
+        "holdout",
+        "phase-5.1"
+      ],
+      "file_paths": [
+        "src/curatorial_relevance.py",
+        "src/curatorial_selector.py",
+        "scripts/score_curation_eval.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-040",
+      "shard": "instagram-art-bot-push",
+      "title": "Two Cover Lab render engines in one thread crash Playwright sync API; share one driver per thread",
+      "project": "instagram-art-bot-push",
+      "category": "rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "playwright",
+        "cover-lab",
+        "studio",
+        "fallback",
+        "threading"
+      ],
+      "file_paths": [
+        "src/cover_lab/renderer.py",
+        "tests/cover_lab/test_renderer_and_qa.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-041",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover rendering pitfalls: enrichment DOM nesting, harvested font overrides, Bodoni optical size",
+      "project": "instagram-art-bot-push",
+      "category": "rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "design-library",
+        "typography",
+        "bodoni",
+        "enrichment"
+      ],
+      "file_paths": [
+        "src/design_harvest/cover_lab_bridge.py",
+        "src/cover_lab/renderer.py",
+        "src/cover_lab/layouts_editorial.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-042",
+      "shard": "instagram-art-bot-push",
+      "title": "Phase 6 editorial library: what survived the cross-artwork matrix and why designs were rejected",
+      "project": "instagram-art-bot-push",
+      "category": "design-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "design-system",
+        "suitability",
+        "visual-review",
+        "phase-6"
+      ],
+      "file_paths": [
+        "data/cover_lab/design_system_v1.json",
+        "src/cover_lab/layouts_editorial.py",
+        "src/cover_lab/creative_director.py",
+        "scripts/phase6_cover_library_review.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-043",
+      "shard": "instagram-art-bot-push",
+      "title": "Phase 6.1: a holdout set of unseen artworks catches designs overfitted to the lab set",
+      "project": "instagram-art-bot-push",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "phase-6-1",
+        "holdout",
+        "overfitting",
+        "suitability",
+        "typography-lock",
+        "visual-review"
+      ],
+      "file_paths": [
+        "data/cover_lab/design_system_v1.json",
+        "data/cover_lab/phase61/review_record.json",
+        "src/cover_lab/layouts_lab/",
+        "src/cover_lab/creative_director.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-044",
+      "shard": "instagram-art-bot-push",
+      "title": "Second Brain preference weights give new compositions a zero head start against established favourites",
+      "project": "instagram-art-bot-push",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "second-brain",
+        "preferences",
+        "exploration",
+        "creative-director",
+        "phase-6-1"
+      ],
+      "file_paths": [
+        "src/cover_lab/creative_director.py",
+        "src/cover_lab/second_brain.py",
+        "src/cover_lab/studio_service.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-045",
+      "shard": "instagram-art-bot-push",
+      "title": "31k sourced artwork facts reached curation but never titles or captions",
+      "project": "instagram-art-bot-push",
+      "category": "integration-gap",
+      "status": "VERIFIED",
+      "tags": [
+        "research",
+        "captions",
+        "provenance",
+        "artwork_facts"
+      ],
+      "file_paths": [
+        "src/editorial_research_context.py",
+        "src/carousel_copy.py",
+        "src/cover_headline_editor.py",
+        "scripts/studio.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-046",
+      "shard": "instagram-art-bot-push",
+      "title": "Second Brain must separate user feedback from automatic and test signals, and allow retraction",
+      "project": "instagram-art-bot-push",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "second-brain",
+        "feedback",
+        "cover-lab"
+      ],
+      "file_paths": [
+        "src/cover_lab/second_brain.py",
+        "src/cover_lab/studio_service.py",
+        "src/cover_lab/studio_server.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-047",
+      "shard": "instagram-art-bot-push",
+      "title": "Bounded exploration for alternative covers lets new compositions compete without touching the primary pick",
+      "project": "instagram-art-bot-push",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "creative-director",
+        "exploration",
+        "cover-lab"
+      ],
+      "file_paths": [
+        "src/cover_lab/creative_director.py",
+        "src/studio/cover_lab_adapter.py",
+        "scripts/phase7_exploration_compare.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-048",
+      "shard": "instagram-art-bot-push",
+      "title": "Autonomous production must orchestrate the Studio generator, not the standalone auto_generate script",
+      "project": "instagram-art-bot-push",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "production",
+        "scheduling",
+        "idempotency",
+        "studio"
+      ],
+      "file_paths": [
+        "src/autonomous_production.py",
+        "scripts/run_production.py",
+        "scripts/generate_carousel_post.py",
+        ".github/workflows/auto_generate_carousel.yml"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-049",
+      "shard": "instagram-art-bot-push",
+      "title": "Studio feedback routing: one store per fact, retraction removes only rules that feedback created, tests must isolate editorial memory",
+      "project": "instagram-art-bot-push",
+      "category": "bug-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "second-brain",
+        "feedback",
+        "test-isolation",
+        "editorial-memory"
+      ],
+      "file_paths": [
+        "src/studio/review_feedback.py",
+        "src/cover_lab/second_brain.py",
+        "src/editorial_memory.py",
+        "tests/conftest.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-050",
+      "shard": "instagram-art-bot-push",
+      "title": "Image prep time is museum outages, not bandwidth: per-URL failure memory plus a persisted per-host circuit",
+      "project": "instagram-art-bot-push",
+      "category": "root-cause",
+      "status": "VERIFIED",
+      "tags": [
+        "performance",
+        "image-cache",
+        "museum-api",
+        "cleveland",
+        "circuit-breaker"
+      ],
+      "file_paths": [
+        "src/museum_pool.py",
+        "src/image_cache_policy.py",
+        "src/curatorial_selector.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-051",
+      "shard": "instagram-art-bot-push",
+      "title": "Memory: 62 MP museum masters and a kept-alive Chromium, not a leak",
+      "project": "instagram-art-bot-push",
+      "category": "resource-management",
+      "status": "VERIFIED",
+      "tags": [
+        "memory",
+        "playwright",
+        "pillow",
+        "m2"
+      ],
+      "file_paths": [
+        "src/image_cache_policy.py",
+        "src/cover_lab/artwork_analysis.py",
+        "src/studio/rendering.py",
+        "src/autonomous_production.py",
+        "src/studio/service.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-052",
+      "shard": "instagram-art-bot-push",
+      "title": "Topic anchors from number words let 'Flower Album of Ten Leaves' (orchid) lead a dusk carousel",
+      "project": "instagram-art-bot-push",
+      "category": "editorial-qa",
+      "status": "VERIFIED",
+      "tags": [
+        "curation",
+        "relevance",
+        "cover-headline"
+      ],
+      "file_paths": [
+        "src/curatorial_relevance.py",
+        "src/cover_lab/creative_director.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-053",
+      "shard": "instagram-art-bot-push",
+      "title": "Paid Gemini runs need max_output_tokens plus a worst-case run cap before the first call",
+      "project": "instagram-art-bot-push",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "budget",
+        "paid-api",
+        "model-guard"
+      ],
+      "file_paths": [
+        "src/model_usage.py",
+        "src/carousel_copy.py",
+        "src/cover_headline_editor.py",
+        "scripts/run_production.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-054",
+      "shard": "instagram-art-bot-push",
+      "title": "Render or layout failures after model calls waste paid calls; Studio model calls are unguarded",
+      "project": "instagram-art-bot-push",
+      "category": "regression-rule",
+      "status": "PARTIAL",
+      "tags": [
+        "gemini",
+        "budget",
+        "layout",
+        "studio"
+      ],
+      "file_paths": [
+        "src/studio/service.py",
+        "src/model_usage.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-055",
+      "shard": "instagram-art-bot-push",
+      "title": "Material-family and nationality topics need lead-medium and place constraints",
+      "project": "instagram-art-bot-push",
+      "category": "error-solution",
+      "status": "VERIFIED",
+      "tags": [
+        "curation",
+        "topic-fit",
+        "place",
+        "material"
+      ],
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "src/curatorial_semantics.py",
+        "src/curatorial_relevance.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-056",
+      "shard": "instagram-art-bot-push",
+      "title": "Walters publish_ready rows can carry numeric artist ids; long museum titles break plaques and captions",
+      "project": "instagram-art-bot-push",
+      "category": "error-solution",
+      "status": "VERIFIED",
+      "tags": [
+        "metadata",
+        "credits",
+        "preflight"
+      ],
+      "file_paths": [
+        "src/artwork_metadata.py",
+        "src/curatorial_selector.py",
+        "src/carousel_preflight.py",
+        "src/cover_lab/creative_director.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-057",
+      "shard": "instagram-art-bot-push",
+      "title": "Phase 10 release facts: auto_generate workflow is branch-only, merge deletes Reels/Insights workflows",
+      "project": "instagram-art-bot-push",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "release",
+        "workflows",
+        "go-live"
+      ],
+      "file_paths": [
+        ".github/workflows/auto_generate_carousel.yml",
+        ".github/workflows/instagram_insights.yml",
+        ".github/workflows/instagram_reels.yml",
+        ".github/workflows/feed_weekly_report.yml"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-058",
+      "shard": "instagram-art-bot-push",
+      "title": "Publish gate recomputes readiness at approval; every Gemini call runs under the budget guard",
+      "project": "instagram-art-bot-push",
+      "category": "regression-rule",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "budget",
+        "publish-gate",
+        "studio",
+        "closure"
+      ],
+      "file_paths": [
+        "src/publish_gate.py",
+        "src/studio/service.py",
+        "scripts/studio.py",
+        "src/model_usage.py",
+        "src/editorial_quality_gate.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-059",
+      "shard": "instagram-art-bot-push",
+      "title": "Open editorial, visual and technical items left after the Artfolio 1.0 closure",
+      "project": "instagram-art-bot-push",
+      "category": "known-gaps",
+      "status": "PARTIAL",
+      "tags": [
+        "backlog",
+        "topic-fit",
+        "cover",
+        "budget",
+        "release"
+      ],
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "src/editorial_quality_gate.py",
+        "data/curatorial_topic_pool.json",
+        "src/model_usage.py",
+        "scripts/studio.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-060",
+      "shard": "instagram-art-bot-push",
+      "title": "Incremental museum collection: staged additive merge into the artwork library",
+      "project": "instagram-art-bot-push",
+      "category": "data-pipeline",
+      "status": "VERIFIED",
+      "tags": [
+        "museum",
+        "collection",
+        "sqlite",
+        "incremental",
+        "merge",
+        "integrity",
+        "met",
+        "walters",
+        "rijksmuseum",
+        "smk"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py",
+        "scripts/collect_artwork_library.py",
+        "docs/LIBRARY_COLLECTION.md",
+        "tests/test_library_collection.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-061",
+      "shard": "instagram-art-bot-push",
+      "title": "Renormalizing collected rows: keep line 2 measurements and exclusions, keep classification precedence",
+      "project": "instagram-art-bot-push",
+      "category": "data-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "renormalize",
+        "idempotent",
+        "classification",
+        "museum",
+        "collection",
+        "regex"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py"
+      ],
+      "last_verified": "2026-12-07",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-062",
+      "shard": "instagram-art-bot-push",
+      "title": "Collection engine defects found by independent agent audit (2026-12-08)",
+      "project": "instagram-art-bot-push",
+      "category": "bug-fix",
+      "status": "VERIFIED",
+      "tags": [
+        "collection-engine",
+        "aic",
+        "smk",
+        "quota",
+        "integrity"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-063",
+      "shard": "instagram-art-bot-push",
+      "title": "Walters/Rijksmuseum producer-role repair: keep text-object creators off the artist line",
+      "project": "instagram-art-bot-push",
+      "category": "bug-fix",
+      "status": "VERIFIED",
+      "tags": [
+        "walters",
+        "rijksmuseum",
+        "attribution",
+        "producer-roles",
+        "migration"
+      ],
+      "file_paths": [
+        "src/walters_creators.py",
+        "scripts/fix_walters_creators.py",
+        "scripts/backfill_walters_attributions.py",
+        "scripts/fix_rijks_attributions.py"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-064",
+      "shard": "instagram-art-bot-push",
+      "title": "Image probe SSRF hardening: museum host allowlist plus resolved-IP check; unrecognised licence stays fail-closed",
+      "project": "instagram-art-bot-push",
+      "category": "bug-fix",
+      "status": "VERIFIED",
+      "tags": [
+        "ssrf",
+        "security",
+        "probe",
+        "licence",
+        "fail-closed",
+        "collection-engine"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "src/library_collectors.py",
+        "tests/test_library_collection.py",
+        "docs/LIBRARY_COLLECTION.md"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-065",
+      "shard": "instagram-art-bot-push",
+      "title": "Editorial slide library: 30 owner-approved designs with rule-gated suitability and a meaningful-detail check",
+      "project": "instagram-art-bot-push",
+      "category": "design-system",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-slides",
+        "design-library",
+        "suitability",
+        "detail-crop",
+        "holdout",
+        "playwright"
+      ],
+      "file_paths": [
+        "src/editorial_slides/registry.py",
+        "src/editorial_slides/suitability.py",
+        "src/editorial_slides/analysis.py",
+        "src/editorial_slides/engine.py",
+        "tests/test_editorial_slides.py"
+      ],
+      "last_verified": "2026-12-08",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-066",
+      "shard": "instagram-art-bot-push",
+      "title": "prefer_cached ranks cache availability before topical score inside a tier, so better-fitting uncached works are never tried",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "PARTIAL",
+      "tags": [
+        "curation",
+        "selector",
+        "prefer_cached",
+        "image-cache",
+        "ranking",
+        "root-cause",
+        "eval"
+      ],
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "scripts/studio.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-067",
+      "shard": "instagram-art-bot-push",
+      "title": "prefer_cached is now a true tie-breaker: rank tier, then score, then cache, then id (fix for EXP-BOT-066)",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "curation",
+        "selector",
+        "prefer_cached",
+        "ranking",
+        "image-cache",
+        "EXP-BOT-066"
+      ],
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "tests/test_curatorial_selector.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-068",
+      "shard": "instagram-art-bot-push",
+      "title": "Curator layer 1a: weak or unverifiable evidence must change the tier, not only the score (secondary sources, unknown sense/genre/work type, unmet title promises, period labels)",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "curation",
+        "relevance",
+        "semantics",
+        "wikidata",
+        "tier-gate",
+        "title-promise",
+        "period"
+      ],
+      "file_paths": [
+        "src/curatorial_relevance.py",
+        "src/curatorial_semantics.py",
+        "src/curatorial_selector.py",
+        "src/artwork_enrichment.py",
+        "tests/test_curatorial_layer1a_rules.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-069",
+      "shard": "instagram-art-bot-push",
+      "title": "A price table is not an availability table: gemini-2.5-flash-lite returns 404 for new keys; resolve the model and fall back before calling",
+      "project": "instagram-art-bot-push",
+      "category": "model-cost",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "pricing",
+        "model-availability",
+        "fallback",
+        "budget"
+      ],
+      "file_paths": [
+        "src/model_usage.py",
+        "tests/test_model_availability.py",
+        "docs/autonomous-production.md"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-070",
+      "shard": "instagram-art-bot-push",
+      "title": "Model judge as a human-review flag, not a gate: reuse frozen inputs byte-for-byte so cached verdicts stay valid, judge backups too, never block publish_gate",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "judge",
+        "gemini",
+        "review-flag",
+        "publish-gate",
+        "cache",
+        "backups",
+        "holdout"
+      ],
+      "file_paths": [
+        "src/selection_judge.py",
+        "src/judge_prompts/prompt_v3.txt",
+        "src/judge_prompts/prompt_v3.1.txt",
+        "scripts/studio.py",
+        "src/publish_gate.py",
+        "src/studio/html.py",
+        "scripts/eval_curation_batch.py",
+        "tests/test_selection_judge.py",
+        "tests/test_studio_judge_flag.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-074",
+      "shard": "instagram-art-bot-push",
+      "title": "Studio inner slides from the editorial library: borrow Cover Lab's thread Chromium, plan per carousel, QA fallback per slide",
+      "project": "instagram-art-bot-push",
+      "category": "rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-slides",
+        "studio",
+        "playwright",
+        "cover-lab",
+        "fallback",
+        "feature-flag"
+      ],
+      "file_paths": [
+        "src/studio/editorial_inner.py",
+        "src/studio/rendering.py",
+        "src/editorial_slides/sequence.py",
+        "src/editorial_slides/engine.py",
+        "tests/test_studio_editorial_inner.py",
+        "tests/test_editorial_sequence.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-075",
+      "shard": "instagram-art-bot-push",
+      "title": "Slide QA probes miss wrong viewer text: look at real renders for surnames, credit separators and empty layout",
+      "project": "instagram-art-bot-push",
+      "category": "editorial-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "editorial-slides",
+        "surname",
+        "credits",
+        "visual-review",
+        "qa-gap"
+      ],
+      "file_paths": [
+        "src/editorial_slides/work.py",
+        "src/editorial_slides/family_a.py",
+        "src/editorial_slides/family_b.py",
+        "src/editorial_slides/family_c.py",
+        "src/editorial_slides/family_n.py",
+        "src/editorial_slides/sequence.py",
+        "tests/test_editorial_slides.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-076",
+      "shard": "instagram-art-bot-push",
+      "title": "Prompt/validator mismatch: the caption prompt must list the exact slop terms validate_editorial_copy rejects",
+      "project": "instagram-art-bot-push",
+      "category": "model-copy",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "caption",
+        "slop",
+        "validator",
+        "prompt"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py",
+        "output/launch_prep_2026-12/stock/caption_diag.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-077",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover headlines must name the topic subject: prompt gets the gate's terms, and a topic-aligned alternative from the same call becomes the default",
+      "project": "instagram-art-bot-push",
+      "category": "model-copy",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "headline",
+        "editorial-gate",
+        "title-alignment"
+      ],
+      "file_paths": [
+        "src/cover_headline_editor.py",
+        "src/curatorial_relevance.py",
+        "src/editorial_quality_gate.py",
+        "tests/test_cover_headline_editor.py",
+        "output/launch_prep_2026-12/stock/headline_repair.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-078",
+      "shard": "instagram-art-bot-push",
+      "title": "Studio pinned drafts: pinned_ids through the existing curatorial_selector path, plus a free dry-run plan before paid production",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "studio",
+        "pinned",
+        "selector",
+        "dry-run",
+        "budget"
+      ],
+      "file_paths": [
+        "scripts/studio.py",
+        "src/studio/service.py",
+        "tests/test_studio_pinned_selection.py",
+        "output/launch_prep_2026-12/stock/stock_run.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-079",
+      "shard": "instagram-art-bot-push",
+      "title": "Owner decisions K1/K2 implementation paths: '(?)' kept via display_artist_name single path; cover family disable at selection level with four entry points",
+      "project": "instagram-art-bot-push",
+      "category": "owner-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "K1",
+        "K2",
+        "attribution",
+        "cover-lab",
+        "owner-decision"
+      ],
+      "file_paths": [
+        "src/artwork_metadata.py",
+        "src/cover_lab/creative_director.py",
+        "src/caption_fact_check.py",
+        "src/carousel_copy.py",
+        "config.py",
+        "src/cover_lab/design_system.py",
+        "src/cover_lab/renderer.py",
+        "src/cover_lab/studio_service.py",
+        "src/studio/cover_lab_adapter.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-080",
+      "shard": "instagram-art-bot-push",
+      "title": "Correction to EXP-BOT-070: the production default judge prompt is v3, not v3.1",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "judge",
+        "correction",
+        "prompt-version"
+      ],
+      "file_paths": [
+        "src/selection_judge.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-081",
+      "shard": "instagram-art-bot-push",
+      "title": "Gemini does not enforce JSON schema maxLength; one overlong optional field failed the whole headline call",
+      "project": "instagram-art-bot-push",
+      "category": "model-output-validation",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "schema",
+        "maxLength",
+        "thinking-tokens"
+      ],
+      "file_paths": [
+        "src/cover_headline_editor.py",
+        "tests/test_cover_headline_editor.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-082",
+      "shard": "instagram-art-bot-push",
+      "title": "One corrective caption retry naming the violated rules cut caption rejection from 6/24 to 1/24",
+      "project": "instagram-art-bot-push",
+      "category": "copy-quality",
+      "status": "VERIFIED",
+      "tags": [
+        "retry",
+        "caption",
+        "budget-guard"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "src/model_usage.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-083",
+      "shard": "instagram-art-bot-push",
+      "title": "A prompt example is copied: '#Art1884, not #1884Art' produced year hashtags in 16 of 24 captions",
+      "project": "instagram-art-bot-push",
+      "category": "prompting",
+      "status": "VERIFIED",
+      "tags": [
+        "prompting",
+        "hashtags"
+      ],
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-084",
+      "shard": "instagram-art-bot-push",
+      "title": "Artist name forms live in one alias table; undated works are rejected at selection",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "aliases",
+        "selector",
+        "dates"
+      ],
+      "file_paths": [
+        "src/artist_aliases.py",
+        "src/curatorial_selector.py",
+        "src/curatorial_relevance.py",
+        "tests/test_artist_aliases.py",
+        "tests/test_curatorial_selector.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-085",
+      "shard": "instagram-art-bot-push",
+      "title": "Topic/artwork culture and technique mismatches come from any-of keywords and score-only medium hints",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "topic-fit",
+        "selector",
+        "analysis"
+      ],
+      "file_paths": [
+        "src/curatorial_selector.py",
+        "output/launch_prep_2026-12/followup/topic_fit_scan.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-086",
+      "shard": "instagram-art-bot-push",
+      "title": "Topic constraints must come from the title phrase that qualifies the art, per comparison side",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "topic-fit",
+        "hard-constraints",
+        "curator-1b"
+      ],
+      "file_paths": [
+        "src/topic_constraints.py",
+        "src/curatorial_selector.py",
+        "tests/test_topic_constraints_round3.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-087",
+      "shard": "instagram-art-bot-push",
+      "title": "Stored editorial_quality goes stale after rule changes; re-gate offline before trusting package status",
+      "project": "instagram-art-bot-push",
+      "category": "qa-process",
+      "status": "VERIFIED",
+      "tags": [
+        "publish-gate",
+        "stale-status",
+        "k4"
+      ],
+      "file_paths": [
+        "output/launch_prep_2026-12/round3/regate_k4.py",
+        "src/editorial_quality_gate.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-088",
+      "shard": "instagram-art-bot-push",
+      "title": "Image-resolution fallback can put off-topic works into an abstract topic while the gate still passes",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "fallback",
+        "topic-fit",
+        "judge-warn"
+      ],
+      "file_paths": [
+        "scripts/studio.py",
+        "src/curatorial_selector.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-089",
+      "shard": "instagram-art-bot-push",
+      "title": "The selection judge must act inside selection, judging outcomes, so every fallback path is covered",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "topic-fit",
+        "selection-judge",
+        "fallback"
+      ],
+      "file_paths": [
+        "src/selection_judge.py",
+        "scripts/studio.py",
+        "tests/test_judge_in_selection_round4.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-090",
+      "shard": "instagram-art-bot-push",
+      "title": "Approvability is the publish gate AND approval blockers; an owner override is bound to the findings it answers",
+      "project": "instagram-art-bot-push",
+      "category": "publish-safety",
+      "status": "VERIFIED",
+      "tags": [
+        "approval",
+        "selection-judge",
+        "override"
+      ],
+      "file_paths": [
+        "src/publish_gate.py",
+        "src/studio/service.py",
+        "src/studio/server.py",
+        "scripts/studio.py",
+        "tests/test_approval_review_round4.py",
+        "tests/test_superseded_round4.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-091",
+      "shard": "instagram-art-bot-push",
+      "title": "Stamp stored gate results with a rule version; a missing or different stamp is stale and not approvable",
+      "project": "instagram-art-bot-push",
+      "category": "publish-safety",
+      "status": "VERIFIED",
+      "tags": [
+        "stale-results",
+        "publish-gate"
+      ],
+      "file_paths": [
+        "src/publish_gate.py",
+        "src/studio/service.py",
+        "src/studio/html.py",
+        "tests/test_gate_rule_stamp_round4.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-092",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover headline claims are checked per work: contradiction blocks, unsettled asks for review",
+      "project": "instagram-art-bot-push",
+      "category": "fact-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "fact-check",
+        "cover",
+        "em-dash",
+        "K7"
+      ],
+      "file_paths": [
+        "src/cover_fact_check.py",
+        "src/artwork_metadata.py",
+        "src/carousel_design.py",
+        "src/carousel_preflight.py",
+        "tests/test_cover_fact_check_round4.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-093",
+      "shard": "instagram-art-bot-push",
+      "title": "Cover layer split must break at a phrase boundary; a DL font rule with an undefined CSS var() drops every headline to the inherited font",
+      "project": "instagram-art-bot-push",
+      "category": "cover-rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "layered-typography",
+        "line-break",
+        "css-var",
+        "font"
+      ],
+      "file_paths": [
+        "src/cover_lab/creative_director.py",
+        "tests/cover_lab/test_layer_split_phrases.py",
+        "src/design_harvest/cover_lab_bridge.py",
+        "src/cover_lab/headline_visibility.py"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-094",
+      "shard": "instagram-art-bot-push",
+      "title": "Audit the judge against catalogue records before changing its prompt; a judge shortfall can be a retrieval-recall problem",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "judge",
+        "audit",
+        "recall",
+        "persian",
+        "retrieval"
+      ],
+      "file_paths": [
+        "src/selection_judge.py",
+        "src/curatorial_selector.py",
+        "tests/test_judge_audit_round4b.py",
+        "tests/fixtures/judge_audit_round4b.jsonl"
+      ],
+      "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-095",
+      "shard": "instagram-art-bot-push",
+      "title": "Synthesized italic eats the next word space; nbsp does not bind across inline-block in Chromium",
+      "project": "instagram-art-bot-push",
+      "category": "rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "chromium",
+        "typography",
+        "italic",
+        "line-breaking"
+      ],
+      "file_paths": [
+        "src/cover_lab/layouts.py",
+        "src/cover_lab/quality.py",
+        "tests/cover_lab/test_headline_typesetting.py"
+      ],
+      "last_verified": "2026-12-10",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-001",
+      "shard": "remotion-and-rendering",
+      "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
+      "project": "artfolio-reels-v3",
+      "category": "architecture-decision",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "bt709",
+        "h264",
+        "silent-first",
+        "afm-retired"
+      ],
+      "file_paths": [
+        "src/v3/v3-render.ts",
+        "src/v3/design-tokens.json",
+        "src/v3/technical-qa.ts",
+        "src/v4/render/V4Root.tsx",
+        "scripts/v4-produce.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-002",
+      "shard": "remotion-and-rendering",
+      "title": "Eliminate museum calibration bars and outer frame leaks via ArtworkIntelligenceEngine",
+      "project": "artfolio-reels-v3",
+      "category": "rendering-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "artwork-intelligence",
+        "calibration-bar",
+        "frame-leak",
+        "met_41468",
+        "met_435867"
+      ],
+      "file_paths": [
+        "src/v3/artwork-intelligence.ts",
+        "scripts/v3-produce.ts",
+        "src/v3/V3Root.tsx",
+        "src/doc/pilots/pilot3-time-machines.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-003",
+      "shard": "remotion-and-rendering",
+      "title": "Fix 19px mobile labels, system font drift, and mid-word breaks with self-hosted fonts, pretext, and APCA",
+      "project": "artfolio-reels-v3",
+      "category": "design-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "typography",
+        "pretext",
+        "apca-w3",
+        "fontsource",
+        "26px"
+      ],
+      "file_paths": [
+        "package.json",
+        "src/v3/design-tokens.json",
+        "scripts/v3-generate-reports.ts",
+        "scripts/v3-build-studio-ui.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-004",
+      "shard": "remotion-and-rendering",
+      "title": "Await Reel render lifecycle and reuse V3StudioSession with M2 Air 16GB concurrency profiles",
+      "project": "artfolio-reels-v3",
+      "category": "performance-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "remotion",
+        "rspack",
+        "concurrency",
+        "m2-air",
+        "session-reuse"
+      ],
+      "file_paths": [
+        "src/v3/v3-render.ts",
+        "src/v3/design-tokens.json",
+        "scripts/v3-produce.ts",
+        "scripts/v3-generate-reports.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-005",
+      "shard": "remotion-and-rendering",
+      "title": "VisualCritic base-score inflation (95-99/100) masked Documentary V3 visual defects",
+      "project": "artfolio-reels-v3",
+      "category": "failed-approach",
+      "status": "PARTIAL",
+      "tags": [
+        "visual-critic",
+        "documentary",
+        "audit",
+        "powerpoint-anti-pattern",
+        "v4"
+      ],
+      "file_paths": [
+        "src/v3/visual-critic.ts",
+        "src/doc/DocSceneRenderer.tsx",
+        "src/doc/components/DocChrome.tsx",
+        "src/doc/components/DocVisuals.tsx",
+        "src/doc/DocComposition.tsx",
+        "docs/v4/DOCUMENTARY_VISUAL_AUDIT.md"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-006",
+      "shard": "remotion-and-rendering",
+      "title": "Harden Gemini Reel planner payloads, timeouts, overlong titles, and rejected motion-only cache",
+      "project": "artfolio-reels",
+      "category": "api-lesson",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "planner",
+        "timeout",
+        "payload",
+        "cache-refresh"
+      ],
+      "file_paths": [
+        "scripts/plan.ts",
+        "scripts/reel.ts",
+        "scripts/reels-batch.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-REM-007",
+      "shard": "remotion-and-rendering",
+      "title": "Legacy mandatory AFM production audio requirement (Retired)",
+      "project": "artfolio-reels",
+      "category": "regression-rule",
+      "status": "OBSOLETE",
+      "tags": [
+        "afm",
+        "audio",
+        "obsolete",
+        "retired"
+      ],
+      "file_paths": [
+        "scripts/render-reel.ts",
+        "scripts/package-release.ts"
+      ],
+      "last_verified": "2026-11-25",
+      "superseded_by": "EXP-REM-001"
+    }
+  ]
+}

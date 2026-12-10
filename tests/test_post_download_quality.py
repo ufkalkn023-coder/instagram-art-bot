@@ -30,11 +30,15 @@ def _install_adapters(monkeypatch, candidates):
         def fetch_candidates(self, **kwargs):
             return self.values
 
-    adapters = iter([StaticAdapter(candidates), StaticAdapter([]), StaticAdapter([]), StaticAdapter([])])
+    adapters = iter([StaticAdapter(candidates)] + [StaticAdapter([]) for _ in range(7)])
     monkeypatch.setattr(art_fetcher, "AICAdapter", lambda: next(adapters))
     monkeypatch.setattr(art_fetcher, "ClevelandAdapter", lambda: next(adapters))
     monkeypatch.setattr(art_fetcher, "MetAdapter", lambda: next(adapters))
     monkeypatch.setattr(art_fetcher, "RijksmuseumAdapter", lambda: next(adapters))
+    monkeypatch.setattr(art_fetcher, "SMKAdapter", lambda: next(adapters))
+    monkeypatch.setattr(art_fetcher, "MiaAdapter", lambda: next(adapters))
+    monkeypatch.setattr(art_fetcher, "VAMAdapter", lambda: next(adapters))
+    monkeypatch.setattr(art_fetcher, "WellcomeAdapter", lambda: next(adapters))
 
 
 def _install_download_results(monkeypatch, dimensions):
@@ -175,9 +179,6 @@ def test_single_selection_logs_breakdown_and_aggregate_rejections_without_query_
         "quality": 70.0,
         "museum": -3.0,
         "region": 0.0,
-        "orientation": 0.0,
-        "artist": 0.0,
-        "visual_category": 0.0,
         "discovery": 2.0,
         "serendipity": 1.5,
         "final": 70.5,

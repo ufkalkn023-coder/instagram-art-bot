@@ -7,7 +7,7 @@ import argparse
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import sys
 from typing import Any
@@ -22,6 +22,7 @@ from src.feed_schedule import (  # noqa: E402
     FEED_REPOSITORY,
     FeedScheduleError,
     FeedScheduleManager,
+    publication_stall,
 )
 from src.models import FeedSchedulePermit, parse_receipt_occurrence  # noqa: E402
 from src.publication_state import StateConflictError  # noqa: E402
@@ -106,6 +107,16 @@ class GitHubEvidence:
         raise FeedScheduleError("SCHEDULE_RUN_AUDIT_INCOMPLETE")
 
 
+def _positive_hours(value: str) -> int:
+    try:
+        hours = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a positive integer") from None
+    if hours < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return hours
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -120,6 +131,11 @@ def main(
     status.add_argument("--expected-sha")
     status.add_argument("--github-output", action="store_true")
     status.add_argument("--github-summary", action="store_true")
+    status.add_argument(
+        "--fail-if-quiet-hours",
+        type=_positive_hours,
+        help="Exit non-zero when no Feed publication succeeded within this many hours",
+    )
     for command in ("arm", "enable-continuous", "pause", "revoke", "acknowledge"):
         sub = commands.add_parser(command)
         sub.add_argument("--apply", action="store_true", required=True)
@@ -175,6 +191,17 @@ def main(
                     summary.write(json.dumps(value, sort_keys=True, indent=2))
                     summary.write("\n```\n")
             print(json.dumps(value, sort_keys=True, indent=2))
+            if args.fail_if_quiet_hours is not None:
+                alert = publication_stall(
+                    value,
+                    now=now or datetime.now().astimezone(),
+                    max_quiet=timedelta(hours=args.fail_if_quiet_hours),
+                )
+                if alert is not None:
+                    if os.environ.get("GITHUB_ACTIONS") == "true":
+                        print(f"::error title=Feed publication stalled::{alert}")
+                    print(alert, file=sys.stderr)
+                    return 1
         elif args.command == "arm":
             permit_id = manager.arm(
                 expected_generation=args.expected_generation,

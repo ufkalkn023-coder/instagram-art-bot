@@ -11,8 +11,6 @@ from src.artwork_visual_features import (
     LuminanceBucket,
 )
 from src.carousel_themes import CarouselFormat, ThemeFamily
-from src.engagement_features import EngagementFeatureVector
-from src.engagement_learning import candidate_feature_keys
 from src.models import PublicationRecord
 
 
@@ -119,15 +117,8 @@ def test_candidate_features_round_trip_through_history_for_training(monkeypatch)
     history_tracker.reserve_carousel(cover, featured)
 
     record = history["posted_artworks"][1]
-    serving = EngagementFeatureVector.from_candidate(candidate)
-    training = EngagementFeatureVector.from_candidate(record)
-    assert training == serving
-    assert candidate_feature_keys(record) == candidate_feature_keys(candidate)
-    assert record["period_or_style"] == "Impressionism"
-    assert record["semantic_family"] == "landscape"
-    assert record["dominant_color"] == "BLUE"
-    assert record["luminance_bucket"] == "MID"
-    assert record["orientation"] == "LANDSCAPE"
+    assert record["artist"] == "Claude Monet"
+    assert record["source"] == "aic"
 
 
 def test_legacy_publication_and_artwork_without_canonical_features_remain_valid():
@@ -140,14 +131,8 @@ def test_legacy_publication_and_artwork_without_canonical_features_remain_valid(
             "posted_at": "2026-08-01T12:00:00Z",
         }
     )
-    legacy = EngagementFeatureVector.from_candidate(
-        {"id": "aic_legacy", "artist": "Unknown Artist", "period": "unknown"}
-    )
 
     assert publication.engagement_features is None
-    assert legacy.artist is None
-    assert legacy.period_or_style is None
-    assert legacy.candidate_feature_keys() == ("source:aic",)
 
 
 @pytest.mark.parametrize("featured_count", [5, 6, 8])

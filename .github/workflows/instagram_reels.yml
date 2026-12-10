@@ -1,5 +1,8 @@
 name: Instagram Reel Production Scheduler
 
+# Reels are kept closed by owner decision (Artfolio 1.0 closure, 2026-12-07).
+# Schedule trigger removed; code and workflow are preserved. Do not re-add
+# a schedule trigger without explicit owner approval.
 "on":
   workflow_dispatch:
     inputs:
@@ -11,8 +14,6 @@ name: Instagram Reel Production Scheduler
         description: "Fresh operator-issued UUID matching ARTFOLIO_MANUAL_AUTHORIZATION_ID"
         required: true
         type: string
-  schedule:
-    - cron: "0 7,12,17,22 * * *"
 
 permissions:
   contents: read
@@ -25,8 +26,6 @@ concurrency:
 jobs:
   produce-one-reel:
     if: >-
-      (github.event_name == 'schedule' &&
-       vars.ARTFOLIO_REEL_SCHEDULE_ENABLED == 'true') ||
       (github.event_name == 'workflow_dispatch' &&
        github.event.inputs.confirm_publish == 'PUBLISH_REEL_TO_INSTAGRAM')
     runs-on: ubuntu-latest

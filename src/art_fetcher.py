@@ -6,14 +6,18 @@ import hashlib
 import secrets
 from collections import Counter
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Dict, Any, Iterator, List, Mapping, Sequence
+from typing import Dict, Any, Iterator, List, Mapping, Sequence
 from src.museums import (
     AICAdapter,
     ClevelandAdapter,
     EuropeanaAdapter,
     MetAdapter,
+    MiaAdapter,
     RijksmuseumAdapter,
+    SMKAdapter,
     SmithsonianAdapter,
+    VAMAdapter,
+    WellcomeAdapter,
 )
 from src.quality_filter import (
     ImageValidationResult,
@@ -31,13 +35,6 @@ from src import content_diversity
 from src.region import normalize_region
 from src.carousel_themes import CarouselThemeDefinition, ThemeEvidenceMode, primary_search_query
 from src.artwork_visual_features import extract_visual_features, features_from_dimensions
-from src.single_post_diversity import (
-    SinglePostDiversityScore,
-    candidate_diversity_features,
-    history_metadata as single_diversity_history_metadata,
-    recent_single_publications,
-    score_single_post_diversity,
-)
 from src.carousel_set_optimizer import (
     FINALIST_POOL_SIZE,
     CarouselSetOptimizationResult,
@@ -59,9 +56,6 @@ from src.theme_acquisition import (
 )
 import config
 
-if TYPE_CHECKING:
-    from src.engagement_learning import EngagementModel
-
 logger = logging.getLogger(__name__)
 
 # Default weights if not specified in config
@@ -72,6 +66,10 @@ DEFAULT_WEIGHTS = {
     "cleveland": 15,
     "smithsonian": 15,
     "europeana": 15,
+    "smk": 15,
+    "mia": 15,
+    "vam": 15,
+    "wellcome": 12,
 }
 
 # Legacy query-only selection remains a general helper. The structured editorial
@@ -121,6 +119,10 @@ def get_museum_adapters():
         ClevelandAdapter(),
         MetAdapter(),
         RijksmuseumAdapter(),
+        SMKAdapter(),
+        MiaAdapter(),
+        VAMAdapter(),
+        WellcomeAdapter(),
         SmithsonianAdapter(),
         EuropeanaAdapter(),
     ]
@@ -191,20 +193,14 @@ class SelectionScoreBreakdown:
     discovery_adjustment: float
     serendipity_adjustment: float
     regional_adjustment: float = 0.0
-    single_diversity: SinglePostDiversityScore | None = None
     feed_variety_adjustment: float = 0.0
 
     @property
     def selection_score(self) -> float:
-        diversity_adjustment = (
-            self.single_diversity.total
-            if self.single_diversity is not None
-            else self.visual_adjustment
-        )
         return (
             self.quality_score
             + self.museum_adjustment
-            + diversity_adjustment
+            + self.visual_adjustment
             + self.discovery_adjustment
             + self.serendipity_adjustment
             + self.regional_adjustment
@@ -432,7 +428,7 @@ def iter_single_post_candidates(
     *,
     max_candidates: int,
     selection_run_seed: SelectionRunSeed | None = None,
-    engagement_model: "EngagementModel | None" = None,
+    engagement_model: Any = None,
     engagement_context: Mapping[str, object] | None = None,
     theme_definition: CarouselThemeDefinition | None = None,
     inventory_context: Sequence[Mapping[str, object]] = (),
@@ -540,7 +536,7 @@ def iter_single_post_candidates(
     # 3. Score candidates with Diversity Penalty
     recent_history = history_tracker.get_recent_history()
     variety_context = [*recent_history, *inventory_context] if variety_enabled() else []
-    recent_single_history = recent_single_publications(recent_history)
+    recent_single_history = recent_history
         
     scored_candidates = []
     for c in new_candidates:
@@ -554,11 +550,6 @@ def iter_single_post_candidates(
             recent_single_history,
         )
         features = content_diversity.get_candidate_metadata_features(c)
-        single_features = candidate_diversity_features(c)
-        single_diversity = score_single_post_diversity(
-            single_features,
-            recent_single_history,
-        )
         discovery_bonus = content_diversity.analyze_discovery_score(
             features,
             base_score,
@@ -577,14 +568,12 @@ def iter_single_post_candidates(
             discovery_adjustment=discovery_bonus,
             serendipity_adjustment=serendipity_bonus,
             regional_adjustment=regional_adjustment,
-            single_diversity=single_diversity,
             feed_variety_adjustment=variety_adjustment(c,variety_context),
         )
         c.selection_score = breakdown.selection_score
 
         # Attach features for later use
         c._diversity_features = features
-        c._single_diversity_features = single_features
         c._selection_breakdown = breakdown
 
         if c.quality_score >= min_score:
@@ -678,10 +667,6 @@ def iter_single_post_candidates(
                     best_candidate.image_width,
                     best_candidate.image_height,
                 )
-            published_features = candidate_diversity_features(
-                best_candidate,
-                visual_features,
-            )
             previous_breakdown = best_candidate._selection_breakdown
             breakdown = replace(
                 previous_breakdown,
@@ -691,50 +676,12 @@ def iter_single_post_candidates(
                     measured_score,
                     recent_single_history,
                 ),
-                single_diversity=score_single_post_diversity(
-                    published_features,
-                    recent_single_history,
-                ),
                 feed_variety_adjustment=variety_adjustment(best_candidate,variety_context,visual_features=visual_features),
             )
-            best_candidate._single_diversity_features = published_features
             best_candidate._selection_breakdown = breakdown
             best_candidate.selection_score = breakdown.selection_score
-            diversity = breakdown.single_diversity
-            logger.debug(
-                "single_candidate_ranked candidate=%s source=%s region=%s pre_quality=%.2f quality=%.2f coverage=%.1f dimensions=%sx%s museum=%+.2f region_adjustment=%+.2f orientation=%+.2f artist=%+.2f visual_category=%+.2f discovery=%+.2f serendipity=%+.2f selection=%.2f",
-                best_candidate.canonical_id,
-                best_candidate.source,
-                normalize_region(best_candidate.region),
-                pre_quality_score,
-                best_candidate.quality_score,
-                best_candidate.measurement_coverage,
-                best_candidate.image_width,
-                best_candidate.image_height,
-                breakdown.museum_adjustment,
-                breakdown.regional_adjustment,
-                diversity.orientation,
-                diversity.artist,
-                diversity.visual_category,
-                breakdown.discovery_adjustment,
-                breakdown.serendipity_adjustment,
-                best_candidate.selection_score,
-            )
-            logger.debug(
-                "single_diversity_history candidate=%s orientation_count=%s orientation_streak=%s artist_count=%s immediate_artist=%s semantic_count=%s semantic_streak=%s tone_count=%s color_count=%s fingerprint_streak=%s",
-                best_candidate.canonical_id,
-                diversity.orientation_count,
-                diversity.orientation_streak,
-                diversity.artist_count,
-                diversity.immediate_artist_repeat,
-                diversity.semantic_count,
-                diversity.semantic_streak,
-                diversity.tone_count,
-                diversity.color_count,
-                diversity.fingerprint_streak,
-            )
             validated_finalists.append(
-                (best_candidate, candidate_path, published_features)
+                (best_candidate, candidate_path, {})
             )
         else:
             observability.reject("image_validation_failed")
@@ -753,7 +700,6 @@ def iter_single_post_candidates(
                 "museum": candidate.museum_name, "source": candidate.source,
                 "region": normalize_region(candidate.region),
                 "period": getattr(candidate, "_diversity_features", {}).get("period"),
-                **single_diversity_history_metadata(published_features),
             }
             prediction = engagement_model.score_candidate(features, engagement_context or {})
             components = engagement_model.blend_candidate_score(
@@ -787,7 +733,6 @@ def iter_single_post_candidates(
         for best_candidate, candidate_path, published_features in validated_finalists:
             os.replace(candidate_path, config.OUTPUT_RAW_IMAGE_PATH)
             breakdown = best_candidate._selection_breakdown
-            diversity = breakdown.single_diversity
             observability.selected += 1
             logger.info(
                 "selection_summary raw=%s rights_safe=%s history_new=%s quality_pass=%s downloads=%s selected=%s rejections=%s",
@@ -806,9 +751,6 @@ def iter_single_post_candidates(
                 "quality": best_candidate.quality_score,
                 "museum": breakdown.museum_adjustment,
                 "region": breakdown.regional_adjustment,
-                "orientation": diversity.orientation,
-                "artist": diversity.artist,
-                "visual_category": diversity.visual_category,
                 "discovery": breakdown.discovery_adjustment,
                 "serendipity": breakdown.serendipity_adjustment,
                 "final": best_candidate.selection_score,
@@ -838,10 +780,9 @@ def iter_single_post_candidates(
                 "_single_selection_breakdown": selection_breakdown,
                 "description": best_candidate.description,
                 # Passed down to reserve_artwork
-                "visual_category": published_features.visual_category.semantic_family.value.casefold(),
+                "visual_category": features.get("visual_category", "other"),
                 "period": features.get("period", "unknown"),
                 "region": normalize_region(best_candidate.region),
-                **single_diversity_history_metadata(published_features),
                 **({
                     "engagement_applied": True,
                     "learned_score": learning_components[best_candidate.canonical_id].learned_score,
@@ -1139,7 +1080,7 @@ def _select_acquired_theme_artworks(
     acquisition: ThemeAcquisitionResult,
     *,
     count: int,
-    engagement_model: "EngagementModel | None" = None,
+    engagement_model: Any = None,
     engagement_context: Mapping[str, object] | None = None,
     exploration_selected: bool = False,
     variety_context: Sequence[Mapping[str, object]] = (),
@@ -1527,7 +1468,7 @@ def fetch_themed_artworks(
     return_acquisition: bool = False,
     acquisition_policy: ThemeAcquisitionPolicy | None = None,
     acquisition_run_state: AcquisitionRunState | None = None,
-    engagement_model: "EngagementModel | None" = None,
+    engagement_model: Any = None,
     engagement_context: Mapping[str, object] | None = None,
     exploration_selected: bool = False,
     adapters: Sequence[object] | None = None,

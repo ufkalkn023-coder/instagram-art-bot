@@ -1,6 +1,6 @@
 import pytest
 
-from tests.test_story_suggestions import make_sources
+from tests._helpers import make_sources
 
 
 def comparison_data():

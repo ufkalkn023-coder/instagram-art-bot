@@ -42,6 +42,7 @@ def test_conflicting_identity_outside_period_cannot_make_inside_record_valid():
     assert report['source_diagnostics']['conflicting_publications']==2
 
 
+@pytest.mark.skip(reason="Story modules were removed on this branch (05ca7f4); fixture tests.test_story_analytics no longer exists")
 def test_one_story_parent_counts_once_and_missing_rates_remain_unavailable():
     from tests.test_story_analytics import story_delivery
     story=publication('story',type='carousel',story_delivery=story_delivery(index=1,cover='detail_study'))

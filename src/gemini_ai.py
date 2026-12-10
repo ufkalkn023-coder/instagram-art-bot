@@ -7,6 +7,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 import config
+from src.model_usage import guarded_call
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -155,18 +156,23 @@ Despite any output format rules above, you MUST return a JSON object satisfying 
             image_bytes = f.read()
 
         logger.info(f"[Gemini] Requesting analysis using {config.GEMINI_MODEL}...")
-        response = client.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=[
-                types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"), 
-                prompt
-            ],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=ArtworkAnalysis,
-                temperature=0.7,
+        with guarded_call("artwork_analysis", config.GEMINI_MODEL) as call:
+            if call["skip"]:
+                logger.warning("[Gemini] Artwork analysis skipped by model budget: %s", call["skip"])
+                return None
+            response = client.models.generate_content(
+                model=config.GEMINI_MODEL,
+                contents=[
+                    types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"),
+                    prompt
+                ],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=ArtworkAnalysis,
+                    temperature=0.7,
+                )
             )
-        )
+            call["response"] = response
         
         # Gemini might return text wrapped in markdown code blocks, strip them to be safe
         raw_text = response.text.strip()
@@ -297,15 +303,20 @@ Return a JSON object satisfying this schema:
         client = _create_client(api_key)
         
         logger.info(f"[Gemini] Requesting carousel analysis for theme '{theme}'...")
-        response = client.models.generate_content(
-            model=config.GEMINI_MODEL,
-            contents=[prompt],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=CarouselAnalysis,
-                temperature=0.7,
+        with guarded_call("carousel_analysis", config.GEMINI_MODEL) as call:
+            if call["skip"]:
+                logger.warning("[Gemini] Carousel analysis skipped by model budget: %s", call["skip"])
+                return None
+            response = client.models.generate_content(
+                model=config.GEMINI_MODEL,
+                contents=[prompt],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=CarouselAnalysis,
+                    temperature=0.7,
+                )
             )
-        )
+            call["response"] = response
         
         raw_text = response.text.strip()
         if raw_text.startswith("```json"):

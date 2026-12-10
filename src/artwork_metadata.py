@@ -197,3 +197,121 @@ def normalize_medium_family(medium: object, classification: object = None) -> st
         if any(marker in value for marker in markers):
             return family
     return "other"
+
+
+# Catalogue annotations appended to maker names. They document how the attribution
+# was made (signature, inscription) and belong in the raw record, not in a credit line.
+_CATALOGUE_NOTE_RE = re.compile(
+    r"\s*\((?:signed by artist|mentioned on object|signed|inscribed|monogrammed|dated)\)\s*",
+    re.IGNORECASE,
+)
+_ATTRIBUTION_NOTES: dict[str, str] = {
+    "værksted": "Workshop of",
+    "vaerksted": "Workshop of",
+    "workshop": "Workshop of",
+    "workshop of": "Workshop of",
+    "attributed to": "Attributed to",
+    "circle of": "Circle of",
+    "follower of": "Follower of",
+    "school of": "School of",
+}
+_ATTRIBUTION_NOTE_RE = re.compile(r"\s*\((" + "|".join(map(re.escape, _ATTRIBUTION_NOTES)) + r")\)\s*", re.IGNORECASE)
+
+_DUTCH_MEDIUM_TERMS: tuple[tuple[str, str], ...] = (
+    (r"\bolieverf\b", "oil"),
+    (r"\bop doek\b", "on canvas"),
+    (r"\bop paneel\b", "on panel"),
+    (r"\bop papier\b", "on paper"),
+    (r"\bop karton\b", "on cardboard"),
+    (r"\bop koper\b", "on copper"),
+    (r"\bop blik\b", "on tin"),
+    (r"\bop hout\b", "on wood"),
+    (r"\bop\b", "on"),
+    (r"\bopgeplakt\b", "mounted"),
+    (r"\bdoek\b", "canvas"),
+    (r"\bpaneel\b", "panel"),
+    (r"\bpapier\b", "paper"),
+    (r"\bkarton\b", "cardboard"),
+    (r"\bkoper\b", "copper"),
+    (r"\bhout\b", "wood"),
+    (r"\bemail\b", "enamel"),
+    (r"\blak\b", "lacquer"),
+)
+_DUTCH_STRETCHER_RE = re.compile(r",?\s*opgespannen op spieraam", re.IGNORECASE)
+
+
+def display_artist_name(value: object) -> str:
+    """Viewer-facing maker credit with catalogue notes removed. Raw records are untouched.
+
+    "Jan Both (mentioned on object)" -> "Jan Both";
+    "Rembrandt van Rijn (værksted)" -> "Workshop of Rembrandt van Rijn";
+    "Willem van de Velde (II)" keeps its generational marker;
+    "Monogrammist JDC(?)" keeps its uncertainty mark (owner decision K1, 2026-12-09).
+    """
+    text = " ".join(str(value or "").replace("—", "-").split())
+    if not text:
+        return ""
+    text = _CATALOGUE_NOTE_RE.sub(" ", text).strip()
+    # Städel attribution notes are German: "Monogrammist AVD oder ADV; möglicherweise Ary de Vois (?)".
+    # The museum's "(?)" stays verbatim (owner decision K1, 2026-12-09; overrides Phase 10).
+    text = re.sub(r"\s*;\s*möglicherweise\s+", ", possibly ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bmöglicherweise\b", "possibly", text, flags=re.IGNORECASE)
+    text = re.sub(r"\boder\b", "or", text)
+    text = text.strip()
+    match = _ATTRIBUTION_NOTE_RE.search(text)
+    if match:
+        prefix = _ATTRIBUTION_NOTES[match.group(1).lower()]
+        text = f"{prefix} {_ATTRIBUTION_NOTE_RE.sub(' ', text).strip()}"
+    return " ".join(text.split())
+
+
+def display_medium(value: object) -> str:
+    """Viewer-facing English medium for common Dutch Rijksmuseum medium strings."""
+    text = " ".join(str(value or "").replace("—", "-").split())
+    if not text or not re.search(r"\b(?:olieverf|doek|paneel|karton|spieraam|opgeplakt|koper|blik)\b", text, re.IGNORECASE):
+        return text
+    text = _DUTCH_STRETCHER_RE.sub("", text)
+    for pattern, replacement in _DUTCH_MEDIUM_TERMS:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+    text = " ".join(text.split())
+    return text[:1].upper() + text[1:]
+
+
+PLAQUE_TITLE_MAX_CHARS = 90
+_SERIES_TAIL_RE = re.compile(r"(?:,?\s*(?:-\s*)?No\.\s*\d+)?,?\s+(?:from the series|from the album|also known as)\b.*$", re.IGNORECASE)
+
+
+_MUSEUM_DASH_RE = re.compile(r"\s*\u2014+\s*")
+
+
+def display_museum_text(raw: object) -> str:
+    """Viewer form of a museum title: every em-dash becomes ", " (owner decision K7, 2026-12-09).
+
+    Applied at display time only (plaques, credit lines); the raw record is unchanged and the
+    museum's "(?)" uncertainty mark stays.
+    """
+    text = _MUSEUM_DASH_RE.sub(", ", " ".join(str(raw or "").split()))
+    text = re.sub(r"(?:,\s*){2,}", ", ", text)
+    return text.strip(" ,")
+
+
+def display_title(raw: object) -> str:
+    """Viewer title: the full museum title when it is short, else its core.
+
+    "Mitsuke: Ferries Crossing the Tenryu River (Mitsuke, Tenryugawa funawatashi), from the
+    series ..." -> "Mitsuke: Ferries Crossing the Tenryu River". Used by the slide plaque and
+    the caption credits (Instagram's 2,200 character limit); the raw record keeps the full title.
+    """
+    title = display_museum_text(raw)
+    if len(title) <= PLAQUE_TITLE_MAX_CHARS:
+        return title
+    known = re.search(r"\bknown as [\u2018'\"\u201c](.+?)[\u2019'\"\u201d]", title)
+    if known:
+        return known.group(1).strip()
+    short = _SERIES_TAIL_RE.sub("", title)
+    short = re.sub(r"\s*\([^()]*\)", "", short)
+    short = " ".join(short.split()).rstrip(" ,;:-")
+    if len(short) <= PLAQUE_TITLE_MAX_CHARS and short:
+        return short
+    cut = short[: PLAQUE_TITLE_MAX_CHARS].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return f"{cut}\u2026"

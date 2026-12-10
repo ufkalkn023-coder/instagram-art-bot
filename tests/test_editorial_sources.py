@@ -1,6 +1,6 @@
 import pytest
 
-from tests.test_story_suggestions import make_sources
+from tests._helpers import make_sources
 
 
 def test_source_panel_distinguishes_actual_quote_and_shows_exact_context(tmp_path):

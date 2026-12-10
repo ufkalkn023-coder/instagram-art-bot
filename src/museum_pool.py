@@ -3,22 +3,55 @@
 from __future__ import annotations
 
 import json
+import logging
 import random
 import re
+import time
 import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Sequence
 
 import requests
 from PIL import Image
 
+from src.aic_image_policy import aic_request_headers
+from src.image_cache_policy import (
+    HOST_GATE,
+    WORKING_MAX_EDGE,
+    forget_failure,
+    host_open_persisted,
+    persist_host_open,
+    is_retryable_status,
+    quarantine,
+    recent_failure,
+    remember_failure,
+    retry_after_seconds,
+)
+from src.production_metrics import count
 from src.artwork_intelligence import validate_artwork_resolution
-from src.neon_kit import parse_year
+from src.quality_filter import (
+    ALLOW_UNFILTERED_ARTWORKS,
+    MIN_CAROUSEL_HIGH_RES_SHORT_EDGE,
+    meets_strict_high_res_minimum,
+)
+
+
+logger = logging.getLogger(__name__)
+
+
+def parse_year(date_str: str) -> int | None:
+    match = re.search(r"(1[0-9]{3}|20[0-2][0-9])", str(date_str or ""))
+    return int(match.group(1)) if match else None
 
 REUSE_COOLDOWN_DAYS = 180
+MIN_CAROUSEL_ARTWORKS = 3
+MAX_CAROUSEL_ARTWORKS = 7
+MAX_ARTIST_APPEARANCES_PER_MONTH = 2
+RECOGNIZED_TARGET_RATIO = 0.50
+STRICT_MIN_HIGH_RES_SHORT_EDGE = MIN_CAROUSEL_HIGH_RES_SHORT_EDGE
 VERIFIED_RIGHTS_STATUSES = frozenset({"CONFIRMED_PUBLIC_DOMAIN", "CONFIRMED_OPEN_ACCESS"})
 VALID_LEDGER_STATUSES = frozenset({"preview", "reserved", "published"})
 
@@ -62,7 +95,64 @@ AUTO_SUPPLY_MUSEUM_QUERIES: tuple[str, ...] = DEFAULT_MUSEUM_QUERIES + (
     "meadow",
     "canal",
     "farm",
+    "venice",
+    "paris",
+    "japan",
+    "nocturne",
+    "cathedral",
+    "angel",
+    "allegory",
+    "ship",
+    "battle",
+    "banquet",
+    "courtyard",
+    "orchard",
+    "shepherd",
+    "fountain",
+    "castle",
+    "monastery",
+    "self-portrait",
+    "mother and child",
+    "botanical",
+    "dance",
+    "renaissance",
+    "baroque",
+    "impressionism",
+    "ukiyo-e",
 )
+
+
+def _default_pool_adapter_specs(query_count: int) -> list[tuple[str, object, int, int]]:
+    """Return available museum adapters with balanced per-query limits for pool supply."""
+    from src.museums import (
+        AICAdapter,
+        ClevelandAdapter,
+        EuropeanaAdapter,
+        MetAdapter,
+        MiaAdapter,
+        RijksmuseumAdapter,
+        SMKAdapter,
+        SmithsonianAdapter,
+        VAMAdapter,
+        WellcomeAdapter,
+    )
+
+    candidates = [
+        ("cleveland", ClevelandAdapter(), 35, query_count),
+        ("smk", SMKAdapter(), 20, min(14, query_count)),
+        ("mia", MiaAdapter(), 20, min(14, query_count)),
+        ("vam", VAMAdapter(), 15, min(12, query_count)),
+        ("wellcome", WellcomeAdapter(), 12, min(8, query_count)),
+        ("rijksmuseum", RijksmuseumAdapter(), 15, min(14, query_count)),
+        ("met", MetAdapter(), 8, min(8, query_count)),
+        ("aic", AICAdapter(), 12, min(8, query_count)),
+        ("smithsonian", SmithsonianAdapter(), 15, min(10, query_count)),
+        ("europeana", EuropeanaAdapter(), 15, min(10, query_count)),
+    ]
+    return [
+        spec for spec in candidates
+        if spec[1].unavailable_reason() is None
+    ]
 
 
 def normalize_artist_name(name: str) -> str:
@@ -250,7 +340,11 @@ def ensure_carousel_pool_supply(
                 p = Path(item.get("image_path", ""))
                 if p.is_file() and item.get("rights_status") in VERIFIED_RIGHTS_STATUSES:
                     cached_by_id[item["canonical_id"]] = item
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                "museum_pool_index_unreadable path=%s error=%s; rebuilding from museum APIs",
+                index_path, type(error).__name__,
+            )
             cached_by_id = {}
 
     def _count_eligible(items_by_id: dict[str, dict]) -> int:
@@ -281,15 +375,7 @@ def ensure_carousel_pool_supply(
         }
 
     if adapters is None:
-        from src.museums.cleveland import ClevelandAdapter
-        from src.museums.met import MetAdapter
-        from src.museums.rijksmuseum import RijksmuseumAdapter
-
-        adapter_specs = [
-            ("cleveland", ClevelandAdapter(), 35, len(AUTO_SUPPLY_MUSEUM_QUERIES)),
-            ("rijksmuseum", RijksmuseumAdapter(), 15, len(AUTO_SUPPLY_MUSEUM_QUERIES)),
-            ("met", MetAdapter(), 6, 4),
-        ]
+        adapter_specs = _default_pool_adapter_specs(len(AUTO_SUPPLY_MUSEUM_QUERIES))
     else:
         adapter_specs = [
             (spec[0], spec[1], spec[2], spec[3] if len(spec) > 3 else len(AUTO_SUPPLY_MUSEUM_QUERIES))
@@ -466,38 +552,158 @@ def ensure_carousel_pool_supply(
     }
 
 
-def _download_verified_image(url: str, dest: Path, timeout: int = 20) -> tuple[bool, int, int]:
-    """Download a museum image to cache and verify Pillow readability + minimum short edge."""
+MAX_IMAGE_BYTES = 80_000_000
+IMAGE_CONNECT_TIMEOUT_S = 6.0
+MAX_RETRY_AFTER_S = 5.0
+IMAGE_TOTAL_DEADLINE_S = 45.0
+
+
+def download_verified_image_with_reason(
+    url: str,
+    dest: Path,
+    timeout: int = 20,
+) -> tuple[bool, int, int, str | None]:
+    """Download a museum image from its official URL and report exact failure reasons without bypassing blocks.
+
+    Phase 9: a URL that failed recently is not requested again (see image_cache_policy);
+    requests go through the per-host gate; one bounded retry only for a fast transient
+    status (429/5xx) whose Retry-After is at most a few seconds; a corrupt cached file is
+    quarantined, not deleted.
+    """
     if dest.is_file() and dest.stat().st_size > 12_000:
         try:
             with Image.open(dest) as im:
+                im.load()
                 w, h = im.size
-                if min(w, h) >= 600:
-                    return True, w, h
+                if min(w, h) >= 600 and 0.35 <= (w / max(1, h)) <= 2.85:
+                    return True, w, h, None
         except Exception:
-            dest.unlink(missing_ok=True)
+            quarantine(dest, "unreadable_cached_image")
 
-    headers = {"User-Agent": "ArtfolioLocalRehearsal/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"}
+    cache_dir = dest.parent
+    remembered = recent_failure(cache_dir, url)
+    if remembered is not None:
+        count("image_fetch_skipped_recent_failure")
+        return False, 0, 0, remembered  # same reason the audit saw first; counted as a skip
+
+    if HOST_GATE.is_open(url) or host_open_persisted(cache_dir, url):
+        count("image_fetch_skipped_host_circuit")
+        return False, 0, 0, "host_unavailable: circuit_open"
+
+    ok, w, h, reason = _fetch_once(url, dest, timeout=timeout)
+    if not ok and reason and reason.startswith("retry_after:"):
+        _, wait_s, status = reason.split(":", 2)
+        count("image_http_retries")
+        time.sleep(float(wait_s))
+        ok, w, h, reason = _fetch_once(url, dest, timeout=timeout)
+        if not ok and reason and reason.startswith("retry_after:"):
+            reason = f"HTTP {reason.split(':', 2)[2]}"
+    transient = bool(reason) and (
+        reason.startswith("request_error")
+        or (reason.startswith("HTTP ") and reason[5:].isdigit() and is_retryable_status(int(reason[5:])))
+    )
+    if HOST_GATE.report(url, transient_failure=transient):
+        persist_host_open(cache_dir, url)
+    if ok:
+        forget_failure(cache_dir, url)
+    elif reason:
+        remember_failure(cache_dir, url, reason)
+    return ok, w, h, reason
+
+
+def _fetch_once(url: str, dest: Path, *, timeout: float) -> tuple[bool, int, int, str | None]:
+    headers = aic_request_headers(
+        url,
+        {"User-Agent": "ArtfolioLocalRehearsal/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"},
+    )
+    tmp = dest.with_suffix(".tmp.jpg")
+    host = HOST_GATE.acquire(url)
     try:
-        resp = requests.get(url, headers=headers, timeout=timeout)
-        if resp.status_code != 200 or len(resp.content) < 12_000:
-            return False, 0, 0
-        tmp = dest.with_suffix(".tmp.jpg")
-        tmp.write_bytes(resp.content)
+        count("image_http_requests")
+        resp = requests.get(
+            url,
+            headers=headers,
+            timeout=(min(IMAGE_CONNECT_TIMEOUT_S, float(timeout)), float(timeout)),
+            stream=True,
+        )
+        try:
+            count(f"image_http_status_{resp.status_code}")
+            if resp.status_code != 200:
+                if is_retryable_status(resp.status_code):
+                    wait_s = retry_after_seconds(resp.headers)
+                    if resp.status_code == 429:
+                        HOST_GATE.back_off(url, wait_s)
+                    # Only explicit back-off signals are retried; a 522/524 already took
+                    # the origin timeout to arrive, so repeating it doubles the wait.
+                    if resp.status_code in (429, 503) and wait_s <= MAX_RETRY_AFTER_S:
+                        return False, 0, 0, f"retry_after:{wait_s}:{resp.status_code}"
+                return False, 0, 0, f"HTTP {resp.status_code}"
+            size = 0
+            chunks = (
+                resp.iter_content(chunk_size=256 * 1024)
+                if hasattr(resp, "iter_content")
+                else iter((resp.content,))
+            )
+            deadline = time.monotonic() + IMAGE_TOTAL_DEADLINE_S
+            with tmp.open("wb") as fh:
+                for chunk in chunks:
+                    if time.monotonic() > deadline:  # a trickling server cannot hold the slot
+                        fh.close()
+                        tmp.unlink(missing_ok=True)
+                        count("image_http_error_TotalDeadline")
+                        return False, 0, 0, "request_error: TotalDeadline"
+                    size += len(chunk)
+                    if size > MAX_IMAGE_BYTES:
+                        fh.close()
+                        tmp.unlink(missing_ok=True)
+                        return False, 0, 0, "invalid_image_too_large"
+                    fh.write(chunk)
+        finally:
+            if hasattr(resp, "close"):
+                resp.close()
+        count("image_http_bytes", size)
+        if size < 12_000:
+            tmp.unlink(missing_ok=True)
+            return False, 0, 0, "invalid_image_too_small"
         with Image.open(tmp) as im:
             im.load()
             w, h = im.size
-            if min(w, h) < 600 or (w / max(1, h)) < 0.35 or (w / max(1, h)) > 2.85:
+            if min(w, h) < 600:
                 tmp.unlink(missing_ok=True)
-                return False, 0, 0
-            if im.mode != "RGB":
+                return False, 0, 0, f"invalid_image_resolution_{w}x{h}"
+            ratio = w / max(1, h)
+            if ratio < 0.35 or ratio > 2.85:
+                tmp.unlink(missing_ok=True)
+                return False, 0, 0, f"invalid_image_aspect_ratio_{w}x{h}"
+            if max(w, h) > WORKING_MAX_EDGE:
+                # Same ceiling Cover Lab uses for its downloads; outputs never need more.
+                work = im.convert("RGB")
+                work.thumbnail((WORKING_MAX_EDGE, WORKING_MAX_EDGE), Image.Resampling.LANCZOS)
+                work.save(dest, format="JPEG", quality=92)
+                w, h = work.size
+                tmp.unlink(missing_ok=True)
+                count("image_downscaled_on_download")
+            elif im.mode != "RGB":
                 im.convert("RGB").save(dest, format="JPEG", quality=92)
                 tmp.unlink(missing_ok=True)
             else:
                 tmp.replace(dest)
-        return True, w, h
+        return True, w, h, None
+    except requests.RequestException as exc:
+        tmp.unlink(missing_ok=True)
+        count(f"image_http_error_{type(exc).__name__}")
+        return False, 0, 0, f"request_error: {type(exc).__name__}"
     except Exception:
-        return False, 0, 0
+        tmp.unlink(missing_ok=True)
+        return False, 0, 0, "invalid_image"
+    finally:
+        HOST_GATE.release(host)
+
+
+def _download_verified_image(url: str, dest: Path, timeout: int = 20) -> tuple[bool, int, int]:
+    """Download a museum image to cache and verify Pillow readability + minimum short edge."""
+    ok, w, h, _ = download_verified_image_with_reason(url, dest, timeout=timeout)
+    return ok, w, h
 
 
 def fetch_verified_museum_pool(
@@ -513,10 +719,6 @@ def fetch_verified_museum_pool(
     Reuses already-cached verified records/images first so re-runs never re-download unnecessarily.
     Never pads with synthetic or demo images.
     """
-    from src.museums.cleveland import ClevelandAdapter
-    from src.museums.met import MetAdapter
-    from src.museums.rijksmuseum import RijksmuseumAdapter
-
     root = Path(cache_dir).resolve()
     img_dir = root / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -530,7 +732,11 @@ def fetch_verified_museum_pool(
                 p = Path(item.get("image_path", ""))
                 if p.is_file() and item.get("rights_status") in VERIFIED_RIGHTS_STATUSES:
                     cached_by_id[item["canonical_id"]] = item
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                "museum_pool_index_unreadable path=%s error=%s; rebuilding from museum APIs",
+                index_path, type(error).__name__,
+            )
             cached_by_id = {}
 
     if len(cached_by_id) >= target_count:
@@ -544,9 +750,8 @@ def fetch_verified_museum_pool(
         }
 
     adapters = [
-        (ClevelandAdapter(), 28, len(queries)),
-        (RijksmuseumAdapter(), 14, min(10, len(queries))),
-        (MetAdapter(), 6, min(4, len(queries))),
+        (name, adapter, per_query_limit, max_q)
+        for name, adapter, per_query_limit, max_q in _default_pool_adapter_specs(len(queries))
     ]
     rng = random.Random(20261124)
     artist_counts = Counter(normalize_artist_name(a.get("artist", "")) for a in cached_by_id.values())
@@ -557,12 +762,16 @@ def fetch_verified_museum_pool(
     for q_idx, q in enumerate(queries):
         if len(cached_by_id) + len(pending_candidates) >= int(target_count * 1.40):
             break
-        for adapter, per_query_limit, max_q in adapters:
+        for adapter_name, adapter, per_query_limit, max_q in adapters:
             if q_idx >= max_q:
                 continue
             try:
                 batch = adapter.fetch_candidates(limit=per_query_limit, query=q, rng=rng)
-            except Exception:
+            except Exception as error:
+                logger.warning(
+                    "museum_pool_adapter_failed adapter=%s query=%r error=%s",
+                    adapter_name, q, type(error).__name__,
+                )
                 continue
             for aw in batch:
                 if aw.canonical_id in seen_ids:
@@ -838,8 +1047,11 @@ def enrich_pool_metadata(
             for aw in res:
                 if aw.canonical_id == cid or aw.source_id == obj_num:
                     return cid, aw
-        except Exception:
-            pass
+        except Exception as error:
+            logger.warning(
+                "museum_pool_verification_failed canonical_id=%s error=%s",
+                cid, type(error).__name__,
+            )
         return cid, None
 
     updates: dict[str, object] = {}
@@ -963,3 +1175,116 @@ def select_diverse_pool(
         "unique_museums_selected": len(museum_counts),
         "centuries_covered": sorted(century_counts.keys()),
     }
+
+
+def _candidate_artwork_id(item: Mapping[str, object]) -> str:
+    for key in ("canonical_id", "artwork_id", "id", "source_key"):
+        val = item.get(key)
+        if val is not None and str(val).strip():
+            return str(val).strip()
+    return ""
+
+
+def _candidate_dimensions(item: Mapping[str, object]) -> tuple[int | None, int | None]:
+    width = item.get("width") if item.get("width") is not None else item.get("image_width")
+    height = item.get("height") if item.get("height") is not None else item.get("image_height")
+    if (
+        width is not None
+        and height is not None
+        and not isinstance(width, bool)
+        and not isinstance(height, bool)
+    ):
+        try:
+            return int(width), int(height)
+        except (TypeError, ValueError):
+            pass
+    image_path = item.get("image_path")
+    if image_path and Path(str(image_path)).is_file():
+        try:
+            with Image.open(str(image_path)) as im:
+                return im.size
+        except Exception:
+            return None, None
+    return None, None
+
+
+def _is_recognized_candidate(item: Mapping[str, object]) -> bool:
+    if "is_recognized" in item:
+        return bool(item["is_recognized"])
+    tier = str(item.get("tier") or item.get("recognition_tier") or "").strip().casefold()
+    return tier in {"recognized", "canonical", "masterwork"}
+
+
+def select_balanced_carousel_candidates(
+    candidates: Sequence[dict],
+    count: int,
+    *,
+    published_ids: set[str] | None = None,
+    monthly_artist_counts: Mapping[str, int] | None = None,
+    max_artist_per_month: int = MAX_ARTIST_APPEARANCES_PER_MONTH,
+    recognized_ratio: float = RECOGNIZED_TARGET_RATIO,
+    min_short_edge: int = STRICT_MIN_HIGH_RES_SHORT_EDGE,
+) -> list[dict]:
+    """Select 3-7 unfiltered, high-res artworks with zero repeats, monthly artist cap, and 50/50 balance."""
+    if not (MIN_CAROUSEL_ARTWORKS <= count <= MAX_CAROUSEL_ARTWORKS):
+        raise ValueError(
+            f"Carousel artwork count must be between {MIN_CAROUSEL_ARTWORKS} and "
+            f"{MAX_CAROUSEL_ARTWORKS}; got {count}"
+        )
+    if not (1 <= max_artist_per_month <= 2):
+        raise ValueError("max_artist_per_month must be 1 or 2")
+
+    # Explicit curation policy: museum artworks are never filtered for nudity/censorship.
+    assert ALLOW_UNFILTERED_ARTWORKS is True
+
+    blocked_ids = {str(pid).strip() for pid in (published_ids or set()) if str(pid).strip()}
+    artist_month = Counter(
+        {normalize_artist_name(k): int(v) for k, v in (monthly_artist_counts or {}).items()}
+    )
+
+    recognized_pool: list[dict] = []
+    discovery_pool: list[dict] = []
+    seen_candidate_ids: set[str] = set()
+
+    for item in candidates:
+        aid = _candidate_artwork_id(item)
+        if not aid or aid in blocked_ids or aid in seen_candidate_ids:
+            continue
+        width, height = _candidate_dimensions(item)
+        if not meets_strict_high_res_minimum(width, height, min_short_edge=min_short_edge):
+            continue
+        seen_candidate_ids.add(aid)
+        if _is_recognized_candidate(item):
+            recognized_pool.append(item)
+        else:
+            discovery_pool.append(item)
+
+    target_recognized = int(round(count * recognized_ratio))
+    target_discovery = count - target_recognized
+
+    selected: list[dict] = []
+    selected_ids: set[str] = set()
+
+    def _take_from(pool: list[dict], limit: int) -> None:
+        taken = 0
+        for item in pool:
+            if taken >= limit or len(selected) >= count:
+                break
+            aid = _candidate_artwork_id(item)
+            if aid in selected_ids:
+                continue
+            norm_artist = normalize_artist_name(str(item.get("artist") or ""))
+            if norm_artist != "unknown" and artist_month[norm_artist] >= max_artist_per_month:
+                continue
+            selected.append(item)
+            selected_ids.add(aid)
+            if norm_artist != "unknown":
+                artist_month[norm_artist] += 1
+            taken += 1
+
+    _take_from(recognized_pool, target_recognized)
+    _take_from(discovery_pool, target_discovery)
+    if len(selected) < count:
+        _take_from(recognized_pool + discovery_pool, count - len(selected))
+
+    return selected

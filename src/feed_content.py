@@ -5,8 +5,6 @@ from typing import Any, Literal
 import hashlib
 import json
 
-from src.story_delivery import StoryDelivery
-
 
 @dataclass(frozen=True)
 class PreparedFeedContent:
@@ -21,16 +19,30 @@ class PreparedFeedContent:
     carousel_format: str | None = None
 
     def __post_init__(self) -> None:
-        if 'story_delivery' in self.publication_metadata:
-            raise ValueError('Reviewed story metadata requires PreparedStoryContent')
         count = len(self.artworks)
-        if (self.publication_format == "single" and count != 1
-                or self.publication_format == "carousel" and not 6 <= count <= 9
-                or self.publication_format not in {"single", "carousel"}
-                or len(self.media_paths) != count):
+        media_count = len(self.media_paths)
+        if self.publication_format == "single":
+            valid = count == 1 and media_count == 1
+        elif self.publication_format == "carousel":
+            # Legacy distinct-cover carousels carry N+1 artworks for N+1 slides (4..9).
+            # Composite-cover carousels carry N artworks (3..7) with N+1 slides (4..8).
+            valid = (
+                (4 <= count <= 9 and media_count == count)
+                or (3 <= count <= 7 and media_count == count + 1)
+            )
+        else:
+            valid = False
+        if not valid:
             raise ValueError("Prepared content must match the Feed format cardinality")
         if not isinstance(self.caption, str) or not self.caption.strip() or len(self.caption) > 2200:
             raise ValueError("Prepared Feed caption is empty or too long")
+
+    @property
+    def is_composite_cover(self) -> bool:
+        return (
+            self.publication_format == "carousel"
+            and len(self.media_paths) == len(self.artworks) + 1
+        )
 
     @property
     def publication_ids(self) -> tuple[str, ...]:
@@ -38,34 +50,11 @@ class PreparedFeedContent:
 
     @property
     def featured_ids(self) -> tuple[str, ...]:
+        if self.is_composite_cover:
+            return self.publication_ids
         return self.publication_ids[1:]
 
 
 def artwork_digest(artwork: dict) -> str:
     return hashlib.sha256(json.dumps(artwork, sort_keys=True, ensure_ascii=False,
                                      separators=(",", ":")).encode()).hexdigest()
-
-
-@dataclass(frozen=True)
-class PreparedStoryContent(PreparedFeedContent):
-    """Reviewed Feed pages with unique sources; legacy cardinality is unchanged."""
-
-    story_delivery: StoryDelivery | None = None
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.story_delivery, StoryDelivery):
-            raise ValueError("Story content requires a reviewed delivery")
-        # Revalidate even model_copy/constructed values at this trust boundary.
-        delivery = StoryDelivery.model_validate(self.story_delivery.model_dump(mode="json"))
-        if self.publication_format != delivery.publication_format:
-            raise ValueError('Story format must match its reviewed page count')
-        delivery.require_sources(self.publication_ids)
-        if len(self.media_paths) != len(delivery.pages):
-            raise ValueError("Story media count does not match reviewed pages")
-        if (not isinstance(self.caption, str) or not self.caption.strip() or len(self.caption) > 2200
-                or hashlib.sha256(self.caption.encode()).hexdigest() != delivery.caption_sha256):
-            raise ValueError("Story caption differs from reviewed delivery")
-        if any(artwork_digest(art) != delivery.artwork_sha256[art["id"]] for art in self.artworks):
-            raise ValueError("Story source metadata differs from reviewed delivery")
-        if self.publication_metadata.get("story_delivery") != delivery.model_dump(mode="json"):
-            raise ValueError("Story publication metadata differs from reviewed delivery")

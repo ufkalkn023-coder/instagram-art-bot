@@ -227,13 +227,13 @@ def test_workflow_concurrency_block_matches_carousel_exactly():
     assert reels["concurrency"]["cancel-in-progress"] is False
 
 
-def test_workflow_has_single_cron_gated_by_repository_variable():
+def test_workflow_is_closed_with_no_schedule_and_manual_confirmation_only():
+    # Owner decision (Artfolio 1.0 closure, 2026-12-07): Reels stay closed.
     reels, _ = _workflow_documents()
-    schedule = reels["on"]["schedule"]
-    assert len(schedule) == 1
-    assert schedule[0]["cron"] == "0 7,12,17,22 * * *"
+    assert "schedule" not in reels["on"]
+    assert set(reels["on"]) == {"workflow_dispatch"}
     job = reels["jobs"]["produce-one-reel"]
-    assert "vars.ARTFOLIO_REEL_SCHEDULE_ENABLED == 'true'" in job["if"]
+    assert "schedule" not in job["if"]
     assert "PUBLISH_REEL_TO_INSTAGRAM" in job["if"]
 
 

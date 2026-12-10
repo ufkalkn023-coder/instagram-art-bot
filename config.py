@@ -18,6 +18,22 @@ MET_SEARCH_API_BASE = "https://collectionapi.metmuseum.org/public/collection/v1.
 # Gemini AI Settings
 GEMINI_MODEL = "gemini-3.8-flash"
 GEMINI_ENABLED = True
+COVER_HEADLINE_GEMINI_MODEL = "gemini-4-hydrogen"
+
+# Selection judge (src/selection_judge.py): review flag only, never a publish gate.
+# "off" (default), "cache" (cached verdicts only, no calls) or "live" (paid calls).
+# ARTFOLIO_SELECTION_JUDGE or the Studio --selection-judge flag override it at run time.
+SELECTION_JUDGE_MODE = "off"
+
+# Inner carousel slides from the owner-approved editorial slide library (src/editorial_slides,
+# selection 2026-12-08). "on" (default) or "off" (legacy Pillow inner slides, exactly as before).
+# ARTFOLIO_EDITORIAL_SLIDES overrides it at run time. Covers are not affected.
+EDITORIAL_SLIDES_MODE = "on"
+
+# Cover Lab families that selection never uses (owner decision K2, 2026-12-09: no ornament is
+# drawn over the original artwork). The design system JSON and the design library database
+# keep them; ARTFOLIO_COVER_DISABLED_FAMILIES (comma list) can only add families.
+COVER_DISABLED_FAMILIES = ("sy_generative_form",)
 
 # Instagram Graph API Version & Endpoints. Keep one version source for publish
 # and read-only analytics; deployments can pin a newer tested version.

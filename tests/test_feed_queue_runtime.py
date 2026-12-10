@@ -5,7 +5,7 @@ import pytest
 
 import main
 from tests.test_feed_queue import NOW, build
-from tests.test_single_feed_runtime import single_runtime
+from tests._helpers import single_runtime
 from tests.test_feed_schedule import auth
 from src.feed_schedule import FeedScheduleManager
 

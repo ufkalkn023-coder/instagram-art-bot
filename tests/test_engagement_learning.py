@@ -484,6 +484,7 @@ def test_four_canonical_utc_publish_slots(hour, expected):
     assert canonical_publish_slot(NOW.replace(hour=hour, minute=0)) == expected
 
 
+@pytest.mark.skip(reason="main.py engagement runtime wiring was removed on this branch (05ca7f4); module kept for Insights reporting only")
 def test_engagement_subsystem_unavailable_falls_back_to_cold_start(monkeypatch):
     monkeypatch.setattr(
         main.history_tracker,
@@ -497,6 +498,7 @@ def test_engagement_subsystem_unavailable_falls_back_to_cold_start(monkeypatch):
     assert model.useful_publications == 0
 
 
+@pytest.mark.skip(reason="main.py engagement runtime wiring was removed on this branch (05ca7f4); module kept for Insights reporting only")
 def test_runtime_logging_uses_unambiguous_observation_name_and_funnel(monkeypatch, caplog):
     history, snapshots = _dataset([{}])
 

@@ -91,27 +91,6 @@ def test_oversized_image_header_keeps_queue_with_placeholder(monkeypatch):
     assert rows[0]['thumbnail'] is None
 
 
-def test_story_comparison_uses_one_parent_and_real_cohort_rates():
-    delivery = {'schema_version': 'artfolio-story-delivery-v1', 'reviewed_revision': 1,
-        'reviewed_digest': 'a'*64, 'source_ids': ['aic_1'], 'source_sha256': {'aic_1':'b'*64},
-        'artwork_sha256': {'aic_1':'c'*64}, 'caption_sha256':'d'*64,
-        'narrative':'single_study','cover_variant':'artwork_first','headline_kind':'source_title',
-        'public_title':'Study','theme_id':'study','theme_title':'Study',
-        'pages':[{'id':name,'role':role,'artwork_ids':['aic_1'],'sha256':'e'*64}
-                 for name,role in [('cover','cover'),('art','artwork'),('detail','detail'),('close','closing')]]}
-    posted = NOW - timedelta(hours=80)
-    history = {'publications':[{'id':'p','media_id':'m','type':'carousel','artwork_ids':['aic_1'],
-                               'posted_at':posted.isoformat(),'story_delivery':delivery}]}
-    snapshots=[{'publication_id':'p','media_id':'m','target_age_hours':72,
-                'captured_at':(posted+timedelta(hours=72)).isoformat(),'metrics':{'reach':10,'saved':2}}]
-    page=render_feed_dashboard({}, [], history, snapshots, now=NOW)
-    assert 'Hikâye karşılaştırmaları' in page
-    assert 'Tek eser incelemesi' in page
-    assert '20.0% · 1 gözlem' in page
-    assert '1 kullanılabilir / 1 uygun yayın' in page
-    assert 'Örneklem yetersiz' in page
-
-
 @contextmanager
 def running(loader, clock=lambda: 0):
     from src.feed_dashboard_server import dashboard_server

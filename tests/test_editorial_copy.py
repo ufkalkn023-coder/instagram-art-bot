@@ -1,7 +1,7 @@
 import pytest
 
 from tests.test_editorial_brief import brief_data
-from tests.test_story_suggestions import make_sources
+from tests._helpers import make_sources
 
 
 @pytest.mark.parametrize('text', ['A closer look', 'What connects these works?',

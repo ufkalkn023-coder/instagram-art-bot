@@ -1,0 +1,589 @@
+"""Tests for incremental, additive library collection (src/library_collection.py)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from scripts.build_artwork_library import UPSERT_SQL, init_db, normalize_and_rebuild_fts
+from src import artwork_enrichment as ae
+from src import library_collection as lc
+from src.library_collectors import (
+    Candidate,
+    PageResult,
+    SourceBlocked,
+    normalize_aic,
+    normalize_cleveland,
+    normalize_walters,
+)
+
+
+def _existing(cid: str, title: str, **extra) -> dict:
+    museum, oid = cid.split("_", 1)
+    row = {
+        "canonical_id": cid, "museum_code": museum, "source_object_id": oid, "museum_name": museum.upper(),
+        "museum_record_url": f"https://example.org/{oid}", "title": title, "artist_name": "Jan Steen",
+        "creation_date": "1660", "artistic_technique_json": '["oil on canvas"]', "subjects_json": '["Painting"]',
+        "culture": None, "movement_style": None, "style_or_period": None, "classification": "Painting",
+        "cultural_origin": None, "origin_place": None, "image_url": "https://example.org/i.jpg",
+        "image_width": None, "image_height": None, "rights_state": "verified_open_usable",
+        "work_copyright_status": "public_domain", "image_license": "CC0-1.0",
+    }
+    row.update(extra)
+    return row
+
+
+@pytest.fixture()
+def db(tmp_path: Path) -> Path:
+    path = tmp_path / "lib.sqlite3"
+    conn = init_db(path)
+    with conn:
+        conn.executemany(UPSERT_SQL, [_existing("cleveland_1", "Kitchen Scene"), _existing("met_9", "Harbor at Dusk")])
+    ae.ensure_schema(conn)
+    with conn:
+        ae.replace_facts(conn, "cleveland_1", "museum:cleveland", [ae.official("subject", "kitchen")], source_ref="x")
+    normalize_and_rebuild_fts(conn)
+    conn.close()
+    return path
+
+
+def _cand(oid: str, *, title: str = "View of Delft", type_hint: str = "Painting | oil on canvas",
+          museum: str = "cleveland", width: int | None = 2400, height: int | None = 1800, **row) -> Candidate:
+    base = {
+        "canonical_id": f"{museum}_{oid}", "museum_code": museum, "source_object_id": oid, "museum_name": "Museum",
+        "museum_record_url": f"https://example.org/{oid}", "title": title, "artist_name": "Anna Ancher",
+        "creation_date": "1890", "artistic_technique_json": '["oil on canvas"]', "subjects_json": '["harbor", "boats"]',
+        "culture": "Danish", "movement_style": "", "style_or_period": "", "classification": "Painting",
+        "cultural_origin": "Danish", "origin_place": "Denmark", "image_url": f"https://img.example.org/{oid}.jpg",
+        "image_width": width, "image_height": height, "rights_state": "verified_open_usable",
+        "work_copyright_status": "public_domain", "image_license": "CC0-1.0",
+    }
+    base.update(row)
+    return Candidate(row=base, raw={"id": oid}, raw_ref=f"https://example.org/api/{oid}", type_hint=type_hint)
+
+
+def _pages(pages: dict[int, list[Candidate]]):
+    """Fake fetcher: cursor {'page': n}; page n returns pages[n]."""
+    calls: list[int] = []
+
+    def fetch(client, cursor, *, segment, page_size):
+        n = int(cursor.get("page") or 0)
+        calls.append(n)
+        cands = pages.get(n, [])
+        return PageResult(cands, {"page": n + 1}, exhausted=n + 1 >= len(pages), scanned=len(cands))
+
+    fetch.calls = calls  # type: ignore[attr-defined]
+    return fetch
+
+
+STREAM = (lc.Stream("cleveland", "Painting", 10, "painting"),)
+CONFIG = lc.CollectConfig(
+    target=100,
+    max_source_share=1.0,
+    max_type_share=1.0,
+    max_century_share=1.0,
+    max_region_share=1.0,
+)
+
+
+# ----------------------------------------------------------------------------- classification
+
+
+@pytest.mark.parametrize("hint,expected", [
+    ("Painting | oil on canvas", "painting"),
+    ("Painting & Drawing | paintings | oil on panel", "painting"),
+    ("Painting & Drawing | drawings (visual works) | ink", "drawing"),
+    ("Print | Chiaroscuro woodcut", "print"),
+    ("Photograph | photographic process | Gelatin silver print", "photograph"),
+    ("Ceramics | vase | porcelain with enamels", None),
+    ("Textile | | silk", None),
+    ("Painting | | oil on porcelain", "painting"),
+    ("Miniatures | leaf | opaque watercolor", "miniature"),
+    ("Sculpture | statuette | bronze", "sculpture"),
+    ("Arms & Armor | sword | steel", None),
+    ("", None),
+])
+def test_classify_art_type(hint: str, expected: str | None) -> None:
+    assert lc.classify_art_type(hint) == expected
+
+
+def test_title_never_excludes_a_painting() -> None:
+    assert lc.classify_candidate(_cand("1", title="Vase of Flowers")).accepted
+
+
+def test_numeric_artist_is_never_published_as_a_name() -> None:
+    cand = _cand("2", artist_name="2185")
+    decision = lc.classify_candidate(cand)
+    assert decision.accepted and decision.quality_class == "needs_verification"
+    assert cand.row["artist_name"] == "Unknown Artist"
+    assert "artist_id_unresolved" in decision.reasons
+
+
+@pytest.mark.parametrize("change,reason", [
+    ({"image_license": "In Copyright"}, "rejected:rights_unverified"),
+    ({"image_url": ""}, "rejected:no_image"),
+    ({"title": " "}, "rejected:missing_title"),
+    ({"image_width": 400, "image_height": 900}, "rejected:low_resolution"),
+])
+def test_rejections(change: dict, reason: str) -> None:
+    assert lc.classify_candidate(_cand("3", **change)).quality_class == reason
+
+
+def test_modern_photographs_are_out_of_scope() -> None:
+    cand = _cand("4", type_hint="Photograph | | gelatin silver print", creation_date="1972")
+    assert lc.classify_candidate(cand).quality_class == "rejected:photo_not_historical"
+
+
+def test_walters_numeric_creator_becomes_identifier() -> None:
+    cand = normalize_walters({"ObjectID": "61", "Images": "A.jpg|B.jpg", "Creators": "5547", "Title": "Temptation",
+                              "Classification": "Painting & Drawing", "ObjectName": "drawings", "DateText": "1500"})
+    assert cand is not None and cand.row["artist_name"] == "Unknown Artist"
+    assert cand.identifiers == [("walters_creator_id", "5547", "creator name not in cached art.csv")]
+    assert cand.row["image_url"].endswith("/A.jpg")
+
+
+def test_source_normalizers_require_open_rights() -> None:
+    assert normalize_cleveland({"id": 1, "share_license_status": "Copyrighted", "images": {}}) is None
+    assert normalize_aic({"id": 5, "is_public_domain": False, "image_id": "x"}) is None
+    ok = normalize_aic({"id": 5, "is_public_domain": True, "image_id": "abc", "title": "T",
+                        "thumbnail": {"width": 3000, "height": 2000}, "artwork_type_title": "Painting"})
+    assert ok.row["image_url"].endswith("/abc/full/1686,/0/default.jpg") and ok.row["image_width"] == 3000
+
+
+# ----------------------------------------------------------------------------- line 1
+
+
+def _digest(path: Path) -> dict:
+    conn = sqlite3.connect(path)
+    try:
+        return lc.baseline_digest(conn)
+    finally:
+        conn.close()
+
+
+def test_collect_is_additive_and_resumable(db: Path) -> None:
+    before = _digest(db)
+    fetch = _pages({0: [_cand("10"), _cand("11", title="Dunes")], 1: [_cand("12", title="Skagen Beach")]})
+    conn = lc.open_library(db)
+    stop_after_first = iter([False, True])
+    stats = lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM,
+                       should_stop=lambda: next(stop_after_first, True))
+    assert stats["status"] == "stopped" and stats["accepted"] == 2
+    # Resume: continues at page 1, never refetches page 0, no duplicates.
+    stats2 = lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert fetch.calls == [0, 1] and stats2["accepted"] == 1
+    rows = conn.execute("SELECT canonical_id, archive_tier, image_verified_status FROM normalized_artworks "
+                        "WHERE canonical_id IN (SELECT canonical_id FROM collection_items) ORDER BY 1").fetchall()
+    assert rows == [(f"cleveland_{i}", "research_only", "unverified") for i in (10, 11, 12)]
+    state = conn.execute("SELECT status, cursor_json, accepted FROM collection_source_state").fetchone()
+    assert state[0] == "exhausted" and json.loads(state[1]) == {"page": 2} and state[2] == 3
+    # Search sees the new rows immediately.
+    assert conn.execute("SELECT canonical_id FROM artworks_fts WHERE artworks_fts MATCH 'skagen'").fetchall() == [("cleveland_12",)]
+    conn.close()
+    assert _digest(db) == before
+
+
+def test_rerun_from_reset_cursor_creates_no_duplicates(db: Path) -> None:
+    fetch = _pages({0: [_cand("10"), _cand("1", title="Kitchen Scene")]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    conn.execute("UPDATE collection_source_state SET cursor_json='{}', status='active'")
+    conn.commit()
+    stats = lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert stats.get("accepted", 0) == 0 and stats["duplicates"] == 2
+    assert conn.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0] == 3
+    # The pre-existing cleveland_1 was a duplicate, so it was not rewritten.
+    assert conn.execute("SELECT artist_name FROM normalized_artworks WHERE canonical_id='cleveland_1'").fetchone()[0] == "Jan Steen"
+    conn.close()
+
+
+def test_same_title_other_museum_goes_to_review_not_merge(db: Path) -> None:
+    fetch = _pages({0: [_cand("77", museum="cleveland", title="Harbor at Dusk", artist_name="Jan Steen")]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    qc, reasons = conn.execute("SELECT quality_class, reasons_json FROM collection_items").fetchone()
+    assert qc == "needs_verification" and "possible_match:met_9" in reasons
+    conn.close()
+
+
+def test_refusal_pauses_stream_keeps_partial_progress(db: Path) -> None:
+    def fetch(client, cursor, *, segment, page_size):
+        err = SourceBlocked("HTTP_BLOCKED", 403)
+        err.partial = PageResult([_cand("20")], {"page": 5}, False, 1)
+        raise err
+
+    conn = lc.open_library(db)
+    stats = lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert stats["accepted"] == 1 and stats["paused:HTTP_BLOCKED"] == 1
+    status, until, cursor = conn.execute("SELECT status, paused_until, cursor_json FROM collection_source_state").fetchone()
+    assert status == "paused" and until and json.loads(cursor) == {"page": 5}
+    # A paused stream is skipped, not retried, on the next run.
+    calls = []
+    stats2 = lc.collect(conn, CONFIG, fetchers={"cleveland": lambda *a, **k: calls.append(1)}, streams=STREAM)
+    assert calls == [] and stats2["streams_paused"] == 1
+    conn.close()
+
+
+def test_source_and_type_quotas_limit_concentration(db: Path) -> None:
+    many = {0: [_cand(str(100 + i), title=f"Work {i}") for i in range(10)],
+            1: [_cand(str(200 + i), title=f"Other {i}") for i in range(10)]}
+    conn = lc.open_library(db)
+    stats = lc.collect(
+        conn,
+        lc.CollectConfig(
+            target=20,
+            max_source_share=0.5,
+            max_type_share=1.0,
+            max_century_share=1.0,
+            max_region_share=1.0,
+        ),
+        fetchers={"cleveland": _pages(many)},
+        streams=STREAM,
+    )
+    assert stats["accepted"] == 10  # a page is finished, then the 50% source share stops the stream
+    conn.close()
+
+
+# ----------------------------------------------------------------------------- line 2
+
+
+def test_verify_only_touches_collected_rows(db: Path) -> None:
+    fetch = _pages({0: [_cand("30"), _cand("31", title="Small", width=None, height=None),
+                        _cand("32", title="Gone"), _cand("33", title="Anon", artist_name="2185")]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    before = lc.baseline_digest(conn)
+    results = {
+        "https://img.example.org/30.jpg": {"ok": True, "reason": "ok", "bytes": 10, "width": 1686, "height": 1200},
+        "https://img.example.org/31.jpg": {"ok": True, "reason": "ok", "bytes": 10, "width": 800, "height": 600},
+        "https://img.example.org/32.jpg": {"ok": False, "reason": "http_404", "transient": False, "status": 404},
+        "https://img.example.org/33.jpg": {"ok": True, "reason": "ok", "bytes": 10, "width": 3000, "height": 3000},
+    }
+    stats = lc.verify(conn, limit=10, with_wikidata=False, probe=results.__getitem__, sleep=lambda s: None)
+    tiers = dict(conn.execute("SELECT canonical_id, archive_tier FROM normalized_artworks").fetchall())
+    assert tiers["cleveland_30"] == "publish_ready"
+    assert tiers["cleveland_31"] == "research_only"          # below the 1080 px carousel minimum
+    assert tiers["cleveland_32"] == "broken_image"
+    assert tiers["cleveland_33"] == "research_only"          # metadata needs verification first
+    assert tiers["cleveland_1"] == "research_only" and tiers["met_9"] == "research_only"
+    assert stats["verify:publish_ready"] == 1
+    assert lc.baseline_digest(conn) == before
+    conn.close()
+
+
+def test_verify_stops_at_refusing_host_without_marking(db: Path) -> None:
+    fetch = _pages({0: [_cand("40"), _cand("41", title="B")]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    calls = []
+
+    def refuse(url):
+        calls.append(url)
+        return {"ok": False, "reason": "http_403", "transient": False, "status": 403}
+
+    stats = lc.verify(conn, limit=10, with_wikidata=False, probe=refuse, sleep=lambda s: None)
+    assert len(calls) == 1 and stats["skipped_refused_host"] == 1
+    assert conn.execute("SELECT COUNT(*) FROM collection_items WHERE verify_status IS NULL").fetchone()[0] == 2
+    conn.close()
+
+
+def test_verify_extracts_official_facts_from_collected_record(db: Path) -> None:
+    cand = _cand("50")
+    cand.official_payload = True
+    cand.raw = {"id": 50, "description": "A quiet harbour at dusk.", "accession_number": "1915.50",
+                "provenance": [{"description": "Bought in Paris"}], "citations": []}
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [cand]})}, streams=STREAM)
+    lc.verify(conn, limit=5, with_wikidata=False, sleep=lambda s: None,
+              probe=lambda url: {"ok": True, "reason": "ok", "bytes": 1, "width": 2000, "height": 1500})
+    fields = sorted(r[0] for r in conn.execute("SELECT field FROM artwork_facts WHERE canonical_id='cleveland_50'"))
+    assert fields == ["description", "provenance"]
+    assert conn.execute("SELECT value FROM artwork_identifiers WHERE canonical_id='cleveland_50'").fetchone()[0] == "1915.50"
+    conn.close()
+
+
+# ----------------------------------------------------------------------------- merge
+
+
+def test_merge_into_production_is_additive(db: Path, tmp_path: Path) -> None:
+    staging = tmp_path / "staging.sqlite3"
+    lc.backup_database(db, staging)
+    conn = lc.open_library(staging)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand("60", title="Skagen Beach")]})}, streams=STREAM)
+    conn.close()
+    before = _digest(db)
+    prod = lc.open_library(db)
+    counts = lc.merge_into(prod, staging)
+    assert counts["normalized_artworks"] == 1 and counts["collection_items"] == 1
+    assert prod.execute("SELECT canonical_id FROM artworks_fts WHERE artworks_fts MATCH 'skagen'").fetchall() == [("cleveland_60",)]
+    again = lc.merge_into(prod, staging)  # idempotent
+    assert again["normalized_artworks"] == 0
+    prod.close()
+    assert _digest(db) == before
+
+
+def test_met_uses_its_own_year_span_when_display_date_is_empty() -> None:
+    from src.library_collectors import normalize_met
+
+    cand = normalize_met({"objectID": 7, "isPublicDomain": True, "primaryImage": "https://images.example/a.jpg",
+                          "title": "The Crucifixion", "objectDate": "", "objectBeginDate": 1390, "objectEndDate": 1400,
+                          "classification": "Paintings"})
+    assert cand.row["creation_date"] == "1390–1400"
+
+
+# ----------------------------------------------------------------------------- audit fixes
+
+
+@pytest.mark.parametrize("hint,expected", [
+    ("painting; fan | watercolour on paper", None),                       # a fan is a decorative object
+    (" | incunabula | woodcut, hand-coloured", None),                     # a printed book, not a print
+    ("Drawing | pen and black ink and gray wash, white gouache", "drawing"),  # wash is not watercolor
+    ("Print | | etching, plate", "print"),                                # "plate" names the print matrix
+    ("Photograph | Albumen print from glass plate negative", "photograph"),  # medium never overrides it
+    ("Wallpaper | | Grisaille on green ground", None),
+    ("Print | Woodblock-printed book; ink and colors", None),          # a book, even if printed
+])
+def test_classify_art_type_audit_cases(hint: str, expected: str | None) -> None:
+    assert lc.classify_art_type(hint) == expected
+
+
+def test_walters_multiple_creator_ids_are_identifiers_not_names() -> None:
+    cand = normalize_walters({"ObjectID": "1272", "Images": "A.jpg", "Creators": "4182|4523", "Title": "Leaf",
+                              "Classification": "Manuscripts", "ObjectName": "leaf", "DateText": "1480"})
+    assert cand.row["artist_name"] == "Unknown Artist"
+    assert [i[1] for i in cand.identifiers] == ["4182", "4523"]
+    assert lc.classify_candidate(_cand("5", artist_name="3275|15091")).quality_class == "needs_verification"
+
+
+def _smk(**extra) -> dict:
+    item = {"object_number": "KKS1897", "public_domain": True, "image_iiif_id": "https://iiif.smk.dk/x",
+            "titles": [{"title": "Peasants", "language": "engelsk"}], "artist": ["Ostade, Isaack van"],
+            "production": [{"creator": "Ostade, Isaack van", "creator_forename": "Isaack van",
+                            "creator_surname": "Ostade", "creator_role": "copy after",
+                            "creator_date_of_birth": "1621-06-02", "creator_date_of_death": "1649-10-16"}],
+            "production_date": [{"start": "1700-01-01", "end": "1750-12-31", "period": "1700-1750"}],
+            "object_names": [{"name": "drawing"}], "techniques": ["pen"],
+            "rights": "https://creativecommons.org/publicdomain/zero/1.0/"}
+    item.update(extra)
+    return item
+
+
+def test_smk_keeps_attribution_role() -> None:
+    from src.library_collectors import normalize_smk
+    cand = normalize_smk(_smk())
+    assert cand.row["artist_name"] == "Copy after Isaack van Ostade"
+    assert "date_is_artist_lifespan" not in cand.notes
+
+
+def test_smk_unknown_placeholder_is_not_a_name() -> None:
+    from src.library_collectors import normalize_smk
+    cand = normalize_smk(_smk(artist=[], production=[{"creator": "Ubekendt italiensk", "creator_role": "artist"}]))
+    assert cand.row["artist_name"] in {"Unknown", "Unknown Artist"}
+
+
+def test_smk_lifespan_date_needs_verification_and_foreign_title_is_editorial_only() -> None:
+    from src.library_collectors import normalize_smk
+    lifespan = normalize_smk(_smk(production_date=[{"start": "1621-01-01", "end": "1649-12-31", "period": "1621-1649"}]))
+    assert "date_is_artist_lifespan" in lifespan.notes
+    danish = normalize_smk(_smk(titles=[{"title": "Bønder", "language": "dansk"}]))
+    assert "editorial:title_not_english" in danish.notes
+    danish.row.update(image_width=3000, image_height=2400)
+    decision = lc.classify_candidate(Candidate(row=danish.row, raw={}, raw_ref="", type_hint="drawing | pen",
+                                               notes=["editorial:title_not_english"]))
+    assert decision.quality_class in {"research_ready", "rejected:low_quality"}  # the note alone never blocks
+
+
+def test_rijksmuseum_signed_suffix_is_removed() -> None:
+    from types import SimpleNamespace
+
+    from src.library_collectors import normalize_rijks
+    aw = SimpleNamespace(is_public_domain=True, image_url="https://i/x.jpg", license="", source_id="SK-C-1440",
+                         artwork_url="https://r/x", title="Portrait", artist_name="Paulus Moreelse (signed by artist)",
+                         creation_date="1625", medium="oil on panel", classification="painting",
+                         geographic_origin="Utrecht", image_width=2000, image_height=2500)
+    assert normalize_rijks(aw).row["artist_name"] == "Paulus Moreelse"
+    aw.artist_name = "Hans Leu (I) (mentioned on object)"
+    assert normalize_rijks(aw).row["artist_name"] == "Hans Leu (I)"  # generation marks stay
+
+
+def test_reversed_year_range_needs_verification() -> None:
+    decision = lc.classify_candidate(_cand("6", creation_date="1945/1902"))
+    assert decision.quality_class == "needs_verification" and "date_inconsistent" in decision.reasons
+    assert "date_inconsistent" not in lc.classify_candidate(_cand("7", creation_date="1880-1885")).reasons
+
+
+def test_provenance_phrases_are_not_subjects() -> None:
+    from src.library_collectors import subject_terms
+    assert subject_terms(["Collected by Hugh Edwards", "landscapes", "Gift of the artist"]) == ["landscapes"]
+
+
+def test_publish_blocked_when_another_item_names_this_one_as_twin(db: Path) -> None:
+    fetch = _pages({0: [_cand("50"), _cand("51", title="Second")]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    conn.execute("""UPDATE collection_items SET quality_class='needs_verification',
+                    reasons_json='["possible_match:cleveland_50"]' WHERE canonical_id='cleveland_51'""")
+    conn.commit()
+    ok = {"ok": True, "reason": "ok", "bytes": 10, "width": 3000, "height": 2000}
+    lc.verify(conn, limit=10, with_wikidata=False, probe=lambda url: ok, sleep=lambda s: None)
+    row = conn.execute("SELECT verify_status, verify_reasons_json FROM collection_items WHERE canonical_id='cleveland_50'").fetchone()
+    assert row[0] == "needs_verification" and "possible_duplicate_of:cleveland_51" in row[1]
+    conn.close()
+
+
+def test_renormalize_rebuilds_only_collected_rows_from_raw(db: Path) -> None:
+    conn = lc.open_library(db)
+    good = normalize_walters({"ObjectID": "61", "Images": "A.jpg", "Creators": "4182|4523", "Title": "Temptation",
+                              "Classification": "Painting & Drawing", "ObjectName": "drawings", "DateText": "ca. 1500",
+                              "Medium": "pen and brown ink on paper", "Culture": "Flemish", "Style": "Renaissance",
+                              "Keywords": "saints;temptation;landscape",
+                              "ResourceURL": "https://art.thewalters.org/detail/61"})
+    assert lc.classify_candidate(good).accepted
+    book = normalize_walters({"ObjectID": "1272", "Images": "B.jpg", "Creators": "", "Title": "Leaf",
+                              "Classification": "", "ObjectName": "incunabula", "DateText": "1480"})
+    for cand in (good, book):
+        lc.write_candidate(conn, cand, lc.Decision(True, "research_ready", "watercolor", [], 0.9),
+                           stream="walters:all", run_id="r0")
+    # simulate rows written by the earlier, buggy normalizer and already verified
+    conn.execute("UPDATE normalized_artworks SET artist_name='4182|4523', archive_tier='publish_ready' "
+                 "WHERE canonical_id='walters_61'")
+    conn.execute("UPDATE collection_items SET verify_status='publish_ready'")
+    conn.commit()
+    before = lc.baseline_digest(conn)  # includes the two collected rows; compare only pre-existing ones below
+    stats = lc.renormalize(conn)
+    assert stats["changed"] == 1 and stats["now_rejected"] == 1
+    row = conn.execute("SELECT artist_name, archive_tier FROM normalized_artworks WHERE canonical_id='walters_61'").fetchone()
+    assert row == ("Unknown Artist", "research_only")
+    assert conn.execute("SELECT verify_status FROM collection_items WHERE canonical_id='walters_61'").fetchone()[0] is None
+    assert conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id='walters_1272'").fetchone()[0] \
+        == "low_quality_excluded"
+    for cid in ("cleveland_1", "met_9"):
+        assert conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id=?", (cid,)).fetchone()[0] \
+            == "research_only"
+    assert before.keys() == lc.baseline_digest(conn).keys()
+    again = lc.renormalize(conn)
+    assert again["changed"] == 0 and again["now_rejected"] == 0  # idempotent
+    # an excluded row never re-enters line 2, so verify cannot overwrite its tier
+    assert "walters_1272" not in {r["canonical_id"] for r in lc.select_for_verification(conn, 100)}
+    conn.close()
+
+
+def test_renormalize_keeps_verification_when_only_measured_size_differs(db: Path) -> None:
+    fetch = _pages({0: [_cand("60", width=None, height=None)]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    # the fake fetcher stores {"id": oid} as raw; give it a real Cleveland record to rebuild from
+    item = {"id": 60, "share_license_status": "CC0", "title": "View of Delft", "type": "Painting",
+            "technique": "oil on canvas", "creation_date": "1890", "url": "https://example.org/60",
+            "creators": [{"description": "Anna Ancher (Danish, 1859-1935)"}], "culture": ["Danish"],
+            "images": {"web": {"url": "https://img.example.org/60.jpg"}}}
+    conn.execute("UPDATE artwork_source_records SET payload_json=? WHERE canonical_id='cleveland_60'", (json.dumps(item),))
+    conn.commit()
+    lc.renormalize(conn)
+    ok = {"ok": True, "reason": "ok", "bytes": 10, "width": 3000, "height": 2000}
+    lc.verify(conn, limit=10, with_wikidata=False, probe=lambda url: ok, sleep=lambda s: None)
+    status = conn.execute("SELECT verify_status FROM collection_items WHERE canonical_id='cleveland_60'").fetchone()[0]
+    assert status is not None
+    assert lc.renormalize(conn)["changed"] == 0
+    assert conn.execute("SELECT verify_status FROM collection_items WHERE canonical_id='cleveland_60'").fetchone()[0] == status
+    assert conn.execute("SELECT image_width FROM normalized_artworks WHERE canonical_id='cleveland_60'").fetchone()[0] == 3000
+    conn.close()
+
+
+def test_renormalize_reopens_an_older_publish_verdict_when_a_twin_appears(db: Path) -> None:
+    fetch = _pages({0: [_cand("70"), _cand("71", title="Other")]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    conn.execute("UPDATE collection_items SET verify_status='publish_ready' WHERE canonical_id='cleveland_70'")
+    conn.execute("UPDATE normalized_artworks SET archive_tier='publish_ready' WHERE canonical_id='cleveland_70'")
+    conn.execute("""UPDATE collection_items SET reasons_json='["possible_match:cleveland_70"]'
+                    WHERE canonical_id='cleveland_71'""")
+    conn.commit()
+    assert lc.renormalize(conn)["twin_reverify"] == 1
+    assert conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id='cleveland_70'").fetchone()[0] \
+        == "research_only"
+    conn.close()
+
+
+def test_normalizer_rows_fail_closed_without_explicit_rights() -> None:
+    from src.library_collectors import _row
+    row = _row(canonical_id="x_1", image_url="https://i/x.jpg", title="T")
+    assert row["rights_state"] == "unverified" and row["image_license"] == ""
+    assert lc.classify_candidate(Candidate(row=row, raw={}, raw_ref="", type_hint="Painting")).quality_class \
+        == "rejected:rights_unverified"
+
+
+def test_unrecognised_licence_uri_stays_fail_closed() -> None:
+    from src.library_collectors import normalize_smk
+    cand = normalize_smk(_smk(rights="https://example.org/some-other-terms"))
+    assert "license_uri_unrecognised" in cand.notes
+    assert cand.row["rights_state"] == "unverified"
+    assert cand.row["image_license"] == ""
+    assert cand.row["work_copyright_status"] == "unknown"
+
+
+@pytest.mark.parametrize("url", ["http://img.example.org/a.jpg", "https://127.0.0.1/a.jpg",
+                                 "https://10.0.0.5/a.jpg", "https://localhost/a.jpg", "file:///etc/passwd"])
+def test_probe_refuses_non_https_and_local_targets(url: str) -> None:
+    class NoNetwork:
+        def get(self, *a, **k):
+            raise AssertionError("must not reach the network")
+    assert lc.probe_image(url, session=NoNetwork())["reason"] == "url_not_allowed"
+
+
+def test_probe_checks_every_redirect_hop() -> None:
+    class Redirect:
+        status_code, headers = 302, {"location": "https://169.254.169.254/latest"}
+        def close(self): pass
+    class Session:
+        def get(self, *a, **k): return Redirect()
+    assert lc.probe_image("https://iiif.micr.io/a.jpg", session=Session(),
+                          resolve=lambda h: ["93.184.216.34"])["reason"] == "url_not_allowed"
+
+
+class _NoNetwork:
+    def get(self, *a, **k):
+        raise AssertionError("must not reach the network")
+
+
+def test_probe_refuses_hosts_outside_the_museum_allowlist() -> None:
+    for url in ("https://img.example.org/a.jpg", "https://evilsmk.dk/a.jpg", "https://smk.dk.evil.org/a.jpg"):
+        assert lc.probe_image(url, session=_NoNetwork(), resolve=lambda h: ["93.184.216.34"])["reason"] \
+            == "url_not_allowed"
+
+
+@pytest.mark.parametrize("addresses", [["10.1.2.3"], ["93.184.216.34", "127.0.0.1"], ["169.254.169.254"],
+                                       ["::1"], ["fd00::1"], []])
+def test_probe_refuses_allowlisted_names_resolving_inward(addresses: list[str]) -> None:
+    assert lc.probe_image("https://api.smk.dk/a.jpg", session=_NoNetwork(), resolve=lambda h: addresses)["reason"] \
+        == "url_not_allowed"
+
+
+def test_probe_refuses_unresolvable_host() -> None:
+    def fail(host: str) -> list[str]:
+        raise OSError("no such host")
+    assert lc.probe_image("https://api.smk.dk/a.jpg", session=_NoNetwork(), resolve=fail)["reason"] == "url_not_allowed"
+
+
+def test_probe_reaches_allowlisted_public_host() -> None:
+    class Seen(Exception):
+        pass
+    class Session:
+        def get(self, url, **k):
+            raise Seen(url)
+    with pytest.raises(Seen):
+        lc.probe_image("https://images.metmuseum.org/a.jpg", session=Session(), resolve=lambda h: ["93.184.216.34"])
+
+
+def test_publish_gate_uses_measured_size_over_source_claim(db: Path) -> None:
+    fetch = _pages({0: [_cand("80", width=4000, height=3000)]})
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    small = {"ok": True, "reason": "ok", "bytes": 10, "width": 800, "height": 600}
+    lc.verify(conn, limit=10, with_wikidata=False, probe=lambda url: small, sleep=lambda s: None)
+    assert conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id='cleveland_80'").fetchone()[0] \
+        == "research_only"
+    conn.close()

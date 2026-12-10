@@ -7,9 +7,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from src.engagement_features import EngagementFeatureVector, SpacingBucket
 from src.region import REGION_UNKNOWN, normalize_region
-from src.story_delivery import StoryDelivery
 
 
 LEGACY_ARTWORK_ID_PREFIXES = {
@@ -86,7 +84,7 @@ class CarouselExperimentMetadata(BaseModel):
     engagement_model_version: str = Field(..., min_length=1)
     carousel_theme: str = Field(..., min_length=1)
     carousel_format: str = Field(..., min_length=1)
-    featured_count: int = Field(..., ge=5, le=8)
+    featured_count: int = Field(..., ge=3, le=8)
     cover_variant: str = Field(..., min_length=1)
     caption_hook_type: str = Field(..., min_length=1)
     publish_slot: Literal["slot_1", "slot_2", "slot_3", "slot_4"]
@@ -98,8 +96,8 @@ class CarouselExperimentMetadata(BaseModel):
     diversity_component: float = Field(..., ge=-10, le=10)
     exploration_component: float = Field(..., ge=0, le=100)
     preceding_post_distance_minutes: Optional[float] = Field(default=None, ge=0)
-    previous_post_spacing_bucket: Optional[SpacingBucket] = None
-    engagement_features: Optional[EngagementFeatureVector] = None
+    previous_post_spacing_bucket: Optional[str] = None
+    engagement_features: Optional[dict[str, Any]] = None
     editorial_pair: Optional[FeedEditorialPair] = None
     controlled_experiment: Optional[ControlledCaptionExperiment] = None
     controlled_cover_experiment: Optional[ControlledCoverExperiment] = None
@@ -123,15 +121,6 @@ class CarouselExperimentMetadata(BaseModel):
         return self
 
 
-class StoryPublicationMetadata(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    story_delivery: StoryDelivery
-    publish_slot: Literal["slot_1", "slot_2", "slot_3", "slot_4"] | None = None
-    preceding_post_distance_minutes: float | None = Field(default=None, ge=0)
-    previous_post_spacing_bucket: SpacingBucket | None = None
-    engagement_features: EngagementFeatureVector | None = None
-
-
 def normalize_artwork_id(artwork_id: str) -> str:
     """Return the canonical ID while preserving unknown ID formats."""
     for legacy_prefix, canonical_prefix in LEGACY_ARTWORK_ID_PREFIXES.items():
@@ -141,7 +130,21 @@ def normalize_artwork_id(artwork_id: str) -> str:
 
 
 CANONICAL_ARTWORK_SOURCES = (
-    "aic", "cleveland", "met", "rijksmuseum", "smithsonian", "europeana"
+    "aic",
+    "cleveland",
+    "met",
+    "rijksmuseum",
+    "smithsonian",
+    "europeana",
+    "smk",
+    "nga",
+    "mia",
+    "vam",
+    "wellcome",
+    "walters",
+    "wikidata",
+    "stadel",
+    "jpsearch",
 )
 
 
@@ -204,12 +207,12 @@ class PublicationRecord(BaseModel):
     diversity_component: Optional[float] = Field(default=None, ge=-10, le=10)
     exploration_component: Optional[float] = Field(default=None, ge=0, le=100)
     preceding_post_distance_minutes: Optional[float] = Field(default=None, ge=0)
-    previous_post_spacing_bucket: Optional[SpacingBucket] = None
-    engagement_features: Optional[EngagementFeatureVector] = None
+    previous_post_spacing_bucket: Optional[str] = None
+    engagement_features: Optional[dict[str, Any]] = None
     editorial_pair: Optional[FeedEditorialPair] = None
     controlled_experiment: Optional[ControlledCaptionExperiment] = None
     controlled_cover_experiment: Optional[ControlledCoverExperiment] = None
-    story_delivery: StoryDelivery | None = None
+    story_delivery: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def require_matching_experiment(self):
@@ -281,9 +284,17 @@ class PublicationRecord(BaseModel):
     @model_validator(mode="after")
     def require_type_appropriate_artwork_count(self):
         if self.story_delivery is not None:
-            if self.type != self.story_delivery.publication_format or self.controlled_experiment is not None or self.controlled_cover_experiment is not None:
-                raise ValueError("Reviewed story must match its delivery format without legacy treatment assignment")
-            self.story_delivery.require_sources(self.artwork_ids)
+            # Read-only legacy shape: the story defines its own source membership,
+            # including one-source v1 carousels (cover, artwork, details, closing).
+            from src.legacy_story_delivery import validate_legacy_story
+
+            if self.controlled_experiment is not None or self.controlled_cover_experiment is not None:
+                raise ValueError("Legacy story cannot carry a presentation experiment")
+            validate_legacy_story(
+                self.story_delivery, publication_type=self.type, artwork_ids=self.artwork_ids
+            )
+            if self.type == "single" and len(self.artwork_ids) != 1:
+                raise ValueError("single publications require exactly one artwork")
             return self
         if self.type == "single" and len(self.artwork_ids) != 1:
             raise ValueError("single publications require exactly one artwork")
@@ -786,7 +797,7 @@ class PublicationReceipt(_StrictStateModel):
     workflow_run_id: int | None
     artwork_positions: list[ReceiptPosition] = Field(min_length=1)
     evidence_ref: str
-    story_delivery: StoryDelivery | None = None
+    story_delivery: dict[str, Any] | None = None
 
     @field_validator("publication_id", "instagram_media_id", "evidence_ref")
     @classmethod
@@ -839,10 +850,16 @@ class PublicationReceipt(_StrictStateModel):
         if self.publication_type in {"single", "reel"} and len(ids) != 1:
             raise ValueError("single/reel receipts require one artwork")
         if self.story_delivery is not None:
-            if self.publication_type != self.story_delivery.publication_format or self.record_origin != "NEW":
-                raise ValueError("Story receipt requires a new publication matching the reviewed format")
-            self.story_delivery.require_sources(ids)
-        elif self.publication_type == "carousel" and len(ids) < 2:
+            # Read-only legacy shape; see PublicationRecord.require_type_appropriate_artwork_count.
+            from src.legacy_story_delivery import validate_legacy_story
+
+            if self.record_origin != "NEW":
+                raise ValueError("Legacy story receipt must describe a new publication")
+            validate_legacy_story(
+                self.story_delivery, publication_type=self.publication_type, artwork_ids=ids
+            )
+            return self
+        if self.publication_type == "carousel" and len(ids) < 2:
             raise ValueError("carousel receipts require multiple positions")
         return self
 

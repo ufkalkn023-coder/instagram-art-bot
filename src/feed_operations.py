@@ -1,21 +1,81 @@
 """Combined read-only operational report and opt-in meaningful-change ledger."""
 
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import tempfile
 
-from src.feed_analytics import build_feed_analytics_report
-from src.insights_storage import parse_aware_timestamp, utc_timestamp
+from pydantic import ValidationError
+
+from src.models import PublicationRecord
 from src.publication_state import canonical_bytes, payload_digest, seal
+from src.time_utils import parse_aware_timestamp, utc_timestamp
 
 STATUS_KEY = "feed-status/v1/notifications.json"
 NORMAL_STATES = frozenset({"READY", "WAITING_COOLDOWN", "WAITING_FAILURE_BACKOFF", "WAITING_WINDOW"})
+PUBLISH_STATUS_PUBLISHED = "published"
+PUBLISH_STATUS_ERROR = "error"
+PUBLISH_STATUS_WAITING = "waiting"
+VALID_PUBLISH_STATUSES = frozenset(
+    {PUBLISH_STATUS_PUBLISHED, PUBLISH_STATUS_ERROR, PUBLISH_STATUS_WAITING}
+)
 
 
-def build_feed_operations(schedule, queue, history, snapshots, *, now=None):
+def record_carousel_publish_status(
+    status_path: Path | str,
+    *,
+    status: str,
+    package_id: str | None = None,
+    publication_id: str | None = None,
+    media_id: str | None = None,
+    archive_dir: Path | str | None = None,
+    approval_status: str | None = None,
+    error: str | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """Atomically persist a simple carousel publish status record (published / error / waiting)."""
+    if status not in VALID_PUBLISH_STATUSES:
+        raise ValueError(f"Unsupported publish status: {status!r}")
     timestamp = now or datetime.now(timezone.utc)
-    analytics = build_feed_analytics_report(history, snapshots, now=timestamp)
-    captures = [parse_aware_timestamp(row["captured_at"]) for row in analytics["windows"] if row["comparable"]]
-    latest = max(captures) if captures else None
+    record = {
+        "status": status,
+        "updated_at": utc_timestamp(timestamp),
+        "package_id": package_id,
+        "publication_id": publication_id,
+        "media_id": media_id,
+        "archive_dir": str(archive_dir) if archive_dir is not None else None,
+        "approval_status": approval_status,
+        "error": error,
+    }
+    target = Path(status_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    encoded = (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(encoded)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, target)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+    return record
+
+
+def build_feed_operations(schedule, queue, history, snapshots=(), *, now=None):
+    del snapshots
+    timestamp = now or datetime.now(timezone.utc)
+    feed_publications = 0
+    for pub in history.get("publications", []):
+        try:
+            parsed = PublicationRecord.model_validate(pub)
+        except ValidationError:
+            continue
+        if parsed.type in {"single", "carousel"}:
+            feed_publications += 1
     counts = Counter()
     for row in queue:
         expiry = parse_aware_timestamp(row.get("expires_at"))
@@ -31,31 +91,30 @@ def build_feed_operations(schedule, queue, history, snapshots, *, now=None):
                     counts["next_format_ready"] += 1
         elif state in {"CLAIMED", "CONSUMED", "QUARANTINED"}:
             counts[state.lower()] += 1
-    freshness = ("fresh" if timestamp - latest <= timedelta(hours=48) else "stale") if latest else (
-        "missing" if analytics["summary"]["feed_publications"] else "cold_start")
-    summary = analytics["summary"]
-    if not summary["feed_publications"]:
-        coverage = "cold_start"
-    elif summary["missed_windows"] or summary["unavailable_windows"]:
-        coverage = "incomplete"
-    elif summary["due_windows"] or summary["partial_windows"]:
-        coverage = "collecting"
-    elif summary["complete_windows"]:
-        coverage = "complete"
-    else:
-        coverage = "pending"
     status = schedule.get("status", "UNKNOWN")
     actionable = []
     if status not in NORMAL_STATES:
         actionable.append(f"schedule:{status}")
-    if freshness == "stale":
-        actionable.append("analytics:stale")
-    return {"schema_version": 1, "generated_at": utc_timestamp(timestamp), "schedule": dict(schedule),
-            "queue": {name: counts[name] for name in ("ready", "next_format_ready", "expired", "invalid_age", "claimed", "consumed", "quarantined")},
-            "queue_count_basis": "Manifest freshness only; bytes, source rights and history require revalidation at consumption.",
-            "analytics": {"freshness": freshness, "coverage_status": coverage,
-                          "last_comparable_capture_at": utc_timestamp(latest) if latest else None,
-                          **analytics["summary"]}, "actionable": actionable}
+    return {
+        "schema_version": 1,
+        "generated_at": utc_timestamp(timestamp),
+        "schedule": dict(schedule),
+        "queue": {name: counts[name] for name in ("ready", "next_format_ready", "expired", "invalid_age", "claimed", "consumed", "quarantined")},
+        "queue_count_basis": "Manifest freshness only; bytes, source rights and history require revalidation at consumption.",
+        "analytics": {
+            "freshness": "cold_start" if not feed_publications else "disabled",
+            "coverage_status": "cold_start" if not feed_publications else "disabled",
+            "last_comparable_capture_at": None,
+            "feed_publications": feed_publications,
+            "complete_windows": 0,
+            "partial_windows": 0,
+            "unavailable_windows": 0,
+            "missed_windows": 0,
+            "due_windows": 0,
+            "pending_windows": 0,
+        },
+        "actionable": actionable,
+    }
 
 
 class FeedStatusNotifications:

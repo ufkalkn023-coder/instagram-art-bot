@@ -55,4 +55,4 @@ jobs:
         run: python scripts/prepare_feed_queue.py --directory "$RUNNER_TEMP/feed-queue" --r2 --skip-keychain --check-refill --early --expected-sha "$GITHUB_SHA" --github-output
       - name: Verify queue implementation
         if: github.event_name == 'workflow_dispatch'
-        run: pytest -q tests/test_feed_queue.py tests/test_r2_feed_queue.py tests/test_feed_queue_refill.py tests/test_feed_queue_rights.py tests/test_feed_queue_runtime.py tests/test_editorial_production.py
+        run: pytest -q tests/test_feed_queue.py tests/test_r2_feed_queue.py tests/test_feed_queue_refill.py tests/test_feed_queue_rights.py tests/test_feed_queue_runtime.py tests/test_carousel_publish_pipeline.py

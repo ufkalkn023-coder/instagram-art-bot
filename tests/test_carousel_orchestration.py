@@ -199,7 +199,8 @@ def test_carousel_finalizes_successful_publish_when_permalink_is_available_or_mi
     assert caption.count("Featured Title") == 8
     assert "1. Featured Title 1" in caption
     assert "8. Featured Title 8" in caption
-    assert "Cover Artwork\n\nCOVER IDENTITY TITLE — COVER IDENTITY ARTIST, 1499" in caption
+    assert "Cover Artwork\n\nCOVER IDENTITY TITLE, COVER IDENTITY ARTIST, 1499" in caption
+    assert "\u2014" not in caption
     assert "COVER IDENTITY MUSEUM" in caption
     assert "1. COVER IDENTITY" not in caption
     assert caption.startswith("Women Reading\n")
@@ -408,7 +409,6 @@ def test_preparation_preserves_order_paths_metadata_and_has_no_publication_write
     calls = []
     featured, cover = _install_reads_and_selection(monkeypatch, calls)
     _install_copy_and_render(monkeypatch, calls)
-    monkeypatch.setattr(main, '_load_engagement_model', main.EngagementModel.cold_start)
     monkeypatch.setattr(main, '_preceding_post_distance_minutes', lambda *args, **kwargs: 3000.25)
     monkeypatch.setenv('ARTFOLIO_CAPTION_EXPERIMENT_ENABLED', 'false')
     monkeypatch.setenv('ARTFOLIO_COVER_EXPERIMENT_ENABLED', 'false')

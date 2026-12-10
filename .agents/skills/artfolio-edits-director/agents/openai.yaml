@@ -1,0 +1,4 @@
+interface:
+  display_name: "Artfolio Edits Direktörü"
+  short_description: "Artfolio Reels için Instagram Edits yönetmeni"
+  default_prompt: "$artfolio-edits-director ile Artfolio için Instagram Edits içinde bir sanat Reels’i üret."

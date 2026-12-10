@@ -1,3 +1,4 @@
+.venv/
 __pycache__/
 *.pyc
 *.pyo
@@ -12,6 +13,16 @@ data/raw_*
 data/temp_*
 data/theme_feasibility.json
 data/qc_carousels/
+# Large local caches and generated artifacts (kept on disk, never in git)
+output/
+data/pool/
+data/studio/
+data/production/
+# Owner decision K6 (PREF-022): the live selection judge cache stays local, never committed.
+data/production/selection_judge_cache.jsonl
+data/knowledge_engine_*/
+*.zip
+
 output/reel-handoffs/
 output/reel-selection/
 output/reel-batches/
@@ -19,3 +30,10 @@ output/reel-acquisition/
 
 # Audio assets
 assets/audio/
+
+# Cover Lab / Design Library local runtime data (large binaries, local SQLite, render output)
+assets/design_library/
+data/design_library/
+output/cover_lab/
+data/cover_lab/second_brain_state.json
+data/cover_lab/cl_preference_proposal.json

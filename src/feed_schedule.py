@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import re
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -53,6 +54,49 @@ def utc(value: datetime) -> datetime:
 
 def stamp(value: datetime) -> str:
     return utc(value).isoformat().replace("+00:00", "Z")
+
+
+PUBLICATION_STALL_ALERT = timedelta(hours=24)
+PUBLICATION_CLOCK_SKEW = timedelta(minutes=5)
+
+
+def _alert_token(value: Any) -> str:
+    """Reduce a state value to a safe single token for CI logs and annotations."""
+    token = re.sub(r"[^A-Za-z0-9_.-]", "_", str(value))[:64]
+    return token or "_"
+
+
+def publication_stall(
+    status: dict[str, Any], *, now: datetime, max_quiet: timedelta = PUBLICATION_STALL_ALERT
+) -> str | None:
+    """Return an alert when no Feed publication succeeded within ``max_quiet``.
+
+    Read-only and independent of readiness: a scheduler that skips safely (for
+    example on APPROVED_SHA_MISMATCH) still reports success, so silence itself is
+    the signal. Missing or malformed evidence fails closed.
+    """
+    context = f"status={_alert_token(status.get('status'))}, reason={_alert_token(status.get('reason'))}"
+    raw = status.get("last_successful_feed_at")
+    try:
+        if not isinstance(raw, str) or not raw:
+            raise ValueError
+        last = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if last.tzinfo is None:
+            raise ValueError
+    except ValueError:
+        return f"FEED_PUBLICATION_STALLED: last_successful_feed_at unavailable ({context})"
+    last = last.astimezone(timezone.utc)
+    if last > utc(now) + PUBLICATION_CLOCK_SKEW:
+        # A future success time is untrusted evidence; never let it read as healthy.
+        return f"FEED_PUBLICATION_STALLED: last_successful_feed_at {stamp(last)} is in the future ({context})"
+    quiet = max(timedelta(0), utc(now) - last)
+    if quiet <= max_quiet:
+        return None
+    hours = int(quiet.total_seconds() // 3600)
+    return (
+        f"FEED_PUBLICATION_STALLED: no confirmed Feed publication for {hours}h "
+        f"since {stamp(last)} ({context})"
+    )
 
 
 def latest_success(
@@ -537,6 +581,13 @@ class FeedScheduleManager:
             return base
         base.update(ready=True, status="READY", reason="READY", next_check_at=None)
         return base
+
+    def is_slot_ready(
+        self, *, expected_sha: str | None = None, now: datetime | None = None
+    ) -> tuple[bool, dict[str, Any]]:
+        """Check whether the next scheduled 6-hour slot is ready via durable state."""
+        snapshot = self.status(expected_sha=expected_sha, now=now)
+        return bool(snapshot.get("ready")), snapshot
 
     def _clean(
         self, state: PublicationSafetyState, ledger: PublicationReceipts, now: datetime

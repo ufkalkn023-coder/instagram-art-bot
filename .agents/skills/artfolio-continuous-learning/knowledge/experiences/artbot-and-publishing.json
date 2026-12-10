@@ -1,0 +1,476 @@
+{
+  "schema_version": "1.0",
+  "shard": "artbot-and-publishing",
+  "records": [
+    {
+      "id": "EXP-BOT-001",
+      "title": "Use stable museum searches for prepared Feed public-domain rights",
+      "recorded_at": "2026-11-25",
+      "project": "instagram-art-bot-push",
+      "component": "museum-rights / prepared-feed",
+      "file_paths": [
+        "src/museum_api.py",
+        "src/feed_queue.py"
+      ],
+      "task_type": "bugfix",
+      "category": "api-lesson",
+      "symptoms": [
+        "Prepared Feed queue refill failed or stalled when museum search queries returned unstable or non-public-domain results"
+      ],
+      "error_signature": "Prepared Feed rights/eligibility failure from unstable museum search endpoints",
+      "root_cause": "Unstable museum search queries in prepared Feed ingestion caused inconsistent public-domain rights verification.",
+      "failed_approaches": [
+        "Relying on volatile or unpinned museum search queries during Feed queue refill"
+      ],
+      "verified_solution": "Use stable museum search queries and explicit rights validation for prepared Feed candidate selection (commit c3fb168).",
+      "working_commands": [
+        "pytest"
+      ],
+      "preconditions": [
+        "Run in /Users/ufuk/Developer/instagram-art-bot-push with Python 3.13.5"
+      ],
+      "dependency_versions": {
+        "python": "3.13.5"
+      },
+      "verification_method": "Verified commit c3fb168 in instagram-art-bot-push.",
+      "test_results": "Prepared Feed rights checks pass deterministically in unit tests.",
+      "source_refs": [
+        "commit:c3fb168"
+      ],
+      "preventive_control": "Guarded prepared Feed queue refill (7b357d6) validates rights before queueing.",
+      "regression_test": "pytest",
+      "confidence": 0.95,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "museum-api",
+        "rights",
+        "prepared-feed",
+        "public-domain"
+      ],
+      "related_ids": [
+        "EXP-BOT-006"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-002",
+      "title": "Enforce explicit Gemini opt-in, strict JSON Schema, and redacted rejection diagnostics",
+      "recorded_at": "2026-11-25",
+      "project": "instagram-art-bot-push",
+      "component": "automatic_editorial_copy / feed-workflows",
+      "file_paths": [
+        "src/automatic_editorial_copy.py",
+        "tests/test_automatic_editorial.py"
+      ],
+      "task_type": "bugfix",
+      "category": "api-lesson",
+      "symptoms": [
+        "Feed workflows could implicitly trigger Gemini calls without explicit opt-in",
+        "Free-form Gemini responses broke downstream editorial parsing",
+        "Rejection diagnostics risked leaking sensitive headers or tokens"
+      ],
+      "error_signature": "Unexpected Gemini invocation or unparsed editorial JSON or unredacted error log",
+      "root_cause": "Missing explicit opt-in flag for Feed Gemini usage (83431be), lack of strict response JSON Schema enforcement (59b641b), and unredacted error payload logging (fb92fd7).",
+      "failed_approaches": [
+        "Allowing Gemini editorial generation to run implicitly when an API key happens to exist in env",
+        "Parsing markdown-fenced JSON from Gemini without strict JSON Schema"
+      ],
+      "verified_solution": "Require explicit Gemini opt-in for Feed workflows (83431be), send strict editorial output through Gemini JSON Schema (59b641b), and emit redacted Gemini rejection diagnostics (fb92fd7).",
+      "working_commands": [
+        "pytest tests/test_automatic_editorial.py"
+      ],
+      "preconditions": [
+        "Python 3.13.5 environment in instagram-art-bot-push"
+      ],
+      "dependency_versions": {
+        "python": "3.13.5"
+      },
+      "verification_method": "Verified commits 83431be, 59b641b, and fb92fd7 plus tests/test_automatic_editorial.py.",
+      "test_results": "Schema enforcement and redacted rejection diagnostics covered by tests/test_automatic_editorial.py.",
+      "source_refs": [
+        "commit:83431be",
+        "commit:59b641b",
+        "commit:fb92fd7"
+      ],
+      "preventive_control": "Explicit opt-in gate + Gemini JSON Schema + diagnostic redaction.",
+      "regression_test": "pytest tests/test_automatic_editorial.py",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "gemini",
+        "json-schema",
+        "opt-in",
+        "redaction",
+        "editorial"
+      ],
+      "related_ids": [
+        "EXP-REM-006"
+      ],
+      "occurrences": 3,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-003",
+      "title": "Enforce carousel fact provenance, uncropped mobile layout, and full-description documented pairing",
+      "recorded_at": "2026-11-25",
+      "project": "instagram-art-bot-push",
+      "component": "carousel_delivery / carousel_design",
+      "file_paths": [
+        "src/carousel_design.py",
+        "src/carousel_delivery.py",
+        "tests/test_carousel_delivery.py",
+        "docs/CAROUSEL-REFINEMENT.md",
+        "scripts/preview_carousel_cached.py"
+      ],
+      "task_type": "bugfix",
+      "category": "design-lesson",
+      "symptoms": [
+        "Cached Gemini headline 'Blue Minerals on Silk' invented material claims not supported by catalogue medium 'ink and color on silk'",
+        "Uncropped mobile layouts risked clipping text or shrinking tall scrolls in cover grids",
+        "Documented museum pairs missed matches when only partial description snippets were checked"
+      ],
+      "error_signature": "Unsupported pigment/material claim or clipped credit or missed documented pair match",
+      "root_cause": "Unchecked model claims against museum medium/description metadata, naive layout selection, and incomplete description matching for documented pairs (1219695).",
+      "failed_approaches": [
+        "Allowing mineral/pigment claims inferred from image color without museum medium/description evidence",
+        "Cropping artworks to fill cover cells instead of using contain geometry"
+      ],
+      "verified_solution": "Reject mineral/pigment claims lacking supplied museum medium/description evidence, use src/carousel_design.py uncropped contain geometry comparing stacked/beside/full-width-headline layouts (failing explicitly if copy cannot fit without clipping credits), and match full museum descriptions for documented pairs (1219695).",
+      "working_commands": [
+        "pytest tests/test_carousel_delivery.py"
+      ],
+      "preconditions": [
+        "Offline verification available via scripts/preview_carousel_cached.py"
+      ],
+      "dependency_versions": {
+        "python": "3.13.5"
+      },
+      "verification_method": "Inspected docs/CAROUSEL-REFINEMENT.md and verified commit 1219695 + tests/test_carousel_delivery.py.",
+      "test_results": "Full description matching and layout invariants tested in tests/test_carousel_delivery.py.",
+      "source_refs": [
+        "docs/CAROUSEL-REFINEMENT.md",
+        "commit:1219695",
+        "src/carousel_design.py",
+        "src/carousel_delivery.py"
+      ],
+      "preventive_control": "Local fact-provenance check + explicit layout fit failure without credit truncation.",
+      "regression_test": "pytest tests/test_carousel_delivery.py",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "carousel",
+        "fact-provenance",
+        "mobile-layout",
+        "documented-pairs"
+      ],
+      "related_ids": [
+        "EXP-BOT-004",
+        "EXP-BOT-006"
+      ],
+      "occurrences": 2,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-004",
+      "title": "Monthly calendar scheduling, zero-repeat cross-month reuse ledger, and delayed Feed schedule fix",
+      "recorded_at": "2026-11-25",
+      "project": "instagram-art-bot-push",
+      "component": "feed_schedule / monthly_planner",
+      "file_paths": [
+        "src/monthly_planner.py",
+        "src/carousel_delivery.py",
+        "src/feed_cadence.py",
+        "src/feed_calendar.py",
+        "src/feed_schedule.py",
+        "tests/test_feed_schedule_delay.py"
+      ],
+      "task_type": "architecture",
+      "category": "proven-workflow",
+      "symptoms": [
+        "Cross-month carousel planning risked repeating artworks or mixing documented vs editorial pairings",
+        "Delayed Feed schedule slots misaligned with cadence/calendar windows"
+      ],
+      "error_signature": "Artwork repeat across monthly plans or delayed Feed slot mismatch",
+      "root_cause": "Lack of persistent cross-month reuse ledger (fixed in cd868f4, 423765a) and schedule delay calculation drift in feed_cadence/feed_calendar/feed_schedule (fixed in 6dcf714).",
+      "failed_approaches": [
+        "Planning each month in isolation without a cross-month reuse ledger"
+      ],
+      "verified_solution": "Separate documented vs editorial pairings, enforce zero-repeat cross-month reuse ledger with calendar month scheduling (cd868f4, 423765a), and compute delayed Feed schedules accurately with verified publication summaries (6dcf714).",
+      "working_commands": [
+        "pytest tests/test_feed_schedule_delay.py tests/test_carousel_delivery.py"
+      ],
+      "preconditions": [
+        "Python 3.13.5 in instagram-art-bot-push"
+      ],
+      "dependency_versions": {
+        "python": "3.13.5"
+      },
+      "verification_method": "Verified commits cd868f4, 423765a, and 6dcf714 plus test_feed_schedule_delay.py.",
+      "test_results": "Schedule delay, zero-repeat ledger, and documented/editorial pairing separation pass pytest.",
+      "source_refs": [
+        "commit:cd868f4",
+        "commit:423765a",
+        "commit:6dcf714",
+        "tests/test_feed_schedule_delay.py"
+      ],
+      "preventive_control": "Cross-month reuse ledger + durable schedule state validation.",
+      "regression_test": "pytest tests/test_feed_schedule_delay.py tests/test_six_hour_feed_schedule.py",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "scheduling",
+        "reuse-ledger",
+        "calendar",
+        "feed-cadence"
+      ],
+      "related_ids": [
+        "EXP-BOT-003",
+        "EXP-BOT-005"
+      ],
+      "occurrences": 3,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-005",
+      "title": "Production publishing safety: read-only dry-run, authorization fence, Insights isolation, and Python 3.10 timestamps",
+      "recorded_at": "2026-11-25",
+      "project": "instagram-art-bot-push",
+      "component": "publishing-safety / insights",
+      "file_paths": [
+        ".github/workflows/instagram_bot.yml",
+        "src/feed_schedule.py",
+        "src/carousel_delivery.py"
+      ],
+      "task_type": "publishing-safety",
+      "category": "regression-rule",
+      "symptoms": [
+        "Carousel dry-run could mutate state if not strictly read-only",
+        "Insights workflow shared credentials with production publishing",
+        "Early Insights measurement windows were missed before hourly collection",
+        "Incompatible single Feed candidates could be selected before publishing",
+        "Python 3.10 CI failed parsing recovered receipt ISO timestamps"
+      ],
+      "error_signature": "Dry-run state mutation, credential leakage across workflows, missed early Insights window, or Python 3.10 fromisoformat ValueError",
+      "root_cause": "Dry-run lacked strict read-only guard (c629041); production authorization and Insights credentials were not isolated (84c911e, 82243d3); Insights ran too infrequently (1e8d42b); single-feed candidate compatibility filter was missing (3c56604); Python 3.10 fromisoformat rejected Z/fractional formats accepted in 3.11+ (3390f8c).",
+      "failed_approaches": [
+        "Sharing publishing tokens with read-only Insights collection",
+        "Assuming Python 3.11+ datetime.fromisoformat behavior on Python 3.10 runners"
+      ],
+      "verified_solution": "Keep carousel dry-run fully read-only (c629041), fence production publication authorization (84c911e), isolate Instagram Insights workflow credentials (82243d3), collect Insights hourly (1e8d42b), filter compatible single Feed candidates before publishing (3c56604), and parse recovered receipt timestamps compatibly with Python 3.10 (3390f8c).",
+      "working_commands": [
+        "pytest"
+      ],
+      "preconditions": [
+        "Keep dry-run paths free of R2/Instagram/state mutations."
+      ],
+      "dependency_versions": {
+        "python": "3.13.5 (local) / 3.10+ (CI compatibility)"
+      },
+      "verification_method": "Verified commits c629041, 84c911e, 82243d3, 1e8d42b, 3c56604, and 3390f8c.",
+      "test_results": "All production safety, authorization fence, and receipt timestamp invariants covered by pytest suite.",
+      "source_refs": [
+        "commit:c629041",
+        "commit:84c911e",
+        "commit:82243d3",
+        "commit:1e8d42b",
+        "commit:3c56604",
+        "commit:3390f8c"
+      ],
+      "preventive_control": "Scoped authorization fence + isolated Insights credentials + read-only dry-run invariants.",
+      "regression_test": "pytest",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "safety",
+        "dry-run",
+        "insights",
+        "authorization",
+        "python-3.10"
+      ],
+      "related_ids": [
+        "PREF-011",
+        "EXP-BOT-004"
+      ],
+      "occurrences": 6,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-006",
+      "title": "Deliver reviewed Artfolio stories in prepared Feed with fail-closed carousel adapter boundary",
+      "recorded_at": "2026-11-25",
+      "project": "instagram-art-bot-push",
+      "component": "carousel_production_adapter",
+      "file_paths": [
+        "src/carousel_production_adapter.py",
+        "src/carousel_delivery.py"
+      ],
+      "task_type": "architecture",
+      "category": "architecture-decision",
+      "symptoms": [
+        "Detail and comparison journal pages lose narrative meaning if forced into ordinary carousel artwork slides",
+        "Malformed or missing source metadata could silently produce broken credits"
+      ],
+      "error_signature": "UnsupportedCarouselProductionPage or ValueError on missing canonical ID / museum metadata",
+      "root_cause": "The carousel layout renderer only supports ordinary artwork pages, whereas detail and comparison pages require the native editorial renderer.",
+      "failed_approaches": [
+        "Silently coercing detail/comparison pages into generic carousel slides"
+      ],
+      "verified_solution": "Add reviewed Artfolio stories to prepared Feed delivery (ed4615a) while enforcing a strict fail-closed boundary in src/carousel_production_adapter.py that raises UnsupportedCarouselProductionPage for detail/comparison pages and validates non-empty canonical IDs, trusted local image paths, titles, and museum metadata.",
+      "working_commands": [
+        "pytest"
+      ],
+      "preconditions": [
+        "Source registry entries must have unique canonical_id, trusted local image_path, title, and museum_name."
+      ],
+      "dependency_versions": {
+        "python": "3.13.5"
+      },
+      "verification_method": "Inspected src/carousel_production_adapter.py and verified commit ed4615a.",
+      "test_results": "Fail-closed validation and prepared Feed story delivery verified in repository.",
+      "source_refs": [
+        "src/carousel_production_adapter.py",
+        "commit:ed4615a"
+      ],
+      "preventive_control": "UnsupportedCarouselProductionPage + _validated_source_registry fail-closed checks.",
+      "regression_test": "pytest",
+      "confidence": 1.0,
+      "last_verified": "2026-11-25",
+      "status": "VERIFIED",
+      "tags": [
+        "adapter",
+        "fail-closed",
+        "prepared-feed",
+        "stories"
+      ],
+      "related_ids": [
+        "EXP-BOT-001",
+        "EXP-BOT-003"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "recorded_at": "2026-12-09",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "confidence": 0.95,
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "superseded_by": null,
+      "id": "ART-CAPTION-001",
+      "title": "Deterministic caption fact check: ground dates per work, not per year span, and match credits by title+artist+position",
+      "component": "caption_fact_check",
+      "file_paths": [
+        "src/caption_fact_check.py",
+        "src/publish_gate.py",
+        "scripts/studio.py",
+        "src/studio/service.py",
+        "scripts/measure_caption_fact_check.py"
+      ],
+      "task_type": "feature",
+      "category": "quality-gate",
+      "symptoms": [
+        "A digit-only year check is bypassed by spelled years ('eighteen seventy-two') and Turkish centuries ('Yedinci yüzyıl' for seventeenth)",
+        "Invented years 'fit' a work because a note mentions a sitter's life dates (1597–1678) or an NGA period bin (1651 to 1700)",
+        "Credits with duplicate titles (several 'Portrait of a Woman', 'Vanitas Still Life') are matched to the wrong work",
+        "Turkish decade '1740'larda' not parsed (vowel harmony: lar/ler, la/le/lı/li)"
+      ],
+      "error_signature": "date_mismatch / credit_date_mismatch false negatives; tr_en_date_mismatch false positives on TR decades",
+      "root_cause": "Grounding expanded every range in source notes into all its years, and credit lines were matched by title alone.",
+      "failed_approaches": [
+        "Expanding note ranges into every year (lets any wrong year pass)",
+        "Title-only credit matching",
+        "Counting every number word as an unsourced claim (spelled-year words double-counted)"
+      ],
+      "verified_solution": "src/caption_fact_check.py: a range in a note grounds only its end years; credit-to-work match scores title 4, artist 2, index 1; sentence splitter keeps abbreviations/initials (SS., J. C., c.); TR decade suffix l[ae]r|l[ıiuü]. Hard errors add editorial_blocked in publish_gate and are re-checked at Studio approval (second guard); unverified findings never block and render amber in Studio.",
+      "working_commands": [
+        "PYTHONPATH=. .venv/bin/python -m pytest -q tests/test_caption_fact_check.py tests/test_caption_fact_check_gate.py",
+        "PYTHONPATH=. .venv/bin/python scripts/measure_caption_fact_check.py --root <repo> --dirs output data/studio --out output/caption_check_2026-12/results.json"
+      ],
+      "preconditions": [
+        "Run on Studio manifests or run records; summary records lack full artwork lists, so credit_unmatched there is an artifact"
+      ],
+      "verification_method": "80 targeted tests; full suite 2749 passed / 17 skipped; measurement on 164 stored captions; seeded-fault recall 263/266 on 29 full Studio manifests.",
+      "test_results": "tests/test_caption_fact_check.py + tests/test_caption_fact_check_gate.py: 80 passed; full suite 0 failures (4 pool tests need data/pool, gitignored).",
+      "source_refs": [
+        "branch:feat/caption-fact-check",
+        "commit:6707ccc",
+        "commit:ed77d00",
+        "commit:664a02a",
+        "output/caption_check_2026-12/REPORT.md"
+      ],
+      "preventive_control": "publish_gate editorial_blocked on caption fact errors; build_studio_on_approve re-runs check_caption_facts",
+      "regression_test": "tests/test_caption_fact_check.py::test_a_range_inside_a_note_grounds_only_its_end_years",
+      "tags": [
+        "caption",
+        "fact-check",
+        "publish-gate",
+        "dates",
+        "turkish",
+        "attribution"
+      ],
+      "related_ids": []
+    },
+    {
+      "recorded_at": "2026-12-09",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "confidence": 0.95,
+      "last_verified": "2026-12-09",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "superseded_by": null,
+      "id": "ART-CAPTION-002",
+      "title": "Deterministic Turkish control caption leaked internal selection reasons into viewer copy",
+      "component": "carousel_copy",
+      "file_paths": [
+        "src/carousel_copy.py",
+        "tests/test_carousel_copy.py"
+      ],
+      "task_type": "bugfix",
+      "category": "copy-leak",
+      "symptoms": [
+        "Turkish captions end with 'Küratöryel bağlam notu: ... Birincil özne: ...' and tokens like year_range:/exact_year:",
+        "Seen in 140 of 159 stored Turkish captions, including model packages that fall back to the template TR caption"
+      ],
+      "error_signature": "leak system_note: birincil ozne / snake_case_token: year_range",
+      "root_cause": "The deterministic TR caption appended inclusion_reason_tr, an internal curator selection note, verbatim.",
+      "failed_approaches": [],
+      "verified_solution": "Stop appending inclusion_reason_tr in the deterministic Turkish caption (commit ecedb0c); the caption fact check now blocks such leaks as editorial_blocked.",
+      "working_commands": [
+        "PYTHONPATH=. .venv/bin/python -m pytest -q tests/test_carousel_copy.py"
+      ],
+      "preconditions": [
+        "Packages stored before ecedb0c still carry the leak and must be regenerated before approval"
+      ],
+      "verification_method": "Regression test plus measurement over stored captions.",
+      "test_results": "tests/test_carousel_copy.py::test_deterministic_turkish_caption_keeps_selection_reasons_out passed; full suite 0 failures.",
+      "source_refs": [
+        "commit:ecedb0c",
+        "output/caption_check_2026-12/REPORT.md"
+      ],
+      "preventive_control": "caption_fact_check leak rules (system-note phrases, snake_case tokens) block in publish_gate",
+      "regression_test": "tests/test_carousel_copy.py::test_deterministic_turkish_caption_keeps_selection_reasons_out",
+      "tags": [
+        "caption",
+        "turkish",
+        "leak",
+        "template"
+      ],
+      "related_ids": [
+        "ART-CAPTION-001"
+      ]
+    }
+  ]
+}

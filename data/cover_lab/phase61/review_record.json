@@ -1,0 +1,4067 @@
+{
+  "phase": "phase6_1",
+  "reviewer": "blind independent review, claude-opus-5-5 (effort high), two rounds",
+  "studios": {
+    "studio_a": "claude-opus-5-5",
+    "studio_b": "claude-opus-5-5",
+    "studio_c": "claude-fable-5-2",
+    "studio_d": "claude-fable-5-2",
+    "studio_e": "claude-sonnet-5-5",
+    "studio_f": "claude-sonnet-5-5"
+  },
+  "lead_fixes": {
+    "nm_masthead": "per-letter masthead visibility guard; without a safe cut-out the painting drops so the head clears the masthead",
+    "ad_tilt_bleed": "min_aspect 0.5 (reviewer: avoid tall scrolls)"
+  },
+  "prototypes": [
+    {
+      "number": "P001",
+      "id": "ty_lens_letters",
+      "name": "Lens Letters",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 3,
+          "typography": 3,
+          "composition": 4,
+          "mobile_legibility": 4,
+          "artwork_integrity": 4,
+          "brand_character": 3,
+          "reusability": 4
+        },
+        "summary": "Headline letters filled with an enlarged painting crop plus a heavy drop shadow, reading as a dated Photoshop text effect.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 3.67,
+      "reason": "Image-filled type with drop shadow is a gimmick that turns illegible on busy art (T key) and looks like 2000s poster kitsch, not an art book.",
+      "best_for": "flat, low-detail grounds such as the Fuji S key",
+      "avoid_for": "busy ink landscapes (T), the dense roundel (D), anything with mid-tone texture behind type",
+      "top20_rank": null
+    },
+    {
+      "number": "P002",
+      "id": "nm_lantern_slide",
+      "name": "Lantern Slide",
+      "family_id": "nm_publication_object",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "summary": "A lantern-slide frame with a cream plaque: consistent and legible, but it reads as a product mockup more than a cover.",
+        "fixes": [
+          "Shrink the heavy black frame bezel by about 40% and drop the wall gradient so the painting gains area, especially on the T key where the scroll is a thin sliver.",
+          "On the T key, let the scroll fill the full slide height instead of floating in black.",
+          "Remove the small corner dot under the plaque; it reads as a UI artifact."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 8
+        },
+        "change_summary": "Thinner bezel, corner dot gone, and the tall scroll now fills the slide beside its own text panel; still reads partly as a mockup but is clean and consistent.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 7.11,
+      "reason": "",
+      "best_for": "portraits, roundels, tall scrolls (P, D, T, S)",
+      "avoid_for": "none strong; wide landscapes are small inside the slide (L)",
+      "top20_rank": null
+    },
+    {
+      "number": "P003",
+      "id": "sy_interval_bands",
+      "name": "Interval Bands",
+      "family_id": "sy_harmonic_grid",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 5,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 5,
+          "reusability": 5
+        },
+        "summary": "Headline words alternate with horizontal slices of the painting; graphic and loud, but it chops the artwork into strips.",
+        "fixes": [
+          "Keep the subject zone intact: on the P key no band may cross the face or hands; place bands only in background areas.",
+          "On the D and S keys replace the solid black bars (which hide most of the roundel and Fuji) with thinner bars that leave the focal area visible.",
+          "Unify the band colour per artwork; the T key white-gutter version is a different design and should be dropped."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "change_summary": "Bands are now muted and avoid the focal areas, but the fix drained the idea: thin washed stripes and a plain fallback on portraits.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 6,
+      "reason": "The integrity fix diluted the concept into washed-out stripes with weak type, and portraits fall back to a generic layout.",
+      "best_for": "wide landscapes (L)",
+      "avoid_for": "portraits, roundels",
+      "top20_rank": null
+    },
+    {
+      "number": "P004",
+      "id": "sy_ridgeline",
+      "name": "Ridgeline",
+      "family_id": "sy_generative_form",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 6,
+          "reusability": 8
+        },
+        "summary": "Painting above a stack of contour lines derived from it, with a clean headline below; strong and consistent, but an obvious Unknown Pleasures pastiche.",
+        "fixes": [
+          "Scale the painting up on P and T (currently about 20% of the canvas) so the art, not the line graphic, is the hero.",
+          "Reduce the contour block height by a third and drop the single red/blue accent line, which reads as decoration.",
+          "Use one typeface family across keys; the switch between condensed sans (P) and serif (L, S) breaks system identity."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 8
+        },
+        "change_summary": "Painting enlarged, contour block reduced and accent line removed, one typeface throughout; the pastiche is now a quiet signature, and the T key layout is a nice variation.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.11,
+      "reason": "",
+      "best_for": "all orientations, especially landscapes and scrolls (L, T, S)",
+      "avoid_for": "none strong",
+      "top20_rank": null
+    },
+    {
+      "number": "P005",
+      "id": "sy_aperture_field",
+      "name": "Pigment Scatter",
+      "family_id": "sy_generative_form",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 6,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Halftone-dot vignette dissolving the painting into a bold extended-sans headline; punchy poster energy, but dots eat into the artwork.",
+        "fixes": [
+          "Keep the halftone in the outer margin only; on the D key the dots cut into the gilded frame and on L into the sky.",
+          "Replace the saturated cobalt ground on D with the painting-derived neutral used elsewhere.",
+          "Cap the extended sans at 3 lines and reduce tracking on long headlines (D) to keep it readable."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 6,
+          "reusability": 8
+        },
+        "change_summary": "Halftone now frames the painting from the margin without touching it, cobalt replaced by black; a confident poster that respects the art.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.22,
+      "reason": "",
+      "best_for": "portraits, landscapes, short headlines (P, L, S)",
+      "avoid_for": "very long headlines in extended caps (D is dense but readable)",
+      "top20_rank": 15
+    },
+    {
+      "number": "P006",
+      "id": "cn_pan_storyboard",
+      "name": "Pan Storyboard",
+      "family_id": "cn_frame_grammar",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 8,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "summary": "A contact-sheet cover: full painting plus a numbered strip of detail crops, with a calm serif headline; editorial and adaptive.",
+        "fixes": [
+          "Pick strip crops by salience instead of adjacent slices: on S frames 04 and 05 are empty silk; target figures, houses, signature.",
+          "Keep the strip inside the canvas margins; the first and last frames are cut by the page edge on S and L.",
+          "On D, crop details from the painted field, not the gilt frame."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 8,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 8
+        },
+        "change_summary": "Strip stays inside the margins and crops now target figures, houses, faces and painted field; the strongest calm editorial in the set.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.78,
+      "reason": "",
+      "best_for": "all orientations",
+      "avoid_for": "none",
+      "top20_rank": 4
+    },
+    {
+      "number": "P007",
+      "id": "sy_iris_rings",
+      "name": "Iris Rings",
+      "family_id": "sy_generative_form",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 8,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Concentric rings over a full-bleed painting with a plaque band below; elegant in places but the rings cross faces and some rings alter the colour of the art.",
+        "fixes": [
+          "Centre the rings on the face's surrounding space rather than through it on the P key (the inner ring currently cuts the eyes).",
+          "Remove the desaturated ring zones on T and D; the painting must stay in its true colour.",
+          "Drop the red/blue rule colour switching per key; pick one accent."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Rings now encircle the face instead of crossing the eyes, no desaturation, a single neutral accent; elegant and safe.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7,
+      "reason": "",
+      "best_for": "portraits and landscapes (P, L, S)",
+      "avoid_for": "tall scrolls where rings read as decoration (T)",
+      "top20_rank": null
+    },
+    {
+      "number": "P008",
+      "id": "cn_diagonal_band",
+      "name": "Diagonal Band",
+      "family_id": "cn_poster_school",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 4,
+          "reusability": 6
+        },
+        "summary": "Constructivist diagonal: painting in a tilted band on a red field with an angled headline; loud and energetic but off-brand for a contemplative museum account.",
+        "fixes": [
+          "Replace saturated red/blue fields with a deep painting-derived tone; the current red reads as a sale banner.",
+          "Reduce the diagonal angle to 6-8 degrees so the painting band does not crop the sitter's hair (P) or Fuji's peak (S).",
+          "Remove the black/yellow stripe under the band."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 8,
+          "artwork_integrity": 5,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Red fields gone and the type is now a calm serif on black, but the diagonal window still crops the sitter's hair, Fuji's peak and the roundel edge, and the result is a generic dark cover.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 6.44,
+      "reason": "Still crops every painting top and bottom and, without the loud colour, offers little beyond a standard dark-ground layout.",
+      "best_for": "wide landscapes (L)",
+      "avoid_for": "portraits, roundels",
+      "top20_rank": null
+    },
+    {
+      "number": "P009",
+      "id": "sh_paper_moon",
+      "name": "Paper Moon",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 5,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "A record-label disc with a coloured offset rim floats on the full-bleed painting; a charming object, but it covers the subject and the title is small.",
+        "fixes": [
+          "Auto-place the disc over the emptiest area (dark background on P, sky on L); it currently covers the sitter's hands on P and the roundel centre on D.",
+          "Increase the title size by about 35% and cut the credit to one line inside the disc.",
+          "Keep one rim colour (the painting accent) rather than blue/red switching."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 5
+        },
+        "change_summary": "Title is larger and the disc is calmer, but placement still covers the sitter's hands (P) and the roundel centre (D) and touches the cows' horns on L, with the landscape cropped hard.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 5.89,
+      "reason": "Disc placement still lands on the subject on most keys and the wide landscape is cropped to a fragment.",
+      "best_for": "silk works with open sky (S)",
+      "avoid_for": "portraits, roundels, landscapes",
+      "top20_rank": null
+    },
+    {
+      "number": "P010",
+      "id": "ty_cast_shadow_wall",
+      "name": "Cast Shadow Wall",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Small painting over a condensed caps headline with a faux cast-shadow of the letters behind it.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.33,
+      "reason": "The cast-shadow type is a noisy gimmick and the remaining layout is close to the existing bs_spec_sheet bold-statement family.",
+      "best_for": "n/a",
+      "avoid_for": "all keys; shadow muddies every version",
+      "top20_rank": null
+    },
+    {
+      "number": "P011",
+      "id": "ad_slab_stair",
+      "name": "Slab Stair",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 4,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Stacked condensed-caps label strips in alternating gold and black over the painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.22,
+      "reason": "Redundant with the existing ac_label_strips family and the strips cover the sitter's torso (P) and the roundel centre (D). (near-duplicate of existing ac_label_strips)",
+      "best_for": "n/a",
+      "avoid_for": "portraits and roundels",
+      "top20_rank": null
+    },
+    {
+      "number": "P012",
+      "id": "nm_two_scales",
+      "name": "Two Scales",
+      "family_id": "nm_editorial_montage",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "summary": "Whole view above, 2.4x detail below, joined by a tilted paper tape carrying the headline; a smart look-closer idea with a sticker-like title band.",
+        "fixes": [
+          "Straighten the tape to at most 4 degrees and set the headline in one consistent face (the T key switches to a navy band and a different sans).",
+          "On the L key the whole view is cropped to the cows' backs; show the full painting width in the top half.",
+          "Make the WHOLE / DETAIL 2.4X tags larger (currently under 10px at feed size) or remove them."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Tape flatter, one condensed face, larger tags, wider whole view on L and a painted-field detail on D; the whole-plus-detail logic now reads cleanly.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.11,
+      "reason": "",
+      "best_for": "portraits, dense works, silk scrolls (P, D, T, S)",
+      "avoid_for": "none strong",
+      "top20_rank": 14
+    },
+    {
+      "number": "P013",
+      "id": "sh_deckled_sheet",
+      "name": "Deckled Sheet",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "accepted",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 8
+        },
+        "summary": "The painting as a deckle-edged print on a painting-derived ground with a refined serif headline; quiet, bookish and adaptive.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 7,
+      "reason": "",
+      "best_for": "all orientations, especially landscapes and scrolls (L, T, S)",
+      "avoid_for": "none strong; the torn edge slightly trims roundel frames (D)",
+      "top20_rank": 11
+    },
+    {
+      "number": "P014",
+      "id": "nm_torn_reveal",
+      "name": "Torn Reveal",
+      "family_id": "nm_editorial_montage",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 8,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "summary": "Torn-paper cut-out of the painting under a top headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.78,
+      "reason": "Near-duplicate of P013's deckle print with a harsher tear that bites further into the painting edges. (near-duplicate of P013)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P015",
+      "id": "nm_leporello",
+      "name": "Leporello",
+      "family_id": "nm_publication_object",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 8,
+          "originality": 8,
+          "editorial_quality": 7,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 5,
+          "brand_character": 7,
+          "reusability": 6
+        },
+        "summary": "The painting printed as a folding leporello screen with a clean serif headline; original and bookish, but folds shade and distort the image.",
+        "fixes": [
+          "Halve the fold shading so alternate panels are not visibly darker (P, D).",
+          "Use the leporello only for L and T keys; route roundels (D) to another layout, as the folds break the circle.",
+          "Ensure no fold line passes through a face: snap fold positions away from the subject box on P."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 8,
+          "originality": 8,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "change_summary": "Fold shading halved and folds avoid the face; still folds the roundel on D, which suitability rules should exclude.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 7.67,
+      "reason": "",
+      "best_for": "wide landscapes, scrolls, silk works, portraits (L, T, S, P)",
+      "avoid_for": "roundels (D)",
+      "top20_rank": 6
+    },
+    {
+      "number": "P016",
+      "id": "sy_facet_bloom",
+      "name": "Facet Bloom",
+      "family_id": "sy_generative_form",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 3,
+          "originality": 4,
+          "editorial_quality": 3,
+          "typography": 6,
+          "composition": 4,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 3,
+          "reusability": 5
+        },
+        "summary": "Low-poly triangulated mosaic around the painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.33,
+      "reason": "Low-poly triangulation is a dated tech-demo effect that cheapens the artwork and has no art-history logic.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P017",
+      "id": "ad_year_window",
+      "name": "Year Window",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 4,
+          "mobile_legibility": 7,
+          "artwork_integrity": 3,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Darkened full-bleed painting with giant image-filled outline year numerals and a condensed headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.67,
+      "reason": "Dims the artwork heavily, crops the sitter's head out on the P key and the image-filled numerals repeat P001's text-effect gimmick. (near-duplicate of P001)",
+      "best_for": "n/a",
+      "avoid_for": "portraits (face cropped), all keys dimmed",
+      "top20_rank": null
+    },
+    {
+      "number": "P018",
+      "id": "sh_scallop_valance",
+      "name": "Scallop Valance",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 4,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 4,
+          "reusability": 6
+        },
+        "summary": "Painting under a scalloped awning-edge frame with a serif headline on a pastel field.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.78,
+      "reason": "The scalloped awning reads as patisserie or retail branding, wrong in tone for a serious art-history brand, and the colour cycling (pink, blue, yellow) has no link to the art.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P019",
+      "id": "sy_tide_line",
+      "name": "Tide Line",
+      "family_id": "sy_organic_contour",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 5,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Painting dissolving into layered wavy bands above a serif headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.44,
+      "reason": "The wave divider is a generic web-landing-page device that slices off the lower part of the painting (the sitter's hands on P, the base of the scroll on T).",
+      "best_for": "n/a",
+      "avoid_for": "portraits and tall scrolls",
+      "top20_rank": null
+    },
+    {
+      "number": "P020",
+      "id": "sy_zoom_tunnel",
+      "name": "Zoom Tunnel",
+      "family_id": "sy_generative_form",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Nested zoom frames (x1, x2.0, x4.2) step into the painting over a cobalt-duotone version of it; a strong look-closer idea undermined by the blue treatment.",
+        "fixes": [
+          "Remove the cobalt duotone outer layer on L, T, D and S; use a blurred or dimmed true-colour version instead so the art is not recoloured.",
+          "On the P key the outer frame shows a red-tinted crop; keep all levels in the original colours.",
+          "Enlarge the zoom-factor tags to at least 20px at 1080 width or drop them."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 6,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Cobalt duotone replaced by a blurred true-colour field; the nested frames now honour the art. Zoom tags remain small and the headline face switches between keys.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 6.78,
+      "reason": "",
+      "best_for": "portraits and roundels (P, D, S)",
+      "avoid_for": "tall scrolls where the blur reads as mush (T)",
+      "top20_rank": null
+    },
+    {
+      "number": "P021",
+      "id": "cn_fade_billing",
+      "name": "Fade to Billing",
+      "family_id": "cn_light_stage",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 6,
+          "artwork_integrity": 6,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "summary": "Painting fading to a dark ground with a centred serif title and a film-poster credit block; handsome but conventional and the fade swallows the lower painting.",
+        "fixes": [
+          "Shorten the fade to the bottom 30% so the sitter's hands (P) and the lower half of the roundel (D) remain visible.",
+          "Set the 'A WORK BY / TITLE / COLLECTION' credit block at least 1.5x larger; it is unreadable at feed size.",
+          "Drop the maroon tint on the D key; keep the ground neutral black."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 6,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 8
+        },
+        "change_summary": "Shorter fade keeps the hands and roundel visible, credit block now legible, maroon removed; the credit lettering now slightly outweighs the headline, so keep an eye on hierarchy.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.11,
+      "reason": "",
+      "best_for": "portraits, landscapes, silk works (P, L, S)",
+      "avoid_for": "none strong",
+      "top20_rank": null
+    },
+    {
+      "number": "P022",
+      "id": "ad_column_stack",
+      "name": "Column Stack",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "accepted",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "summary": "Full-bleed painting with a coloured spine column carrying a condensed caps headline and colophon; book-spine logic, bold and clean.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 6.89,
+      "reason": "",
+      "best_for": "portraits, tall scrolls and roundels (P, T, D, S)",
+      "avoid_for": "wide landscapes (L): the crop cuts the drinking cow",
+      "top20_rank": 12
+    },
+    {
+      "number": "P023",
+      "id": "sh_quarter_tiles",
+      "name": "Quarter Tiles",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 3,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting chopped into rounded tiles with Bauhaus quarter-circle colour blocks and a date badge.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.89,
+      "reason": "Tile gutters slice through faces and the trendy blue/black geometric tiles feel like a tech brand, disrespecting the painting.",
+      "best_for": "n/a",
+      "avoid_for": "all keys, especially portraits",
+      "top20_rank": null
+    },
+    {
+      "number": "P024",
+      "id": "cn_step_print",
+      "name": "Step Print",
+      "family_id": "cn_frame_grammar",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "summary": "Painting with a fading echo of vertical slices to the right on a dark ground and a large serif headline; quiet and editorial.",
+        "fixes": [
+          "On the D key the echo slices render as flat grey bars; sample them from the painting edge as on P.",
+          "Keep one headline face: the T key switches to a heavy grotesk while the others use serif.",
+          "Reduce the echo to 4 slices on narrow works (T) so it does not outweigh the scroll."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Echo slices now sampled from the painting, one serif face, fewer slices on T; restrained and dependable.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.11,
+      "reason": "",
+      "best_for": "all orientations",
+      "avoid_for": "none",
+      "top20_rank": 20
+    },
+    {
+      "number": "P025",
+      "id": "ty_slit_weave",
+      "name": "Slit Weave",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 4,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Each headline word on its own paper label laid over the painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.44,
+      "reason": "Redundant with the existing ac_label_strips family and with P011, and the labels cover the sitter's torso (P) and the roundel (D). (near-duplicate of P011)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P026",
+      "id": "ad_fade_to_field",
+      "name": "Fade to Field",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 4,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "summary": "Painting washes diagonally into a flat colour field holding a condensed caps headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.56,
+      "reason": "A generic gradient-over-image treatment close to the existing color_field family that hides about half the painting. (near-duplicate of existing cf_two_fields)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P027",
+      "id": "cn_ratio_frames",
+      "name": "Ratio Frames",
+      "family_id": "cn_frame_grammar",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 8,
+          "originality": 8,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 6,
+          "artwork_integrity": 5,
+          "brand_character": 7,
+          "reusability": 6
+        },
+        "summary": "'Three ways to frame it': cinema aspect-ratio crop guides (4:3, 1.85:1, 2.39:1) over a dimmed painting; a clever, art-literate idea with execution issues.",
+        "fixes": [
+          "Lighten the dimming outside the frames by half; the painting currently reads as a dark ghost on P and T.",
+          "Centre the crop guides on the detected subject; on P the 2.39:1 band crosses the face at the eyes.",
+          "Enlarge ratio labels to at least 22px at 1080 width; they vanish at feed size."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 8,
+          "originality": 8,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 6
+        },
+        "change_summary": "Dimming lightened, guides centred on the subject, larger ratio labels; excellent on landscapes, still awkward on the tall scroll.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.11,
+      "reason": "",
+      "best_for": "wide landscapes and silk works (L, S, D)",
+      "avoid_for": "tall scrolls (T)",
+      "top20_rank": 16
+    },
+    {
+      "number": "P028",
+      "id": "ty_gallery_floor",
+      "name": "Gallery Floor",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 4,
+          "typography": 5,
+          "composition": 5,
+          "mobile_legibility": 6,
+          "artwork_integrity": 7,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting hung on a wall above a perspective-tiled floor with the headline laid on the floor in italic extended type.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.78,
+      "reason": "Redundant with the existing mc_gallery_wall mockup, and the floor-projected italic type is a gimmick with weak legibility on light floors. (near-duplicate of existing mc_gallery_wall)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P029",
+      "id": "nm_word_fills",
+      "name": "Words Cut From the Work",
+      "family_id": "nm_editorial_montage",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 5,
+          "artwork_integrity": 7,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Headline letters cut from four details of the painting on a white page with the full work inset.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.56,
+      "reason": "One of four image-filled-type variants; P050 executes the idea more legibly, and here pale works (S, T) make the headline nearly invisible. (near-duplicate of P050)",
+      "best_for": "n/a",
+      "avoid_for": "pale silk and ink works (S, T)",
+      "top20_rank": null
+    },
+    {
+      "number": "P030",
+      "id": "nm_photo_weave",
+      "name": "Photo Weave",
+      "family_id": "nm_editorial_montage",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 2,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "'Two prints, one weave': a checkerboard alternating colour and greyscale squares of the painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.78,
+      "reason": "The checkerboard defaces the painting (grey squares across the sitter's face, the roundel reduced to a chessboard) and reads as a filter.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P031",
+      "id": "ad_block_stack",
+      "name": "Block Stack",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 7,
+          "reusability": 6
+        },
+        "summary": "Swiss poster: offset painting over two colour blocks, a black headline panel and a coloured PLATE year square; structured and magazine-like.",
+        "fixes": [
+          "Fix the L key crop, which cuts the cows to a sliver; let the painting span wider on landscapes.",
+          "Use one plate colour family sampled from the artwork instead of alternating pure red and electric blue.",
+          "Keep the headline face consistent (P/T/D condensed caps vs L/S light serif)."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Landscape crop widened so the cows read, plate colour sampled from the art, one condensed face; a structured magazine layout.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 6.89,
+      "reason": "",
+      "best_for": "portraits, scrolls, roundels, silk works",
+      "avoid_for": "none strong",
+      "top20_rank": null
+    },
+    {
+      "number": "P032",
+      "id": "ty_monument_initial",
+      "name": "Monument Initial",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 8,
+          "originality": 7,
+          "editorial_quality": 7,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 6,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "summary": "A giant serif initial of the headline sits behind the painting like a magazine drop cap; bold typographic idea with overprint problems.",
+        "fixes": [
+          "Keep the initial strictly behind the painting: on D the W overprints the roundel and on S the F covers Fuji.",
+          "Replace pure electric blue with a deep colour sampled from the painting; keep red only where the art supports it.",
+          "Remove the thin outline ghost of the letter drawn over the portrait on P."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 8,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 8,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "change_summary": "Initial now sits behind the painting in a painting-derived tone, outline ghost removed; bold, bookish typography.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.78,
+      "reason": "",
+      "best_for": "portraits, landscapes, silk works (P, L, S, D)",
+      "avoid_for": "tall scrolls where the 'I' becomes a plain bar (T)",
+      "top20_rank": 5
+    },
+    {
+      "number": "P033",
+      "id": "sh_torn_band",
+      "name": "Torn Band",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 4,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "A torn-paper band carrying the headline crosses the full-bleed painting with a coloured tape credit; zine collage energy.",
+        "fixes": [
+          "Place the band in the lowest-salience zone: it crosses the sitter's hands on P and the roundel's upper scene on D.",
+          "Use one tape colour sampled from the painting instead of blue/red switching.",
+          "Increase the credit tape text size; it is under legibility threshold at feed size."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 4,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "change_summary": "Tape colour is neutral and the band moved to the sky on L, but the band still crosses the sitter's hands on P and the idea stays close to the existing archival-collage family.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 6,
+      "reason": "Still too close to the existing archival collage family and still covers the portrait's hands.",
+      "best_for": "landscapes with open sky (L, S)",
+      "avoid_for": "portraits",
+      "top20_rank": null
+    },
+    {
+      "number": "P034",
+      "id": "cn_long_shadow",
+      "name": "Long Shadow",
+      "family_id": "cn_poster_school",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Painting casting a long flat diagonal shadow across a colour field with a stepped serif headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.67,
+      "reason": "The long-shadow is a dated 2013 flat-design trope, and the stepped headline in the shadow reads as a web graphic rather than an art book.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P035",
+      "id": "ty_hanging_letters",
+      "name": "Hanging Letters",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 4,
+          "typography": 4,
+          "composition": 5,
+          "mobile_legibility": 6,
+          "artwork_integrity": 7,
+          "brand_character": 4,
+          "reusability": 6
+        },
+        "summary": "Letter-spaced serif headline whose letters hang on strings with drop shadows above a centred painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.89,
+      "reason": "Hanging-string letters with drop shadows are a whimsical gimmick; the spaced type and shadows look cheap and reduce legibility.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P036",
+      "id": "nm_open_altarpiece",
+      "name": "Open Altarpiece",
+      "family_id": "nm_publication_object",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 8,
+          "originality": 8,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 8,
+          "reusability": 6
+        },
+        "summary": "'Wings in grisaille': the painting as the centre panel of a triptych with greyscale wings, an art-historical device with strong character.",
+        "fixes": [
+          "Do not mirror the sitter into the wings (P shows two grey ghost portraits); fill wings with a blurred grisaille of background or a neutral painted texture.",
+          "Skip roundels (D): mirrored roundel halves look like a broken render.",
+          "Reduce wing perspective angle slightly so the centre panel gains 10-15% width on L."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 8,
+          "originality": 8,
+          "editorial_quality": 8,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "change_summary": "Mirrored sitter removed; wings are now neutral grisaille shutters with painted niches, an art-historical triptych that respects the work.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.56,
+      "reason": "",
+      "best_for": "portraits, landscapes, scrolls, silk works",
+      "avoid_for": "roundels look slightly odd between shutters (D)",
+      "top20_rank": 7
+    },
+    {
+      "number": "P037",
+      "id": "ty_folded_strip",
+      "name": "Folded Strip",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 4,
+          "typography": 4,
+          "composition": 5,
+          "mobile_legibility": 5,
+          "artwork_integrity": 5,
+          "brand_character": 4,
+          "reusability": 6
+        },
+        "summary": "Headline printed on a folded paper banner that bends in perspective across the lower painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.67,
+      "reason": "The warped extended type is hard to read and the banner covers the lower painting; a gimmick near the folded idea already better handled by P015.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P038",
+      "id": "nm_film_strip",
+      "name": "Film Strip Lead-In",
+      "family_id": "nm_narrative_sequence",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 4,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 8,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "summary": "Film-strip of detail crops with sprocket holes beside the full frame and a serif headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 6.44,
+      "reason": "Near-duplicate of P006's contact strip, with literal film sprockets that add costume rather than meaning. (near-duplicate of P006)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P039",
+      "id": "cn_venetian_wipe",
+      "name": "Venetian Wipe",
+      "family_id": "cn_frame_grammar",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 8,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Painting dissolves through Venetian-blind stripes into a solid colour panel with a large headline.",
+        "fixes": [
+          "Move the stripe transition below the subject: on P it cuts across the sitter's waist and hands, on T across the trees.",
+          "Replace the saturated red panel with a tone sampled from the painting (as the L and S keys already do).",
+          "Reduce stripe count to 5-6 to avoid moire at feed size."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 8,
+          "artwork_integrity": 6,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "change_summary": "Red removed and stripes reduced, but the stripes still cut the sitter's hands and the design is now a generic image-over-panel layout.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 6.22,
+      "reason": "With the colour gone the concept is thin, and the stripe transition still cuts the portrait at the hands.",
+      "best_for": "landscapes (L, S)",
+      "avoid_for": "portraits",
+      "top20_rank": null
+    },
+    {
+      "number": "P040",
+      "id": "ty_typeset_painting",
+      "name": "Typeset Painting",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 6,
+          "artwork_integrity": 2,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "The painting re-rendered as dense micro-text of the headline, with a plaque and tiny thumbnail of the real work.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.78,
+      "reason": "Replaces the painting with a text-texture so the artwork itself is only a thumbnail, which is disrespectful to the work.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P041",
+      "id": "ty_fan_echo",
+      "name": "Fan Echo",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 3,
+          "typography": 4,
+          "composition": 4,
+          "mobile_legibility": 4,
+          "artwork_integrity": 7,
+          "brand_character": 3,
+          "reusability": 5
+        },
+        "summary": "Condensed headline with skewed, colour-offset echo copies stuttering behind it.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.22,
+      "reason": "The echo/glitch type is visual noise that hurts legibility (D key is a tangle) and reads as a tech or music flyer, not an art book.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P042",
+      "id": "nm_masthead",
+      "name": "Masthead Cover",
+      "family_id": "nm_publication_object",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 8,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 6,
+          "artwork_integrity": 6,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "summary": "Fashion-magazine cover: a large ARTFOLIO masthead partly occluded by the sitter's head, cover-story tag and a big serif headline over the full-bleed painting.",
+        "fixes": [
+          "Clean the subject cut-out on P: a soft light halo surrounds the sitter where the masthead mask was feathered; use a tight mask or skip occlusion when segmentation confidence is low.",
+          "Move the headline below the sitter's hands or add a 25% bottom scrim; on P the white serif sits on the white cuffs and lace.",
+          "On T and S the white fade swallows the lower painting; cap the fade at 25% height."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 8,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 8,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "change_summary": "Headline now sits on a clean dark scrim below the hands, halo largely gone, fades capped; a real magazine cover. Watch that occlusion never hides a whole masthead letter (P hides the F).",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.78,
+      "reason": "",
+      "best_for": "portraits and dark works (P, L, D)",
+      "avoid_for": "pale silk works where the masthead loses contrast (S)",
+      "top20_rank": 3
+    },
+    {
+      "number": "P043",
+      "id": "ty_carved_field",
+      "name": "Carved Field",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 4,
+          "typography": 5,
+          "composition": 5,
+          "mobile_legibility": 5,
+          "artwork_integrity": 6,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting above a panel holding an image-filled condensed caps headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.56,
+      "reason": "Repeats the image-filled type device already covered by P050, with muddier fills (T and S headlines read as grime). (near-duplicate of P050)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P044",
+      "id": "ad_perspective_plane",
+      "name": "Perspective Plane",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 3,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting swung in 3D perspective like a door with a gold edge beside a condensed headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.67,
+      "reason": "The perspective skew distorts the painting and the right side is cut off by the canvas edge (P, D); it reads as a slide transition.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P045",
+      "id": "nm_zoom_nest",
+      "name": "Zoom Nest",
+      "family_id": "nm_narrative_sequence",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 6,
+          "reusability": 5
+        },
+        "summary": "Close crop of the painting with nested magnifier boxes (1.8x, 3.1x) and a dark serif title band.",
+        "fixes": [
+          "On portraits the 3.1x box splits the face (P shows one eye outside and an enlarged cheek inside); place boxes on hands, jewellery or texture, never across the face.",
+          "Show the whole work somewhere: add a small full-work thumbnail or start at 1x so viewers see what the painting is.",
+          "Merge with P020 into one zoom family; keep P045's true colours and title band."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 4,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 6
+        },
+        "change_summary": "Boxes now avoid the face and a whole-work thumbnail was added, but it has converged on P078's detail-plus-locator idea and P020's nested frames.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 6.44,
+      "reason": "After the fixes it duplicates P078 and P020 rather than adding a distinct design.",
+      "best_for": "portraits (P)",
+      "avoid_for": "landscapes where boxes land on a cow's flank (L)",
+      "top20_rank": null
+    },
+    {
+      "number": "P046",
+      "id": "ty_axis_frame",
+      "name": "Axis Frame",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 8,
+          "mobile_legibility": 7,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 8
+        },
+        "summary": "Headline words orbit the painting: top line, vertical accent word up the right edge, bottom line; a lively magazine typographic layout that never touches the art.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 7.33,
+      "reason": "",
+      "best_for": "all orientations, especially tall scrolls and portraits (T, P, D)",
+      "avoid_for": "none; very long headlines rely on the vertical word staying short",
+      "top20_rank": 8
+    },
+    {
+      "number": "P047",
+      "id": "cn_reflection_pool",
+      "name": "Reflection Pool",
+      "family_id": "cn_light_stage",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Painting with a darkened mirror reflection descending into the title panel; elegant on water scenes, odd elsewhere.",
+        "fixes": [
+          "Restrict the reflection to landscapes (L, S); on P it mirrors the sitter's dress and crops her at the waist.",
+          "Show the full painting before the reflection line instead of cropping the lower third.",
+          "Reduce reflection opacity to about 15% so the serif headline sits on a cleaner ground."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 5
+        },
+        "change_summary": "Reflection now only appears where it makes sense (water on L), the full painting is shown above it; on other works it falls back to a plain dark panel.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 6.67,
+      "reason": "",
+      "best_for": "wide landscapes with water or horizon (L)",
+      "avoid_for": "portraits, roundels, scrolls (P, D, T)",
+      "top20_rank": null
+    },
+    {
+      "number": "P048",
+      "id": "sh_linen_cameo",
+      "name": "Pearl Cameo",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 3,
+          "reusability": 5
+        },
+        "summary": "Painting in an oval cameo with a pearl-bead border over a pastel ground and a rounded plaque.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.67,
+      "reason": "The pearl cameo is decorative kitsch, the oval crops rectangular works badly (L, T), and the rounded plaque looks like a UI button.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P049",
+      "id": "sy_aspect_whirl",
+      "name": "Aspect Whirl",
+      "family_id": "sy_harmonic_grid",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 6,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting at the centre of a spiral of rotated translucent squares over a pastel ground.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.33,
+      "reason": "The op-art spiral is loud decoration unrelated to the work and turns the cover into a screensaver.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P050",
+      "id": "ty_word_vessel",
+      "name": "Word Vessel",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "summary": "A giant one-word image-filled keyword (RESTRAINT, CUYP'S, MOUNTAINS) as masthead above the full headline and painting; the strongest of the image-filled type variants.",
+        "fixes": [
+          "Fall back to solid ink when the sampled texture is pale or low-contrast against the ground (check the T key 'MOUNTAINS').",
+          "Keep the headline colour neutral; the D key's electric blue headline and rules break the system.",
+          "Pick the keyword by length as well as meaning: cap at 9 letters so the masthead stays at least 140px tall."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Solid-ink fallback on pale or dark works, blue removed; the image-filled keyword now appears only where it reads.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.22,
+      "reason": "",
+      "best_for": "portraits, landscapes, silk works (P, L, S)",
+      "avoid_for": "none strong",
+      "top20_rank": 19
+    },
+    {
+      "number": "P051",
+      "id": "ty_depth_bands",
+      "name": "Depth Bands",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 4,
+          "brand_character": 4,
+          "reusability": 6
+        },
+        "summary": "Full-bleed painting with a white headline bar at top and a red headline bar below, Barbara Kruger style.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.22,
+      "reason": "The tabloid red bars cover a third of the painting, the top bar crosses the sitter's eyes (P), and the protest-poster tone is off-brand.",
+      "best_for": "n/a",
+      "avoid_for": "portraits",
+      "top20_rank": null
+    },
+    {
+      "number": "P052",
+      "id": "nm_marginal_gloss",
+      "name": "Marginal Gloss",
+      "family_id": "nm_narrative_sequence",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 7,
+          "typography": 6,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "summary": "'Glosses': the painting with numbered dashed boxes linked by leader lines to four detail crops; a scholarly, annotated-plate idea.",
+        "fixes": [
+          "Improve detail selection: on D all four crops land on the gilt frame and on S two crops are empty silk; restrict crops to the painted field and high-salience areas.",
+          "Set the headline in the brand serif rather than the plain grotesk to raise editorial character.",
+          "Thicken leader lines to 2px and enlarge the number tags; they disappear at feed size."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 8
+        },
+        "change_summary": "Serif headline, salient detail crops (face, brooch, figures, houses), clearer leaders; a scholarly plate that works everywhere.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.56,
+      "reason": "",
+      "best_for": "all orientations",
+      "avoid_for": "none",
+      "top20_rank": 10
+    },
+    {
+      "number": "P053",
+      "id": "cn_overprint_disc",
+      "name": "Overprint Disc",
+      "family_id": "cn_poster_school",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "A large coloured disc carrying the headline overlaps the corner of the painting on a pale page; bold Swiss gesture.",
+        "fixes": [
+          "Keep the disc off the subject: on L it covers the drinking cow and on S the lower Fuji scene.",
+          "Use a deep colour sampled from the artwork instead of pure red/electric blue.",
+          "Cap the disc headline at 4 lines; the D key's 6-line stack in a circle is cramped."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Disc now a deep neutral tone placed off the subject; quieter and more serious, though long headlines are still tight in the disc.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 6.89,
+      "reason": "",
+      "best_for": "portraits, scrolls, silk works (P, T, S)",
+      "avoid_for": "very long headlines (D)",
+      "top20_rank": null
+    },
+    {
+      "number": "P054",
+      "id": "ad_focal_reveal",
+      "name": "Focal Reveal",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Darkened full-bleed painting with a sharp detail window and a coloured offset shadow, condensed caps headline at top.",
+        "fixes": [
+          "Lighten the background dimming by about half; on L and D the full painting is almost black.",
+          "Drop the red/blue/yellow offset blocks and use a thin cream rule instead.",
+          "Choose the detail window from the subject: on L it is a cow's rump."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "change_summary": "Offset colour blocks removed and detail windows better chosen, but the surrounding painting remains heavily dimmed, including the sitter's face on P.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 5.89,
+      "reason": "The face and most of the painting are still darkened around the window, so the artwork is not shown truthfully.",
+      "best_for": "silk works (S)",
+      "avoid_for": "portraits, dark paintings",
+      "top20_rank": null
+    },
+    {
+      "number": "P055",
+      "id": "nm_page_curl",
+      "name": "Page Curl",
+      "family_id": "nm_publication_object",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 3,
+          "originality": 3,
+          "editorial_quality": 3,
+          "typography": 5,
+          "composition": 4,
+          "mobile_legibility": 6,
+          "artwork_integrity": 4,
+          "brand_character": 3,
+          "reusability": 5
+        },
+        "summary": "A page-curl peel in the lower right reveals a paper panel with the headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4,
+      "reason": "The page-curl is a dated skeuomorphic gimmick that covers about 40% of the painting.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P056",
+      "id": "sh_perforated_stamp",
+      "name": "Perforated Stamp",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "The painting as a perforated postage stamp, with a second stamp behind it, on a quiet ground with a headline above.",
+        "fixes": [
+          "Fix the truncated stamp code ('AF-RIJKSMUSEU'); use a short catalogue number that fits.",
+          "Remove the second coloured stamp behind; it reads as a misregistration.",
+          "Enlarge the stamp to about 70% of canvas width on P and T so the painting reads at feed size."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 7,
+          "mobile_legibility": 6,
+          "artwork_integrity": 8,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "change_summary": "Second stamp removed, catalogue codes fixed, stamps larger; competent, but the small one-line headline and the slight stamp metaphor make it weaker than P013's print idea.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 6.22,
+      "reason": "Clean but slight: small headline at feed size and a novelty metaphor that adds little next to P013.",
+      "best_for": "landscapes and square works (L, D, S)",
+      "avoid_for": "tall scrolls (T)",
+      "top20_rank": null
+    },
+    {
+      "number": "P057",
+      "id": "nm_belly_band",
+      "name": "Belly Band",
+      "family_id": "nm_publication_object",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "A book-jacket belly band (obi) wraps the full-bleed painting with the headline in wide sans; a real art-book device.",
+        "fixes": [
+          "Auto-position the band in the lowest-salience horizontal zone: on P it covers the sitter's hands, on D the lower roundel.",
+          "Replace the saturated yellow band on D with the black band used elsewhere or a painting-derived tone.",
+          "Swap the extended sans for the brand serif or condensed face; extended caps are hard to read at 4 lines."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Belly band now placed in low-salience zones, serif headline, yellow removed; a genuine art-book jacket device.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7,
+      "reason": "",
+      "best_for": "landscapes, scrolls, silk works, roundels (L, T, S, D)",
+      "avoid_for": "portraits where the band sits close to the hands (P)",
+      "top20_rank": 18
+    },
+    {
+      "number": "P058",
+      "id": "ad_tape_sash",
+      "name": "Tape Sash",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 4,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "A tilted colour banner with a condensed headline across the middle of the full-bleed painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.11,
+      "reason": "Generic tilted banner that duplicates P012's tape idea without its whole/detail logic and covers the sitter's hands and the scroll's middle. (near-duplicate of P012)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P059",
+      "id": "ad_pasted_card",
+      "name": "Pasted Card",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "A zoomed detail fills the cover, a tilted paper card holds the headline, and a small 'FULL WORK' print shows the whole painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.89,
+      "reason": "Same detail-plus-key idea as P078, which executes it more cleanly; here the tilted card covers the sitter's chest and hands. (near-duplicate of P078)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P060",
+      "id": "sh_vesica_lens",
+      "name": "Vesica Lens",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 6,
+          "artwork_integrity": 6,
+          "brand_character": 8,
+          "reusability": 6
+        },
+        "summary": "The painting inside a vesica (mandorla) aperture with a coloured crescent and fine rules, centred serif titling; quiet and art-historically resonant.",
+        "fixes": [
+          "Increase headline size by about 40%; the centred one-line title is under phone legibility on P and T.",
+          "Route wide landscapes (L) and tall scrolls (T) elsewhere: the lens crops the cows' heads and the scroll to a sliver.",
+          "Sample the crescent colour from the painting (the S key's purple is arbitrary)."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 8,
+          "reusability": 6
+        },
+        "change_summary": "Headline enlarged and crescent colour neutralised; refined on portraits and roundels, still a poor fit for wide or very tall works.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 7.11,
+      "reason": "",
+      "best_for": "portraits and roundels (P, D, S)",
+      "avoid_for": "wide landscapes and tall scrolls (L, T)",
+      "top20_rank": 17
+    },
+    {
+      "number": "P061",
+      "id": "ty_mirror_floor",
+      "name": "Mirror Floor",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Painting on black with a centred serif headline mirrored as a fading glossy reflection.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.44,
+      "reason": "Reflected type is a Web 2.0 gloss effect that adds noise under the headline and reads dated.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P062",
+      "id": "sh_arched_headline",
+      "name": "Arched Headline",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 6,
+          "artwork_integrity": 5,
+          "brand_character": 5,
+          "reusability": 5
+        },
+        "summary": "Painting cropped to an oval with the headline set on an arc above it.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.11,
+      "reason": "Overlaps the oval/aperture idea of P060 and P048, crops rectangular works badly (L, T), and the arched serif reads like a wedding invitation. (near-duplicate of P060)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P063",
+      "id": "nm_inline_rebus",
+      "name": "Rebus Headline",
+      "family_id": "nm_editorial_montage",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 8,
+          "originality": 8,
+          "editorial_quality": 7,
+          "typography": 6,
+          "composition": 7,
+          "mobile_legibility": 6,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "summary": "Inline image pills of painting details set between the headline words, with the full work shown as Fig. 1; a contemporary editorial typographic idea.",
+        "fixes": [
+          "Set the headline in the brand serif; the plain grotesk makes it read like a tech landing page.",
+          "Make each pill a distinct, recognisable detail (face, hands, brooch) and at least 1.2x cap height so they read at feed size; on S they show blank silk.",
+          "Limit pills to 2 per headline so long headlines (D) do not fragment."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 8,
+          "originality": 8,
+          "editorial_quality": 8,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Serif headline and recognisable detail pills (face, brooch, figures), two per headline; contemporary and distinctive.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.44,
+      "reason": "",
+      "best_for": "portraits and silk works (P, S, D)",
+      "avoid_for": "dark landscapes where pills read as dark blobs (L)",
+      "top20_rank": 9
+    },
+    {
+      "number": "P064",
+      "id": "nm_cascade",
+      "name": "Cascade of Prints",
+      "family_id": "nm_narrative_sequence",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Three overlapping prints (two details and the whole work) scattered on a grey ground under a serif headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.67,
+      "reason": "Redundant with the detail family led by P006 and P052, and the overlapping prints hide the very details they present. (near-duplicate of P006)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P065",
+      "id": "ad_roundel_glass",
+      "name": "Roundel Glass",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 6,
+          "artwork_integrity": 5,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Zoomed full-bleed painting with a translucent dark title panel and a gold date medallion seal.",
+        "fixes": [
+          "Show the whole painting rather than a tight crop; on L the cover is a single cow.",
+          "Move the title panel into the lowest-salience area; on P it covers the sitter's torso.",
+          "Shrink the seal by a third and keep it off the face (P places it beside the eyes)."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "change_summary": "Wider crop and smaller seal, but the dark panel still sits over the sitter's lower torso and the panel-plus-seal remains a generic overlay.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 5.89,
+      "reason": "Still a generic panel-over-image with a decorative seal, and the panel covers the portrait's hands.",
+      "best_for": "silk works and scrolls (S, T)",
+      "avoid_for": "portraits",
+      "top20_rank": null
+    },
+    {
+      "number": "P066",
+      "id": "sy_moire_halo",
+      "name": "Moire Halo",
+      "family_id": "sy_generative_form",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting framed by a field of moire concentric lines above a heavy extended headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5,
+      "reason": "The moire op-art field vibrates at phone size and fights the painting; same decorative-ring logic as P049 and P007. (near-duplicate of P049)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P067",
+      "id": "sy_phi_spiral",
+      "name": "Phi Spiral Partition",
+      "family_id": "sy_harmonic_grid",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 6,
+          "artwork_integrity": 5,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting with a golden-ratio spiral overlay and a Fibonacci grid of detail tiles and coloured squares.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5,
+      "reason": "The golden-spiral overlay is a pop-design cliche, the arc crosses the sitter's face, and the red/blue squares are arbitrary.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P068",
+      "id": "cn_light_shaft",
+      "name": "Light Shaft",
+      "family_id": "cn_light_stage",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 5,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 3,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "A diagonal shaft of light crosses a darkened, colour-tinted painting above a serif headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.33,
+      "reason": "Darkens and tints (blue, maroon) most of the painting so the artwork is no longer shown truthfully.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P069",
+      "id": "ad_corner_notch",
+      "name": "Corner Notch",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": "holdout",
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 7,
+          "reusability": 6
+        },
+        "summary": "Full-bleed painting with a solid colour block in the lower right holding a serif headline; clean editorial.",
+        "fixes": [
+          "Auto-place the block in the emptiest quadrant: on L it covers the cows, on D the lower roundel.",
+          "Shrink the block by about 20% on P so it does not cut into the sitter's hands.",
+          "Sample block colour from the painting consistently (the D key adds an unrelated yellow edge)."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Block now auto-placed in the emptiest quadrant (sky on L, upper left on T, upper right on S); a clean editorial workhorse.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 6.89,
+      "reason": "Demoted after holdout: the quadrant title block landed on figures in 4 of 6 unseen works (H1 face, H3, H5, H6).",
+      "best_for": "landscapes, scrolls, silk works (L, T, S)",
+      "avoid_for": "portraits where the block nears the hands (P)",
+      "top20_rank": null
+    },
+    {
+      "number": "P070",
+      "id": "ad_masthead_cover",
+      "name": "Masthead Cover",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 3,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Large ARTFOLIO masthead, red credit tags and a coloured headline panel over the full-bleed painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.56,
+      "reason": "Near-duplicate of P042's magazine-masthead cover, with a headline panel that covers the sitter's torso and the roundel. (near-duplicate of P042)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P071",
+      "id": "sh_hex_cluster",
+      "name": "Hex Cluster",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting cut into a hexagon mosaic with solid coloured date hexagons.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.67,
+      "reason": "Same tiled-mosaic idea as P023 in hexagons; it slices the painting and the hexes read as a tech brand. (near-duplicate of P023)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P072",
+      "id": "sh_leaf_cutpaper",
+      "name": "Leaf Cut Paper",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Painting in a large rounded-corner tile overlapping a two-tone ground with a serif headline on the colour field.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.11,
+      "reason": "Close to the existing cf_two_fields family, and the app-card rounded corner crops the painting and reads as UI. (near-duplicate of existing cf_two_fields)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P073",
+      "id": "ty_plinth_inscription",
+      "name": "Plinth Inscription",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 5,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Painting standing on a white museum plinth with the headline carved into the plinth face.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.56,
+      "reason": "A 3D gallery mockup close to the existing mc_gallery_wall, and paintings do not stand on sculpture plinths, so the scene reads wrong. (near-duplicate of existing mc_gallery_wall)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P074",
+      "id": "ty_banner_drapes",
+      "name": "Banner Drapes",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 4,
+          "typography": 5,
+          "composition": 5,
+          "mobile_legibility": 4,
+          "artwork_integrity": 4,
+          "brand_character": 5,
+          "reusability": 5
+        },
+        "summary": "Headline words on vertical hanging ribbon tabs down the top of the full-bleed painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.67,
+      "reason": "Rotated text on ribbons is slow to read at phone size and the ribbons cover the subject on the D key.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P075",
+      "id": "cn_push_in_sequence",
+      "name": "Push-In Sequence",
+      "family_id": "cn_frame_grammar",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 8,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "summary": "Cinematic shot list: wide, medium and close crops of the painting stepping down a dark page above a large serif headline.",
+        "fixes": [
+          "Make '01 WIDE' the uncropped painting; on L and D the wide shot is already cropped (the roundel is cut).",
+          "Pick the close-up from a salient detail (face, brooch, figures), not the geometric centre; on L the close is a cow's flank.",
+          "Give tiles 12px gutters instead of overlapping edges for a cleaner contact-sheet feel."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 8,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 8,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 8
+        },
+        "change_summary": "Wide shot is now the uncropped work, close-ups are salient, tiles have gutters, larger serif headline; the best cinematic idea in the set.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.89,
+      "reason": "",
+      "best_for": "all orientations",
+      "avoid_for": "none",
+      "top20_rank": 2
+    },
+    {
+      "number": "P076",
+      "id": "sh_glass_pillar",
+      "name": "Glass Pillar",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 6,
+          "artwork_integrity": 4,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "A frosted-glass card holding the headline floats over the full-bleed painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.56,
+      "reason": "Glassmorphism is a UI trend with no art-book logic and the card covers the sitter's hands (P) and half the roundel (D).",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P077",
+      "id": "sy_fan_baselines",
+      "name": "Fan Baselines",
+      "family_id": "sy_harmonic_grid",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 4,
+          "brand_character": 4,
+          "reusability": 6
+        },
+        "summary": "Diagonal tricolour bands carrying a condensed headline cut across the lower half of the painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.11,
+      "reason": "Duplicates the constructivist diagonal of P008 and hides more than half of each painting. (near-duplicate of P008)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P078",
+      "id": "nm_detail_answer",
+      "name": "Detail, Then the Answer",
+      "family_id": "nm_editorial_montage",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 8,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 8,
+          "reusability": 7
+        },
+        "summary": "A 3.4x detail fills the cover and a flat plaque carries the headline plus a whole-work thumbnail marking where the detail sits; an art-literate look-closer cover.",
+        "fixes": [
+          "Choose the detail from a salient region: on D it lands on the gilt frame and on L on the cow's body; prefer faces, hands, figures.",
+          "Enlarge the whole-work thumbnail by about 40% and thicken the locator box to 3px so it reads at feed size.",
+          "Keep the plaque one colour (cream); the T key switches to black."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 8,
+          "originality": 7,
+          "editorial_quality": 8,
+          "typography": 8,
+          "composition": 8,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 8,
+          "reusability": 8
+        },
+        "change_summary": "Details now land on the face, cow's head and paradise figures, plaque unified in cream, larger locator thumbnail; teaches looking and reads at phone size.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.89,
+      "reason": "",
+      "best_for": "all orientations",
+      "avoid_for": "none",
+      "top20_rank": 1
+    },
+    {
+      "number": "P079",
+      "id": "ty_type_ring",
+      "name": "Type Ring",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 6,
+          "artwork_integrity": 4,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "A curved 3D ring band carrying headline and credits wraps around the middle of the painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.89,
+      "reason": "The ring is a gimmick that covers the sitter's chest and hands and the roundel's centre.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P080",
+      "id": "cn_projector_beam",
+      "name": "Projector Beam",
+      "family_id": "cn_light_stage",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 3,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "summary": "Painting on black lit by a theatrical spotlight cone rising from a lamp in the lower corner, with a serif headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 6,
+      "reason": "Essentially the existing cf_soft_glow dark-gallery cover with a spotlight cone that adds little. (near-duplicate of existing cf_soft_glow)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P081",
+      "id": "ty_block_extrusion",
+      "name": "Block Extrusion",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 3,
+          "typography": 5,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 3,
+          "reusability": 5
+        },
+        "summary": "Heavy condensed headline with a retro 3D extruded shadow and an extruded painting edge on black or electric blue.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.67,
+      "reason": "The extruded drop-shadow type is retro kitsch and the electric blue ground clashes with every artwork; off-brand for a serious art-history account.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P082",
+      "id": "ad_capsule_tags",
+      "name": "Capsule Tags",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "A tilted rounded sticker card with serif headline, pill tags and a coloured dot floats over the full-bleed painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.78,
+      "reason": "Sticker-style UI card that covers the subject (sitter's hands on P, roundel centre on D) and reads as an app notification.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P083",
+      "id": "ad_masthead_overlap",
+      "name": "Masthead Overlap",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 8,
+          "artwork_integrity": 7,
+          "brand_character": 6,
+          "reusability": 7
+        },
+        "summary": "A colour band ARTFOLIO masthead above the painting, with a matching colour headline panel below.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 6,
+      "reason": "Essentially the existing bs_table_cover structure with a masthead added; P042 covers the magazine-masthead idea with more invention. (near-duplicate of existing bs_table_cover)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P084",
+      "id": "nm_comic_panels",
+      "name": "Comic Page",
+      "family_id": "nm_narrative_sequence",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 4,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Bento grid of numbered detail crops around the whole work with a boxed headline panel.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 6,
+      "reason": "Redundant with the detail family led by P006 and P052, and on D all detail crops land on the gilt frame. (near-duplicate of P006)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P085",
+      "id": "sy_edge_strata",
+      "name": "Edge Strata",
+      "family_id": "sy_generative_form",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 5,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 3,
+          "brand_character": 5,
+          "reusability": 5
+        },
+        "summary": "'Edge pigment': the painting's edge pixels stretched into stepped colour bars that bleed across the page.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.44,
+      "reason": "A pixel-stretch glitch that eats into the painting (the sitter's background on P, the base of the roundel on D) and reads as a digital error.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P086",
+      "id": "cn_subtitle_still",
+      "name": "Subtitle Still",
+      "family_id": "cn_frame_grammar",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 3,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 7,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 4,
+          "brand_character": 5,
+          "reusability": 7
+        },
+        "summary": "Full-bleed painting with the headline set in black subtitle-style highlight boxes at centre.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.22,
+      "reason": "A generic caption-box treatment that sits on the subject (sitter's chest, roundel centre) and adds no idea.",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P087",
+      "id": "sy_voronoi_shards",
+      "name": "Voronoi Shards",
+      "family_id": "sy_generative_form",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 4,
+          "editorial_quality": 3,
+          "typography": 6,
+          "composition": 4,
+          "mobile_legibility": 7,
+          "artwork_integrity": 2,
+          "brand_character": 3,
+          "reusability": 5
+        },
+        "summary": "Painting shattered into Voronoi cells separated by thick gutters, with some cells desaturated.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.22,
+      "reason": "The shattered-glass effect cuts through the sitter's face and the roundel; it is destructive to the artwork.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P088",
+      "id": "ty_colonnade",
+      "name": "Colonnade",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 4,
+          "editorial_quality": 4,
+          "typography": 5,
+          "composition": 5,
+          "mobile_legibility": 5,
+          "artwork_integrity": 5,
+          "brand_character": 5,
+          "reusability": 5
+        },
+        "summary": "Headline spelled out in individual letter tiles like a split-flap board over the painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.78,
+      "reason": "Letter-spaced tiles slow reading at phone size and repeat the label-strip logic of P025 and the existing ac_label_strips. (near-duplicate of P025)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P089",
+      "id": "sh_accordion_fold",
+      "name": "Accordion Fold",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 5,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "The painting printed on a folding screen with a grotesk headline below.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.22,
+      "reason": "Near-duplicate of P015's leporello with plainer typography and the same fold distortion on roundels. (near-duplicate of P015)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P090",
+      "id": "sy_topo_blob",
+      "name": "Topographic Blob",
+      "family_id": "sy_organic_contour",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 5,
+          "originality": 5,
+          "editorial_quality": 4,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 3,
+          "brand_character": 4,
+          "reusability": 5
+        },
+        "summary": "Painting cropped to an organic blob with coloured blob accents over topographic contour lines.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.89,
+      "reason": "The organic blob mask crops the painting irregularly (Fuji's corner, the sitter's elbow) and reads as a 2020s startup illustration style.",
+      "best_for": "n/a",
+      "avoid_for": "all keys",
+      "top20_rank": null
+    },
+    {
+      "number": "P091",
+      "id": "cn_dolly_tunnel",
+      "name": "Dolly Tunnel",
+      "family_id": "cn_frame_grammar",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 4,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 5,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Painting inset inside a dimmed, enlarged echo of itself on a dark ground with a serif headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.89,
+      "reason": "Same mise-en-abyme echo as P100, which handles it with stronger typography; here the inner painting is small and the outer echo crops the sitter's face oddly. (near-duplicate of P100)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P092",
+      "id": "ty_glass_planes",
+      "name": "Glass Planes",
+      "family_id": "ty_type_architecture",
+      "studio": "studio_a",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 5,
+          "reusability": 5
+        },
+        "summary": "Headline words on stacked translucent tilted label strips over the painting.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.89,
+      "reason": "Third variant of the label-strip idea (P011, P025, existing ac_label_strips) and the strips cover the sitter and the roundel. (near-duplicate of P025)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P093",
+      "id": "sh_pebble_blob",
+      "name": "Pebble Blob",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 7,
+          "artwork_integrity": 3,
+          "brand_character": 5,
+          "reusability": 5
+        },
+        "summary": "Painting cropped into an organic blob with an offset coloured blob shadow.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 4.78,
+      "reason": "Duplicate of P090's blob crop with the same irregular cutting of the painting. (near-duplicate of P090)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P094",
+      "id": "sh_corridor_frames",
+      "name": "Corridor Frames",
+      "family_id": "sh_shape_material",
+      "studio": "studio_f",
+      "model": "claude-sonnet-5-5",
+      "status": "rejected",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 7,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "summary": "Cascading stacked mats: the painting on a colour card over two offset paper cards, with the headline broken across the steps.",
+        "fixes": [
+          "Replace the electric blue card (L, T, D, S) with a colour sampled from the painting; only the P key's red works with its art.",
+          "Break the headline by sense, not by step height: 'Why Painters / Imagined Paradise / as a Walled Garden' is fine but 'Ink Mountains / in Winter' should keep 'Ink Mountains' on the colour card.",
+          "Increase the painting's share of the top card to about 75% of its area."
+        ]
+      },
+      "round2": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 6,
+          "typography": 6,
+          "composition": 6,
+          "mobile_legibility": 6,
+          "artwork_integrity": 8,
+          "brand_character": 5,
+          "reusability": 6
+        },
+        "change_summary": "Electric blue replaced and painting share increased, but the muted cards turn the design beige-on-beige and the step-broken headline still reads awkwardly (tiny first line on T).",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 6.11,
+      "reason": "Without the colour the stacked-mats idea is drab, and the headline breaks remain clumsy.",
+      "best_for": "portraits (P)",
+      "avoid_for": "tall scrolls (T)",
+      "top20_rank": null
+    },
+    {
+      "number": "P095",
+      "id": "nm_storyboard",
+      "name": "Storyboard",
+      "family_id": "nm_narrative_sequence",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 4,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 6,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "Storyboard: three sliced frames of the painting with numbered shot notes and camera-move arrows.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 6,
+      "reason": "Overlaps P075's cinematic shot list, and the sliced strips never show the whole work (on D they are mostly frame). (near-duplicate of P075)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P096",
+      "id": "sy_tilted_grid",
+      "name": "Tilted Grid",
+      "family_id": "sy_harmonic_grid",
+      "studio": "studio_c",
+      "model": "claude-fable-5-2",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 4,
+          "originality": 3,
+          "editorial_quality": 5,
+          "typography": 6,
+          "composition": 5,
+          "mobile_legibility": 8,
+          "artwork_integrity": 5,
+          "brand_character": 4,
+          "reusability": 6
+        },
+        "summary": "Tilted painting on a red/black diagonal split with a tilted condensed headline.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 5.11,
+      "reason": "Third constructivist diagonal after P008 and P077; same loud red field and tilted crops. (near-duplicate of P008)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P097",
+      "id": "nm_cut_open",
+      "name": "Cut Open",
+      "family_id": "nm_editorial_montage",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 6,
+          "mobile_legibility": 7,
+          "artwork_integrity": 4,
+          "brand_character": 7,
+          "reusability": 5
+        },
+        "summary": "The painting cut into two strips with the headline set in the gap; a strong magazine gesture that currently severs the subject.",
+        "fixes": [
+          "Place the cut on a low-salience horizontal band (sky on L, empty silk on S); on P it slices through the sitter's hands and on D through the roundel.",
+          "Remove the slight random rotation of the strips so the cut reads as deliberate.",
+          "Route portraits and roundels to another layout; there is no safe cut through a figure."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 7,
+          "editorial_quality": 7,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 6,
+          "brand_character": 7,
+          "reusability": 5
+        },
+        "change_summary": "Rotation removed and cuts placed in the sky on L and S; strong there, but it still cuts the sitter at the neck and the roundel through its centre, so it must be restricted.",
+        "fixes_addressed": "partly"
+      },
+      "final_mean_score": 6.78,
+      "reason": "",
+      "best_for": "wide landscapes and silk works (L, S, T)",
+      "avoid_for": "portraits and roundels (P, D)",
+      "top20_rank": null
+    },
+    {
+      "number": "P098",
+      "id": "ad_tilt_bleed",
+      "name": "Tilt Bleed",
+      "family_id": "ad_bold_direction",
+      "studio": "studio_e",
+      "model": "claude-sonnet-5-5",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 5,
+          "brand_character": 7,
+          "reusability": 6
+        },
+        "summary": "Big serif headline on a painting-derived colour field with the painting tilted and bleeding off the lower right corner; confident magazine layout.",
+        "fixes": [
+          "Keep the full painting inside the canvas: reduce tilt to 3-4 degrees and scale so no edge is cropped (P loses the sitter's right side, S the lower Fuji scene).",
+          "Increase the credit text to at least 22px; it reads as noise at feed size.",
+          "Keep the grey museum backdrop of D out of the tilted print; crop to the roundel's frame."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 6
+        },
+        "change_summary": "Painting now fully inside the canvas with a gentle tilt and a readable credit line; confident colour-field layout, weak on the tall scroll.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7,
+      "reason": "",
+      "best_for": "portraits, landscapes, roundels, silk works (P, L, D, S)",
+      "avoid_for": "tall scrolls (T)",
+      "top20_rank": null
+    },
+    {
+      "number": "P099",
+      "id": "nm_clean_window",
+      "name": "Clean Window",
+      "family_id": "nm_editorial_montage",
+      "studio": "studio_b",
+      "model": "claude-opus-5-5",
+      "status": "rejected",
+      "decided_in_round": 1,
+      "improved": false,
+      "round1": {
+        "verdict": "reject",
+        "scores": {
+          "creativity": 6,
+          "originality": 6,
+          "editorial_quality": 6,
+          "typography": 7,
+          "composition": 7,
+          "mobile_legibility": 7,
+          "artwork_integrity": 3,
+          "brand_character": 6,
+          "reusability": 6
+        },
+        "summary": "'Sepia print, one window': the painting desaturated to greyscale with one true-colour window.",
+        "fixes": []
+      },
+      "round2": null,
+      "final_mean_score": 6,
+      "reason": "Desaturating the painting misrepresents the artwork and repeats the colour-manipulation idea of P030. (near-duplicate of P030)",
+      "best_for": "n/a",
+      "avoid_for": "n/a",
+      "top20_rank": null
+    },
+    {
+      "number": "P100",
+      "id": "cn_ghost_backdrop",
+      "name": "Ghost Backdrop",
+      "family_id": "cn_light_stage",
+      "studio": "studio_d",
+      "model": "claude-fable-5-2",
+      "status": "accepted",
+      "decided_in_round": 2,
+      "improved": true,
+      "round1": {
+        "verdict": "improve",
+        "scores": {
+          "creativity": 7,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 6,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "summary": "Large serif headline over a dark, enlarged echo of the painting, with the true painting inset sharply; layered and cinematic.",
+        "fixes": [
+          "Keep the background echo neutral (darken only); on T and S it is tinted blue-grey, which recolours the art.",
+          "Blur the background echo slightly (4-6px) so it does not compete with the inset or the headline (P's lace pattern fights the title).",
+          "Enlarge the inset to at least 55% of canvas width on P and T."
+        ]
+      },
+      "round2": {
+        "verdict": "accept",
+        "scores": {
+          "creativity": 7,
+          "originality": 6,
+          "editorial_quality": 7,
+          "typography": 8,
+          "composition": 7,
+          "mobile_legibility": 8,
+          "artwork_integrity": 8,
+          "brand_character": 7,
+          "reusability": 7
+        },
+        "change_summary": "Echo now neutral, blurred and darkened so it supports the sharp inset and the large serif headline.",
+        "fixes_addressed": "all"
+      },
+      "final_mean_score": 7.22,
+      "reason": "",
+      "best_for": "all orientations",
+      "avoid_for": "none strong",
+      "top20_rank": 13
+    }
+  ],
+  "holdout": {
+    "artworks": 6,
+    "renders": 186,
+    "qa_failures": 0,
+    "in_scope_cells": 100,
+    "in_scope_visual_pass": 85,
+    "demoted": [
+      "ad_corner_notch"
+    ],
+    "rule_changes": {
+      "nm_two_scales": "avoid_busy",
+      "ty_word_vessel": "max_headline_chars 40",
+      "nm_belly_band": "max_aspect 1.4",
+      "nm_detail_answer": "avoid low_contrast",
+      "sh_vesica_lens": "min_aspect 0.45",
+      "sh_deckled_sheet": "drop saturated blue palette",
+      "sy_ridgeline": "drop landscape preference",
+      "cn_pan_storyboard": "drop min_saturation",
+      "nm_leporello": "drop landscape preference and chiaroscuro avoid",
+      "nm_open_altarpiece": "drop landscape preference and chiaroscuro avoid; max_aspect 1.8",
+      "cn_push_in_sequence": "drop portrait preference",
+      "cn_reflection_pool": "single typeface, locked",
+      "ad_tilt_bleed": "single typeface, locked",
+      "cn_ghost_backdrop": "single typeface, locked"
+    },
+    "unresolved": "Multi-panel works (screens, diptychs) hurt P006, P012, P022, P057, P060, P063; no multi-panel detector exists."
+  }
+}

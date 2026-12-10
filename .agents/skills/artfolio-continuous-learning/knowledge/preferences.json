@@ -1,0 +1,491 @@
+{
+  "schema_version": "1.0",
+  "override_policy": "Explicit newer user instructions always override stored preferences. Technical facts and verified engineering solutions live in experiences/, never here.",
+  "updated_at": "2026-12-09",
+  "preferences": [
+    {
+      "id": "PREF-001",
+      "scope": "all-viewer-content",
+      "rule": "Artfolio viewer-facing content language is English.",
+      "rationale": "All public Instagram captions, slide copy, documentary subtitles, and museum plaques target an international English-speaking audience, even when development discussions happen in Turkish.",
+      "trigger_keywords": [
+        "caption",
+        "copy",
+        "subtitle",
+        "headline",
+        "viewer-facing",
+        "plaque",
+        "script"
+      ],
+      "anti_patterns": [
+        "Writing Turkish text in Instagram captions, Reels overlays, or carousel slides",
+        "Mixing internal Turkish audit labels into viewer-facing MP4 frames"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-002",
+      "scope": "reels",
+      "rule": "AFM will NOT be used.",
+      "rationale": "Automated AI music generation (AFM) produced unreliable or mismatched audio workflows and is permanently retired from Artfolio Reels production.",
+      "trigger_keywords": [
+        "afm",
+        "audio",
+        "music",
+        "soundtrack",
+        "reels"
+      ],
+      "anti_patterns": [
+        "Invoking AFM music generation or requiring AFM audio tracks in production scripts",
+        "Failing a Reel render because an AFM audio file is absent"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-003",
+      "scope": "reels",
+      "rule": "Music will be added manually (silent-first MP4s by default).",
+      "rationale": "Remotion renders must produce clean, silent H.264 bt709 MP4s by default so curated music can be attached manually in Instagram or post-production.",
+      "trigger_keywords": [
+        "music",
+        "audio",
+        "silent",
+        "muted",
+        "mp4",
+        "render"
+      ],
+      "anti_patterns": [
+        "Embedding procedural or placeholder audio tracks in default Remotion renders",
+        "Blocking silent MP4 output in TechnicalQA"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-004",
+      "scope": "all-viewer-content",
+      "rule": "Zero em-dashes (—) in English viewer-facing text.",
+      "rationale": "Em-dashes in English editorial copy read as an AI-writing tell and clash with Artfolio's natural museum-editorial voice.",
+      "trigger_keywords": [
+        "em-dash",
+        "—",
+        "copy",
+        "caption",
+        "editorial",
+        "subtitle"
+      ],
+      "anti_patterns": [
+        "Inserting '—' (U+2014) in captions, headlines, documentary narration, or slide text",
+        "Replacing commas or colons with em-dashes in generated copy"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-005",
+      "scope": "reels",
+      "rule": "13-15 second superficial art videos are rejected.",
+      "rationale": "Short 13-15 second clips with surface-level labels fail to deliver meaningful art-historical depth and look like generic social templates.",
+      "trigger_keywords": [
+        "13s",
+        "15s",
+        "short reel",
+        "duration",
+        "superficial"
+      ],
+      "anti_patterns": [
+        "Producing 13-15 second Reels with only title/artist/date overlays",
+        "Treating brief V3 format prototypes as final documentary direction"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-006",
+      "scope": "reels",
+      "rule": "Deep art-history documentaries are preferred.",
+      "rationale": "Artfolio Reels should function as genuine, deeply researched art-history mini-documentaries with narrative arcs, visual evidence, and curatorial rigor.",
+      "trigger_keywords": [
+        "documentary",
+        "art-history",
+        "narrative",
+        "v4",
+        "reels"
+      ],
+      "anti_patterns": [
+        "Shallow factoid lists without historical context or visual argumentation",
+        "Single-card static summaries masquerading as documentaries"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-007",
+      "scope": "creative-direction",
+      "rule": "No PowerPoint-like visual aesthetic.",
+      "rationale": "Boxed cards, rigid grid borders, flat bulleted overlays, and generic diagram rectangles cheapen museum artworks and destroy cinematic immersion.",
+      "trigger_keywords": [
+        "powerpoint",
+        "slide",
+        "box",
+        "diagram",
+        "layout",
+        "aesthetic"
+      ],
+      "anti_patterns": [
+        "Drawing static rectangular boxes with grid lines and overlapping SVG labels",
+        "Locking every scene into a repetitive top-bar + boxed-center + bottom-band template"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-008",
+      "scope": "creative-direction",
+      "rule": "Moving slideshows are insufficient.",
+      "rationale": "Simple linear pan/zoom over static images with text captions is a slideshow, not cinema; scenes require multi-shot choreography, depth, and visual storytelling.",
+      "trigger_keywords": [
+        "slideshow",
+        "ken burns",
+        "camera",
+        "motion",
+        "cinematography"
+      ],
+      "anti_patterns": [
+        "Using a single linear easeSinInOut from-to interpolation on every scene",
+        "Shipping sequences without focal progression, cuts, or visual contrast"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-009",
+      "scope": "qa",
+      "rule": "Technical QA is NOT aesthetic quality approval.",
+      "rationale": "Passing codec, bt709, FPS, safe-zone, and APCA checks only proves the file is technically valid, not that the film looks compelling or museum-grade.",
+      "trigger_keywords": [
+        "qa",
+        "technical qa",
+        "pass",
+        "approval",
+        "quality"
+      ],
+      "anti_patterns": [
+        "Claiming a Reel is visually approved solely because TechnicalQA returned PASS",
+        "Skipping frame-by-frame visual inspection after technical checks pass"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-010",
+      "scope": "qa",
+      "rule": "Visual Critic giving high scores to its own output without evidence is unacceptable.",
+      "rationale": "Inflated 95-99/100 scores from high fixed base points hide layout monotony, dead whitespace, and weak storytelling.",
+      "trigger_keywords": [
+        "visual critic",
+        "score",
+        "95",
+        "99",
+        "evidence",
+        "audit"
+      ],
+      "anti_patterns": [
+        "Relying on self-scored VisualCritic rubrics with high fixed baselines",
+        "Approving renders without inspecting extracted FFmpeg frames or contact sheets"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-011",
+      "scope": "workflow",
+      "rule": "New creative directions must NOT be wired to live automation without explicit user approval.",
+      "rationale": "Experimental V3/V4 Reel formats, new documentary pipelines, or unapproved aesthetic directions must stay isolated from scheduled Instagram publishing until explicitly approved.",
+      "trigger_keywords": [
+        "automation",
+        "publish",
+        "live",
+        "schedule",
+        "cron",
+        "workflow"
+      ],
+      "anti_patterns": [
+        "Connecting experimental V3/V4 renderers directly to live GitHub Actions publishing",
+        "Auto-enabling new formats in production schedules without user sign-off"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-012",
+      "scope": "workspace",
+      "rule": "Primary Antigravity workspace is /Users/ufuk/Developer/instagram-art-bot-push.",
+      "rationale": "The Python Art Bot, Feed/Carousel publishing pipeline, and centralized .agents/skills/ source of truth live in instagram-art-bot-push.",
+      "trigger_keywords": [
+        "workspace",
+        "art-bot",
+        "instagram-art-bot-push",
+        "python"
+      ],
+      "anti_patterns": [
+        "Making primary bot or skill edits in detached worktrees instead of instagram-art-bot-push"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-013",
+      "scope": "workspace",
+      "rule": "Remotion V3/V4 documentary development directory is /Users/ufuk/Developer/artfolio-reels-v3.",
+      "rationale": "All V3/V4 documentary and Remotion studio development happens in the artfolio-reels-v3 worktree, not the legacy artfolio-reels main checkout.",
+      "trigger_keywords": [
+        "remotion",
+        "v3",
+        "v4",
+        "documentary",
+        "artfolio-reels-v3"
+      ],
+      "anti_patterns": [
+        "Editing V3/V4 Remotion code inside /Users/ufuk/Developer/artfolio-reels by mistake"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-014",
+      "scope": "workflow",
+      "rule": "Independent tasks should run in parallel whenever possible.",
+      "rationale": "Parallelizing independent reads, searches, subagent tasks, and non-conflicting file writes reduces turnaround time.",
+      "trigger_keywords": [
+        "parallel",
+        "subagent",
+        "concurrent",
+        "batch"
+      ],
+      "anti_patterns": [
+        "Running independent file reads or git inspections sequentially one by one",
+        "Blocking non-overlapping work behind a single serial queue"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-015",
+      "scope": "workflow",
+      "rule": "Prevent unnecessary long research loops and repeated rebuilds.",
+      "rationale": "On a fanless M2 Air (16 GB RAM), repeated Remotion/Rspack rebuilds and aimless exploration waste time and thermal headroom.",
+      "trigger_keywords": [
+        "rebuild",
+        "research",
+        "loop",
+        "cache",
+        "session"
+      ],
+      "anti_patterns": [
+        "Re-bundling Rspack per video instead of reusing V3StudioSession",
+        "Re-reading entire large files when targeted grep/line ranges suffice"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-016",
+      "scope": "workflow",
+      "rule": "Reuse existing project knowledge in new conversations.",
+      "rationale": "Agents should query the centralized Artfolio Continuous Learning index and preferences at task start rather than rediscovering solved issues.",
+      "trigger_keywords": [
+        "knowledge",
+        "memory",
+        "previous",
+        "session",
+        "learning"
+      ],
+      "anti_patterns": [
+        "Starting complex tasks without checking knowledge/index.json and preferences.json",
+        "Repeating known failed approaches documented in experience shards"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-017",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K1 (Ufuk, 2026-12-09): keep the museum's attribution uncertainty mark '(?)' verbatim in every credit line; in caption prose state the doubt in natural words ('attributed to', 'the attribution remains uncertain'). A dropped mark is a hard caption fact error.",
+      "rationale": "Explicit owner decision. Overrides the Phase 10 rule that dropped '(?)' from credits (cover_credit_line, display_artist_name).",
+      "trigger_keywords": [
+        "attribution",
+        "(?)",
+        "credit",
+        "künye",
+        "uncertain",
+        "caption fact check"
+      ],
+      "anti_patterns": [
+        "Stripping '(?)' from an artist credit",
+        "Naming an uncertainly attributed artist as certain in caption prose"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-018",
+      "scope": "covers",
+      "rule": "Owner decision K2 (Ufuk, 2026-12-09): the Cover Lab family sy_generative_form (geometric forms and rings computed over the artwork) is disabled; no ornament is drawn over the original artwork.",
+      "rationale": "Explicit owner decision. Implemented as config.COVER_DISABLED_FAMILIES (code level); the design system JSON and the design library database keep the family.",
+      "trigger_keywords": [
+        "cover",
+        "cover lab",
+        "sy_generative_form",
+        "ornament",
+        "overlay",
+        "design family"
+      ],
+      "anti_patterns": [
+        "Re-enabling sy_generative_form or forcing one of its compositions",
+        "Adding new cover designs that draw shapes over the artwork without owner approval"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-019",
+      "scope": "workflow",
+      "rule": "Owner decision K3 (Ufuk, 2026-12-09): paid Gemini calls approved for the launch-prep stock run only (20-25 Studio packages), total spend limit 1.50 USD (stop at 1.35 USD cumulative, do not start if the estimate exceeds 1.20 USD).",
+      "rationale": "One-time, task-scoped approval. It is not a standing permission: every later paid run still needs its own explicit owner approval.",
+      "trigger_keywords": [
+        "gemini",
+        "paid",
+        "budget",
+        "stock",
+        "model call"
+      ],
+      "anti_patterns": [
+        "Treating K3 as approval for later paid runs",
+        "Exceeding 1.35 USD in the launch-prep stock run"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-020",
+      "scope": "covers",
+      "rule": "Owner decision K4 (Ufuk, 2026-12-09): title_content_alignment passes when the topic term (artist name or alias, movement, subject term) appears in the cover headline, the cover subtitle OR the cover credit line. The headline alone need not name the topic; the headline prompt asks for an editorially strong headline and does not require repeating a topic already visible elsewhere on the cover. Headlines detached from the topic, misleading or clickbait stay forbidden. If the term appears in none of the three fields the gate still blocks.",
+      "rationale": "Explicit owner decision. Replaces the earlier gate behaviour that required the topic term in the headline itself; the artist alias table (src/artist_aliases.py) stays the source of artist terms.",
+      "trigger_keywords": [
+        "headline",
+        "title_content_alignment",
+        "cover subtitle",
+        "credit line",
+        "başlık",
+        "editorial gate"
+      ],
+      "anti_patterns": [
+        "Blocking a cover whose subtitle or credit already names the topic",
+        "Dropping the ban on detached, misleading or clickbait headlines",
+        "Passing a cover where no field names the topic"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-021",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K5 (Ufuk, 2026-12-09): the banned-term (AI slop) list keeps real AI cliches (meticulous, testament, tapestry, profound, delve, ...). Neutral function phrases and everyday patterns (in order to, ...) are removed. Context-dependent words with real literal uses (journey, realm, ...) are removed too, with no rule for separating figurative use. Terms whose category is unclear stay listed and are flagged in the report.",
+      "rationale": "Explicit owner decision after output/launch_prep_2026-12/followup/slop_review.md showed false positives on artwork titles and neutral English.",
+      "trigger_keywords": [
+        "slop",
+        "banned terms",
+        "ai cliche",
+        "caption validator",
+        "yasaklı terim"
+      ],
+      "anti_patterns": [
+        "Re-adding removed neutral or literal-use terms without owner approval",
+        "Writing a figurative-use classifier for removed words",
+        "Removing a term whose category is unclear without flagging it"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-022",
+      "scope": "data-files",
+      "rule": "Owner decision K6 (Ufuk, 2026-12-09): data/production/selection_judge_cache.jsonl stays. It is on the allowed-to-change list for protected-file hash checks and is gitignored.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). The live selection judge creates and appends this cache; it is not a protected source of truth.",
+      "trigger_keywords": [
+        "selection judge cache",
+        "hash check",
+        "protected files",
+        "gitignore"
+      ],
+      "anti_patterns": [
+        "Deleting the judge cache to restore a hash",
+        "Reporting judge cache growth as an unexplained protected-file change",
+        "Committing the judge cache"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-023",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K7 (Ufuk, 2026-12-09): museum titles shown in credit lines and plaques render ' — ' and '—' as ', ' at display time. Raw museum data is never changed. The K1 rule that keeps an attribution '(?)' exactly as recorded still applies.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). Zero em-dashes in viewer copy (PREF-004) must hold for museum titles such as 'A Sunday on La Grande Jatte — 1884'.",
+      "trigger_keywords": [
+        "em dash",
+        "museum title",
+        "plaque",
+        "credit line",
+        "normalize"
+      ],
+      "anti_patterns": [
+        "Rewriting the em-dash in the database or manifest raw fields",
+        "Dropping an attribution '(?)' while normalizing",
+        "Normalizing only the caption and not plaques or credit lines"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-024",
+      "scope": "curation",
+      "rule": "Owner decision K8 (Ufuk, 2026-12-09): topics about a material or visual quality (for example 'Luster of Pearls') exclude drawings and pen works that cannot carry the topic visually. The Isaac Fuller pen drawing leaves the Pearls package.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). A pen-and-ink sheet cannot show luster, sheen or color that the topic promises.",
+      "trigger_keywords": [
+        "drawing",
+        "pen and ink",
+        "material topic",
+        "luster",
+        "pearls",
+        "visual quality"
+      ],
+      "anti_patterns": [
+        "Keeping a pen or chalk drawing in a luster, color or surface topic",
+        "Excluding drawings from topics that are about drawing or line"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-025",
+      "scope": "curation",
+      "rule": "Owner decision K9 (Ufuk, 2026-12-09): when a topic title says 'across cultures' or an equivalent, the package holds works from at least 3 different cultural regions.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). The round 3 Flowers package had 5 of 6 European works under a cross-cultural title.",
+      "trigger_keywords": [
+        "across cultures",
+        "cross-cultural",
+        "cultural regions",
+        "comparison topic"
+      ],
+      "anti_patterns": [
+        "Filling a cross-cultural topic with one region",
+        "Counting two European schools as different cultural regions"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    }
+  ]
+}

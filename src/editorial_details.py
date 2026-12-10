@@ -5,8 +5,24 @@ from PIL import Image, ImageOps, ImageStat
 
 from src.editorial_brief import EditorialNote, validate_editorial_brief
 from src.editorial_copy import check_copy
+from src.editorial_design import _validate_focus
 from src.quality_filter import validate_local_image_file
-from src.story_plan import rectangle_overlap, usable_detail
+
+
+def rectangle_overlap(a, b) -> float:
+    intersection = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(
+        0, min(a[3], b[3]) - max(a[1], b[1])
+    )
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    area_b = (b[2] - b[0]) * (b[3] - b[1])
+    return intersection / (area_a + area_b - intersection)
+
+
+def usable_detail(width: int, height: int, focus) -> bool:
+    left, top, right, bottom = _validate_focus(focus)
+    crop_width, crop_height = (right - left) * width, (bottom - top) * height
+    scale = min(920 / crop_width, 790 / crop_height)
+    return min(crop_width, crop_height) >= 200 and scale <= 3
 
 
 def validate_editorial_details(value, sources) -> tuple[EditorialNote, ...]:

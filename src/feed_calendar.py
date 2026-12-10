@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 from src.feed_cadence import SIX_HOURLY
 from src.feed_schedule import cadence_window, next_window_at_or_after
-from src.insights_storage import parse_aware_timestamp
+from src.time_utils import parse_aware_timestamp
 
 MAX_CALENDAR_CARDS = 24
 

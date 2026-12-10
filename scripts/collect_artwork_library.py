@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Grow the artwork library incrementally from official museum sources.
+
+Line 1 (collect) adds research records; line 2 (verify) checks images, enriches from
+official records and Wikidata, and decides publish readiness. Existing rows are never
+modified. See docs/LIBRARY_COLLECTION.md for the operating guide.
+
+    .venv/bin/python scripts/collect_artwork_library.py status
+    .venv/bin/python scripts/collect_artwork_library.py copy --to data/knowledge_engine_v1_4_1/staging/pilot.sqlite3
+    .venv/bin/python scripts/collect_artwork_library.py collect --db <staging> --target 1000
+    .venv/bin/python scripts/collect_artwork_library.py verify --db <staging> --limit 150
+    .venv/bin/python scripts/collect_artwork_library.py integrity --baseline <prod> --db <staging>
+    .venv/bin/python scripts/collect_artwork_library.py merge --staging <staging> --backup
+    .venv/bin/python scripts/collect_artwork_library.py stop        # graceful stop of a running job
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import signal
+import sqlite3
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.build_artwork_library import DEFAULT_DB_PATH  # noqa: E402
+from src import library_collection as lc  # noqa: E402
+
+CONTROL_DIR = DEFAULT_DB_PATH.parent
+BACKUP_DIR = CONTROL_DIR / "backups"
+
+
+class Job:
+    """Lock file + stop file + SIGINT/SIGTERM: a running job stops between pages."""
+
+    def __init__(self, control_dir: Path):
+        self.stop_file = control_dir / lc.STOP_FILENAME
+        self.lock_file = control_dir / lc.LOCK_FILENAME
+        self.signalled = False
+
+    def __enter__(self) -> "Job":
+        if self.lock_file.exists():
+            pid = self.lock_file.read_text().strip()
+            if pid.isdigit() and _alive(int(pid)):
+                raise SystemExit(f"another collection job is running (pid {pid}); use `stop` or wait")
+        if self.stop_file.exists():
+            raise SystemExit(f"stop requested ({self.stop_file}); run `resume` to clear it first")
+        self.lock_file.write_text(str(os.getpid()))
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, self._on_signal)
+        return self
+
+    def _on_signal(self, *_: object) -> None:
+        self.signalled = True
+        print("stop signal received; finishing the current page", flush=True)
+
+    def should_stop(self) -> bool:
+        return self.signalled or self.stop_file.exists()
+
+    def __exit__(self, *exc: object) -> None:
+        self.lock_file.unlink(missing_ok=True)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def _print(obj: object) -> None:
+    print(json.dumps(obj, indent=1, ensure_ascii=False, default=str))
+
+
+def cmd_collect(args: argparse.Namespace) -> int:
+    budgets = dict(lc.DEFAULT_BUDGETS)
+    if args.budgets:
+        for name, b in json.loads(Path(args.budgets).read_text()).items():
+            budgets[name] = lc.SourceBudget(int(b["max_requests"]), int(b["max_accepted"]))
+    config = lc.CollectConfig(target=args.target, budgets=budgets, max_source_share=args.max_source_share,
+                              max_type_share=args.max_type_share,
+                              sources=tuple(args.sources) if args.sources else None,
+                              max_runtime_s=args.max_runtime)
+    size0 = args.db.stat().st_size
+    with Job(args.control_dir) as job:
+        conn = lc.open_library(args.db)
+        try:
+            stats = lc.collect(conn, config, should_stop=job.should_stop)
+        finally:
+            conn.close()
+    stats["db_bytes_delta"] = args.db.stat().st_size - size0
+    _print(stats)
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    from scripts import enrich_artwork_library as enr
+
+    def official(conn: sqlite3.Connection, rows: list[dict], stats: Counter) -> None:
+        enr.run_official(conn, rows, refresh=False, stats=stats)
+        conn.commit()
+
+    def wikidata(conn: sqlite3.Connection, rows: list[dict], stats: Counter) -> None:
+        enr.run_wikidata(conn, rows, refresh=False, stats=stats)
+        enr.run_iconclass_labels(conn, stats)
+        conn.commit()
+
+    size0 = args.db.stat().st_size
+    with Job(args.control_dir) as job:
+        conn = lc.open_library(args.db)
+        try:
+            stats = lc.verify(conn, limit=args.limit, with_wikidata=not args.no_wikidata, should_stop=job.should_stop,
+                              enrich_official=official, enrich_wikidata=wikidata)
+        finally:
+            conn.close()
+    stats["enrichment_http_requests"] = enr.PACER.requests
+    stats["enrichment_http_bytes"] = enr.PACER.bytes
+    stats["db_bytes_delta"] = args.db.stat().st_size - size0
+    _print(stats)
+    return 0
+
+
+def cmd_renormalize(args: argparse.Namespace) -> int:
+    with Job(args.control_dir):
+        conn = lc.open_library(args.db)
+        try:
+            stats = lc.renormalize(conn)
+        finally:
+            conn.close()
+    _print(stats)
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    conn = lc.open_readonly(args.db)
+    try:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='collection_items'").fetchone():
+            _print({"library_total": conn.execute("SELECT COUNT(*) FROM normalized_artworks").fetchone()[0],
+                    "collection": "not started"})
+            return 0
+        report = lc.status_report(conn)
+    finally:
+        conn.close()
+    report["stop_requested"] = (args.control_dir / lc.STOP_FILENAME).exists()
+    lock = args.control_dir / lc.LOCK_FILENAME
+    report["running_pid"] = lock.read_text().strip() if lock.exists() else None
+    _print(report)
+    return 0
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    (args.control_dir / lc.STOP_FILENAME).write_text(time.strftime("%Y-%m-%dT%H:%M:%S"))
+    print("stop requested; a running job finishes its current page and exits")
+    return 0
+
+
+def cmd_resume(args: argparse.Namespace) -> int:
+    (args.control_dir / lc.STOP_FILENAME).unlink(missing_ok=True)
+    print("stop flag cleared")
+    return 0
+
+
+def cmd_copy(args: argparse.Namespace) -> int:
+    if args.to.exists() and not args.overwrite:
+        raise SystemExit(f"{args.to} exists; pass --overwrite to replace this staging copy")
+    lc.backup_database(args.db, args.to)
+    print(f"staging copy: {args.to}")
+    return 0
+
+
+def cmd_integrity(args: argparse.Namespace) -> int:
+    report = lc.check_integrity(args.baseline, args.db)
+    _print(report)
+    return 0 if report["ok"] else 2
+
+
+def cmd_migrate_aic_cursor(args: argparse.Namespace) -> int:
+    if not args.db.is_file():
+        raise SystemExit(f"database not found: {args.db}")
+    if args.apply:
+        conn = sqlite3.connect(args.db)
+        conn.execute("PRAGMA busy_timeout = 30000")
+    else:
+        conn = lc.open_readonly(args.db)
+    try:
+        result = lc.migrate_aic_cursor(
+            conn,
+            offset=args.offset,
+            limit=args.limit,
+            stream=args.stream,
+            apply=args.apply,
+            diff_csv=args.diff_csv,
+        )
+    finally:
+        conn.close()
+    _print(result)
+    return 0
+
+
+def cmd_merge(args: argparse.Namespace) -> int:
+    if args.backup:
+        target = BACKUP_DIR / f"{args.db.stem}.{time.strftime('%Y%m%dT%H%M%S')}.pre-collection-merge.sqlite3"
+        print(f"backup: {lc.backup_database(args.db, target)}", flush=True)
+    check = argparse.Namespace(baseline=args.db, db=args.staging)
+    if cmd_integrity(check) != 0:
+        raise SystemExit("staging copy failed the integrity check; nothing merged")
+    with Job(args.control_dir):
+        conn = lc.open_library(args.db)
+        try:
+            counts = lc.merge_into(conn, args.staging)
+        finally:
+            conn.close()
+    _print({"merged": counts})
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--control-dir", type=Path, default=CONTROL_DIR, help="Where stop/lock files live.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def with_db(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
+        p.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
+        return p
+
+    p = with_db(sub.add_parser("collect", help="Line 1: discover and record new candidates"))
+    p.add_argument("--target", type=int, default=5000, help="New candidate rows for this run (default 5000).")
+    p.add_argument("--sources", nargs="+", help="Limit to these sources.")
+    p.add_argument("--budgets", help="JSON file {source: {max_requests, max_accepted}} overriding defaults.")
+    p.add_argument("--max-source-share", type=float, default=0.35)
+    p.add_argument("--max-type-share", type=float, default=0.40)
+    p.add_argument("--max-runtime", type=float, help="Seconds; stop after the current page once exceeded.")
+    p.set_defaults(func=cmd_collect)
+    p = with_db(sub.add_parser("verify", help="Line 2: image, rights, enrichment, publish decision"))
+    p.add_argument("--limit", type=int, default=1000)
+    p.add_argument("--no-wikidata", action="store_true")
+    p.set_defaults(func=cmd_verify)
+    with_db(sub.add_parser("status", help="Read-only progress report")).set_defaults(func=cmd_status)
+    with_db(sub.add_parser("renormalize", help="Rebuild collected rows from their stored raw records "
+                           "(no network; only collection-owned rows)")).set_defaults(func=cmd_renormalize)
+    sub.add_parser("stop", help="Ask a running job to stop after its current page").set_defaults(func=cmd_stop)
+    sub.add_parser("resume", help="Clear a stop request").set_defaults(func=cmd_resume)
+    p = with_db(sub.add_parser("copy", help="Consistent copy of the library for an isolated run"))
+    p.add_argument("--to", type=Path, required=True)
+    p.add_argument("--overwrite", action="store_true")
+    p.set_defaults(func=cmd_copy)
+    p = with_db(sub.add_parser("integrity", help="Prove pre-existing rows are unchanged"))
+    p.add_argument("--baseline", type=Path, required=True)
+    p.set_defaults(func=cmd_integrity)
+    p = sub.add_parser(
+        "migrate-aic-cursor",
+        help="Rewrite a legacy AIC page cursor to a verified absolute offset (dry-run by default)",
+    )
+    p.add_argument("--db", type=Path, required=True, help="Target SQLite database path (explicitly required).")
+    p.add_argument("--offset", type=int, required=True, help="Verified first unscanned listing offset N.")
+    p.add_argument("--limit", type=int, default=lc.AIC_API_PAGE_SIZE, help="Fixed AIC API limit (default 100).")
+    p.add_argument("--stream", default="aic:all", help="AIC stream id (default aic:all).")
+    p.add_argument("--diff-csv", type=Path, help="Optional path to write a per-row diff CSV.")
+    p.add_argument("--apply", action="store_true", help="Apply the migration (default is read-only dry-run).")
+    p.set_defaults(func=cmd_migrate_aic_cursor)
+    p = with_db(sub.add_parser("merge", help="Add verified staging rows to the library"))
+    p.add_argument("--staging", type=Path, required=True)
+    p.add_argument("--backup", action="store_true")
+    p.set_defaults(func=cmd_merge)
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

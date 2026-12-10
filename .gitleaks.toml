@@ -1,0 +1,14 @@
+# gitleaks configuration for the Artfolio bot.
+# Keeps every default rule and adds narrowly scoped, reviewable exceptions.
+# Never broaden these allowlists without confirming the matched values are not credentials.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Rijksmuseum object numbers (e.g. rijksmuseum_SK-A-3931) in test fixtures are public artwork IDs, not API keys"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tests/.*\.py$''']
+regexTarget = "match"
+regexes = ['''rijksmuseum_[A-Z]{1,3}(-[A-Z]{1,3})*-\d+''']

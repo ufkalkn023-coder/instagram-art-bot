@@ -1,0 +1,58 @@
+# Artfolio Workspace Rules (`instagram-art-bot-push`)
+
+Applies to both **Antigravity** and **Codex** sessions operating in this repository.
+
+## 1. Language & Communication
+
+- **User communication:** Explain plans, findings, and summaries to the user in **Turkish**.
+- **Technical artifacts:** Keep all code, comments, configs, commit messages, file paths, and technical identifiers in **English**.
+- **Viewer-facing copy:** All Artfolio posts, captions, titles, museum plaques, and reel text must be natural **English** with **zero em-dashes (`—`)**.
+
+## 2. Repository Topology (Never Edit the Wrong Worktree)
+
+- **`/Users/ufuk/Developer/instagram-art-bot-push`** (`main` / Art Bot): Feed/Carousel pipeline, museum data, `src/`, tests, and centralized `.agents/skills/`.
+- **`/Users/ufuk/Developer/artfolio-reels-v3`** (Remotion V3/V4 Documentary Studio): Video compositions, Remotion renders, and `v3` QA/tests.
+- **`.worktrees/cover-lab-v1`** (`feat/cover-lab-v1`): Cover Lab, Cover Design System V1, and design library. Its runtime data (`design_library.sqlite3`, `second_brain_state.json`, assets) is not in git; back it up with the knowledge DB.
+- Always verify `$PWD` and `git branch` before editing files. Never apply V3/V4 Remotion changes inside `instagram-art-bot-push` or Art Bot pipeline changes inside `artfolio-reels-v3`.
+- **Warning (verified 2026-12-07):** `artfolio-reels-v3` is an orphaned worktree. Its parent repo `/Users/ufuk/Developer/artfolio-reels` is missing, so git commands there fail. Do not edit it until git history is re-established.
+- Python runtime is **3.10** (`.venv` and CI). Full, verified topology lives in `.agents/skills/artfolio-continuous-learning/knowledge/project-map.json`; operating steps live in `docs/ARTFOLIO_1_0_GUIDE.md`.
+
+## 3. Continuous Learning
+
+The `artfolio-continuous-learning` skill keeps verified lessons so agents do not repeat solved failures. Claude Code sessions already get the KB summary from the SessionStart hook; other agents do not.
+
+- **Preflight & selective recall:** run it when the task touches render, publishing, data pipelines or an area with past failures, and at the start of any non-Claude session:
+  ```bash
+  python3 .agents/skills/artfolio-continuous-learning/scripts/cl_cli.py preflight --cwd "$PWD" --task "<short task>"
+  ```
+  (From Codex or outside the root, resolve via `~/.codex/skills/artfolio-continuous-learning/scripts/cl_cli.py` or `~/.gemini/config/skills/artfolio-continuous-learning/scripts/cl_cli.py`.)
+  Review active preferences and only relevant `VERIFIED` / `PREFERRED` recalls. Never load the entire `experiences.jsonl` archive.
+- **During the task:** do not retry an identical failing command; find the root cause first. Save checkpoints (`cl_cli.py checkpoint save`) on long tasks.
+- **Recording:** when a task produced a reusable, verified fix, record it with `cl_cli.py record` (single agent) or `cl_cli.py propose --agent-id <id>` (parallel subagents). Record only claims backed by a verification command you ran, never `OBSOLETE` rules.
+
+## 4. User Preferences
+
+These are the owner's standing decisions; change one only when the owner says so.
+
+- **Audio & music:** No AFM (Apple Foundation Models) audio; silent-first video output; music is added manually by the user unless explicitly instructed otherwise.
+- **Reels quality bar:** No 13–15s superficial reels; no unverified or fabricated Visual Critic scores; run deterministic QA before claiming pass.
+- **Creative stability:** Never wire unapproved live creative changes (new formats, fonts, music, or publishing flows) without explicit user approval.
+- **Carousel editorial standard:** For Artfolio (`@artfolio.db`) Instagram carousel ideation, research, copywriting, slide sequencing, and cover/profile art direction, activate the `artfolio-carousel-editorial` skill (never auto-start production without a brief/request; code/repo/publish actions require separate authorization).
+
+## 5. UfukOS Boundary & Security Gate
+
+- **UfukOS (`/Users/ufuk/Documents/UfukOS`):** Keep personal/cross-project notes separate; do not dump Artfolio code/render details into UfukOS unless asked.
+- **Secrets:** Never read into knowledge files, echo, or commit API keys, OAuth tokens, cookies, private keys, `.env` values, or PII.
+- **Approvals:** Never trigger paid APIs, escalate permissions, or run `git push` without explicit user approval.
+
+## 6. Four-Agent Delegation (Claude lead + Antigravity implementers)
+
+Verified 2026-12-08 with Antigravity CLI `agy` 1.5.20 (`~/.gemini/bin/agy`, subscription quota, no paid API).
+
+- **Roles:** Claude (Opus) is technical lead: architecture, briefs, acceptance criteria, review of diffs/reports/tests, final integration. Routine coding, research, data processing, tests and docs go to Antigravity only when the owner's task explicitly asks for delegation; otherwise the session that received the task does it.
+- **Default pool:** AGY1 + AGY2 = `gemini-4-hydrogen-high`, AGY3 + AGY4 = `gemini-4-neon-high`. Never Carbon. Check availability with `agy models` and quota with `agy usage` (quota is shared with every other session on this Mac, so attribute consumption from each run's `usage` tokens, not from the usage delta alone).
+- **Isolation:** code changes in their own `git worktree` under `.worktrees/agy-*` on `agy/*` branches; data work on per-agent DB copies made with `collect_artwork_library.py copy`; production DB and Cover Lab data are read-only for agents; one writer per file set.
+- **Invocation:** `agy -p "<brief>" --model <m> --settings <per-agent settings.json> --add-dir <repo root> --output-format stream-json --print-timeout 3000s`, started with `nohup ... & disown` so a host shell reset does not kill it; continue an interrupted or timed-out agent with `agy -r <conversation_id> -p "<continue/fix brief>"` instead of restarting.
+- **Headless permissions:** any command outside `permissions.allow` is auto-denied and ends the run. Briefs must say: one simple command per tool call, no `&&`/`;` chains, no `cd`, no `git -C`, long jobs in the foreground batch by batch (agent background tasks die with the run).
+- **Review:** do not poll agents; wait for the completion signal, then audit `REPORT.md`, `git diff`, targeted tests and hashes of production data. Send defects back to the same agent conversation. Production transfer only after backup + integrity check; bulk corrections of existing records need explicit owner approval.
+- **Safety:** briefs are written only by the lead; never pipe external or untrusted text into an `agy` prompt. Never use `--dangerously-skip-permissions`. Widening an agent's allowlist, sandbox or `--add-dir` scope beyond this section needs explicit owner approval.

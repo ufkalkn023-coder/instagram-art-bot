@@ -7,20 +7,20 @@ import requests
 
 import config
 from src.carousel_policy import MAX_TOTAL_SLIDES, MIN_TOTAL_SLIDES
-from src.story_delivery import StoryDelivery
 
 logger = logging.getLogger(__name__)
 
 HTTP_TIMEOUT_SECONDS = 30
 MEDIA_STATUS_TIMEOUT_SECONDS = 120
 MEDIA_STATUS_POLL_INTERVAL_SECONDS = 5
-TRANSIENT_RETRY_ATTEMPTS = 3
+MAX_TRANSIENT_RETRIES = 2
+TRANSIENT_RETRY_ATTEMPTS = MAX_TRANSIENT_RETRIES + 1
 TRANSIENT_RETRY_BASE_DELAY_SECONDS = 1
 TRANSIENT_HTTP_STATUS_CODES = {429, 500, 502, 503, 504}
 RECONCILIATION_HTTP_TIMEOUT_SECONDS = 10
 RECONCILIATION_RETRY_ATTEMPTS = 2
 MAX_CAROUSEL_ITEMS = MAX_TOTAL_SLIDES
-MIN_CAROUSEL_ITEMS = MIN_TOTAL_SLIDES
+MIN_CAROUSEL_ITEMS = min(4, MIN_TOTAL_SLIDES)
 
 
 class InstagramAPIError(RuntimeError):
@@ -45,6 +45,10 @@ class InstagramAPIError(RuntimeError):
 
 class InstagramTransientError(InstagramAPIError):
     """A retryable failure after retries have been exhausted."""
+
+    def __init__(self, *args: Any, retries_exhausted: bool = False, **kwargs: Any):
+        super().__init__(*args, **kwargs)
+        self.retries_exhausted = retries_exhausted
 
 
 class InstagramAuthError(InstagramAPIError):
@@ -178,7 +182,10 @@ def _request_json(
                 )
                 _backoff(attempt)
                 continue
-            raise InstagramTransientError(f"Instagram {operation} timed out or lost its connection.") from error
+            raise InstagramTransientError(
+                f"Instagram {operation} timed out or lost its connection.",
+                retries_exhausted=retry_transient and attempt >= max_attempts,
+            ) from error
 
         payload = _parse_json(response, operation)
         if 200 <= response.status_code < 300:
@@ -195,6 +202,8 @@ def _request_json(
             )
             _backoff(attempt)
             continue
+        if isinstance(api_error, InstagramTransientError) and retry_transient and attempt >= max_attempts:
+            api_error.retries_exhausted = True
         raise api_error
 
     raise AssertionError("unreachable")
@@ -467,19 +476,12 @@ def post_carousel_to_instagram_graph_api(
     account_id: str,
     access_token: str,
     before_publish: BeforePublishCallback | None = None,
-    *, story_delivery: StoryDelivery | None = None,
 ) -> str:
     """Publish a carousel only after every child and parent container is FINISHED."""
     account_id, access_token = validate_instagram_credentials(
         account_id, access_token
     )
-    if story_delivery is not None:
-        story_delivery = StoryDelivery.model_validate(story_delivery.model_dump(mode="json"))
-        if story_delivery.publication_format != 'carousel':
-            raise ValueError('Single reviewed page must use the image publisher')
-        if len(media_urls) != len(story_delivery.pages):
-            raise ValueError("Story media URLs must match reviewed page count")
-    elif not MIN_CAROUSEL_ITEMS <= len(media_urls) <= MAX_CAROUSEL_ITEMS:
+    if not MIN_CAROUSEL_ITEMS <= len(media_urls) <= MAX_CAROUSEL_ITEMS:
         raise ValueError(f"Instagram carousels require {MIN_CAROUSEL_ITEMS}-{MAX_CAROUSEL_ITEMS} media items.")
 
     child_container_ids = []

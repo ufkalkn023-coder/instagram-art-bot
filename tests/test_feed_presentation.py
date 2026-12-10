@@ -73,5 +73,5 @@ def test_workflow_checks_hourly_and_keeps_auto_rotation():
 
     assert 'cron: "17 * * * *"' in workflow
     assert "python main.py --mode single" not in workflow
-    assert "python main.py --mode auto" in workflow
+    assert "python main.py --publish-scheduled" in workflow
     assert "workflow_dispatch" in workflow

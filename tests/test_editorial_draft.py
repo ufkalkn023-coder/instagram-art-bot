@@ -1,11 +1,10 @@
 import hashlib
-import json
 
 import pytest
 from PIL import Image
 
 from tests.test_editorial_brief import brief_data
-from tests.test_story_suggestions import make_sources
+from tests._helpers import make_sources
 
 
 def test_editorial_draft_has_no_padding_or_generic_closing(tmp_path):
@@ -42,21 +41,6 @@ def test_editorial_gallery_preserves_sources_and_builds_three_readable_variants(
     assert '<script>' not in (output / 'index.html').read_text()
     with pytest.raises(FileExistsError):
         create_editorial_gallery(output, sources, data)
-
-
-def test_editorial_cli_does_not_leave_partial_output_on_bad_brief(tmp_path):
-    from scripts.preview_editorial_story import run
-    sources = make_sources(tmp_path, 1)
-    manifest = tmp_path / 'sources.json'
-    manifest.write_text(json.dumps({'artworks': [{'artwork': sources[0].artwork.model_dump(mode='json'),
-                                                'image_path': 'art-0.jpg'}]}))
-    brief = tmp_path / 'brief.json'
-    data = brief_data()
-    data['title'] = 'A closer look'
-    brief.write_text(json.dumps(data))
-    output = tmp_path / 'review'
-    assert run(['--manifest', str(manifest), '--brief', str(brief), '--output', str(output)]) == 1
-    assert not output.exists()
 
 
 def test_gallery_requires_a_real_detail_and_escapes_editorial_text(tmp_path):
