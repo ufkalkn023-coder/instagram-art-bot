@@ -19,6 +19,7 @@ from src.cover_lab.paths import CoverLabPaths, resolve_cover_lab_paths
 from src.cover_lab.renderer import CoverRenderEngine
 from src.cover_lab.second_brain import CoverLabSecondBrain
 from src.cover_lab.sheets import build_contact_sheet, build_instagram_grid_simulation
+from src.design_harvest.headline_fonts import locked_typography_keeps_headline
 
 
 def _utc_now() -> str:
@@ -400,7 +401,9 @@ class CoverLabService:
             "headline_font": (
                 enrichment.font_asset.get("title")
                 if enrichment is not None and enrichment.font_asset
-                and not (self.ds.compositions[brief.composition_id].params or {}).get("typography_lock")
+                and not locked_typography_keeps_headline(
+                    self.ds.compositions[brief.composition_id], self.ds.typography_pairings[brief.typography_id]
+                )
                 else None
             ),
         }

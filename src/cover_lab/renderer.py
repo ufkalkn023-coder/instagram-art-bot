@@ -43,6 +43,7 @@ from src.cover_lab.layouts_editorial import detail_box
 from src.cover_lab.layouts import PreparedAssets, render_cover_html
 from src.cover_lab.paths import CoverLabPaths, resolve_cover_lab_paths
 from src.cover_lab.quality import CoverQAReport, audit_cover_render
+from src.design_harvest.headline_fonts import locked_typography_keeps_headline
 
 VISIBILITY_CHECK = "headline_words_visible"
 CARVE_CONFIG = {"pad": 12, "feather": 7}
@@ -497,9 +498,9 @@ class CoverRenderEngine:
                     )
 
                     page_enrichment = enrichment
-                    if (comp.params or {}).get("typography_lock") and getattr(enrichment, "font_asset", None):
-                        # A locked composition keeps its own type voice; a harvested display
-                        # font would override it on every headline.
+                    if locked_typography_keeps_headline(comp, typo) and getattr(enrichment, "font_asset", None):
+                        # A locked composition keeps its own type voice when that voice is sans;
+                        # a serif or mono locked headline takes the pooled sans font (2026-12-10).
                         page_enrichment = replace(enrichment, font_asset=None)
                     html_doc = apply_design_library_enrichment_to_html(
                         html_doc,

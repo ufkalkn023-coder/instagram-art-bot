@@ -416,7 +416,7 @@ def apply_design_library_enrichment_to_html(
             # invalidates the whole declaration and the headline drops to the browser default serif.
             extra_css_parts.append(
                 f'[data-role="headline"], [data-sync-mirror], .hl-front, .hl-back, .knockout-front, .knockout-back, '
-                f'[data-role="headline"] em, .hl-italic, .conn-italic, .front-title '
+                f'[data-role="headline"] *, .hl-italic, .conn-italic, .front-title '
                 f'{{ font-family: "DL_{fam_name}", sans-serif !important; }}'
             )
 

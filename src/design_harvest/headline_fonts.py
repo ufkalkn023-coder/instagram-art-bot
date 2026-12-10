@@ -28,6 +28,10 @@ MIN_HEADLINE_FONT_PX = 54
 # Measured on the 133 harvested sans fonts at 54 px: regular grotesks sit at 3.75-5 px,
 # Six Caps and Quicksand at 3.25, Wire One at 1.25.
 MIN_HEADLINE_STEM_PX = 3.5
+# Thin/thick stroke ratio of "o" (top hairline over side stem). Measured over the eligible pool:
+# Italiana 0.14, Federo 0.39, Tenor Sans 0.43, then a gap to Chivo 0.65 and the grotesks at
+# 0.7-0.95. High-contrast display faces below the gap read as fashion type, not headline sans.
+MIN_STROKE_CONTRAST_RATIO = 0.55
 _RASTER_PX = 216  # rasterise at 4x and scale back for sub-pixel stem precision
 _STEM_GLYPHS = "lIH"
 
@@ -91,6 +95,7 @@ def font_metrics(path: str) -> dict[str, float | bool]:
             run = _first_run(ink[(rows[0] + rows[-1]) // 2])
             if run:
                 stems.append(run)
+    contrast = _stroke_contrast(font)
     scale = MIN_HEADLINE_FONT_PX / _RASTER_PX
     em = float(_RASTER_PX)
     x_box = font.getbbox("x")
@@ -102,7 +107,37 @@ def font_metrics(path: str) -> dict[str, float | bool]:
         "x_height_ratio": round((x_box[3] - x_box[1]) / em, 4),
         "cap_height_ratio": round((cap_box[3] - cap_box[1]) / em, 4),
         "stem_ratio": round(min(stems) / em, 4) if stems else 0.0,
+        "stroke_contrast": contrast,
     }
+
+
+def _runs(line: np.ndarray) -> list[int]:
+    xs = np.flatnonzero(line)
+    if xs.size == 0:
+        return []
+    out, start, prev = [], xs[0], xs[0]
+    for x in xs[1:]:
+        if x != prev + 1:
+            out.append(int(prev - start + 1))
+            start = x
+        prev = x
+    out.append(int(prev - start + 1))
+    return out
+
+
+def _stroke_contrast(font: ImageFont.FreeTypeFont) -> float:
+    """Thinnest horizontal stroke of "o" (top/bottom) over its thickest vertical side."""
+    im = Image.new("L", (_RASTER_PX * 2, _RASTER_PX * 2), 0)
+    ImageDraw.Draw(im).text((_RASTER_PX // 2, _RASTER_PX // 4), "o", font=font, fill=255)
+    ink = np.asarray(im) > 127
+    rows, cols = np.flatnonzero(ink.any(axis=1)), np.flatnonzero(ink.any(axis=0))
+    if rows.size == 0 or cols.size == 0:
+        return 0.0
+    sides = _runs(ink[(rows[0] + rows[-1]) // 2])
+    caps = _runs(ink[:, (cols[0] + cols[-1]) // 2])
+    if len(sides) < 2 or len(caps) < 2:
+        return 0.0  # unmeasurable glyph never passes
+    return round(min(caps[0], caps[-1]) / max(sides[0], sides[-1]), 3)
 
 
 def headline_font_verdict(record: dict[str, Any]) -> tuple[bool, str]:
@@ -123,7 +158,39 @@ def headline_font_verdict(record: dict[str, Any]) -> tuple[bool, str]:
         return False, "monospace"
     if float(metrics["stem_px"]) < MIN_HEADLINE_STEM_PX:
         return False, "too_thin"
+    if float(metrics["stroke_contrast"]) < MIN_STROKE_CONTRAST_RATIO:
+        return False, "high_contrast"
     return True, "ok"
+
+
+# Display families of the bundled typography pairings. Typography-locked compositions keep their
+# own headline voice only when it is sans; a serif or mono display family takes the pooled
+# sans headline font instead (owner decision 2026-12-10). Unclassified families raise KeyError
+# so a new pairing cannot slip through.
+BUNDLED_SANS_DISPLAY_FAMILIES = frozenset({
+    "Anton", "Archivo Black", "Barlow Condensed", "Bebas Neue", "Familjen Grotesk", "Hanken Grotesk",
+    "IBM Plex Sans", "Instrument Sans", "Oswald", "Schibsted Grotesk", "Space Grotesk", "Syne", "Unbounded",
+})
+BUNDLED_NON_SANS_DISPLAY_FAMILIES = frozenset({
+    "Bodoni Moda", "Cormorant Garamond", "DM Serif Display", "EB Garamond", "Fraunces", "Gilda Display",
+    "Gloock", "Instrument Serif", "Libre Baskerville", "Newsreader", "Noto Serif Display", "Playfair Display",
+    "Source Serif 4", "Spectral", "Young Serif", "Space Mono",
+})
+
+
+def display_family_is_sans(family: str) -> bool:
+    if family in BUNDLED_SANS_DISPLAY_FAMILIES:
+        return True
+    if family in BUNDLED_NON_SANS_DISPLAY_FAMILIES:
+        return False
+    raise KeyError(f"Unclassified display family: {family}")
+
+
+def locked_typography_keeps_headline(composition: Any, typography: Any) -> bool:
+    """True when a typography-locked composition keeps its own (sans) headline face."""
+    return bool((composition.params or {}).get("typography_lock")) and display_family_is_sans(
+        typography.display_family
+    )
 
 
 def nearest_headline_font(

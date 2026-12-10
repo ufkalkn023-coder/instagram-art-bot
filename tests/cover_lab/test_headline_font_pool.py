@@ -189,3 +189,64 @@ def test_family_without_curated_sans_falls_back_to_curated_editorial_sans(monkey
     tiers = br.headline_font_candidates("quiet_editorial")
     assert [f["title"] for f in tiers] == ["Hanken Grotesk"]
     assert nearest_headline_font(library[2], tiers)["title"] == "Hanken Grotesk"
+
+
+# ---- 2026-12-10 (b): stroke contrast floor; locked compositions with serif type --------------
+
+
+@pytest.mark.parametrize("title,file", [("Gilda Display", "GildaDisplay-Regular.ttf"),
+                                        ("Bodoni Moda", "BodoniModa-Variable.ttf")])
+def test_high_contrast_faces_are_excluded_even_when_labelled_sans(title: str, file: str) -> None:
+    """Italiana-like faces: thin hairlines against thick stems read as fashion display, not headline sans."""
+    from src.design_harvest.headline_fonts import MIN_STROKE_CONTRAST_RATIO, font_metrics
+
+    rec = _rec(title, file, "Sans Serif")
+    assert font_metrics(rec["local_file_path"])["stroke_contrast"] < MIN_STROKE_CONTRAST_RATIO
+    assert headline_font_verdict(rec) == (False, "high_contrast")
+
+
+def test_low_contrast_grotesks_pass_the_contrast_floor() -> None:
+    from src.design_harvest.headline_fonts import MIN_STROKE_CONTRAST_RATIO, font_metrics
+
+    for title in ("Schibsted Grotesk", "Hanken Grotesk", "Archivo"):
+        assert font_metrics(BY_TITLE[title]["local_file_path"])["stroke_contrast"] >= MIN_STROKE_CONTRAST_RATIO
+
+
+def test_every_typography_display_family_is_classified() -> None:
+    from src.design_harvest.headline_fonts import display_family_is_sans
+
+    ds = CoverDesignSystem.load()
+    for typo in ds.typography_pairings.values():
+        display_family_is_sans(typo.display_family)  # KeyError for an unclassified family
+    assert display_family_is_sans("Oswald") is True
+    assert display_family_is_sans("Bebas Neue") is True
+    for serif in ("Playfair Display", "Gloock", "Bodoni Moda", "Space Mono"):
+        assert display_family_is_sans(serif) is False
+
+
+def _locked_render(tmp_path: Path, typography_id: str, name: str):
+    ds = CoverDesignSystem.load()
+    art = ArtworkLibraryBridge().search(query="", local_only=True, limit=1)[0]
+    trimmed, prof = analyze_artwork(art.local_path)
+    brief = CreativeDirector(ds).direct(topic_title="Quiet Rooms", artwork=art, visual_profile=prof,
+                                        forced_composition_id="nm_inline_rebus", forced_typography_id=typography_id)
+    assert brief.typography_id == typography_id
+    enrichment = DesignLibraryEnrichment(font_asset={
+        "local_file_path": str(resolve_cover_lab_paths().fonts_dir / "Archivo-Regular.ttf"),
+        "title": "ProbeFace", "record_id": "test"})
+    with CoverRenderEngine(ds) as engine:
+        return engine.render(brief=brief, artwork=art, output_png=tmp_path / f"{name}.png",
+                             visual_profile=prof, trimmed_image=trimmed, enrichment=enrichment)
+
+
+def test_locked_composition_with_serif_type_takes_the_sans_headline_font(tmp_path: Path) -> None:
+    result = _locked_render(tmp_path, "playfair_source_sans", "serif")
+    families = result.dom_metrics["font_probe"]["computed_families"]
+    assert families and all(f.strip('"').startswith("DL_ProbeFace") for f in families), families
+    assert result.qa_report.technical_passed, result.qa_report.blocking_failures
+
+
+def test_locked_composition_with_sans_type_keeps_its_own_voice(tmp_path: Path) -> None:
+    result = _locked_render(tmp_path, "oswald_spacemono_ledger", "sans")
+    families = result.dom_metrics["font_probe"]["computed_families"]
+    assert families and not any("DL_ProbeFace" in f for f in families), families
