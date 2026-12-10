@@ -19,7 +19,7 @@ from src.models import (
     parse_receipt_occurrence,
 )
 from src import publication_state, r2_media
-from src.feed_cadence import SIX_HOURLY, eligibility_deadline, nominal_success
+from src.feed_cadence import DAILY_ONCE, SIX_HOURLY, eligibility_deadline, nominal_success
 from src.production_authorization import (
     ProductionAuthorization,
     ProductionAuthorizationError,
@@ -183,7 +183,7 @@ def attempt_backoff(control: FeedScheduleControl) -> datetime | None:
 def cadence_window(now: datetime, cadence: str) -> tuple[datetime, datetime]:
     """Return the current nominal slot and its exclusive admission deadline."""
     now = utc(now)
-    if cadence == "daily_utc1717":
+    if cadence in ("daily_utc1717", DAILY_ONCE):
         slot = now.replace(hour=17, minute=17, second=0, microsecond=0)
     elif cadence == SIX_HOURLY:
         slot = now.replace(hour=now.hour - now.hour % 6, minute=17, second=0, microsecond=0)
@@ -479,7 +479,7 @@ class FeedScheduleManager:
             "next_check_at": stamp(next_attempt) if next_attempt is not None else None,
             "next_format": next_format,
             "cadence": cadence,
-            "post_interval_hours": 6 if cadence == SIX_HOURLY else 48,
+            "post_interval_hours": 6 if cadence == SIX_HOURLY else 20 if cadence == DAILY_ONCE else 48,
             "approved_sha": approved_sha,
             "generation": state.generation,
         }

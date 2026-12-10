@@ -2,6 +2,10 @@
 from datetime import datetime, timedelta, timezone
 
 SIX_HOURLY = 'six_hourly_utc17'
+# One post a day in the 17:17 UTC window. 20 h spacing (not 24 h) so a post that
+# completes a few minutes after 17:17 is still eligible in the next day's window.
+DAILY_ONCE = 'daily_once_utc1717'
+DAILY_ONCE_SPACING = timedelta(hours=20)
 LEGACY_SPACING = timedelta(hours=48)
 SIX_HOUR_SPACING = timedelta(hours=6)
 
@@ -48,6 +52,8 @@ def nominal_success(control):
 
 def eligibility_deadline(control):
     completed = timestamp(control['latest_successful_feed_at'])
+    if control_cadence(control) == DAILY_ONCE:
+        return completed + DAILY_ONCE_SPACING
     if control['schema_version'] == 1 or control_cadence(control) != SIX_HOURLY:
         return completed + LEGACY_SPACING
     permit = nominal_success(control)
