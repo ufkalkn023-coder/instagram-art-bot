@@ -49,7 +49,7 @@ def test_a_post_finishing_after_the_slot_is_eligible_in_the_next_days_window():
     due = completed + timedelta(hours=12)
     slot, expiry = feed_schedule.cadence_window(datetime(2026, 12, 11, 17, 30, tzinfo=timezone.utc), DAILY_ONCE)
     assert slot == datetime(2026, 12, 11, 17, 17, tzinfo=timezone.utc)
-    assert expiry - slot == timedelta(hours=1)
+    assert expiry - slot == timedelta(hours=6)
     assert feed_schedule.next_window_at_or_after(due, DAILY_ONCE) == slot
 
 
@@ -87,3 +87,15 @@ def test_state_written_with_legacy_twenty_hour_deadline_still_loads():
     raw["next_eligible_at"] = feed_schedule.stamp(last + timedelta(hours=13))
     with pytest.raises(ValueError):
         FeedScheduleControl.model_validate(raw)
+
+
+def test_daily_once_window_is_six_hours_and_admits_one_post():
+    slot, expiry = feed_schedule.cadence_window(datetime(2026, 12, 11, 22, 50, tzinfo=timezone.utc), DAILY_ONCE)
+    assert (slot, expiry) == (datetime(2026, 12, 11, 17, 17, tzinfo=timezone.utc),
+                              datetime(2026, 12, 11, 23, 17, tzinfo=timezone.utc))
+    late = datetime(2026, 12, 11, 22, 50, tzinfo=timezone.utc)
+    assert feed_schedule.next_window_at_or_after(late, DAILY_ONCE) == late
+    # A post at the start of the window cannot be followed by another in the same window.
+    posted = datetime(2026, 12, 11, 17, 20, tzinfo=timezone.utc)
+    assert feed_schedule.next_window_at_or_after(posted + timedelta(hours=12), DAILY_ONCE) == \
+        datetime(2026, 12, 12, 17, 17, tzinfo=timezone.utc)
