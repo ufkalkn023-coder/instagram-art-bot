@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-09",
+  "updated_at": "2026-12-10",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -2004,6 +2004,28 @@
         "tests/fixtures/judge_audit_round4b.jsonl"
       ],
       "last_verified": "2026-12-09",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-095",
+      "shard": "instagram-art-bot-push",
+      "title": "Synthesized italic eats the next word space; nbsp does not bind across inline-block in Chromium",
+      "project": "instagram-art-bot-push",
+      "category": "rendering",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "chromium",
+        "typography",
+        "italic",
+        "line-breaking"
+      ],
+      "file_paths": [
+        "src/cover_lab/layouts.py",
+        "src/cover_lab/quality.py",
+        "tests/cover_lab/test_headline_typesetting.py"
+      ],
+      "last_verified": "2026-12-10",
       "superseded_by": null
     },
     {

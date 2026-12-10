@@ -4175,6 +4175,61 @@
         "persian",
         "retrieval"
       ]
+    },
+    {
+      "id": "EXP-BOT-095",
+      "title": "Synthesized italic eats the next word space; nbsp does not bind across inline-block in Chromium",
+      "recorded_at": "2026-12-10",
+      "project": "instagram-art-bot-push",
+      "component": "cover-lab-typesetting",
+      "file_paths": [
+        "src/cover_lab/layouts.py",
+        "src/cover_lab/quality.py",
+        "tests/cover_lab/test_headline_typesetting.py"
+      ],
+      "task_type": "bugfix",
+      "category": "rendering",
+      "symptoms": [
+        "Italic connector glued to the next word on covers (\"toGraveyard\", \"inMillais\")",
+        "Single word alone on the last headline line (\"Genoa\")",
+        "Last-word nbsp binding had no effect when a rebus picture sat between the words"
+      ],
+      "error_signature": "glued italic / headline_single_word_last_line",
+      "root_cause": "Design-library @font-face declares only an upright face, so Chromium synthesizes italic by skewing; the top of the last glyph moves into the following space while the advance width stays the same (0.14-0.16 em lost). Separately, Chromium keeps a break opportunity next to an atomic inline even when it is surrounded by U+00A0.",
+      "failed_approaches": [
+        "Replacing the space before the last word with U+00A0 (breaks still happen next to inline-block elements)",
+        "Binding the last two words unconditionally (overflowed designed one-word column stacks)"
+      ],
+      "verified_solution": "HEADLINE_TYPESETTING_CSS adds margin-right:0.12em to inline headline italics. The autofit script binds the last two words into a white-space:nowrap span only when a node ends on a lone word, then refits; one-word stacks are exempt; QA check headline_last_line_ok reads dom_metrics.headline_lines.",
+      "working_commands": [
+        ".venv/bin/python -m pytest tests/cover_lab/test_headline_typesetting.py -q"
+      ],
+      "preconditions": [
+        "Chromium via Playwright",
+        "Headline nodes carry data-role=headline"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "Tests red without the fix, green with it; 25 stock covers re-measured, 15 re-rendered, all pass QA; full suite 3200 passed.",
+      "test_results": "3200 passed, 16 skipped",
+      "source_refs": [
+        "commit:0136dd0",
+        "output/launch_prep_2026-12/round4b/REPORT_rules_1210c.md"
+      ],
+      "preventive_control": "QA check headline_last_line_ok; italic gap test on a condensed and a grotesk face",
+      "regression_test": "tests/cover_lab/test_headline_typesetting.py",
+      "confidence": 0.95,
+      "last_verified": "2026-12-10",
+      "status": "VERIFIED",
+      "tags": [
+        "cover-lab",
+        "chromium",
+        "typography",
+        "italic",
+        "line-breaking"
+      ],
+      "occurrences": 1
     }
   ]
 }
