@@ -8,6 +8,8 @@ d) several museum impressions of the same print collapse to one
 
 from __future__ import annotations
 
+import pytest
+
 from src.curatorial_selector import select_artworks_for_topic
 from src.topic_constraints import derive_topic_constraints
 
@@ -163,8 +165,6 @@ def test_d_distinct_paintings_with_the_same_title_are_kept():
     result = select_artworks_for_topic(topic, candidates=candidates, min_works=1, target_works=2)
     assert _ids(result) == {"nga_79", "met_1"}
 
-
-import pytest
 
 
 @pytest.mark.parametrize("title", [

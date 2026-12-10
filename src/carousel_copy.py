@@ -1602,7 +1602,7 @@ def _build_deterministic_curatorial_copy(
 
     # Phase 9: catalogue-tag counts ("Museum catalogue records tag 3 of these works with
     # boats") read as mechanical, so they stay internal evidence and never reach the caption.
-    research_en, research_tr = "", ""
+    research_tr = ""
     narrative_paragraph = _clean_no_em_dash(f"{lead_sentence} {detail_sentence}".strip())
     # Ensure no ungrounded years leak into narrative or hook
     for candidate_field_name in ("opening_hook", "narrative_paragraph"):
@@ -1696,8 +1696,6 @@ def _generate_curatorial_caption_with_gemini(
     headline_editor: Mapping[str, Any] | None = None,
 ) -> CuratorialCaptionResult | None:
     """Opt-in Gemini generator for topic-specific EN + TR captions."""
-    from src.carousel_caption import format_carousel_caption
-
     norm_artworks = [_normalize_artwork_for_copy(a) for a in artworks]
     if client is None:
         api_key = os.environ.get("GOOGLE_GEMINI_API_KEY")
