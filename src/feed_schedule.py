@@ -479,7 +479,7 @@ class FeedScheduleManager:
             "next_check_at": stamp(next_attempt) if next_attempt is not None else None,
             "next_format": next_format,
             "cadence": cadence,
-            "post_interval_hours": 6 if cadence == SIX_HOURLY else 20 if cadence == DAILY_ONCE else 48,
+            "post_interval_hours": 6 if cadence == SIX_HOURLY else 12 if cadence == DAILY_ONCE else 48,
             "approved_sha": approved_sha,
             "generation": state.generation,
         }

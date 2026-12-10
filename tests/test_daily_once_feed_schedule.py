@@ -21,7 +21,7 @@ def test_daily_once_spacing_is_twenty_hours_and_keeps_schema_v1():
     assert control.schema_version == 1
     assert control.continuous_approvals[-1].cadence == DAILY_ONCE
     last = datetime.fromisoformat(LAST.replace("Z", "+00:00"))
-    assert control.next_eligible_at == feed_schedule.stamp(last + timedelta(hours=20))
+    assert control.next_eligible_at == feed_schedule.stamp(last + timedelta(hours=12))
 
 
 def test_switching_from_daily_to_daily_once_recomputes_eligibility():
@@ -46,17 +46,29 @@ def test_existing_daily_cadence_keeps_forty_eight_hours():
 
 def test_a_post_finishing_after_the_slot_is_eligible_in_the_next_days_window():
     completed = datetime(2026, 12, 10, 17, 24, tzinfo=timezone.utc)
-    due = completed + timedelta(hours=20)
+    due = completed + timedelta(hours=12)
     slot, expiry = feed_schedule.cadence_window(datetime(2026, 12, 11, 17, 30, tzinfo=timezone.utc), DAILY_ONCE)
     assert slot == datetime(2026, 12, 11, 17, 17, tzinfo=timezone.utc)
     assert expiry - slot == timedelta(hours=1)
     assert feed_schedule.next_window_at_or_after(due, DAILY_ONCE) == slot
 
 
-def test_status_reports_twenty_hour_interval():
+def test_status_reports_twelve_hour_interval():
     store, _ = fixture_store()
     initialize(store)
     _enable(store, DAILY_ONCE)
     value = manager(store).status(expected_sha=SHA, now=NOW)
     assert value["cadence"] == DAILY_ONCE
-    assert value["post_interval_hours"] == 20
+    assert value["post_interval_hours"] == 12
+
+
+def test_late_night_manual_post_keeps_the_next_evening_slot():
+    manual = datetime(2026, 12, 10, 22, 42, tzinfo=timezone.utc)
+    slot = datetime(2026, 12, 11, 17, 17, tzinfo=timezone.utc)
+    assert feed_schedule.next_window_at_or_after(manual + timedelta(hours=12), DAILY_ONCE) == slot
+
+
+def test_no_second_post_in_the_same_window():
+    posted = datetime(2026, 12, 11, 17, 20, tzinfo=timezone.utc)
+    nxt = feed_schedule.next_window_at_or_after(posted + timedelta(hours=12), DAILY_ONCE)
+    assert nxt == datetime(2026, 12, 12, 17, 17, tzinfo=timezone.utc)

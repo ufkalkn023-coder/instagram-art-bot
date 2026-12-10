@@ -2,10 +2,11 @@
 from datetime import datetime, timedelta, timezone
 
 SIX_HOURLY = 'six_hourly_utc17'
-# One post a day in the 17:17 UTC window. 20 h spacing (not 24 h) so a post that
-# completes a few minutes after 17:17 is still eligible in the next day's window.
+# One post a day in the 17:17 UTC window. The one-hour window already keeps scheduled
+# posts about a day apart; 12 h spacing only stops a burst after an off-schedule manual
+# post, and lets a manual post made any time before 05:17 UTC keep the same day's slot.
 DAILY_ONCE = 'daily_once_utc1717'
-DAILY_ONCE_SPACING = timedelta(hours=20)
+DAILY_ONCE_SPACING = timedelta(hours=12)
 LEGACY_SPACING = timedelta(hours=48)
 SIX_HOUR_SPACING = timedelta(hours=6)
 
