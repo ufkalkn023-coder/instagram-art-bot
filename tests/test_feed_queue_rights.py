@@ -77,3 +77,41 @@ def test_rijksmuseum_rights_search_uses_object_number_and_fresh_resolved_rights(
     assert rights.revalidate_source_rights(prepared, adapters=[rijksmuseum.RijksmuseumAdapter()])
     assert calls[0][1]['params']['objectNumber'] == 'SK-A-1'
     assert 'description' not in calls[0][1]['params']
+
+
+def _approved_content(tmp_path, *, license='CC0-1.0', public=True, status='CONFIRMED_PUBLIC_DOMAIN'):
+    prepared = content(tmp_path, 'single', 1)
+    prepared.publication_metadata['approval_status'] = 'approved'
+    prepared.artworks[0].update(is_public_domain=public, rights_status=status, license=license)
+    return prepared
+
+
+def test_approved_package_keeps_stored_rights_without_live_adapter(tmp_path):
+    module = importlib.import_module('src.feed_queue_rights')
+    assert module.revalidate_source_rights(_approved_content(tmp_path), adapters=[])
+
+
+def test_approved_package_keeps_stored_rights_on_source_error_or_no_match(tmp_path):
+    module = importlib.import_module('src.feed_queue_rights')
+    def boom(**kwargs):
+        raise TimeoutError('network')
+    failing = SimpleNamespace(source_id='aic', fetch_candidates=boom)
+    empty = SimpleNamespace(source_id='aic', fetch_candidates=lambda **kwargs: [])
+    assert module.revalidate_source_rights(_approved_content(tmp_path), adapters=[failing])
+    assert module.revalidate_source_rights(_approved_content(tmp_path), adapters=[empty])
+
+
+def test_approved_package_still_rejected_when_live_source_denies_rights(tmp_path):
+    module = importlib.import_module('src.feed_queue_rights')
+    prepared = _approved_content(tmp_path)
+    identifier = prepared.artworks[0]['id']
+    denied = SimpleNamespace(canonical_id=identifier, is_public_domain=False,
+                             rights_status='CONFIRMED_PUBLIC_DOMAIN')
+    adapter = SimpleNamespace(source_id='aic', fetch_candidates=lambda **kwargs: [denied])
+    assert not module.revalidate_source_rights(prepared, adapters=[adapter])
+
+
+@pytest.mark.parametrize('kwargs', [{'license': 'CC-BY-4.0'}, {'public': False}, {'status': 'UNVERIFIED'}])
+def test_approved_package_needs_open_stored_rights_for_fallback(tmp_path, kwargs):
+    module = importlib.import_module('src.feed_queue_rights')
+    assert not module.revalidate_source_rights(_approved_content(tmp_path, **kwargs), adapters=[])
