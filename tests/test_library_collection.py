@@ -137,7 +137,16 @@ def test_modern_photographs_are_out_of_scope() -> None:
     assert lc.classify_candidate(cand).quality_class == "rejected:photo_not_historical"
 
 
-def test_walters_numeric_creator_becomes_identifier() -> None:
+@pytest.fixture()
+def no_walters_creator_cache(monkeypatch, tmp_path: Path) -> None:
+    """Pin the 'creator names not cached' path: these tests must not depend on whether
+    scripts/fetch_bulk_open_data.sh has put walters_creators.csv in the local source cache."""
+    import src.library_collectors as collectors
+
+    monkeypatch.setattr(collectors, "WALTERS_CREATORS_CSV", tmp_path / "missing_walters_creators.csv")
+
+
+def test_walters_numeric_creator_becomes_identifier(no_walters_creator_cache) -> None:
     cand = normalize_walters({"ObjectID": "61", "Images": "A.jpg|B.jpg", "Creators": "5547", "Title": "Temptation",
                               "Classification": "Painting & Drawing", "ObjectName": "drawings", "DateText": "1500"})
     assert cand is not None and cand.row["artist_name"] == "Unknown Artist"
@@ -434,7 +443,7 @@ def test_publish_blocked_when_another_item_names_this_one_as_twin(db: Path) -> N
     conn.close()
 
 
-def test_renormalize_rebuilds_only_collected_rows_from_raw(db: Path) -> None:
+def test_renormalize_rebuilds_only_collected_rows_from_raw(db: Path, no_walters_creator_cache) -> None:
     conn = lc.open_library(db)
     good = normalize_walters({"ObjectID": "61", "Images": "A.jpg", "Creators": "4182|4523", "Title": "Temptation",
                               "Classification": "Painting & Drawing", "ObjectName": "drawings", "DateText": "ca. 1500",
