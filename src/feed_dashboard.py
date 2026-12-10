@@ -44,6 +44,7 @@ def render_feed_dashboard(schedule, queue, history, snapshots=(), *, now: dateti
     cadence_label = {
         "hourly_utc17": "Her saatin 17. dakikasında kontrol edilir",
         "daily_utc1717": "Her gün Türkiye saatiyle 20:17'de kontrol edilir",
+        "daily_once_utc1717": "Her gün Türkiye saatiyle 20:17'de bir paylaşım",
     }.get(schedule.get("cadence"), "Kontrol sıklığı belirtilmedi")
     queue_rows = []
     for row in queue:

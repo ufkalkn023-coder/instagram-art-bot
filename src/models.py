@@ -481,7 +481,7 @@ class FeedScheduleReview(_StrictStateModel):
 class FeedContinuousApproval(_StrictStateModel):
     approval_id: str
     approved_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
-    cadence: Literal["daily_utc1717", "hourly_utc17", "six_hourly_utc17"] = "daily_utc1717"
+    cadence: Literal["daily_utc1717", "daily_once_utc1717", "hourly_utc17", "six_hourly_utc17"] = "daily_utc1717"
     created_at: str
     approval_ref: str = Field(min_length=1)
     revoked_at: str | None = None
@@ -528,7 +528,7 @@ class FeedSchedulePermit(_StrictStateModel):
     outcome: FeedScheduleOutcome | None = None
     acknowledgement: FeedScheduleReview | None = None
     continuous_approval_id: str | None = None
-    cadence: Literal["daily_utc1717", "hourly_utc17", "six_hourly_utc17"] = "daily_utc1717"
+    cadence: Literal["daily_utc1717", "daily_once_utc1717", "hourly_utc17", "six_hourly_utc17"] = "daily_utc1717"
 
     @model_validator(mode="after")
     def consistent_permit(self):
@@ -551,7 +551,7 @@ class FeedSchedulePermit(_StrictStateModel):
             slot.minute != 17
             or slot.second != 0
             or slot.microsecond != 0
-            or (self.cadence == "daily_utc1717" and slot.hour != 17)
+            or (self.cadence in ("daily_utc1717", "daily_once_utc1717") and slot.hour != 17)
             or (self.cadence == "six_hourly_utc17" and slot.hour % 6 != 0)
             or not slot < expiry <= slot + timedelta(hours=window_hours)
         ):
