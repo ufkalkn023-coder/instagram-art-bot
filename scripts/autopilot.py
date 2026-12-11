@@ -33,6 +33,7 @@ from src.autopilot import (  # noqa: E402
     PRODUCTION_KEY,
     Autopilot,
     AutopilotConfig,
+    CoverageMissing,
     LocalStateStore,
     R2StateStore,
     brake_status,
@@ -46,6 +47,10 @@ from src.curatorial_topics import load_topic_pool  # noqa: E402
 from src.series_catalog import load_metadata  # noqa: E402
 
 
+# Studio refusals that mean "the publish_ready library cannot fill this topic".
+COVERAGE_STATUSES = frozenset({"insufficient_relevant_artworks", "library_insufficient"})
+
+
 class StudioAdapter:
     """Maps the autopilot's StudioPort onto CarouselStudioService."""
 
@@ -53,9 +58,16 @@ class StudioAdapter:
         self.service = service
 
     def generate(self, topic, *, pinned_ids, use_model: bool) -> str:
-        packages = self.service.generate_drafts(
-            count=1, use_gemini=use_model, topic_id=str(topic["topic_id"]),
-            pinned_ids=list(pinned_ids) if pinned_ids else None)
+        from src.studio.common import StudioError
+
+        try:
+            packages = self.service.generate_drafts(
+                count=1, use_gemini=use_model, topic_id=str(topic["topic_id"]),
+                pinned_ids=list(pinned_ids) if pinned_ids else None)
+        except StudioError as error:
+            if (error.payload or {}).get("status") in COVERAGE_STATUSES:
+                raise CoverageMissing(error.message) from error
+            raise
         return str(packages[0]["id"])
 
     def apply_curated_copy(self, package_id: str, spec) -> None:
@@ -114,7 +126,8 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
     metadata = load_metadata()
     config = AutopilotConfig(min_stock_days=args.min_stock_days, target_stock_days=args.target_stock_days,
                              max_packages_per_run=args.max_packages, rotation=tuple(metadata["rotation"]),
-                             active_series=int(metadata.get("active_series", 3)))
+                             lane_topics={lane: tuple(ids) for lane, ids in
+                                          (metadata.get("lane_topics") or {}).items()})
     return Autopilot(config, studio=studio, stock=stock, history=history, pool=load_topic_pool(), store=store,
                      state_dir=args.state_dir, curated=load_curated_specs(args.curated_dir),
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
@@ -156,7 +169,9 @@ def cmd_run(args) -> int:
         return 0
     import scripts.studio as studio_cli
 
-    studio_args = studio_cli.parse_args(["--r2", "--no-review-memory", *(["--offline"] if args.offline else [])])
+    # --library-only: works only from the publish_ready library, never the research tier.
+    studio_args = studio_cli.parse_args(["--r2", "--no-review-memory", "--library-only",
+                                         *(["--offline"] if args.offline else [])])
     service = studio_cli.build_studio_service(studio_args)
     pilot = _build_pilot(args, store=store, studio=StudioAdapter(service),
                          stock=lambda: queue.stock_status(min_stock_days=args.min_stock_days),

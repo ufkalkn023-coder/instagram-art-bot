@@ -76,7 +76,10 @@
         "Monet"
       ],
       "catalog_status": "ready",
-      "episode_ref": "empresyonizm/02"
+      "episode_ref": "empresyonizm/02",
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_van_gogh_color_rhythm",
@@ -117,7 +120,47 @@
         "completeness": 5
       },
       "editorial_score": 96,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "gogh",
+        "works": 37,
+        "archive_videos": 12,
+        "archive_sources": [
+          {
+            "video_id": "lAjVuUB9AkI",
+            "title": "Van Gogh's Last Painting: Great Art Explained",
+            "chunk_hits": 16
+          },
+          {
+            "video_id": "ZL2BE_qOM1s",
+            "title": "Why does 'High Tide' remind us of Van Gogh? | National Gallery",
+            "chunk_hits": 10
+          },
+          {
+            "video_id": "5kX0pvZRM3Q",
+            "title": "Did Vincent van Gogh Only Sell One Painting in His Lifetime? I Behind the Masterpiece",
+            "chunk_hits": 9
+          },
+          {
+            "video_id": "pmLXuI9pFpo",
+            "title": "What Makes The Starry Night From Vincent van Gogh So Special I Behind the Masterpiece",
+            "chunk_hits": 9
+          },
+          {
+            "video_id": "7vb0ScVKPtk",
+            "title": "The 12 Must-See Masterpieces in Amsterdam's Top 3 Museums I Behind the Masterpiece",
+            "chunk_hits": 6
+          },
+          {
+            "video_id": "crCPVoPsTtk",
+            "title": "UPDATED: Vincent Van Gogh's The Starry Night: Great Art Explained",
+            "chunk_hits": 6
+          }
+        ]
+      },
+      "library_coverage": 25,
+      "library_coverage_total": 25,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_rembrandt_shadow_faces",
@@ -218,7 +261,10 @@
         "Wave"
       ],
       "catalog_status": "ready",
-      "episode_ref": "japonya/01"
+      "episode_ref": "japonya/01",
+      "library_coverage": 16,
+      "library_coverage_total": 16,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_degas_rehearsal_motion",
@@ -260,7 +306,37 @@
         "completeness": 5
       },
       "editorial_score": 90,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "degas",
+        "works": 66,
+        "archive_videos": 4,
+        "archive_sources": [
+          {
+            "video_id": "Lt671qKRAGo",
+            "title": "Five (More) Women Artists History Forgot  I Behind the Masterpiece",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "1-5tnbp5s0I",
+            "title": "Berthe Morisot, History's Forgotten Impressionist | Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "8iOg5ICy090",
+            "title": "Decoding paintings through colour | Stories in Colour Podcast S2 Ep5 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "IOSllLel-UI",
+            "title": "Degas\u2019s \u2018big red monster\u2019 of a painting | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_cassatt_intimate_gestures",
@@ -302,7 +378,27 @@
         "completeness": 5
       },
       "editorial_score": 90,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "cassatt",
+        "works": 32,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "OH-AUv_FH9g",
+            "title": "The Female Gaze: How Women Artists Change What We See I Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "OYIGemkNk3I",
+            "title": "Early American Art and Identity | Behind the Masterpiece",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 20,
+      "library_coverage_total": 20,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_turner_weather_sublime",
@@ -344,7 +440,7 @@
         "completeness": 5
       },
       "editorial_score": 91,
-      "verification_status": "verified_ready"
+      "verification_status": "needs_research"
     },
     {
       "topic_id": "artist_hiroshige_rain_roads",
@@ -4085,7 +4181,47 @@
         "completeness": 5
       },
       "editorial_score": 97,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "monet",
+        "works": 50,
+        "archive_videos": 7,
+        "archive_sources": [
+          {
+            "video_id": "tEEq5DTRXr0",
+            "title": "Great Art Explained Talk: Bangalore 8 Feb 2026",
+            "chunk_hits": 8
+          },
+          {
+            "video_id": "VzsN00Hs_V0",
+            "title": "How did new pigment technologies drive the Impressionist movement? | National Gallery",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "Ddv3yLM6VeQ",
+            "title": "The mauve measles: when purple went viral | Stories in Colour Podcast S2 Ep4 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "dUH8yN966yg",
+            "title": "Claude Monet, Camille at the Window, Argenteuil",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "fd-Me3EBGYY",
+            "title": "Monet's Water Lilies: Great Art Explained",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "inr_OO80mVI",
+            "title": "Renoir in Paris: Impressionism and the 'city of love' | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 18,
+      "library_coverage_total": 18,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_van_gogh_saint_remy",
@@ -4127,7 +4263,47 @@
         "completeness": 5
       },
       "editorial_score": 97,
-      "verification_status": "verified_ready"
+      "verification_status": "needs_research",
+      "library_cluster": {
+        "key": "gogh",
+        "works": 37,
+        "archive_videos": 12,
+        "archive_sources": [
+          {
+            "video_id": "lAjVuUB9AkI",
+            "title": "Van Gogh's Last Painting: Great Art Explained",
+            "chunk_hits": 16
+          },
+          {
+            "video_id": "ZL2BE_qOM1s",
+            "title": "Why does 'High Tide' remind us of Van Gogh? | National Gallery",
+            "chunk_hits": 10
+          },
+          {
+            "video_id": "5kX0pvZRM3Q",
+            "title": "Did Vincent van Gogh Only Sell One Painting in His Lifetime? I Behind the Masterpiece",
+            "chunk_hits": 9
+          },
+          {
+            "video_id": "pmLXuI9pFpo",
+            "title": "What Makes The Starry Night From Vincent van Gogh So Special I Behind the Masterpiece",
+            "chunk_hits": 9
+          },
+          {
+            "video_id": "7vb0ScVKPtk",
+            "title": "The 12 Must-See Masterpieces in Amsterdam's Top 3 Museums I Behind the Masterpiece",
+            "chunk_hits": 6
+          },
+          {
+            "video_id": "crCPVoPsTtk",
+            "title": "UPDATED: Vincent Van Gogh's The Starry Night: Great Art Explained",
+            "chunk_hits": 6
+          }
+        ]
+      },
+      "library_coverage": 1,
+      "library_coverage_total": 18,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_homer_maine_coast",
@@ -4209,7 +4385,42 @@
         "completeness": 5
       },
       "editorial_score": 92,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "sargent",
+        "works": 50,
+        "archive_videos": 5,
+        "archive_sources": [
+          {
+            "video_id": "JqlfjXfaCtI",
+            "title": "Curator Talk\u2014Emily Sargent: Portrait of a Family",
+            "chunk_hits": 14
+          },
+          {
+            "video_id": "cuHgxPe3J7I",
+            "title": "John Singer Sargent (Full Length): Madame X and Dr. Pozzi",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "1tictAyrZLs",
+            "title": "What to See at the Metropolitan Museum of Art | Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "q67HKmopxSI",
+            "title": "The hunt for the blackest black | Stories in Colour Podcast S2 Ep7 | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_rembrandt_late_portraits",
@@ -4266,7 +4477,10 @@
         "Rembrandt"
       ],
       "catalog_status": "ready",
-      "episode_ref": "barok/05"
+      "episode_ref": "barok/05",
+      "library_coverage": 31,
+      "library_coverage_total": 31,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_whistler_london_nocturnes",
@@ -5211,7 +5425,10 @@
         "Vermeer"
       ],
       "catalog_status": "ready",
-      "episode_ref": "barok/06"
+      "episode_ref": "barok/06",
+      "library_coverage": 10,
+      "library_coverage_total": 10,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_caravaggio",
@@ -5290,7 +5507,7 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "needs_research"
     },
     {
       "topic_id": "artist_focus_francisco_goya",
@@ -5345,7 +5562,10 @@
         "Goya"
       ],
       "catalog_status": "ready",
-      "episode_ref": "goya/01"
+      "episode_ref": "goya/01",
+      "library_coverage": 26,
+      "library_coverage_total": 26,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_diego_velazquez",
@@ -5424,7 +5644,37 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "degas",
+        "works": 66,
+        "archive_videos": 4,
+        "archive_sources": [
+          {
+            "video_id": "Lt671qKRAGo",
+            "title": "Five (More) Women Artists History Forgot  I Behind the Masterpiece",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "1-5tnbp5s0I",
+            "title": "Berthe Morisot, History's Forgotten Impressionist | Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "8iOg5ICy090",
+            "title": "Decoding paintings through colour | Stories in Colour Podcast S2 Ep5 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "IOSllLel-UI",
+            "title": "Degas\u2019s \u2018big red monster\u2019 of a painting | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_mary_cassatt",
@@ -5464,7 +5714,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "cassatt",
+        "works": 32,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "OH-AUv_FH9g",
+            "title": "The Female Gaze: How Women Artists Change What We See I Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "OYIGemkNk3I",
+            "title": "Early American Art and Identity | Behind the Masterpiece",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 32,
+      "library_coverage_total": 32,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_james_mcneill_whistler",
@@ -5544,7 +5814,42 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "sargent",
+        "works": 50,
+        "archive_videos": 5,
+        "archive_sources": [
+          {
+            "video_id": "JqlfjXfaCtI",
+            "title": "Curator Talk\u2014Emily Sargent: Portrait of a Family",
+            "chunk_hits": 14
+          },
+          {
+            "video_id": "cuHgxPe3J7I",
+            "title": "John Singer Sargent (Full Length): Madame X and Dr. Pozzi",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "1tictAyrZLs",
+            "title": "What to See at the Metropolitan Museum of Art | Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "q67HKmopxSI",
+            "title": "The hunt for the blackest black | Stories in Colour Podcast S2 Ep7 | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 39,
+      "library_coverage_total": 39,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_winslow_homer",
@@ -5758,7 +6063,10 @@
         "Renoir"
       ],
       "catalog_status": "ready",
-      "episode_ref": "empresyonizm/03"
+      "episode_ref": "empresyonizm/03",
+      "library_coverage": 25,
+      "library_coverage_total": 25,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_paul_cezanne",
@@ -5933,7 +6241,10 @@
         "Seurat"
       ],
       "catalog_status": "ready",
-      "episode_ref": "empresyonizm/04"
+      "episode_ref": "empresyonizm/04",
+      "library_coverage": 17,
+      "library_coverage_total": 17,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_odilon_redon",
@@ -6013,7 +6324,42 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "manet",
+        "works": 44,
+        "archive_videos": 5,
+        "archive_sources": [
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 4
+          },
+          {
+            "video_id": "8iOg5ICy090",
+            "title": "Decoding paintings through colour | Stories in Colour Podcast S2 Ep5 | National Gallery",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "dHEOSQjvIzc",
+            "title": "The Father of Impressionism:  \u00c9douard Manet: Great Art Explained:",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "3imHPjLtnxA",
+            "title": "5 Lesser-Known Artworks to See at the National Gallery of Art in London I Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "LlqsCCa6y58",
+            "title": "What Does Modern Art Really Mean? I Behind the Masterpiece",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_gustave_courbet",
@@ -6053,7 +6399,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "courbet",
+        "works": 23,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "fJhCf3gGzPY",
+            "title": "Restoring a painting once thought \u2018impossible to clean\u2019 | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 23,
+      "library_coverage_total": 23,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_jean_francois_millet",
@@ -6252,7 +6618,32 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "david",
+        "works": 11,
+        "archive_videos": 3,
+        "archive_sources": [
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "DKTMkLZ_rr0",
+            "title": "Tamara de Lempicka: Tamara in the Green Bugatti: Great Art Explained",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "g1NGZEeAJwo",
+            "title": "Painting the Present from David to Warhol",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 7,
+      "library_coverage_total": 7,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_caspar_david_friedrich",
@@ -6346,7 +6737,10 @@
         "Klimt"
       ],
       "catalog_status": "ready",
-      "episode_ref": "viyana/01"
+      "episode_ref": "viyana/01",
+      "library_coverage": 4,
+      "library_coverage_total": 4,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_egon_schiele",
@@ -6401,7 +6795,10 @@
         "Schiele"
       ],
       "catalog_status": "ready",
-      "episode_ref": "viyana/02"
+      "episode_ref": "viyana/02",
+      "library_coverage": 3,
+      "library_coverage_total": 3,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_edvard_munch",
@@ -6811,7 +7208,10 @@
         "Botticelli"
       ],
       "catalog_status": "ready",
-      "episode_ref": "ronesans/03"
+      "episode_ref": "ronesans/03",
+      "library_coverage": 11,
+      "library_coverage_total": 11,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_raphael",
@@ -6865,7 +7265,10 @@
         "Raphael"
       ],
       "catalog_status": "ready",
-      "episode_ref": "ronesans/02"
+      "episode_ref": "ronesans/02",
+      "library_coverage": 3,
+      "library_coverage_total": 3,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_titian",
@@ -6904,7 +7307,47 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "titian",
+        "works": 10,
+        "archive_videos": 8,
+        "archive_sources": [
+          {
+            "video_id": "8lOs0_Yi-G8",
+            "title": "A blue more expensive than gold \u2212 ultramarine | Stories in Colour Podcast S2 Ep2 | National Gallery",
+            "chunk_hits": 6
+          },
+          {
+            "video_id": "xXdv6XZoJBE",
+            "title": "Deadly chemical cousins: oranges and yellows | Stories in Colour Podcast S2 Ep3 | National Gallery",
+            "chunk_hits": 6
+          },
+          {
+            "video_id": "mcaP_6IVvKI",
+            "title": "10 Artworks to See at the Uffizi Gallery I Behind the Masterpiece",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "6Go3EqebmhE",
+            "title": "Exhibition Tour\u2014Musical Bodies | Met Exhibitions",
+            "chunk_hits": 0
+          },
+          {
+            "video_id": "Z2jEf3QH_ho",
+            "title": "How bugs turned the world red | Stories in Colour Podcast S1 Ep3 | National Gallery",
+            "chunk_hits": 0
+          },
+          {
+            "video_id": "gisKAcY-5XA",
+            "title": "The story of gold: devotion and design | Stories in Colour Podcast Gold Ep2 | National Gallery",
+            "chunk_hits": 0
+          }
+        ]
+      },
+      "library_coverage": 16,
+      "library_coverage_total": 16,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_tintoretto",
@@ -7100,7 +7543,32 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "rubens",
+        "works": 47,
+        "archive_videos": 3,
+        "archive_sources": [
+          {
+            "video_id": "8iOg5ICy090",
+            "title": "Decoding paintings through colour | Stories in Colour Podcast S2 Ep5 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "kcPMFsafav8",
+            "title": "How snails made purple a royal colour | Stories in Colour Podcast S1 Ep7 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "mli2GwhLKRw",
+            "title": "Why did Thomas Gainsborough paint his family so often? | 'The Painter's Daughters with a Cat'",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 34,
+      "library_coverage_total": 34,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_anthony_van_dyck",
@@ -7139,7 +7607,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "dyck",
+        "works": 14,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "mli2GwhLKRw",
+            "title": "Why did Thomas Gainsborough paint his family so often? | 'The Painter's Daughters with a Cat'",
+            "chunk_hits": 5
+          },
+          {
+            "video_id": "PUR0t7smbKk",
+            "title": "Can fashion predict a civil war? | National Gallery",
+            "chunk_hits": 4
+          }
+        ]
+      },
+      "library_coverage": 13,
+      "library_coverage_total": 13,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_frans_hals",
@@ -7178,7 +7666,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "hals",
+        "works": 18,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "q67HKmopxSI",
+            "title": "The hunt for the blackest black | Stories in Colour Podcast S2 Ep7 | National Gallery",
+            "chunk_hits": 5
+          },
+          {
+            "video_id": "t6vzJ6ceJqs",
+            "title": "Great Art Cities Explained: London",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 15,
+      "library_coverage_total": 15,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_jan_steen",
@@ -7296,7 +7804,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "canaletto",
+        "works": 28,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "t6vzJ6ceJqs",
+            "title": "Great Art Cities Explained: London",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "XJJscQQlLHY",
+            "title": "Kids react to 'A Regatta on the Grand Canal' | One Painting, Many Voices | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 27,
+      "library_coverage_total": 27,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_francesco_guardi",
@@ -7961,7 +8489,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "holbein",
+        "works": 29,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "ceKSyMJjniU",
+            "title": "The Ambassadors: Great Art Explained",
+            "chunk_hits": 4
+          },
+          {
+            "video_id": "6QAw0q_ftng",
+            "title": "5 Must-See Artworks to see at the National Gallery of Art in London I Behind the Masterpiece",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 6,
+      "library_coverage_total": 6,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_el_greco",
@@ -8118,7 +8666,37 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "morisot",
+        "works": 15,
+        "archive_videos": 4,
+        "archive_sources": [
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "1-5tnbp5s0I",
+            "title": "Berthe Morisot, History's Forgotten Impressionist | Behind the Masterpiece",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "OH-AUv_FH9g",
+            "title": "The Female Gaze: How Women Artists Change What We See I Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "Y-W8v_S6n34",
+            "title": "Berthe Morisot, The Jetty, Isle of Wight",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 15,
+      "library_coverage_total": 15,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "artist_focus_paul_signac",
@@ -8280,7 +8858,47 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "gogh",
+        "works": 37,
+        "archive_videos": 12,
+        "archive_sources": [
+          {
+            "video_id": "lAjVuUB9AkI",
+            "title": "Van Gogh's Last Painting: Great Art Explained",
+            "chunk_hits": 16
+          },
+          {
+            "video_id": "ZL2BE_qOM1s",
+            "title": "Why does 'High Tide' remind us of Van Gogh? | National Gallery",
+            "chunk_hits": 10
+          },
+          {
+            "video_id": "5kX0pvZRM3Q",
+            "title": "Did Vincent van Gogh Only Sell One Painting in His Lifetime? I Behind the Masterpiece",
+            "chunk_hits": 9
+          },
+          {
+            "video_id": "pmLXuI9pFpo",
+            "title": "What Makes The Starry Night From Vincent van Gogh So Special I Behind the Masterpiece",
+            "chunk_hits": 9
+          },
+          {
+            "video_id": "7vb0ScVKPtk",
+            "title": "The 12 Must-See Masterpieces in Amsterdam's Top 3 Museums I Behind the Masterpiece",
+            "chunk_hits": 6
+          },
+          {
+            "video_id": "crCPVoPsTtk",
+            "title": "UPDATED: Vincent Van Gogh's The Starry Night: Great Art Explained",
+            "chunk_hits": 6
+          }
+        ]
+      },
+      "library_coverage": 5,
+      "library_coverage_total": 8,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_van_gogh_arles_sun",
@@ -8324,7 +8942,47 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "gogh",
+        "works": 37,
+        "archive_videos": 12,
+        "archive_sources": [
+          {
+            "video_id": "lAjVuUB9AkI",
+            "title": "Van Gogh's Last Painting: Great Art Explained",
+            "chunk_hits": 16
+          },
+          {
+            "video_id": "ZL2BE_qOM1s",
+            "title": "Why does 'High Tide' remind us of Van Gogh? | National Gallery",
+            "chunk_hits": 10
+          },
+          {
+            "video_id": "5kX0pvZRM3Q",
+            "title": "Did Vincent van Gogh Only Sell One Painting in His Lifetime? I Behind the Masterpiece",
+            "chunk_hits": 9
+          },
+          {
+            "video_id": "pmLXuI9pFpo",
+            "title": "What Makes The Starry Night From Vincent van Gogh So Special I Behind the Masterpiece",
+            "chunk_hits": 9
+          },
+          {
+            "video_id": "7vb0ScVKPtk",
+            "title": "The 12 Must-See Masterpieces in Amsterdam's Top 3 Museums I Behind the Masterpiece",
+            "chunk_hits": 6
+          },
+          {
+            "video_id": "crCPVoPsTtk",
+            "title": "UPDATED: Vincent Van Gogh's The Starry Night: Great Art Explained",
+            "chunk_hits": 6
+          }
+        ]
+      },
+      "library_coverage": 15,
+      "library_coverage_total": 15,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_monet_normandy_coast",
@@ -8368,7 +9026,47 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "monet",
+        "works": 50,
+        "archive_videos": 7,
+        "archive_sources": [
+          {
+            "video_id": "tEEq5DTRXr0",
+            "title": "Great Art Explained Talk: Bangalore 8 Feb 2026",
+            "chunk_hits": 8
+          },
+          {
+            "video_id": "VzsN00Hs_V0",
+            "title": "How did new pigment technologies drive the Impressionist movement? | National Gallery",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "Ddv3yLM6VeQ",
+            "title": "The mauve measles: when purple went viral | Stories in Colour Podcast S2 Ep4 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "dUH8yN966yg",
+            "title": "Claude Monet, Camille at the Window, Argenteuil",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "fd-Me3EBGYY",
+            "title": "Monet's Water Lilies: Great Art Explained",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "inr_OO80mVI",
+            "title": "Renoir in Paris: Impressionism and the 'city of love' | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 27,
+      "library_coverage_total": 27,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_monet_giverny_pond",
@@ -8412,7 +9110,47 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "monet",
+        "works": 50,
+        "archive_videos": 7,
+        "archive_sources": [
+          {
+            "video_id": "tEEq5DTRXr0",
+            "title": "Great Art Explained Talk: Bangalore 8 Feb 2026",
+            "chunk_hits": 8
+          },
+          {
+            "video_id": "VzsN00Hs_V0",
+            "title": "How did new pigment technologies drive the Impressionist movement? | National Gallery",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "Ddv3yLM6VeQ",
+            "title": "The mauve measles: when purple went viral | Stories in Colour Podcast S2 Ep4 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "dUH8yN966yg",
+            "title": "Claude Monet, Camille at the Window, Argenteuil",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "fd-Me3EBGYY",
+            "title": "Monet's Water Lilies: Great Art Explained",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "inr_OO80mVI",
+            "title": "Renoir in Paris: Impressionism and the 'city of love' | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 12,
+      "library_coverage_total": 12,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_goya_caprichos_satire",
@@ -8471,7 +9209,10 @@
         "Caprichos"
       ],
       "catalog_status": "ready",
-      "episode_ref": "goya/02"
+      "episode_ref": "goya/02",
+      "library_coverage": 18,
+      "library_coverage_total": 18,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_turner_venice_watercolors",
@@ -8558,7 +9299,37 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "degas",
+        "works": 66,
+        "archive_videos": 4,
+        "archive_sources": [
+          {
+            "video_id": "Lt671qKRAGo",
+            "title": "Five (More) Women Artists History Forgot  I Behind the Masterpiece",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "1-5tnbp5s0I",
+            "title": "Berthe Morisot, History's Forgotten Impressionist | Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "8iOg5ICy090",
+            "title": "Decoding paintings through colour | Stories in Colour Podcast S2 Ep5 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "IOSllLel-UI",
+            "title": "Degas\u2019s \u2018big red monster\u2019 of a painting | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_whistler_thames_etchings",
@@ -8688,7 +9459,42 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "sargent",
+        "works": 50,
+        "archive_videos": 5,
+        "archive_sources": [
+          {
+            "video_id": "JqlfjXfaCtI",
+            "title": "Curator Talk\u2014Emily Sargent: Portrait of a Family",
+            "chunk_hits": 14
+          },
+          {
+            "video_id": "cuHgxPe3J7I",
+            "title": "John Singer Sargent (Full Length): Madame X and Dr. Pozzi",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "1tictAyrZLs",
+            "title": "What to See at the Metropolitan Museum of Art | Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "q67HKmopxSI",
+            "title": "The hunt for the blackest black | Stories in Colour Podcast S2 Ep7 | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 11,
+      "library_coverage_total": 22,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_cassatt_japanese_prints",
@@ -8732,7 +9538,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "cassatt",
+        "works": 32,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "OH-AUv_FH9g",
+            "title": "The Female Gaze: How Women Artists Change What We See I Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "OYIGemkNk3I",
+            "title": "Early American Art and Identity | Behind the Masterpiece",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 4,
+      "library_coverage_total": 7,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_gauguin_brittany_escape",
@@ -8907,7 +9733,32 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "rubens",
+        "works": 47,
+        "archive_videos": 3,
+        "archive_sources": [
+          {
+            "video_id": "8iOg5ICy090",
+            "title": "Decoding paintings through colour | Stories in Colour Podcast S2 Ep5 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "kcPMFsafav8",
+            "title": "How snails made purple a royal colour | Stories in Colour Podcast S1 Ep7 | National Gallery",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "mli2GwhLKRw",
+            "title": "Why did Thomas Gainsborough paint his family so often? | 'The Painter's Daughters with a Cat'",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 23,
+      "library_coverage_total": 23,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_canaletto_london_years",
@@ -8951,7 +9802,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "canaletto",
+        "works": 28,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "t6vzJ6ceJqs",
+            "title": "Great Art Cities Explained: London",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "XJJscQQlLHY",
+            "title": "Kids react to 'A Regatta on the Grand Canal' | One Painting, Many Voices | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 4,
+      "library_coverage_total": 4,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_hokusai_old_man_mad_about_drawing",
@@ -9082,7 +9953,42 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "needs_research",
+      "library_cluster": {
+        "key": "manet",
+        "works": 44,
+        "archive_videos": 5,
+        "archive_sources": [
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 4
+          },
+          {
+            "video_id": "8iOg5ICy090",
+            "title": "Decoding paintings through colour | Stories in Colour Podcast S2 Ep5 | National Gallery",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "dHEOSQjvIzc",
+            "title": "The Father of Impressionism:  \u00c9douard Manet: Great Art Explained:",
+            "chunk_hits": 2
+          },
+          {
+            "video_id": "3imHPjLtnxA",
+            "title": "5 Lesser-Known Artworks to See at the National Gallery of Art in London I Behind the Masterpiece",
+            "chunk_hits": 1
+          },
+          {
+            "video_id": "LlqsCCa6y58",
+            "title": "What Does Modern Art Really Mean? I Behind the Masterpiece",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 2,
+      "library_coverage_total": 7,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_pissarro_window_series",
@@ -9170,7 +10076,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "courbet",
+        "works": 23,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "JFwbgWHgr5s",
+            "title": "Five Women Artists History Forgot I Behind the Masterpiece",
+            "chunk_hits": 3
+          },
+          {
+            "video_id": "fJhCf3gGzPY",
+            "title": "Restoring a painting once thought \u2018impossible to clean\u2019 | National Gallery",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 20,
+      "library_coverage_total": 20,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_millet_barbizon_fields",
@@ -9390,7 +10316,27 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "library_cluster": {
+        "key": "holbein",
+        "works": 29,
+        "archive_videos": 2,
+        "archive_sources": [
+          {
+            "video_id": "ceKSyMJjniU",
+            "title": "The Ambassadors: Great Art Explained",
+            "chunk_hits": 4
+          },
+          {
+            "video_id": "6QAw0q_ftng",
+            "title": "5 Must-See Artworks to see at the National Gallery of Art in London I Behind the Masterpiece",
+            "chunk_hits": 1
+          }
+        ]
+      },
+      "library_coverage": 6,
+      "library_coverage_total": 6,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_el_greco_toledo_years",
@@ -10014,7 +10960,10 @@
         "Morisot"
       ],
       "catalog_status": "ready",
-      "episode_ref": "empresyonizm/01"
+      "episode_ref": "empresyonizm/01",
+      "library_coverage": 15,
+      "library_coverage_total": 15,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "bio_signac_mediterranean_ports",
@@ -39888,7 +40837,10 @@
       ],
       "catalog_status": "ready",
       "cover_kicker": "Caravaggio's musicians and the painters who followed them",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 19,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_barok_02",
@@ -39926,7 +40878,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "barok",
       "series_title_en": "Light Born from Darkness",
       "series_order": 1,
@@ -39942,7 +40894,10 @@
         "Gentileschi"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 3,
+      "library_coverage_total": 3,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_barok_03",
@@ -39996,7 +40951,10 @@
         "Zurbar\u00e1n"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 6,
+      "library_coverage_total": 6,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_barok_04",
@@ -40034,7 +40992,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "needs_research",
+      "verification_status": "verified_ready",
       "series_id": "barok",
       "series_title_en": "Light Born from Darkness",
       "series_order": 1,
@@ -40053,7 +41011,10 @@
         "Valentin"
       ],
       "catalog_status": "weak",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 7,
+      "library_coverage_total": 21,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_barok_07",
@@ -40090,7 +41051,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "barok",
       "series_title_en": "Light Born from Darkness",
       "series_order": 1,
@@ -40106,7 +41067,10 @@
         "Wright"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 5,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_renk_01",
@@ -40143,7 +41107,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "renk",
       "series_title_en": "The Price of Colour",
       "series_order": 2,
@@ -40161,7 +41125,10 @@
         "blue"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 3,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_renk_02",
@@ -40198,7 +41165,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "renk",
       "series_title_en": "The Price of Colour",
       "series_order": 2,
@@ -40215,7 +41182,10 @@
         "mauve"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 1,
+      "library_coverage_total": 17,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_renk_03",
@@ -40252,7 +41222,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "renk",
       "series_title_en": "The Price of Colour",
       "series_order": 2,
@@ -40269,7 +41239,10 @@
         "cochineal"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 2,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_renk_04",
@@ -40306,7 +41279,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "renk",
       "series_title_en": "The Price of Colour",
       "series_order": 2,
@@ -40322,7 +41295,10 @@
         "green"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 1,
+      "library_coverage_total": 5,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_renk_05",
@@ -40377,7 +41353,10 @@
         "orange"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 19,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_renk_06",
@@ -40414,7 +41393,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "renk",
       "series_title_en": "The Price of Colour",
       "series_order": 2,
@@ -40432,7 +41411,10 @@
         "colour"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 33,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_renk_07",
@@ -40485,7 +41467,10 @@
         "black"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_renk_08",
@@ -40538,7 +41523,10 @@
         "gold"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_goya_03",
@@ -40555,7 +41543,11 @@
         ],
         "min_works": 4,
         "target_works": 6,
-        "artist": "Francisco Goya"
+        "artist": "Francisco Goya",
+        "medium_hints": [
+          "etching",
+          "aquatint"
+        ]
       },
       "potential_sources": [
         "met",
@@ -40575,7 +41567,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "goya",
       "series_title_en": "Goya's Darkness",
       "series_order": 3,
@@ -40592,7 +41584,10 @@
         "Disasters of War"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 2,
+      "library_coverage_total": 2,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_goya_04",
@@ -40610,7 +41605,11 @@
         ],
         "min_works": 4,
         "target_works": 6,
-        "artist": "Francisco Goya"
+        "artist": "Francisco Goya",
+        "medium_hints": [
+          "etching",
+          "aquatint"
+        ]
       },
       "potential_sources": [
         "met",
@@ -40630,7 +41629,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "goya",
       "series_title_en": "Goya's Darkness",
       "series_order": 3,
@@ -40646,7 +41645,10 @@
         "Goya"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 2,
+      "library_coverage_total": 2,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_oteki_dunya_02",
@@ -40683,7 +41685,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "oteki-dunya",
       "series_title_en": "The Other World: Hell in East and West",
       "series_order": 4,
@@ -40700,7 +41702,10 @@
         "Enma"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 1,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_oteki_dunya_03",
@@ -40736,7 +41741,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "oteki-dunya",
       "series_title_en": "The Other World: Hell in East and West",
       "series_order": 4,
@@ -40753,7 +41758,10 @@
         "Jiz\u014d"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_oteki_dunya_04",
@@ -40790,7 +41798,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "oteki-dunya",
       "series_title_en": "The Other World: Hell in East and West",
       "series_order": 4,
@@ -40807,7 +41815,10 @@
         "hells"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 3,
+      "library_coverage_total": 3,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_oteki_dunya_05",
@@ -40860,7 +41871,10 @@
         "Judgement"
       ],
       "catalog_status": "weak",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 4,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_oteki_dunya_06",
@@ -40897,7 +41911,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "oteki-dunya",
       "series_title_en": "The Other World: Hell in East and West",
       "series_order": 4,
@@ -40913,11 +41927,14 @@
         "Bosch"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 2,
+      "library_coverage_total": 2,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_dans_01",
-      "title_en": "Shiva Nataraja, the God Who Dances the Universe",
+      "title_en": "Shiva Nataraja in Indian Sculpture",
       "title_tr": "Shiva Nataraja: evreni dansla d\u00f6nd\u00fcren tanr\u0131",
       "category": "religion_sacred",
       "format_type": "F",
@@ -40950,7 +41967,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "dans",
       "series_title_en": "Dancing Gods",
       "series_order": 5,
@@ -40967,11 +41984,14 @@
         "Shiva"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_dans_02",
-      "title_en": "Krishna and the Cowherd Girls",
+      "title_en": "Krishna and the Cowherd Girls in Indian Painting",
       "title_tr": "Krishna ve inek \u00e7oban\u0131 k\u0131zlar",
       "category": "religion_sacred",
       "format_type": "F",
@@ -41020,7 +42040,10 @@
         "Krishna"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 8,
+      "library_coverage_total": 8,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_dans_03",
@@ -41056,7 +42079,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "dans",
       "series_title_en": "Dancing Gods",
       "series_order": 5,
@@ -41074,11 +42097,14 @@
         "yoginis"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_dans_04",
-      "title_en": "The Dancing Mother Goddesses",
+      "title_en": "The Dancing Mother Goddesses in Indian Sculpture",
       "title_tr": "Dans eden ana tanr\u0131\u00e7alar",
       "category": "religion_sacred",
       "format_type": "F",
@@ -41111,7 +42137,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "dans",
       "series_title_en": "Dancing Gods",
       "series_order": 5,
@@ -41129,7 +42155,10 @@
         "matrika"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_dans_05",
@@ -41166,7 +42195,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "dans",
       "series_title_en": "Dancing Gods",
       "series_order": 5,
@@ -41184,11 +42213,14 @@
         "dancing"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 1,
+      "library_coverage_total": 33,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_minyatur_01",
-      "title_en": "Pages from the Shahnameh",
+      "title_en": "Persian Paintings from the Shahnameh",
       "title_tr": "\u015eehname'nin sayfalar\u0131",
       "category": "cross_cultural_dialogue",
       "format_type": "F",
@@ -41220,7 +42252,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "minyatur",
       "series_title_en": "Masters of the Brush: Persian, Mughal, Ottoman",
       "series_order": 6,
@@ -41237,11 +42269,14 @@
         "Shahnama"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 4,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_minyatur_02",
-      "title_en": "The Rose and the Nightingale",
+      "title_en": "The Rose and the Nightingale in Persian Art",
       "title_tr": "G\u00fcl ve b\u00fclb\u00fcl",
       "category": "cross_cultural_dialogue",
       "format_type": "F",
@@ -41291,7 +42326,10 @@
         "nightingale"
       ],
       "catalog_status": "weak",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_minyatur_03",
@@ -41344,11 +42382,14 @@
         "Mughal"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 40,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_minyatur_04",
-      "title_en": "The Quiet Pages of the Ottomans",
+      "title_en": "Ottoman Manuscripts and Their Quiet Pages",
       "title_tr": "Osmanl\u0131'n\u0131n sessiz sayfalar\u0131",
       "category": "cross_cultural_dialogue",
       "format_type": "F",
@@ -41381,7 +42422,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "minyatur",
       "series_title_en": "Masters of the Brush: Persian, Mughal, Ottoman",
       "series_order": 6,
@@ -41398,7 +42439,10 @@
         "Ottomans"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 3,
+      "library_coverage_total": 3,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_bizans_01",
@@ -41434,7 +42478,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "bizans",
       "series_title_en": "Byzantium: Gold and Icon",
       "series_order": 7,
@@ -41451,7 +42495,10 @@
         "Byzantine"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 2,
+      "library_coverage_total": 26,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_bizans_02",
@@ -41487,7 +42534,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "bizans",
       "series_title_en": "Byzantium: Gold and Icon",
       "series_order": 7,
@@ -41505,7 +42552,10 @@
         "Byzantine"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_bizans_03",
@@ -41542,7 +42592,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "bizans",
       "series_title_en": "Byzantium: Gold and Icon",
       "series_order": 7,
@@ -41560,7 +42610,10 @@
         "gold"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 27,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_ronesans_01",
@@ -41598,7 +42651,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "ronesans",
       "series_title_en": "The Renaissance Workshop",
       "series_order": 8,
@@ -41614,7 +42667,10 @@
         "Eyck"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 1,
+      "library_coverage_total": 1,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_ronesans_04",
@@ -41651,7 +42707,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "ronesans",
       "series_title_en": "The Renaissance Workshop",
       "series_order": 8,
@@ -41668,7 +42724,10 @@
         "cartoon"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 35,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_ronesans_05",
@@ -41705,7 +42764,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "ronesans",
       "series_title_en": "The Renaissance Workshop",
       "series_order": 8,
@@ -41722,7 +42781,10 @@
         "perspective"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 2,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_empresyonizm_05",
@@ -41775,7 +42837,10 @@
         "Gogh"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 35,
+      "library_coverage_total": 35,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_empresyonizm_06",
@@ -41811,7 +42876,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "empresyonizm",
       "series_title_en": "Behind Impressionism",
       "series_order": 9,
@@ -41829,7 +42894,10 @@
         "Impressionist"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 40,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_misir_01",
@@ -41885,7 +42953,10 @@
         "gods"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 5,
+      "library_coverage_total": 14,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_misir_02",
@@ -41940,7 +43011,10 @@
         "Egyptian"
       ],
       "catalog_status": "weak",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 10,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_misir_03",
@@ -41979,7 +43053,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "misir",
       "series_title_en": "Gods of Egypt",
       "series_order": 10,
@@ -41998,11 +43072,14 @@
         "Egypt"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 2,
+      "library_coverage_total": 4,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_japonya_02",
-      "title_en": "Ceramics of the Tea Ceremony",
+      "title_en": "Japanese Ceramics of the Tea Ceremony",
       "title_tr": "\u00c7ay t\u00f6reninin seramikleri",
       "category": "cross_cultural_dialogue",
       "format_type": "F",
@@ -42035,7 +43112,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "japonya",
       "series_title_en": "Japan: Wave, Tea and Yokai",
       "series_order": 11,
@@ -42051,7 +43128,10 @@
         "tea"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 3,
+      "library_coverage_total": 3,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_japonya_03",
@@ -42104,7 +43184,10 @@
         "Muqi"
       ],
       "catalog_status": "weak",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 2,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_japonya_04",
@@ -42141,7 +43224,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "japonya",
       "series_title_en": "Japan: Wave, Tea and Yokai",
       "series_order": 11,
@@ -42158,7 +43241,10 @@
         "monsters"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 1,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_viyana_03",
@@ -42195,7 +43281,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "viyana",
       "series_title_en": "Vienna 1900",
       "series_order": 12,
@@ -42212,11 +43298,14 @@
         "stolen"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 1,
+      "library_coverage_total": 6,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_cin_bronz_01",
-      "title_en": "The Tomb of Marquis Yi and Its Bells",
+      "title_en": "The Bells of Marquis Yi in Chinese Art",
       "title_tr": "Markiz Yi'nin mezar\u0131 ve \u00e7anlar\u0131",
       "category": "historical_event",
       "format_type": "F",
@@ -42266,11 +43355,14 @@
         "bells"
       ],
       "catalog_status": "weak",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_cin_bronz_02",
-      "title_en": "Chu Silks and the Phoenix",
+      "title_en": "Chu Silks and the Phoenix in Chinese Art",
       "title_tr": "Chu ipekleri ve anka ku\u015fu",
       "category": "historical_event",
       "format_type": "F",
@@ -42320,11 +43412,14 @@
         "phoenix"
       ],
       "catalog_status": "weak",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 4,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_cin_bronz_03",
-      "title_en": "The Language of Jade",
+      "title_en": "The Language of Jade in Chinese Art",
       "title_tr": "Ye\u015fimin dili",
       "category": "historical_event",
       "format_type": "F",
@@ -42357,7 +43452,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "cin-bronz",
       "series_title_en": "Bronzes from Chinese Tombs",
       "series_order": 13,
@@ -42373,11 +43468,14 @@
         "jade"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_cin_bronz_04",
-      "title_en": "Ritual Vessels for the Ancestors",
+      "title_en": "Ritual Vessels for the Ancestors in Chinese Art",
       "title_tr": "Atalar i\u00e7in rit\u00fcel kaplar",
       "category": "historical_event",
       "format_type": "F",
@@ -42410,7 +43508,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "cin-bronz",
       "series_title_en": "Bronzes from Chinese Tombs",
       "series_order": 13,
@@ -42428,7 +43526,10 @@
         "ancestors"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_himalaya_03",
@@ -42481,7 +43582,10 @@
         "mandala"
       ],
       "catalog_status": "weak",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 2,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     },
     {
       "topic_id": "series_himalaya_04",
@@ -42517,7 +43621,7 @@
         "source_reliability": 12,
         "completeness": 5
       },
-      "verification_status": "verified_ready",
+      "verification_status": "needs_research",
       "series_id": "himalaya",
       "series_title_en": "Sacred Images of the Himalaya",
       "series_order": 14,
@@ -42533,7 +43637,10 @@
         "Wutai"
       ],
       "catalog_status": "ready",
-      "editorial_score": 86
+      "editorial_score": 86,
+      "library_coverage": 0,
+      "library_coverage_total": 0,
+      "library_coverage_checked_at": "2026-12-11T03:05:54+00:00"
     }
   ]
 }

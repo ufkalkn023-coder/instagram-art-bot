@@ -102,7 +102,8 @@ def build_topic(episode: Episode, meta: Mapping[str, Any], series_meta: Mapping[
     }
     if meta.get("artist"):
         criteria["artist"] = meta["artist"]
-    weak = episode.status == WEAK
+    if meta.get("medium_hints"):
+        criteria["medium_hints"] = list(meta["medium_hints"])
     topic = {
         "topic_id": series_topic_id(episode),
         "title_en": meta["title_en"],
@@ -121,13 +122,24 @@ def build_topic(episode: Episode, meta: Mapping[str, Any], series_meta: Mapping[
         "score_breakdown": {"curiosity": 14, "thematic_link": 17, "visual_appeal": 13, "originality": 9,
                             "save_potential": 8, "share_potential": 8, "source_reliability": 12,
                             "completeness": 5},
-        "verification_status": "needs_research" if weak else "verified_ready",
+        # verified_ready only after a measured publish_ready library coverage
+        # (scripts/refresh_library_coverage.py); a catalog entry alone never qualifies.
+        "verification_status": "needs_research",
         **_series_fields(episode, meta, series_meta),
     }
     from src.curatorial_topics import score_topic_candidate
 
     topic["editorial_score"] = score_topic_candidate(topic).total
     return topic
+
+
+MEASURED_FIELDS = ("verification_status", "library_coverage", "library_coverage_total",
+                   "library_coverage_checked_at")
+
+
+def _same_selection(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+    return (a.get("title_en") == b.get("title_en")
+            and a.get("selection_criteria") == b.get("selection_criteria"))
 
 
 def merge_catalog(pool: Mapping[str, Any], episodes: list[Episode], metadata: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -152,6 +164,9 @@ def merge_catalog(pool: Mapping[str, Any], episodes: list[Episode], metadata: Ma
             continue
         topic = build_topic(episode, meta, series_meta)
         if topic["topic_id"] in by_id:
+            previous = topics[by_id[topic["topic_id"]]]
+            if _same_selection(previous, topic):  # unchanged selection: the measurement still holds
+                topic.update({k: previous[k] for k in MEASURED_FIELDS if k in previous})
             topics[by_id[topic["topic_id"]]] = topic
             report["updated"].append(topic["topic_id"])
         else:
