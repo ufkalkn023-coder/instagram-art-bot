@@ -1,0 +1,277 @@
+"""research_only -> publish_ready promotion line (no network: probes are stubbed)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from src import library_collection as lc
+from src import library_promotion as lp
+
+
+@pytest.fixture()
+def conn(tmp_path):
+    c = lc.open_library(tmp_path / "lib.sqlite3")
+    lp.ensure_promotion_schema(c)
+    yield c
+    c.close()
+
+
+def _add(conn, cid, *, museum="nga", tier="research_only", url=None, w=None, h=None, score=85.0,
+         licence="CC0-1.0", rights="verified_open_usable", artist="Jan Steen", title=None, cls="Painting",
+         date="1660"):
+    title = title or f"Work {cid}"
+    conn.execute(
+        "INSERT INTO normalized_artworks (artistic_technique_json, subjects_json, work_copyright_status, canonical_id, source_object_id, museum_name, museum_code, title, artist_name, creation_date, classification, "
+        "image_url, image_width, image_height, image_license, rights_state, curator_score, archive_tier, dedup_key) "
+        "VALUES ('[]','[]','public_domain',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (cid, cid, museum, museum, title, artist, date, cls, url or f"https://api.nga.gov/iiif/{cid}/full/full/0/default.jpg",
+         w, h, licence, rights, score, tier, f"{artist.lower()}::{title.lower()}"),
+    )
+    conn.commit()
+
+
+def _ok(w=2000, h=1600):
+    return lambda url: {"ok": True, "reason": "ok", "width": w, "height": h, "bytes": 1000}
+
+
+def _tier(conn, cid):
+    return conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id=?", (cid,)).fetchone()[0]
+
+
+def _log(conn, cid):
+    row = conn.execute("SELECT verdict, reasons_json FROM library_promotion_log WHERE canonical_id=?", (cid,)).fetchone()
+    return (row[0], json.loads(row[1])) if row else None
+
+
+def test_promotes_row_that_meets_every_rule(conn):
+    _add(conn, "nga_1")
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)
+    assert out["promoted"] == 1
+    assert _tier(conn, "nga_1") == "publish_ready"
+    assert _log(conn, "nga_1") == ("promoted", [])
+    w, h, status = conn.execute("SELECT image_width, image_height, image_verified_status FROM normalized_artworks "
+                                "WHERE canonical_id='nga_1'").fetchone()
+    assert (w, h, status) == (2000, 1600, "verified_ok")
+
+
+def test_low_resolution_is_rejected_and_not_rechecked(conn):
+    _add(conn, "nga_1")
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=_ok(900, 1200), sleep=lambda s: None)
+    assert out["promoted"] == 0 and out["reject_reasons"] == {"below_1080px": 1}
+    assert _tier(conn, "nga_1") == "research_only"
+    calls = []
+    lp.promote(conn, phases=("museums",), limit=10, probe=lambda u: calls.append(u) or _ok()(u), sleep=lambda s: None)
+    assert calls == []
+
+
+def test_extreme_aspect_is_rejected(conn):
+    _add(conn, "nga_1")
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=_ok(5000, 1100), sleep=lambda s: None)
+    assert out["reject_reasons"] == {"aspect_out_of_range": 1}
+
+
+def test_dead_image_moves_to_broken_tier(conn):
+    _add(conn, "nga_1")
+    lp.promote(conn, phases=("museums",), limit=10, sleep=lambda s: None,
+               probe=lambda u: {"ok": False, "reason": "http_404", "status": 404, "transient": False})
+    assert _tier(conn, "nga_1") == "broken_image"
+    assert _log(conn, "nga_1")[0] == "broken_image"
+
+
+def test_transient_and_refused_hosts_are_retried_later(conn):
+    _add(conn, "nga_1")
+    _add(conn, "nga_2")
+    out = lp.promote(conn, phases=("museums",), limit=10, sleep=lambda s: None,
+                     probe=lambda u: {"ok": False, "reason": "http_429", "status": 429, "transient": True})
+    assert out["checked"] == 0
+    assert out["stats"]["skipped_refused_host"] == 1   # stops at the first refusal
+    assert _log(conn, "nga_1") is None and _tier(conn, "nga_1") == "research_only"
+
+
+def test_duplicate_of_publish_ready_is_rejected(conn):
+    _add(conn, "nga_1", tier="publish_ready", title="The Feast")
+    _add(conn, "cleveland_9", museum="cleveland", title="The Feast",
+         url="https://openaccess-cdn.clevelandart.org/9/9_full.jpg")
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)
+    assert out["promoted"] == 0
+    assert _log(conn, "cleveland_9") == ("rejected", ["duplicate_of:nga_1"])
+
+
+def test_duplicates_within_one_run_promote_once(conn):
+    _add(conn, "nga_1", title="Twin")
+    _add(conn, "cleveland_1", museum="cleveland", title="Twin", url="https://openaccess-cdn.clevelandart.org/1.jpg")
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)
+    assert out["promoted"] == 1 and out["reject_reasons"] == {"duplicate_of": 1}
+
+
+@pytest.mark.parametrize("museum", ["vam", "mauritshuis", "wellcome"])
+def test_excluded_sources_are_never_selected(conn, museum):
+    _add(conn, f"{museum}_1", museum=museum)
+    assert lp.select_candidates(conn, "museums", 10) == []
+    assert lp.select_candidates(conn, "weak_topics", 10) == []
+
+
+def test_non_open_licence_is_never_selected(conn):
+    _add(conn, "nga_1", licence="CC-BY-NC-4.0")
+    _add(conn, "nga_2", rights="needs_review")
+    assert lp.select_candidates(conn, "museums", 10) == []
+
+
+def test_unlisted_host_is_skipped_without_request(conn):
+    _add(conn, "nga_1", url="https://evil.example.com/x.jpg")
+    calls = []
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=lambda u: calls.append(u) or _ok()(u),
+                     sleep=lambda s: None)
+    assert calls == [] and out["stats"]["skipped_host_not_allowlisted"] == 1
+
+
+def test_real_probe_refuses_hosts_outside_the_phase_allowlist(monkeypatch):
+    monkeypatch.setattr(lc, "_resolve_host", lambda host: ["93.184.216.34"])
+    hosts = lp.allowed_hosts("museums")
+    assert lp._domain_match("1.api.artsmia.org", hosts)
+    assert lp._domain_match("cdn.staedelmuseum.de", hosts)
+    assert not lp._domain_match("commons.wikimedia.org", hosts)
+    assert lp._domain_match("upload.wikimedia.org", lp.allowed_hosts("wikidata"))
+
+
+def test_weak_topics_come_first(conn):
+    _add(conn, "nga_1", score=99, artist="Jan Steen")
+    _add(conn, "nga_2", score=70, artist="Francisco de Goya")
+    rows = lp.select_candidates(conn, "weak_topics", 10)
+    assert [r["canonical_id"] for r in rows] == ["nga_2"]
+    out = lp.promote(conn, phases=("weak_topics",), limit=10, probe=_ok(), sleep=lambda s: None)
+    assert out["promoted_by_museum"] == {"nga": 1} and _tier(conn, "nga_2") == "publish_ready"
+    assert _tier(conn, "nga_1") == "research_only"
+
+
+def test_type_quota_limits_overrepresented_paintings(conn):
+    for i in range(20):
+        _add(conn, f"smk_p{i}", museum="smk", tier="publish_ready")
+    for i in range(20):
+        _add(conn, f"aic_p{i}", museum="aic", tier="publish_ready", cls="Drawing")
+    for i in range(30):
+        _add(conn, f"nga_{i}", url=f"https://api.nga.gov/iiif/{i}.jpg")
+    out = lp.promote(conn, phases=("museums",), limit=30, probe=_ok(), sleep=lambda s: None)
+    assert out["promoted"] == 8   # painting may grow to 40% of 70 rows: 28 - 20 = 8
+    assert out["stats"]["quota_deferred:art_type:painting"] == 22
+
+
+def test_museum_quota_defers_without_request(conn):
+    for i in range(10):
+        _add(conn, f"nga_p{i}", tier="publish_ready", cls="Drawing")
+    _add(conn, "smk_p", museum="smk", tier="publish_ready", cls="Print")
+    _add(conn, "nga_new", cls="Print")
+    calls = []
+    out = lp.promote(conn, phases=("museums",), limit=1, probe=lambda u: calls.append(u) or _ok()(u),
+                     sleep=lambda s: None)
+    assert calls == [] and out["promoted"] == 0
+    assert out["stats"]["quota_deferred:museum:nga"] == 1
+    assert _log(conn, "nga_new") is None
+
+
+def test_wikidata_needs_attribution_and_date(conn):
+    _add(conn, "wd_1", museum="wikidata", artist="Unknown artist", date="",
+         url="https://commons.wikimedia.org/wiki/Special:FilePath/x.jpg")
+    out = lp.promote(conn, phases=("wikidata",), limit=5, probe=_ok(), sleep=lambda s: None)
+    assert out["promoted"] == 0
+    assert set(_log(conn, "wd_1")[1]) == {"attribution_missing", "date_missing"}
+
+
+def test_wikidata_not_in_default_phases(conn):
+    _add(conn, "wd_1", museum="wikidata", artist="Francisco de Goya",
+         url="https://commons.wikimedia.org/wiki/Special:FilePath/x.jpg")
+    out = lp.promote(conn, limit=5, probe=_ok(), sleep=lambda s: None)
+    assert out["checked"] == 0
+
+
+def _lq(conn, cid, **kw):
+    kw.setdefault("museum", "cleveland")
+    kw.setdefault("url", f"https://openaccess-cdn.clevelandart.org/{cid}.jpg")
+    _add(conn, cid, tier="low_quality_excluded", **kw)
+    conn.execute("UPDATE normalized_artworks SET museum_record_url='https://x', subjects_json=? WHERE canonical_id=?",
+                 (json.dumps(["landscape", "river", "boats", "evening light", "harbour"]), cid))
+    conn.commit()
+
+
+def test_remeasure_picks_rows_held_back_only_by_size(conn):
+    _lq(conn, "ok_meta", w=500, h=600, score=50)            # good metadata, tiny stored image
+    _lq(conn, "bad_meta", w=500, h=600, score=20, artist="Unknown artist", title="x", date="")
+    ids = [r["canonical_id"] for r in lp.resolution_only_excluded(conn, 10)]
+    assert ids == ["ok_meta"]
+
+
+def test_remeasure_recovers_with_real_measurement_and_rescores(conn):
+    _lq(conn, "c1", w=500, h=600, score=50)
+    out = lp.remeasure_excluded(conn, probe=_ok(3000, 2400), sleep=lambda s: None)
+    assert out == {"image_requests": 1, "recovered": 1}
+    tier, score, w = conn.execute("SELECT archive_tier, curator_score, image_width FROM normalized_artworks "
+                                  "WHERE canonical_id='c1'").fetchone()
+    assert tier == "research_only" and score >= lc.QUALITY_FLOOR and w == 3000
+
+
+def test_remeasure_keeps_still_small_images_excluded(conn):
+    _lq(conn, "c1", w=500, h=600, score=50)
+    out = lp.remeasure_excluded(conn, probe=_ok(800, 900), sleep=lambda s: None)
+    assert out["still_excluded"] == 1 and _tier(conn, "c1") == "low_quality_excluded"
+    assert lp.remeasure_excluded(conn, probe=_ok(), sleep=lambda s: None) == {}
+
+
+def test_daily_line(conn):
+    _add(conn, "nga_1")
+    lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)
+    day = conn.execute("SELECT substr(checked_at, 1, 10) FROM library_promotion_log").fetchone()[0]
+    assert lp.daily_library_line(conn, day) == "Library: 1 publish_ready, 1 added today"
+
+
+def test_rows_awaiting_collection_verify_are_left_to_that_line(conn):
+    _add(conn, "nga_1")
+    conn.execute("INSERT INTO collection_items (canonical_id, museum_code, stream, run_id, art_type, quality_class, collected_at) "
+                 "VALUES ('nga_1', 'nga', 'nga:all', 'r0', 'painting', 'research_ready', '2026-12-11')")
+    conn.commit()
+    assert lp.select_candidates(conn, "museums", 10) == []
+
+
+def test_cli_promote_and_nightly_share_the_lock_and_back_up(tmp_path, monkeypatch, capsys):
+    from scripts import collect_artwork_library as cli
+
+    db = tmp_path / "lib.sqlite3"
+    lc.open_library(db).close()
+    monkeypatch.setattr(cli, "BACKUP_DIR", tmp_path / "backups")
+    assert cli.main(["--control-dir", str(tmp_path), "promote", "--db", str(db), "--limit", "0", "--backup"]) == 0
+    assert json.loads(capsys.readouterr().out)["checked"] == 0
+
+    calls = []
+    monkeypatch.setattr(lc, "collect", lambda conn, config, should_stop: calls.append(("collect", config.sources))
+                        or {"status": "completed", "accepted": 0})
+    monkeypatch.setattr(lc, "verify", lambda conn, **kw: calls.append(("verify", kw["with_wikidata"]))
+                        or {"status": "completed", "verified": 0})
+    monkeypatch.setattr(lp, "promote", lambda conn, **kw: calls.append(("promote", kw["phases"])) or {"promoted": 0})
+    monkeypatch.setattr(lp, "remeasure_excluded", lambda conn, **kw: calls.append(("remeasure", kw["limit"])) or {})
+    assert cli.main(["--control-dir", str(tmp_path), "nightly", "--db", str(db)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [c[0] for c in calls] == ["collect", "verify", "promote", "remeasure"]
+    assert calls[0][1] == cli.NIGHTLY_SOURCES and calls[1][1] is False
+    assert out["report_line"].startswith("Library: 0 publish_ready")
+    assert len(list((tmp_path / "backups").glob("*.sqlite3"))) == 2
+    assert not (tmp_path / lc.LOCK_FILENAME).exists()
+
+
+def test_cli_refuses_to_run_beside_another_job(tmp_path):
+    import os
+    from scripts import collect_artwork_library as cli
+
+    (tmp_path / lc.LOCK_FILENAME).write_text(str(os.getpid()))
+    with pytest.raises(SystemExit):
+        cli.main(["--control-dir", str(tmp_path), "promote", "--db", str(tmp_path / "x.sqlite3")])
+
+
+def test_rejected_rows_are_left_untouched(conn):
+    # build_artwork_library promotes official verified_ok rows and deletes <600 px rows on rebuild.
+    _add(conn, "nga_1")
+    lp.promote(conn, phases=("museums",), limit=10, probe=_ok(900, 1200), sleep=lambda s: None)
+    status, w = conn.execute("SELECT image_verified_status, image_width FROM normalized_artworks "
+                             "WHERE canonical_id='nga_1'").fetchone()
+    assert status != "verified_ok" and w is None
+    assert conn.execute("SELECT measured_width FROM library_promotion_log").fetchone()[0] == 900

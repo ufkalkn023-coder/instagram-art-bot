@@ -243,6 +243,83 @@ def cmd_merge(args: argparse.Namespace) -> int:
     return 0
 
 
+def _promotion_backup(db: Path) -> Path:
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    return lc.backup_database(db, BACKUP_DIR / f"{db.stem}.before_promotion_{stamp}.sqlite3")
+
+
+def cmd_promote(args: argparse.Namespace) -> int:
+    from src import library_promotion as lp
+
+    phases = tuple(x.strip() for x in args.phases.split(",") if x.strip())
+    if set(phases) - set(lp.PHASES):
+        raise SystemExit(f"unknown phases {sorted(set(phases) - set(lp.PHASES))}; choose from {lp.PHASES}")
+    with Job(args.control_dir) as job:
+        backup = _promotion_backup(args.db) if args.backup else None
+        conn = lc.open_library(args.db)
+        try:
+            stats = lp.promote(conn, phases=phases, limit=args.limit, should_stop=job.should_stop,
+                               max_runtime_s=args.max_runtime)
+        finally:
+            conn.close()
+    stats["backup"] = str(backup) if backup else None
+    _print(stats)
+    return 0
+
+
+def cmd_remeasure(args: argparse.Namespace) -> int:
+    from src import library_promotion as lp
+
+    with Job(args.control_dir):
+        backup = _promotion_backup(args.db) if args.backup else None
+        conn = lc.open_library(args.db)
+        try:
+            stats = lp.remeasure_excluded(conn, limit=args.limit)
+        finally:
+            conn.close()
+    stats["backup"] = str(backup) if backup else None
+    _print(stats)
+    return 0
+
+
+NIGHTLY_SOURCES = ("aic", "mia", "met", "nga", "walters")
+
+
+def cmd_nightly(args: argparse.Namespace) -> int:
+    """Backup, collect from local dumps (+ paced Met detail calls), verify, promote, re-measure.
+
+    Free sources only: local dumps, image probes and the Met's open API; no paid or keyed API.
+
+    Sized for a laptop: one thread, bounded batches, a runtime cap per step, one shared lock.
+    """
+    from src import library_promotion as lp
+
+    out: dict[str, object] = {}
+    with Job(args.control_dir) as job:
+        # Seven rotating slots (one per weekday): a week of rollback points, bounded disk use.
+        slot = BACKUP_DIR / f"{args.db.stem}.nightly_{time.strftime('%a').lower()}.sqlite3"
+        out["backup"] = str(lc.backup_database(args.db, slot))
+        conn = lc.open_library(args.db)
+        try:
+            config = lc.CollectConfig(target=args.collect_target, sources=NIGHTLY_SOURCES,
+                                      max_runtime_s=args.step_runtime)
+            out["collect"] = {k: v for k, v in lc.collect(conn, config, should_stop=job.should_stop).items()
+                              if k in ("status", "accepted", "scanned", "by_source", "elapsed_s")}
+            if not job.should_stop():
+                v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=job.should_stop)
+                out["verify"] = {k: v[k] for k in v if k.startswith("verify:") or k in ("status", "verified")}
+            if not job.should_stop():
+                out["promote"] = lp.promote(conn, phases=("weak_topics", "museums"), limit=args.promote_limit,
+                                            should_stop=job.should_stop, max_runtime_s=args.step_runtime)
+            if not job.should_stop():
+                out["remeasure"] = lp.remeasure_excluded(conn, limit=args.remeasure_limit)
+            out["report_line"] = lp.daily_library_line(conn, time.strftime("%Y-%m-%d", time.gmtime()))
+        finally:
+            conn.close()
+    _print(out)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--control-dir", type=Path, default=CONTROL_DIR, help="Where stop/lock files live.")
@@ -296,6 +373,23 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--staging", type=Path, required=True)
     p.add_argument("--backup", action="store_true")
     p.set_defaults(func=cmd_merge)
+    p = with_db(sub.add_parser("promote", help="research_only -> publish_ready with the existing publish rules"))
+    p.add_argument("--limit", type=int, default=400, help="Rows to check (quota-deferred rows do not count).")
+    p.add_argument("--phases", default="weak_topics,museums", help="Comma list of weak_topics, museums, wikidata.")
+    p.add_argument("--max-runtime", type=float, default=3000.0)
+    p.add_argument("--backup", action="store_true", help="Consistent SQLite backup first")
+    p.set_defaults(func=cmd_promote)
+    p = with_db(sub.add_parser("remeasure", help="Re-probe low_quality_excluded rows that failed only on resolution"))
+    p.add_argument("--limit", type=int, default=200)
+    p.add_argument("--backup", action="store_true")
+    p.set_defaults(func=cmd_remeasure)
+    p = with_db(sub.add_parser("nightly", help="Backup + collect + verify + promote + remeasure (autopilot job)"))
+    p.add_argument("--collect-target", type=int, default=1500)
+    p.add_argument("--verify-limit", type=int, default=400)
+    p.add_argument("--promote-limit", type=int, default=400)
+    p.add_argument("--remeasure-limit", type=int, default=100)
+    p.add_argument("--step-runtime", type=float, default=1500.0, help="Seconds per network step.")
+    p.set_defaults(func=cmd_nightly)
     args = parser.parse_args(argv)
     return args.func(args)
 
