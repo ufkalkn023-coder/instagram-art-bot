@@ -30,7 +30,7 @@ from typing import Any
 
 from src.contain_policy import manifest_contain_violations
 from src.editorial_copy_rules import BANNED_AI_CLICHES
-from src.rights_policy import is_non_commercial_source
+from src.rights_policy import is_non_commercial_artwork
 
 OPEN_IMAGE_LICENSES = frozenset({"cc0-1.0", "cc0", "pdm-1.0", "public domain", "public-domain"})
 VERIFIED_RIGHTS_STATE = "verified_open_usable"
@@ -99,7 +99,7 @@ def rights_failures(artworks: Iterable[Mapping[str, Any]]) -> list[str]:
     for art in artworks:
         cid = _cid(art) or "unknown"
         licence = _text(art.get("image_license") or art.get("license")).casefold()
-        if is_non_commercial_source(_museum(art)):
+        if is_non_commercial_artwork(art):
             failures.append(f"rights_non_commercial_source:{cid}")
             continue
         if _text(art.get("rights_state")) != VERIFIED_RIGHTS_STATE:

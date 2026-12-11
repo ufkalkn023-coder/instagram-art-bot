@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from enum import Enum
 from typing import Protocol
@@ -15,12 +16,38 @@ RIGHTS_POLICY_ENV = "ARTFOLIO_RIGHTS_POLICY"
 # Holding institutions whose images are licensed for non-commercial use only. The owner
 # rule (2026-12-11) is absolute: never published, whatever licence an aggregator such as
 # Wikidata or Wikimedia Commons reports for the reproduction.
-NON_COMMERCIAL_SOURCES = ("victoria and albert", "v&a", "mauritshuis")
+# Institutions whose images are licensed for non-commercial use only (owner rule
+# 2026-12-11). Matched on normalised whole words so "V&A", "V and A", "Victoria & Albert"
+# and "Victoria and Albert Museum" all hit; codes cover id prefixes and museum codes.
+NON_COMMERCIAL_SOURCES = ("victoria and albert", "v and a", "mauritshuis")
+NON_COMMERCIAL_CODES = frozenset({"vam", "mauritshuis"})
+_INSTITUTION_FIELDS = ("museum", "museum_name", "source", "institution", "holding_institution",
+                       "collection", "credit_line", "credit", "museum_record_url")
+
+
+def _normalise_institution(value: object) -> str:
+    text = str(value or "").casefold().replace("&", " and ")
+    text = re.sub(r"[^0-9a-z\u00c0-\u024f]+", " ", text)
+    return f" {' '.join(text.split())} "
 
 
 def is_non_commercial_source(museum: object) -> bool:
-    name = str(museum or "").casefold()
-    return any(source in name for source in NON_COMMERCIAL_SOURCES)
+    name = _normalise_institution(museum)
+    return any(f" {source} " in name for source in NON_COMMERCIAL_SOURCES) or name.strip() in NON_COMMERCIAL_CODES
+
+
+def is_non_commercial_artwork(artwork: object) -> bool:
+    """Any institution field, the museum code or the id prefix names a non-commercial source."""
+    if not hasattr(artwork, "get"):
+        return is_non_commercial_source(artwork)
+    for key in ("museum_code", "source_id"):
+        if str(artwork.get(key) or "").strip().casefold() in NON_COMMERCIAL_CODES:
+            return True
+    for key in ("id", "canonical_id", "artwork_id"):
+        prefix = str(artwork.get(key) or "").split("_", 1)[0].strip().casefold()
+        if prefix in NON_COMMERCIAL_CODES:
+            return True
+    return any(is_non_commercial_source(artwork.get(key)) for key in _INSTITUTION_FIELDS)
 
 
 class RightsPolicyMode(str, Enum):

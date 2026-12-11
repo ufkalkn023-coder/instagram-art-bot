@@ -124,3 +124,27 @@ def test_non_commercial_institution_is_rejected_even_when_approved_and_open(tmp_
     prepared = _approved_content(tmp_path, license='PDM-1.0')
     prepared.artworks[0]['museum'] = museum
     assert not module.revalidate_source_rights(prepared, adapters=[])
+
+
+@pytest.mark.parametrize("artwork", [
+    {"museum": "Victoria & Albert Museum"},
+    {"museum": "V&A"},
+    {"museum": "The V and A, London"},
+    {"museum": "victoria-and-albert museum"},
+    {"museum": "Royal Picture Gallery Mauritshuis"},
+    {"museum": "Wikidata", "museum_code": "vam"},
+    {"id": "vam_O12345", "museum": ""},
+    {"museum": "Wikimedia Commons", "credit_line": "Mauritshuis, The Hague"},
+])
+def test_non_commercial_institution_spellings_and_fields_are_caught(artwork):
+    from src.rights_policy import is_non_commercial_artwork
+
+    assert is_non_commercial_artwork(artwork)
+
+
+@pytest.mark.parametrize("museum", ["National Gallery of Art", "The Metropolitan Museum of Art",
+                                    "Albertina", "Vanderbilt University", "Mauritsstad Archive"])
+def test_open_institutions_are_not_flagged(museum):
+    from src.rights_policy import is_non_commercial_artwork
+
+    assert not is_non_commercial_artwork({"museum": museum, "id": "nga_1"})
