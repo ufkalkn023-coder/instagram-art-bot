@@ -267,6 +267,23 @@ def cmd_promote(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_jpsearch_licence(args: argparse.Namespace) -> int:
+    """Re-read Japan Search rows from the item API and record their stated licence."""
+    from src import jpsearch_licence as jl
+
+    with Job(args.control_dir) as job:
+        backup = _promotion_backup(args.db) if args.backup else None
+        conn = lc.open_library(args.db)
+        try:
+            stats = jl.reverify(conn, limit=args.limit, should_stop=job.should_stop, max_runtime_s=args.max_runtime)
+            stats["summary"] = jl.summary(conn)
+        finally:
+            conn.close()
+    stats["backup"] = str(backup) if backup else None
+    _print(stats)
+    return 0
+
+
 def cmd_remeasure(args: argparse.Namespace) -> int:
     from src import library_promotion as lp
 
@@ -313,13 +330,19 @@ def cmd_nightly(args: argparse.Namespace) -> int:
         out["backup"] = str(lc.backup_database(args.db, slot))
         conn = lc.open_library(args.db)
         try:
+            # No museum/type shares on the way in (owner decision 2026-12-11): they bound publishing.
             config = lc.CollectConfig(target=args.collect_target, sources=NIGHTLY_SOURCES,
-                                      max_runtime_s=args.step_runtime)
+                                      max_runtime_s=args.step_runtime, max_source_share=1.0, max_type_share=1.0)
             out["collect"] = {k: v for k, v in lc.collect(conn, config, should_stop=job.should_stop).items()
                               if k in ("status", "accepted", "scanned", "by_source", "elapsed_s")}
             if not job.should_stop():
                 v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=job.should_stop)
                 out["verify"] = {k: v[k] for k in v if k.startswith("verify:") or k in ("status", "verified")}
+            if not job.should_stop():  # new Japan Search rows get their licence read before promotion
+                from src import jpsearch_licence as jl
+
+                out["jpsearch_licence"] = jl.reverify(conn, limit=args.jpsearch_limit, should_stop=job.should_stop,
+                                                      max_runtime_s=args.step_runtime)
             runtime = nightly_promote_runtime(args.total_runtime, time.monotonic() - t0, args.tail_reserve)
             if not job.should_stop() and runtime > 0:
                 out["promote"] = lp.promote(conn, phases=NIGHTLY_PHASES, limit=args.promote_limit,
@@ -392,8 +415,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--staging", type=Path, required=True)
     p.add_argument("--backup", action="store_true")
     p.set_defaults(func=cmd_merge)
+    p = with_db(sub.add_parser("jpsearch-licence", help="Japan Search: read each row's licence from the item API"))
+    p.add_argument("--limit", type=int, default=2000)
+    p.add_argument("--max-runtime", type=float)
+    p.add_argument("--backup", action="store_true")
+    p.set_defaults(func=cmd_jpsearch_licence)
     p = with_db(sub.add_parser("promote", help="research_only -> publish_ready with the existing publish rules"))
-    p.add_argument("--limit", type=int, default=400, help="Rows to check (quota-deferred rows do not count).")
+    p.add_argument("--limit", type=int, default=400, help="Rows to check.")
     p.add_argument("--phases", default="weak_topics,museums", help="Comma list of weak_topics, museums, wikidata.")
     p.add_argument("--max-runtime", type=float, default=3000.0)
     p.add_argument("--backup", action="store_true", help="Consistent SQLite backup first")
@@ -413,6 +441,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tail-reserve", type=float, default=1800.0,
                    help="Seconds kept after promotion for re-measure and the coverage refresh.")
     p.add_argument("--summary-out", type=Path, help="Also write the JSON summary here.")
+    p.add_argument("--jpsearch-limit", type=int, default=600, help="Japan Search licence checks (1 per second).")
     p.set_defaults(func=cmd_nightly)
     args = parser.parse_args(argv)
     return args.func(args)

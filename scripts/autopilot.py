@@ -130,6 +130,14 @@ def _history(queue=None) -> list[dict]:
     return list(history.get("publications", []))
 
 
+def _diversity_profile():
+    """Museum and art type of a work, from the library DB (publish-side diversity limits)."""
+    from scripts.build_artwork_library import DEFAULT_DB_PATH
+    from src.publish_diversity import library_profile
+
+    return library_profile(DEFAULT_DB_PATH)
+
+
 def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
     from src.cover_lab.design_system import CoverDesignSystem
     from src.research_briefs import brief_text_for_gate
@@ -142,7 +150,8 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
     return Autopilot(config, studio=studio, stock=stock, history=history, pool=load_rotation_pool(), store=store,
                      state_dir=args.state_dir, curated=load_curated_specs(args.curated_dir),
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
-                     brief_text=brief_text_for_gate, use_model=model_enabled())
+                     brief_text=brief_text_for_gate, use_model=model_enabled(),
+                     profile=_diversity_profile())
 
 
 def enable_model_from_keychain(environ=None, *, reader=None) -> str:

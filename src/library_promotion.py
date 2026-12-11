@@ -11,10 +11,13 @@ the publish rules that already exist elsewhere; it adds no new acceptance rule:
 - aspect ratio within ``artwork_intelligence`` bounds (0.32 .. 3.2).
 - curator score >= ``QUALITY_FLOOR``.
 - no publish_ready row with the same non-empty ``dedup_key``.
-- museum (35%) and art type (40%) shares through the existing ``QuotaTracker``.
+
+Museum and art type shares are not checked here (owner decision 2026-12-11): every work that
+passes the quality rules enters the library, and the 35% museum / 40% type limits bound what
+is published instead (``src/publish_diversity.py``, used by the autopilot).
 
 Every checked row gets one line in ``library_promotion_log`` with its verdict and reasons, so a
-rejected row is not probed again. Quota-blocked and transient failures are not logged: they are
+rejected row is not probed again. Transient failures are not logged: they are
 retried in a later run. Dead images (404/410) also move to ``archive_tier='broken_image'`` like
 ``verify`` does.
 """
@@ -52,8 +55,22 @@ LICENCE_REVIEW_SOURCES = frozenset({"wellcome"})
 # Image hosts of the museums this line serves, beyond lc.IMAGE_HOST_ALLOWLIST (Stadel's open-access CDN).
 EXTRA_IMAGE_HOSTS = ("staedelmuseum.de",)
 COMMONS_IMAGE_HOSTS = ("wikimedia.org",)
+# Japan Search provider image servers (owner decision 2026-12-11), used only for jpsearch rows whose
+# item record states PDM / public domain / CC0 (src/jpsearch_licence.py, verdict 'open').
+# Hosts measured on the 1,442 rows re-read on 2026-12-11 (all stated "pdm").
+JPSEARCH_IMAGE_HOSTS: tuple[str, ...] = (
+    "dl.ndl.go.jp",                        # National Diet Library (IIIF)
+    "museumcollection.tokyo",              # Tokyo Museum Collection (Edo-Tokyo Museum)
+    "ibmuseum.mapps.ne.jp",                # Aichi Prefectural Museum of Art
+    "shimuchi.lib.u-ryukyu.ac.jp",         # University of the Ryukyus
+    "catalog.lib.kyushu-u.ac.jp",          # Kyushu University Library
+    "d-archive.u-gakugei.ac.jp",           # Tokyo Gakugei University
+    "digital-archives.pref.fukui.lg.jp",   # Fukui Prefecture
+    "archive.library.metro.tokyo.lg.jp",   # Tokyo Metropolitan Library
+    "nier.go.jp",                          # National Institute for Educational Policy Research
+)
 
-MUSEUM_ORDER = ("nga", "cleveland", "walters", "smk", "mia", "aic", "stadel")
+MUSEUM_ORDER = ("nga", "cleveland", "walters", "smk", "mia", "aic", "stadel", "jpsearch")
 MIN_ASPECT, MAX_ASPECT = 0.32, 3.2   # src/artwork_intelligence.py bounds
 PERMANENT_HTTP = frozenset({404, 410})
 
@@ -71,7 +88,9 @@ PHASES = ("weak_topics", "museums", "wikidata")
 
 
 def ensure_promotion_schema(conn: sqlite3.Connection) -> None:
-    conn.executescript(PROMOTION_SCHEMA_SQL)
+    from src.jpsearch_licence import SCHEMA_SQL as JPSEARCH_SCHEMA_SQL
+
+    conn.executescript(PROMOTION_SCHEMA_SQL + JPSEARCH_SCHEMA_SQL)
 
 
 def host_of(url: str) -> str:
@@ -82,9 +101,20 @@ def _domain_match(host: str, domains: Iterable[str]) -> bool:
     return any(host == d or host.endswith("." + d) for d in domains)
 
 
-def allowed_hosts(phase: str) -> tuple[str, ...]:
+def allowed_hosts(phase: str, museum: str = "") -> tuple[str, ...]:
     base = tuple(lc.IMAGE_HOST_ALLOWLIST) + EXTRA_IMAGE_HOSTS
-    return base + COMMONS_IMAGE_HOSTS if phase == "wikidata" else base
+    if phase == "wikidata":
+        return base + COMMONS_IMAGE_HOSTS
+    return base + JPSEARCH_IMAGE_HOSTS if museum == "jpsearch" else base
+
+
+def _probe_with_hosts(url: str, hosts: tuple[str, ...], session: requests.Session) -> dict[str, Any]:
+    saved = lc.IMAGE_HOST_ALLOWLIST
+    lc.IMAGE_HOST_ALLOWLIST = hosts
+    try:
+        return lc.probe_image(url, session=session)
+    finally:
+        lc.IMAGE_HOST_ALLOWLIST = saved
 
 
 # ----------------------------------------------------------------------------- selection
@@ -94,6 +124,9 @@ _BASE_WHERE = (
     "AND n.image_license IN ('CC0-1.0', 'PDM-1.0') AND COALESCE(n.image_url, '') LIKE 'https://%' "
     "AND COALESCE(n.curator_score, 0) >= ? "
     "AND NOT EXISTS (SELECT 1 FROM library_promotion_log p WHERE p.canonical_id = n.canonical_id) "
+    # Japan Search rows only with a licence the item record states (src/jpsearch_licence.py).
+    "AND (n.museum_code != 'jpsearch' OR EXISTS (SELECT 1 FROM jpsearch_licence_check j "
+    "WHERE j.canonical_id = n.canonical_id AND j.verdict = 'open')) "
     # Rows collected by collect() await library_collection.verify; that line owns them.
     "AND NOT EXISTS (SELECT 1 FROM collection_items c WHERE c.canonical_id = n.canonical_id AND c.verify_status IS NULL)"
 )
@@ -104,6 +137,7 @@ _COLS = ("canonical_id, museum_code, image_url, image_width, image_height, image
 def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *,
                       min_score: float = lc.QUALITY_FLOOR) -> list[dict[str, Any]]:
     """Unchecked research_only rows of one phase, best score first, museums interleaved."""
+    ensure_promotion_schema(conn)
     excluded = tuple(sorted(NEVER_SOURCES | LICENCE_REVIEW_SOURCES))
     marks = ",".join("?" * len(excluded))
     where = f"{_BASE_WHERE} AND n.museum_code NOT IN ({marks})"
@@ -133,39 +167,6 @@ def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *,
     finally:
         conn.row_factory = None
     return [dict(r) for r in rows]
-
-
-# ----------------------------------------------------------------------------- composition and quotas
-
-def publish_composition(conn: sqlite3.Connection) -> lc.LibraryComposition:
-    """Museum / art type composition of the publish_ready pool (the pool the quotas protect).
-
-    QuotaTracker then gives an over-represented key at least 10% of a run (its existing floor),
-    so painting-heavy pools still grow, slowly, while drawings and prints catch up.
-    """
-    ensure_promotion_schema(conn)
-    comp = lc.LibraryComposition()
-    for museum, classification, tech, promoted in conn.execute(
-        "SELECT n.museum_code, n.classification, n.artistic_technique_json, p.canonical_id IS NOT NULL "
-        "FROM normalized_artworks n LEFT JOIN library_promotion_log p "
-        "ON p.canonical_id = n.canonical_id AND p.verdict = 'promoted' WHERE n.archive_tier = 'publish_ready'"
-    ):
-        atype = lc._row_art_type(classification, tech)
-        museum = str(museum or "unknown")
-        comp.library_total += 1
-        comp.library_by_dim["museum"][museum] += 1
-        comp.library_by_dim["art_type"][atype] += 1
-        if promoted:  # "collected" = what this line has added, as collection_items is for collect()
-            comp.collected_total += 1
-            comp.collected_by_dim["museum"][museum] += 1
-            comp.collected_by_dim["art_type"][atype] += 1
-    return comp
-
-
-def quota_tracker(conn: sqlite3.Connection, target: int) -> lc.QuotaTracker:
-    config = lc.CollectConfig(target=max(1, target), max_source_share=0.35, max_type_share=0.40,
-                              max_century_share=1.0, max_region_share=1.0)
-    return lc.QuotaTracker(config, publish_composition(conn))
 
 
 # ----------------------------------------------------------------------------- judging
@@ -279,25 +280,13 @@ def promote(
     stats: Counter = Counter()
     reasons: Counter = Counter()
     promoted_by: Counter = Counter()
-    tracker = quota_tracker(conn, limit)
     dedup = _publish_dedup_index(conn)
     last_hit: dict[str, float] = {}
     refused: set[str] = set()
     remaining = limit
     status = "completed"
     for phase in phases:
-        hosts = allowed_hosts(phase)
-        if probe is not None:
-            do_probe = probe
-        else:
-            def do_probe(url: str, _hosts: tuple[str, ...] = hosts) -> dict[str, Any]:
-                saved = lc.IMAGE_HOST_ALLOWLIST
-                lc.IMAGE_HOST_ALLOWLIST = _hosts
-                try:
-                    return lc.probe_image(url, session=session)
-                finally:
-                    lc.IMAGE_HOST_ALLOWLIST = saved
-        # Over-select: quota-blocked rows are skipped without a request and do not use the budget.
+        # Over-select: rows on a refused or non-allowlisted host are skipped without using the budget.
         rows = select_candidates(conn, phase, remaining * 4, min_score=min_score)
         stats[f"{phase}:selected"] += len(rows)
         for row in rows:
@@ -307,6 +296,8 @@ def promote(
                 status = "stopped"
                 break
             url, cid = row["image_url"], row["canonical_id"]
+            museum = str(row["museum_code"] or "unknown")
+            hosts = allowed_hosts(phase, museum)  # Japan Search provider hosts only for jpsearch rows
             host = host_of(url)
             if not _domain_match(host, hosts):
                 stats["skipped_host_not_allowlisted"] += 1
@@ -314,17 +305,11 @@ def promote(
             if host in refused:
                 stats["skipped_refused_host"] += 1
                 continue
-            museum = str(row["museum_code"] or "unknown")
-            atype = lc._row_art_type(row["classification"], row["artistic_technique_json"])
-            blocked = tracker.check(museum=museum, art_type=atype, century_b="unknown", region="unknown")
-            if blocked:
-                stats[f"quota_deferred:{blocked}"] += 1
-                continue
             gap = lc.VERIFY_HOST_INTERVAL.get(host, lc.DEFAULT_HOST_INTERVAL) - (time.monotonic() - last_hit.get(host, 0.0))
             if gap > 0:
                 sleep(gap)
             last_hit[host] = time.monotonic()
-            result = do_probe(url)
+            result = probe(url) if probe is not None else _probe_with_hosts(url, hosts, session)
             stats["image_requests"] += 1
             dup = dedup.get(row.get("dedup_key") or "")
             j = judge(row, result, phase=phase, duplicate_of=dup if dup and dup != cid else None)
@@ -342,7 +327,6 @@ def promote(
             stats["checked"] += 1
             stats[f"{phase}:{j.verdict}"] += 1
             if j.verdict == "promoted":
-                tracker.record(museum=museum, art_type=atype, century_b="unknown", region="unknown")
                 promoted_by[museum] += 1
                 if row.get("dedup_key"):
                     dedup[row["dedup_key"]] = cid
@@ -390,6 +374,7 @@ def resolution_only_excluded(conn: sqlite3.Connection, limit: int) -> list[dict[
     title, attribution, date, medium and subjects already pass and only the stored (or missing) size
     holds it back. Licence and source rules are the same as ``promote``.
     """
+    ensure_promotion_schema(conn)
     conn.row_factory = sqlite3.Row
     try:
         rows = [dict(r) for r in conn.execute(
@@ -397,7 +382,9 @@ def resolution_only_excluded(conn: sqlite3.Connection, limit: int) -> list[dict[
                 FROM normalized_artworks n
                 WHERE n.archive_tier = 'low_quality_excluded'
                   AND n.rights_state = 'verified_open_usable' AND n.image_license IN ('CC0-1.0', 'PDM-1.0')
-                  AND n.museum_code NOT IN ('vam', 'mauritshuis', 'wellcome', 'wikidata', 'jpsearch')
+                  AND n.museum_code NOT IN ('vam', 'mauritshuis', 'wellcome', 'wikidata')
+                  AND (n.museum_code != 'jpsearch' OR EXISTS (SELECT 1 FROM jpsearch_licence_check j
+                       WHERE j.canonical_id = n.canonical_id AND j.verdict = 'open'))
                   AND COALESCE(n.image_url, '') LIKE 'https://%'
                   AND NOT EXISTS (SELECT 1 FROM library_promotion_log p WHERE p.canonical_id = n.canonical_id)
                 ORDER BY n.curator_score DESC, n.canonical_id"""
@@ -416,21 +403,11 @@ def remeasure_excluded(conn: sqlite3.Connection, *, limit: int = 200,
     """
     ensure_promotion_schema(conn)
     session = requests.Session()
-    hosts = allowed_hosts("museums")
-
-    def default_probe(url: str) -> dict[str, Any]:
-        saved = lc.IMAGE_HOST_ALLOWLIST
-        lc.IMAGE_HOST_ALLOWLIST = hosts
-        try:
-            return lc.probe_image(url, session=session)
-        finally:
-            lc.IMAGE_HOST_ALLOWLIST = saved
-
-    do_probe = probe or default_probe
     stats: Counter = Counter()
     last_hit: dict[str, float] = {}
     refused: set[str] = set()
     for row in resolution_only_excluded(conn, limit):
+        hosts = allowed_hosts("museums", str(row.get("museum_code") or ""))
         host = host_of(row["image_url"])
         if not _domain_match(host, hosts) or host in refused:
             stats["skipped_host"] += 1
@@ -439,7 +416,7 @@ def remeasure_excluded(conn: sqlite3.Connection, *, limit: int = 200,
         if gap > 0:
             sleep(gap)
         last_hit[host] = time.monotonic()
-        result = do_probe(row["image_url"])
+        result = probe(row["image_url"]) if probe is not None else _probe_with_hosts(row["image_url"], hosts, session)
         stats["image_requests"] += 1
         if not result.get("ok"):
             if result.get("status") in (403, 429):

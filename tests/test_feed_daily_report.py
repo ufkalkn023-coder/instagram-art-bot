@@ -46,7 +46,7 @@ def test_no_publication_silent_production_and_low_stock_are_problems():
     report = _report(history=[], stock={"stock_days": 2, "ready_count": 2},
                      production={"last_run_at": (NOW - timedelta(hours=49)).isoformat(), "runs": []})
     text = render_daily_markdown(report)
-    assert "Bugün yayın yok" in text and "48 saattir" in text and "2 günlük stok" in text
+    assert "Son 24 saatte yayın yok" in text and "48 saattir" in text and "2 günlük stok" in text
     assert "Bugün sorun yok" not in text
 
 
@@ -71,9 +71,11 @@ def test_streak_counts_once_per_day_and_brakes_after_two_days():
     assert update_publication_streak(second, published_today=True, today="2026-12-19")["days_without_publication"] == 0
 
 
-def test_workflow_runs_after_window_with_issue_permission():
+def test_workflow_runs_after_window_library_job_and_autopilot_with_issue_permission():
+    # 05:00 UTC = 08:00 Istanbul: after the 17:17-23:17 UTC window, the nightly library job and
+    # the 07:15 Istanbul (04:15 UTC) autopilot run.
     text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "feed_daily_report.yml").read_text()
-    assert 'cron: "40 23 * * *"' in text
+    assert 'cron: "0 5 * * *"' in text
     assert "issues: write" in text and "--apply-brake" in text
     assert "contents: read" in text and "contents: write" not in text
 
