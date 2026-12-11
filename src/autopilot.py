@@ -162,6 +162,36 @@ def load_curated_specs(directory: Path = DEFAULT_CURATED_DIR) -> list[dict[str, 
     return sorted(specs, key=lambda s: (int(s.get("order") or 999), s["key"]))
 
 
+def _credit_block_span(lines: Sequence[str], credit_count: int) -> tuple[int, int] | None:
+    """First run of ``credit_count`` credit lines (``<artist>, <title>, <date>. <museum>``)."""
+    for start in range(len(lines) - credit_count + 1):
+        block = lines[start:start + credit_count]
+        if all(line.strip() and ". " in line and "," in line.split(". ", 1)[0] for line in block) and (
+                start == 0 or not lines[start - 1].strip()):
+            return start, start + credit_count
+    return None
+
+
+def with_house_credits(caption: str, cover: Mapping[str, Any], artworks: Sequence[Mapping[str, Any]]) -> str:
+    """Swap a curated caption's credit block for the house credits built from museum records.
+
+    The preflight requires each credit as ``Artist, Title, Date, Medium, Museum`` in slide
+    order (``Cover:`` then ``1.``..``N.``); the curated file writes shorter credits. Only
+    that block is replaced, from the same museum records the slides use (original date
+    forms kept); every other line of the curated text stays as written.
+    """
+    from src.carousel_caption import format_cover_credit, format_ordered_museum_credits
+
+    lines = caption.split("\n")
+    if any(line.startswith("Cover: ") or line.startswith("1. ") for line in lines):
+        return caption
+    span = _credit_block_span(lines, 1 + len(artworks))
+    if span is None:
+        return caption
+    credits = [format_cover_credit(cover), *format_ordered_museum_credits(artworks).split("\n")]
+    return "\n".join(lines[:span[0]] + credits + lines[span[1]:])
+
+
 # ------------------------------------------------------------------ topic rotation
 def topic_series(topic: Mapping[str, Any]) -> str:
     return str(topic.get("series_id") or f"category:{topic.get('category') or 'other'}")

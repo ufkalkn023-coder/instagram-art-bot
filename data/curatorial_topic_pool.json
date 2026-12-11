@@ -39832,7 +39832,7 @@
     },
     {
       "topic_id": "series_barok_01",
-      "title_en": "Caravaggio's Musicians and Their Followers",
+      "title_en": "Caravaggio's Players and Concerts",
       "title_tr": "Caravaggio: sokaktan sahneye \u0131\u015f\u0131k",
       "category": "art_movement",
       "format_type": "F",
@@ -39841,9 +39841,14 @@
       "selection_criteria": {
         "search_queries": [
           "Caravaggio",
+          "player",
           "lute player",
+          "violin player",
+          "bagpipe player",
+          "concert",
+          "Honthorst concert",
           "Utrecht Caravaggisti",
-          "Honthorst concert"
+          "musicians"
         ],
         "min_works": 4,
         "target_works": 6

@@ -39,6 +39,7 @@ from src.autopilot import (  # noqa: E402
     load_curated_specs,
     model_enabled,
     release_brake,
+    with_house_credits,
 )
 from src.contain_policy import CONTAIN_ONLY_ENV  # noqa: E402
 from src.curatorial_topics import load_topic_pool  # noqa: E402
@@ -60,9 +61,11 @@ class StudioAdapter:
     def apply_curated_copy(self, package_id: str, spec) -> None:
         manifest = self.service.load_manifest(package_id)
         copy_spec = spec["copy"]
+        caption = with_house_credits(copy_spec["caption"], manifest.get("cover_artwork") or {},
+                                     manifest.get("artworks") or [])
         self.service.regenerate_package(package_id, {
             "mode": "edit_copy", "revision": manifest.get("revision", 1),
-            "headline": copy_spec["headline"], "caption": copy_spec["caption"]})
+            "headline": copy_spec["headline"], "caption": caption})
 
     def recheck(self, package_id: str) -> None:
         self.service.recheck_package(package_id)

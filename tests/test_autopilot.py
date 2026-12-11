@@ -161,3 +161,25 @@ def test_editorial_memory_keeps_the_decision_log_on_save(tmp_path):
     memory = EditorialMemory(path=path)
     memory.save()
     assert json.loads(path.read_text())["decisions"] == [{"id": "DEC-1"}]
+
+
+def test_curated_credits_become_house_credits_and_prose_stays_verbatim():
+    import json
+    from pathlib import Path
+
+    from src.autopilot import with_house_credits
+
+    spec = json.loads(Path("data/autopilot/curated/barok-01.json").read_text())
+    cover = {"artist": "Dirck van Baburen", "title": "Violin Player with a Wine Glass", "date": "1623",
+             "medium": "Oil on canvas", "museum": "Cleveland Museum of Art"}
+    inner = [{"artist": "Valentin de Boulogne", "title": f"Work {i}", "date": "ca. 1625–26",
+              "medium": "oil on canvas", "museum": "The Metropolitan Museum of Art"} for i in range(6)]
+    out = with_house_credits(spec["copy"]["caption"], cover, inner)
+    lines = out.split("\n")
+    assert lines[lines.index(next(line for line in lines if line.startswith("Cover: ")))] == (
+        "Cover: Dirck van Baburen, Violin Player with a Wine Glass, 1623, Oil on canvas, Cleveland Museum of Art")
+    assert sum(1 for line in lines if line[:3] in {f"{i}. " for i in range(1, 7)}) == 6
+    original = spec["copy"]["caption"].split("\n")
+    kept = [line for line in original if not ("metmuseum.org" in line or "nga.gov" in line or "clevelandart" in line)]
+    assert all(line in lines for line in kept)  # every non-credit line is unchanged
+    assert with_house_credits(out, cover, inner) == out  # already in house format
