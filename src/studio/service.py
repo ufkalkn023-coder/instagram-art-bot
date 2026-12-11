@@ -169,6 +169,9 @@ def _model_budgeted(method):
     return wrapper
 
 
+DECISION_ORIGINS = frozenset({"user", "autopilot"})
+
+
 def _start_model_package() -> None:
     guard = active_guard()
     if guard is not None:
@@ -595,7 +598,9 @@ class CarouselStudioService:
             cover_family=str(manifest.get("cover_template") or "hero_triptych"),
             palette=str(manifest.get("cover_palette") or manifest.get("palette") or "light"),
             cover_headline=(manifest.get("copy_bundle") or {}).get("cover_headline"),
-            cover_subtitle=(manifest.get("copy_bundle") or {}).get("cover_subtitle"),
+            # The subtitle the reader sees: Cover Lab renders the topic kicker on the cover.
+            cover_subtitle=((manifest.get("copy_bundle") or {}).get("cover_subtitle")
+                            or (manifest.get("cover_design") or {}).get("kicker")),
             cover_artwork=cover_artwork if isinstance(cover_artwork, dict) else None,
             slide_paths=slide_paths,
             technical_preflight_passed=preflight_passed,
@@ -1524,7 +1529,15 @@ class CarouselStudioService:
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
-    def approve_package(self, package_id: str) -> dict[str, Any]:
+    def approve_package(self, package_id: str, *, origin: str = "user") -> dict[str, Any]:
+        """Approve after a fresh preflight, editorial gate, publish gate and approval blockers.
+
+        ``origin="autopilot"`` (owner decision 2026-12-11) records an autonomous decision:
+        the same checks apply, but it never feeds the Second Brain or editorial memory,
+        which learn the owner's taste only from the owner's own decisions.
+        """
+        if origin not in DECISION_ORIGINS:
+            raise StudioError(400, "Unsupported decision origin.")
         with self._lock:
             manifest = self._load_manifest(package_id)
             # Round 4: a replaced draft, or a result computed with other rules (stale, fixed
@@ -1631,9 +1644,10 @@ class CarouselStudioService:
                 self._on_approve(copy.deepcopy(manifest), self._package_dir(package_id))
             manifest["review_decision"] = {
                 "decision": "approved",
-                "origin": "user",
+                "origin": origin,
                 "at": manifest["approved_at"],
-                "effects": self._apply_review_effects(manifest, "approved"),
+                "effects": (self._apply_review_effects(manifest, "approved") if origin == "user"
+                            else {"skipped": "autonomous_decision"}),
             }
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
@@ -1675,6 +1689,20 @@ class CarouselStudioService:
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
+    def annotate_autopilot(self, package_id: str, record: dict[str, Any]) -> dict[str, Any]:
+        """Attach the autopilot record (gate result, curated copy source) to a manifest."""
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            manifest["autopilot"] = copy.deepcopy(record)
+            if record.get("curated_copy"):
+                manifest["autopilot_curated_copy"] = copy.deepcopy(record["curated_copy"])
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return manifest
+
+    def load_manifest(self, package_id: str) -> dict[str, Any]:
+        with self._lock:
+            return copy.deepcopy(self._load_manifest(package_id))
+
     def annotate_production(self, package_id: str, production: dict[str, Any]) -> dict[str, Any]:
         """Attach the autonomous production record (stages, readiness) to a package manifest."""
         with self._lock:
@@ -1692,9 +1720,12 @@ class CarouselStudioService:
         reasons: Any = None,
         note: Any = "",
         replace: bool = True,
+        origin: str = "user",
     ) -> dict[str, Any]:
         if not isinstance(use_gemini, bool) or not isinstance(replace, bool):
             raise StudioError(400, "use_gemini and replace must be booleans.")
+        if origin not in DECISION_ORIGINS:
+            raise StudioError(400, "Unsupported decision origin.")
         if not isinstance(note, str) or len(note) > 500:
             raise StudioError(400, "Geçersiz ret notu.")
         try:
@@ -1719,12 +1750,13 @@ class CarouselStudioService:
             manifest["updated_at"] = _utc_now_iso()
             manifest["review_decision"] = {
                 "decision": "rejected",
-                "origin": "user",
+                "origin": origin,
                 "reasons": reason_list,
                 "note": note.strip(),
                 "at": manifest["updated_at"],
-                "effects": self._apply_review_effects(
-                    manifest, "rejected", reasons=reason_list, note=note.strip()
+                "effects": (
+                    self._apply_review_effects(manifest, "rejected", reasons=reason_list, note=note.strip())
+                    if origin == "user" else {"skipped": "autonomous_decision"}
                 ),
             }
             _atomic_write_json(self._manifest_path(package_id), manifest)

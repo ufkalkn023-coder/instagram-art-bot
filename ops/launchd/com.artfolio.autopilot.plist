@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Artfolio autopilot (owner decision 2026-12-11). Template: replace __REPO__ and __HOME__,
+  then load it; see docs/AUTOPILOT.md ("Install on the production Mac").
+  Runs twice a day; a run with enough stock exits at once. The model key is never in this
+  file: the autopilot reads it from the Keychain (service
+  com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY); the 5 USD monthly model guard applies.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.artfolio.autopilot</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO__/.venv/bin/python</string>
+    <string>__REPO__/scripts/autopilot.py</string>
+    <string>run</string>
+    <string>--apply</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ARTFOLIO_CONTAIN_ONLY</key>
+    <string>1</string>
+    <key>ARTFOLIO_GEMINI_ENABLED</key>
+    <string>true</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>15</integer></dict>
+  </array>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/autopilot.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/autopilot.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

@@ -1,0 +1,146 @@
+"""End-of-day report for the owner and the publication half of the safety brake.
+
+Built after the daily publication window (17:17-23:17 UTC). Pure functions: the script
+``scripts/report_feed_daily.py`` reads R2 state, calls these and posts the result as a
+comment on the "Daily Feed report" GitHub issue (GitHub emails the owner).
+
+The report is in Turkish because it is written for the owner, not for viewers.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+PRODUCTION_SILENT_HOURS = 48
+LOW_STOCK_DAYS = 3
+BRAKE_AFTER_DAYS_WITHOUT_PUBLICATION = 2
+REASON_LABELS_TR = {
+    "rights": "hak/lisans",
+    "text": "metin kuralı",
+    "image": "görsel (kırpma, kapak, konu terimi)",
+    "repetition": "tekrar (90 gün / kuyruk)",
+    "editorial_quality_failed": "editoryal kalite kapısı",
+    "caption_fact_errors": "olgu kontrolü",
+    "template_copy": "model metni yok",
+    "approval_blocker": "inceleme gerekiyor (hakem/kapak iddiası)",
+    "story_similarity_blocked": "hikâye benzerliği",
+    "production_error": "üretim hatası",
+    "preflight_failed": "teknik ön kontrol",
+}
+
+
+def _parse(value: Any) -> datetime | None:
+    if not value:
+        return None
+    text = str(value).strip()
+    if "T" not in text:
+        text = text.replace(" ", "T", 1)
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def publication_title(row: Mapping[str, Any]) -> str:
+    """Theme when the publication has one, else the caption's first sentence, else its id."""
+    for key in ("carousel_theme", "theme", "title"):
+        if str(row.get(key) or "").strip():
+            return str(row[key]).strip()
+    caption = str(row.get("caption") or "").strip()
+    if caption:
+        first = caption.split("\n", 1)[0].split(". ", 1)[0].strip()
+        return first if len(first) <= 90 else first[:87].rsplit(" ", 1)[0] + "..."
+    return str(row.get("id") or "?")
+
+
+def publications_since(history: Sequence[Mapping[str, Any]], since: datetime) -> list[Mapping[str, Any]]:
+    rows = [r for r in history if (_parse(r.get("posted_at")) or since - timedelta(seconds=1)) >= since]
+    return sorted(rows, key=lambda r: _parse(r.get("posted_at")))
+
+
+def _runs_since(production: Mapping[str, Any] | None, since: datetime) -> list[Mapping[str, Any]]:
+    return [r for r in (production or {}).get("runs", []) if (_parse(r.get("started_at")) or since) >= since]
+
+
+def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], stock: Mapping[str, Any],
+                       production: Mapping[str, Any] | None, brake: Mapping[str, Any] | None,
+                       schedule: Mapping[str, Any], errors: Sequence[str] = ()) -> dict[str, Any]:
+    since = now - timedelta(hours=24)
+    published = publications_since(history, since)
+    runs = _runs_since(production, since)
+    approved = [a for r in runs for a in r.get("approved") or []]
+    attempts = sum(int(r.get("attempts") or 0) for r in runs)
+    failures = sum(int(r.get("gate_failures") or 0) for r in runs)
+    reasons: Counter = Counter()
+    for run in runs:
+        reasons.update(run.get("failure_reasons") or {})
+    problems = list(errors)
+    if not published:
+        problems.append(f"Bugün yayın yok (zamanlayıcı: {schedule.get('status', 'UNKNOWN')}).")
+    last_run = _parse((production or {}).get("last_run_at"))
+    if last_run is None or now - last_run > timedelta(hours=PRODUCTION_SILENT_HOURS):
+        problems.append("Autopilot 48 saattir çalışmadı; üretim Mac'i kapalı ya da launchd işi durmuş olabilir.")
+    days = stock.get("stock_days")
+    if isinstance(days, int) and days < LOW_STOCK_DAYS:
+        problems.append(f"Kuyrukta yalnızca {days} günlük stok var.")
+    if (brake or {}).get("engaged"):
+        problems.append(f"Güvenlik freni devrede: {(brake or {}).get('reason')} ({(brake or {}).get('detail', '')}).")
+    return {
+        "schema_version": 1,
+        "generated_at": now.astimezone(timezone.utc).isoformat(timespec="seconds"),
+        "published": [{"title": publication_title(r),
+                       "permalink": r.get("permalink"), "posted_at": r.get("posted_at")} for r in published],
+        "stock_days": days,
+        "ready_count": stock.get("ready_count"),
+        "production": {"runs": len(runs), "attempts": attempts, "approved": len(approved),
+                       "approved_titles": [a.get("title") for a in approved], "gate_failures": failures,
+                       "pass_rate": round((attempts - failures) / attempts, 3) if attempts else None,
+                       "failure_reasons": dict(reasons)},
+        "brake": dict(brake or {"engaged": False}),
+        "schedule_status": schedule.get("status"),
+        "problems": problems,
+    }
+
+
+def render_daily_markdown(report: Mapping[str, Any]) -> str:
+    lines = [f"## Artfolio gün sonu · {report['generated_at'][:10]}", ""]
+    if report["published"]:
+        for row in report["published"]:
+            link = row.get("permalink") or "link yok"
+            lines.append(f"- Yayımlandı: **{row['title']}** · {link}")
+    else:
+        lines.append("- Bugün yayımlanan gönderi yok.")
+    days = report.get("stock_days")
+    lines.append(f"- Kuyruk: {days if days is not None else '?'} günlük onaylı stok ({report.get('ready_count') or 0} paket).")
+    production = report["production"]
+    if production["attempts"]:
+        reasons = ", ".join(f"{REASON_LABELS_TR.get(k, k)} {v}" for k, v in sorted(production["failure_reasons"].items()))
+        lines.append(f"- Üretim: {production['approved']} paket onaylandı, kalite kapısından {production['gate_failures']} "
+                     f"paket düştü (geçme oranı %{round(production['pass_rate'] * 100)})" + (f"; sebepler: {reasons}." if reasons else "."))
+    else:
+        lines.append("- Üretim: bugün yeni paket gerekmedi.")
+    problems = report.get("problems") or []
+    lines.append(f"- Hata: {problems[0]}" if len(problems) == 1 else
+                 "- Hata: " + " · ".join(problems) if problems else "- Bugün sorun yok.")
+    if (report.get("brake") or {}).get("engaged"):
+        lines += ["", "Fren devredeyken autopilot üretmez ve zamanlayıcı duraklatılmıştır. Sebebi giderdikten sonra: "
+                  "`python scripts/autopilot.py release-brake --apply --reason \"...\"`, ardından "
+                  "`python scripts/manage_feed_schedule.py enable-continuous ...` (docs/AUTOPILOT.md)."]
+    return "\n".join(lines) + "\n"
+
+
+def update_publication_streak(previous: Mapping[str, Any] | None, *, published_today: bool, today: str) -> dict[str, Any]:
+    """Consecutive report days without a publication (one count per calendar day)."""
+    previous = previous or {}
+    if previous.get("last_report_date") == today:
+        return dict(previous)
+    streak = 0 if published_today else int(previous.get("days_without_publication", 0)) + 1
+    return {"last_report_date": today, "days_without_publication": streak}
+
+
+def publication_brake_needed(streak: Mapping[str, Any]) -> bool:
+    return int(streak.get("days_without_publication", 0)) >= BRAKE_AFTER_DAYS_WITHOUT_PUBLICATION

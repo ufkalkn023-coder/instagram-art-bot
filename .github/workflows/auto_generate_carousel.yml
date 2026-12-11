@@ -1,8 +1,9 @@
 name: Generate Artfolio Carousel Draft (manual only)
 
-# Automatic schedule disabled by owner decision (Artfolio 1.0 closure, 2026-12-07).
-# Accepted for controlled local draft production only, not for automatic runs.
-# Do not re-add a schedule trigger without explicit owner approval.
+# Manual draft generation in Actions. Automatic production is not done here: by owner
+# decision 2026-12-11 (replacing the manual-only decision of 2026-12-07) the autopilot on
+# the production Mac (scripts/autopilot.py, docs/AUTOPILOT.md) produces, gates and
+# approves packages; this workflow stays manual so Actions never generates unattended.
 "on":
   workflow_dispatch:
     inputs:

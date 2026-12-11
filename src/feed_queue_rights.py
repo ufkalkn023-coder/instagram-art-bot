@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from src.feed_content import PreparedFeedContent
 from src.models import CONFIRMED_RIGHTS_STATUSES
 from src.museums.base import MuseumAdapter
+from src.rights_policy import is_non_commercial_artwork
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,11 @@ def revalidate_source_rights(content: PreparedFeedContent, *,
     for artwork in content.artworks:
         identifier = artwork["id"]
         source = identifier.split("_", 1)[0]
+        if is_non_commercial_artwork(artwork):
+            # Owner rule 2026-12-11: never publish a non-commercial institution's work,
+            # even when an aggregator reports an open licence and a human approved it.
+            logger.warning("prepared_rights_unconfirmed source=%s reason=non_commercial_source", source)
+            return False
         adapter = sources.get(source)
         title = artwork.get("title")
         fallback_ok = stored_fallback and _stored_rights_confirmed(artwork)

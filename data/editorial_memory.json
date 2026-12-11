@@ -1,0 +1,361 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "topic_id": "artist_focus_anthony_van_dyck",
+      "title_en": "Van Dyck's Miniature Aristocrats of Genoa",
+      "alt_titles": [],
+      "artwork_ids": [
+        "mia_1341",
+        "nga_1228",
+        "nga_1229",
+        "nga_1230",
+        "nga_1232",
+        "nga_1233"
+      ],
+      "artists": [
+        "Anthony van Dyck",
+        "Sir Anthony van Dyck",
+        "Sir Anthony van Dyck",
+        "Sir Anthony van Dyck",
+        "Sir Anthony van Dyck",
+        "Sir Anthony van Dyck"
+      ],
+      "category": "artist_focus",
+      "cover_family": "classic_dark",
+      "palette": "charcoal",
+      "published_at": "2026-12-10T03:37:14.163070+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-f95acd28",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "compare_still_life_dutch_french",
+      "title_en": "Dutch Dewdrops Meet Cezanne's Tilted Tables",
+      "alt_titles": [],
+      "artwork_ids": [
+        "aic_14561",
+        "aic_153797",
+        "aic_65811",
+        "rijksmuseum_SK-C-1749",
+        "mia_124884",
+        "rijksmuseum_SK-A-5069"
+      ],
+      "artists": [
+        "Paul Cezanne",
+        "Paul Gauguin",
+        "Paul Cezanne",
+        "Anthony Oberman",
+        "Ernest-Ange Duez",
+        "Jacob Vosmaer"
+      ],
+      "category": "comparative_art",
+      "cover_family": "bold_accent",
+      "palette": "muted_olive",
+      "published_at": "2026-12-10T03:37:14.651134+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-34e0b661",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "year_1914_snapshot",
+      "title_en": "Quiet Crossings and Bright Hillsides of 1914",
+      "alt_titles": [],
+      "artwork_ids": [
+        "smk_KMS3823",
+        "cleveland_95196",
+        "smk_DEP535",
+        "aic_14794",
+        "stadel_1400",
+        "stadel_30628"
+      ],
+      "artists": [
+        "Edvard Munch",
+        "Frederick Gottwald",
+        "L.A. Ring",
+        "John Singer Sargent",
+        "August Macke",
+        "Paul Klee"
+      ],
+      "category": "specific_year",
+      "cover_family": "warm_editorial",
+      "palette": "warm_ivory",
+      "published_at": "2026-12-10T03:37:15.115797+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-80a87367",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "atmo_approaching_thunderstorm",
+      "title_en": "That Uncanny Sunlight Before a Storm Hits",
+      "alt_titles": [],
+      "artwork_ids": [
+        "cleveland_109249",
+        "mia_106528",
+        "stadel_50",
+        "nga_130181",
+        "nga_92234",
+        "wikidata_Q19912609"
+      ],
+      "artists": [
+        "George Inness",
+        "Alvan Fisher",
+        "Jacob Isaacksz. van Ruisdael",
+        "Jules Noël",
+        "Constant Troyon",
+        "Martin Johnson Heade"
+      ],
+      "category": "atmosphere_aesthetic",
+      "cover_family": "bold_accent",
+      "palette": "muted_olive",
+      "published_at": "2026-12-10T03:37:15.571273+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-bbe1ed31",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "bio_el_greco_toledo_years",
+      "title_en": "Weightless Bodies Under Toledo's Stormy Skies",
+      "alt_titles": [],
+      "artwork_ids": [
+        "met_436575",
+        "cleveland_129386",
+        "nga_90",
+        "cleveland_108541",
+        "nga_12204",
+        "nga_33253"
+      ],
+      "artists": [
+        "El Greco (Domenikos Theotokopoulos)",
+        "El Greco",
+        "El Greco (Domenikos Theotokopoulos)",
+        "El Greco",
+        "El Greco (Domenikos Theotokopoulos)",
+        "El Greco (Domenikos Theotokopoulos)"
+      ],
+      "category": "artist_biography",
+      "cover_family": "classic_dark",
+      "palette": "charcoal",
+      "published_at": "2026-12-10T03:37:15.999747+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-6e343ffc",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "artist_focus_mary_cassatt",
+      "title_en": "How Cassatt Left Dark Velvet for Daylight",
+      "alt_titles": [],
+      "artwork_ids": [
+        "nga_46573",
+        "nga_165887",
+        "nga_46482",
+        "nga_46570",
+        "nga_52163",
+        "nga_97663"
+      ],
+      "artists": [
+        "Mary Cassatt",
+        "Mary Cassatt",
+        "Mary Cassatt",
+        "Mary Cassatt",
+        "Mary Cassatt",
+        "Mary Cassatt"
+      ],
+      "category": "artist_focus",
+      "cover_family": "warm_editorial",
+      "palette": "soft_sand",
+      "published_at": "2026-12-10T03:37:16.445877+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-5057eb38",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "period_flemish_baroque_antwerp",
+      "title_en": "Antwerp in Myth, Stone, and Winter Ice",
+      "alt_titles": [],
+      "artwork_ids": [
+        "wikidata_Q9391421",
+        "nga_46053",
+        "wikidata_Q107061914",
+        "wikidata_Q17319788",
+        "wikidata_Q21725081",
+        "wikidata_Q17324582"
+      ],
+      "artists": [
+        "Peter Paul Rubens",
+        "Peeter Neeffs the Elder",
+        "Pieter Neefs the Elder",
+        "Andries van Eertvelt",
+        "David Teniers the Younger",
+        "Sebastiaen Vrancx"
+      ],
+      "category": "date_range_period",
+      "cover_family": "bold_accent",
+      "palette": "deep_burgundy",
+      "published_at": "2026-12-10T03:37:16.856524+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-777e7805",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "religion_chinese_immortals_daoism",
+      "title_en": "Cranes, Dragons, and Daoist Immortals at Play",
+      "alt_titles": [],
+      "artwork_ids": [
+        "cleveland_149613",
+        "mia_5048",
+        "cleveland_138542",
+        "mia_121131",
+        "cleveland_163106",
+        "aic_150406"
+      ],
+      "artists": [
+        "Chen Hongshou",
+        "Wan Shouqi",
+        "Lu Zhi",
+        "Attributed to Liu Jun",
+        "Unknown Artist",
+        "Dai Jin"
+      ],
+      "category": "religion_sacred",
+      "cover_family": "bold_accent",
+      "palette": "deep_burgundy",
+      "published_at": "2026-12-10T03:37:17.309816+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-2328ab04",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "movement_pre_raphaelite",
+      "title_en": "Stark White, Emerald Green, and Pre-Raphaelite Detail",
+      "alt_titles": [],
+      "artwork_ids": [
+        "aic_16551",
+        "wikidata_Q17492252",
+        "wikidata_Q16275077",
+        "wikidata_Q2425901",
+        "wikidata_Q28131527",
+        "wikidata_Q9248672"
+      ],
+      "artists": [
+        "Dante Gabriel Rossetti",
+        "Edward Burne-Jones",
+        "Dante Gabriel Rossetti",
+        "Dante Gabriel Rossetti",
+        "Dante Gabriel Rossetti",
+        "Dante Gabriel Rossetti"
+      ],
+      "category": "art_movement",
+      "cover_family": "warm_editorial",
+      "palette": "soft_sand",
+      "published_at": "2026-12-10T03:37:17.784532+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-db21411a",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "artist_focus_rembrandt_van_rijn",
+      "title_en": "When Rembrandt Painted Standing at Full Scale",
+      "alt_titles": [],
+      "artwork_ids": [
+        "rijksmuseum_SK-A-5033",
+        "nga_1206",
+        "nga_1207",
+        "nga_1208",
+        "nga_79",
+        "nga_82"
+      ],
+      "artists": [
+        "Rembrandt van Rijn",
+        "Rembrandt van Rijn",
+        "Rembrandt van Rijn",
+        "Rembrandt van Rijn",
+        "Rembrandt van Rijn",
+        "Rembrandt van Rijn"
+      ],
+      "category": "artist_focus",
+      "cover_family": "classic_dark",
+      "palette": "charcoal",
+      "published_at": "2026-12-10T03:37:18.238043+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-21d74b50",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "period_italian_renaissance_1450_1550",
+      "title_en": "How Florence Turned Wood Panels Into Deep Space",
+      "alt_titles": [],
+      "artwork_ids": [
+        "aic_234781",
+        "aic_16958",
+        "aic_25740",
+        "cleveland_117032",
+        "cleveland_140148",
+        "cleveland_146469"
+      ],
+      "artists": [
+        "Sebastiano del Piombo",
+        "Circle of Agnolo Bronzino",
+        "Bartolomeo di Giovanni",
+        "Andrea del Sarto",
+        "Fra Filippo Lippi",
+        "Agnolo Bronzino"
+      ],
+      "category": "date_range_period",
+      "cover_family": "classic_dark",
+      "palette": "charcoal",
+      "published_at": "2026-12-10T03:37:18.732737+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-c2940bda",
+      "source": "studio_approval"
+    },
+    {
+      "topic_id": "artist_focus_jacques_louis_david",
+      "title_en": "David Paints a Changing France",
+      "alt_titles": [],
+      "artwork_ids": [
+        "met_436106",
+        "wikidata_Q2619037",
+        "wikidata_Q2872714",
+        "nga_46113",
+        "nga_71498",
+        "nga_46114"
+      ],
+      "artists": [
+        "Jacques Louis David",
+        "Jacques-Louis David",
+        "Jacques-Louis David",
+        "Jacques-Louis David",
+        "Jacques-Louis David",
+        "Jacques-Louis David"
+      ],
+      "category": "artist_focus",
+      "cover_family": "classic_dark",
+      "palette": "charcoal",
+      "published_at": "2026-12-10T03:37:19.187531+00:00",
+      "performance": {},
+      "studio_package_id": "pkg-7a7ecf0a",
+      "source": "studio_approval"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-2026-12-11-autonomous-feed",
+      "date": "2026-12-11",
+      "by": "owner",
+      "decision": "Artfolio runs end to end: topic, artwork, copy, cover, approval and publishing are automatic; the owner receives only an end-of-day report.",
+      "supersedes": [
+        "auto_generate_carousel.yml manual-only decision (2026-12-07)",
+        "PREF-011"
+      ],
+      "rules": [
+        "approval only through src/autonomous_gate.py plus the Studio publish gate",
+        "CC0 or public domain only; never a non-commercial source",
+        "no artwork repeated within 90 days; no series twice in a row",
+        "stop on 2 days without publication or 3 consecutive gate failures",
+        "paid model use only within ARTFOLIO_GEMINI_ENABLED and the existing budget guard"
+      ],
+      "docs": "docs/AUTOPILOT.md"
+    }
+  ]
+}

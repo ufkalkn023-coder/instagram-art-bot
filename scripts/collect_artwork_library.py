@@ -205,6 +205,27 @@ def cmd_migrate_aic_cursor(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_add_object(args: argparse.Namespace) -> int:
+    backup = None
+    if args.backup:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        backup = BACKUP_DIR / f"{args.db.stem}.before-add-{args.source}-{args.object_id}.sqlite3"
+        source = sqlite3.connect(args.db)
+        try:
+            with sqlite3.connect(backup) as target:
+                source.backup(target)
+        finally:
+            source.close()
+    with Job(args.control_dir):
+        conn = lc.open_library(args.db)
+        try:
+            result = lc.add_object(conn, args.source, args.object_id)
+        finally:
+            conn.close()
+    _print({**result, "backup": str(backup) if backup else None})
+    return 0 if result["status"] in {"added", "already_present"} else 1
+
+
 def cmd_merge(args: argparse.Namespace) -> int:
     if args.backup:
         target = BACKUP_DIR / f"{args.db.stem}.{time.strftime('%Y%m%dT%H%M%S')}.pre-collection-merge.sqlite3"
@@ -266,6 +287,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--diff-csv", type=Path, help="Optional path to write a per-row diff CSV.")
     p.add_argument("--apply", action="store_true", help="Apply the migration (default is read-only dry-run).")
     p.set_defaults(func=cmd_migrate_aic_cursor)
+    p = with_db(sub.add_parser("add-object", help="Add one named object from an official API, then run verify"))
+    p.add_argument("--source", required=True, choices=sorted(lc.SINGLE_OBJECT_SOURCES))
+    p.add_argument("--object-id", required=True)
+    p.add_argument("--backup", action="store_true", help="Consistent SQLite backup first")
+    p.set_defaults(func=cmd_add_object)
     p = with_db(sub.add_parser("merge", help="Add verified staging rows to the library"))
     p.add_argument("--staging", type=Path, required=True)
     p.add_argument("--backup", action="store_true")

@@ -512,3 +512,37 @@ def test_abbreviations_and_initials_do_not_split_sentences():
     prose = "The Campo di SS. Giovanni e Paolo dates from 1787."
     report = check_caption_facts(_manifest(_caption(prose, works=[campo], cover=None), works=[campo], cover=None))
     assert "date_mismatch" in _codes(report.to_dict()["errors"])
+
+
+# ------------------------------------------------------------------ shared titles, provenance (2026-12-11)
+GENTILESCHI = _work("nga_46434", "The Lute Player", "Orazio Gentileschi", "c. 1612/1620", museum="National Gallery of Art")
+VALENTIN = _work("met_439933", "Lute Player", "Valentin de Boulogne", "ca. 1625–26",
+                 museum="The Metropolitan Museum of Art")
+
+
+def _lute_manifest(prose):
+    works = [GENTILESCHI, VALENTIN]
+    return _manifest(_caption(prose, works=works, cover=None), works=works, cover=None)
+
+
+def test_possessive_artist_resolves_a_title_shared_by_two_works():
+    result = check_caption_facts(_lute_manifest("Gentileschi's Lute Player keeps a single musician at the table."))
+    assert "wrong_artist" not in _codes(result.to_dict()["errors"])
+
+
+def test_possessive_naming_neither_artist_is_still_wrong_artist():
+    result = check_caption_facts(_lute_manifest("Caravaggio's Lute Player keeps a single musician at the table."))
+    assert "wrong_artist" in _codes(result.to_dict()["errors"])
+
+
+def test_provenance_date_is_reported_not_blocking():
+    prose = "Gentileschi's Lute Player hung in the Liechtenstein collection in Vienna from 1697 to 1962."
+    result = check_caption_facts(_lute_manifest(prose)).to_dict()
+    assert result["passed"] is True
+    assert "date_mismatch" not in _codes(result["errors"])
+    assert "unsourced_date" in _codes(result["unverified"])
+
+
+def test_creation_date_outside_the_work_still_blocks():
+    result = check_caption_facts(_lute_manifest("Gentileschi painted his Lute Player in 1700 for a patron."))
+    assert "date_mismatch" in _codes(result.to_dict()["errors"])

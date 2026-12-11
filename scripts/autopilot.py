@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Artfolio autopilot CLI (production Mac, launchd; owner decision 2026-12-11).
+
+  run            keep approved stock: produce, gate, approve or reject (needs --apply)
+  status         show stock, brake and the last runs
+  simulate       7-day dry run with in-memory queue/Studio (no network, no R2, no model)
+  release-brake  lift the safety brake after the cause is fixed (needs --apply)
+
+``run`` uses the real Studio with R2 queue sync (``--r2``), so approved packages reach the
+private queue through the Keychain credentials, as in manual Studio approval. Without
+--apply it only reports what it would do. The model is used only when
+ARTFOLIO_GEMINI_ENABLED=true (existing budget guard).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.autopilot import (  # noqa: E402
+    DEFAULT_CURATED_DIR,
+    DEFAULT_STATE_DIR,
+    PRODUCTION_KEY,
+    Autopilot,
+    AutopilotConfig,
+    LocalStateStore,
+    R2StateStore,
+    brake_status,
+    load_curated_specs,
+    model_enabled,
+    release_brake,
+    with_house_credits,
+)
+from src.contain_policy import CONTAIN_ONLY_ENV  # noqa: E402
+from src.curatorial_topics import load_topic_pool  # noqa: E402
+from src.series_catalog import load_metadata  # noqa: E402
+
+
+class StudioAdapter:
+    """Maps the autopilot's StudioPort onto CarouselStudioService."""
+
+    def __init__(self, service: Any):
+        self.service = service
+
+    def generate(self, topic, *, pinned_ids, use_model: bool) -> str:
+        packages = self.service.generate_drafts(
+            count=1, use_gemini=use_model, topic_id=str(topic["topic_id"]),
+            pinned_ids=list(pinned_ids) if pinned_ids else None)
+        return str(packages[0]["id"])
+
+    def apply_curated_copy(self, package_id: str, spec) -> None:
+        manifest = self.service.load_manifest(package_id)
+        copy_spec = spec["copy"]
+        caption = with_house_credits(copy_spec["caption"], manifest.get("cover_artwork") or {},
+                                     manifest.get("artworks") or [])
+        self.service.regenerate_package(package_id, {
+            "mode": "edit_copy", "revision": manifest.get("revision", 1),
+            "headline": copy_spec["headline"], "caption": caption})
+
+    def recheck(self, package_id: str) -> None:
+        self.service.recheck_package(package_id)
+
+    def manifest(self, package_id: str) -> dict:
+        return self.service.load_manifest(package_id)
+
+    def approve(self, package_id: str) -> None:
+        self.service.approve_package(package_id, origin="autopilot")
+
+    def reject(self, package_id: str, note: str) -> None:
+        self.service.reject_package(package_id, note=note[:500], replace=False, origin="autopilot")
+
+    def annotate(self, package_id: str, record) -> None:
+        self.service.annotate_autopilot(package_id, dict(record))
+
+
+def _r2_queue():
+    """Private queue bucket, credentials from the Keychain collector profile (as Studio --r2)."""
+    from src.local_credentials import COLLECTOR_PROFILE, load_keychain_credentials
+    from src.r2_feed_queue import R2PreparedFeedQueue
+
+    present = load_keychain_credentials(COLLECTOR_PROFILE)
+    missing = [name for name, ok in present.items() if not ok and name.startswith("CLOUDFLARE_")]
+    if missing:
+        raise SystemExit("Keychain credentials missing: " + ", ".join(missing))
+    return R2PreparedFeedQueue(ROOT / "data" / "feed_queue" / ".r2-sync")
+
+
+def _history(queue=None) -> list[dict]:
+    """Published rows for the 90-day rule (durable publication state).
+
+    A read failure propagates: an empty history would silently disable the repeat rule.
+    """
+    del queue
+    from src import history_tracker
+
+    history, _ = history_tracker.load_history_with_etag()
+    return list(history.get("publications", []))
+
+
+def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
+    from src.cover_lab.design_system import CoverDesignSystem
+    from src.research_briefs import brief_text_for_gate
+
+    metadata = load_metadata()
+    config = AutopilotConfig(min_stock_days=args.min_stock_days, target_stock_days=args.target_stock_days,
+                             max_packages_per_run=args.max_packages, rotation=tuple(metadata["rotation"]),
+                             active_series=int(metadata.get("active_series", 3)))
+    return Autopilot(config, studio=studio, stock=stock, history=history, pool=load_topic_pool(), store=store,
+                     state_dir=args.state_dir, curated=load_curated_specs(args.curated_dir),
+                     safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
+                     brief_text=brief_text_for_gate, use_model=model_enabled())
+
+
+def enable_model_from_keychain(environ=None, *, reader=None) -> str:
+    """Model key from the Keychain ``autopilot`` profile into this process only.
+
+    Returns ``enabled``, ``disabled`` (ARTFOLIO_GEMINI_ENABLED is not true) or
+    ``key_missing`` (enabled but no key: the run continues without the model and the
+    report shows the resulting ``awaiting_model`` gate failures).
+    """
+    from src.local_credentials import AUTOPILOT_PROFILE, load_keychain_credentials
+
+    environ = os.environ if environ is None else environ
+    if not model_enabled(environ):
+        return "disabled"
+    kwargs = {"reader": reader} if reader is not None else {}
+    present = load_keychain_credentials(AUTOPILOT_PROFILE, environ, **kwargs)
+    if not present.get("GOOGLE_GEMINI_API_KEY"):
+        environ["ARTFOLIO_GEMINI_ENABLED"] = "false"
+        return "key_missing"
+    return "enabled"
+
+
+def cmd_run(args) -> int:
+    os.environ[CONTAIN_ONLY_ENV] = "1"
+    model_state = enable_model_from_keychain()
+    if model_state == "key_missing":
+        print("ARTFOLIO_GEMINI_ENABLED=true but the Keychain has no autopilot GOOGLE_GEMINI_API_KEY; "
+              "running without the model", file=sys.stderr)
+    queue = _r2_queue()
+    store = R2StateStore(queue)
+    stock = queue.stock_status(min_stock_days=args.min_stock_days)
+    if not args.apply:
+        print(json.dumps({"dry_run": True, "stock": {k: stock.get(k) for k in ("stock_days", "ready_count", "reason")},
+                          "brake": brake_status(store), "model_enabled": model_enabled()}, indent=2))
+        return 0
+    import scripts.studio as studio_cli
+
+    studio_args = studio_cli.parse_args(["--r2", "--no-review-memory", *(["--offline"] if args.offline else [])])
+    service = studio_cli.build_studio_service(studio_args)
+    pilot = _build_pilot(args, store=store, studio=StudioAdapter(service),
+                         stock=lambda: queue.stock_status(min_stock_days=args.min_stock_days),
+                         history=_history)
+    summary = pilot.run()
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 3 if summary["action"] == "braked" else 0
+
+
+def cmd_status(args) -> int:
+    store = LocalStateStore(args.state_dir / "r2") if args.local else R2StateStore(_r2_queue())
+    production, _ = store.read(PRODUCTION_KEY)
+    print(json.dumps({"brake": brake_status(store), "last_run_at": (production or {}).get("last_run_at"),
+                      "last_runs": (production or {}).get("runs", [])[-3:]}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_release(args) -> int:
+    if not args.reason.strip():
+        print("--reason is required", file=sys.stderr)
+        return 2
+    store = LocalStateStore(args.state_dir / "r2") if args.local else R2StateStore(_r2_queue())
+    if not args.apply:
+        print(json.dumps({"dry_run": True, "brake": brake_status(store)}, indent=2))
+        return 0
+    print(json.dumps(release_brake(store, reason=args.reason, now=datetime.now(timezone.utc)), indent=2))
+    return 0
+
+
+def cmd_simulate(args) -> int:
+    from src.autopilot_simulation import initial_queue_from_snapshot, simulate
+
+    start = datetime.fromisoformat(args.start).replace(tzinfo=timezone.utc) if args.start else datetime.now(timezone.utc)
+    initial = [] if args.empty_queue else initial_queue_from_snapshot(args.queue_snapshot)
+    with tempfile.TemporaryDirectory() as workdir:
+        result = simulate(days=args.days, start=start, initial=initial, pool=load_topic_pool(),
+                          curated=load_curated_specs(args.curated_dir), rotation=load_metadata()["rotation"],
+                          workdir=Path(workdir))
+    for day in result["timeline"]:
+        print(f"{day['date']}  autopilot={day['autopilot']:<14} stock {day['stock_days_before']}->{day['stock_days_after']}"
+              f"  approved={day['approved']}  gate_failures={day['gate_failures']} {day['failure_reasons']}"
+              f"  published={day['published']!r}")
+    print(f"\npublished on {result['published_days']}/{result['days']} days; approved {result['approved']}, "
+          f"rejected {result['rejected']}; rejected packages never queued: {result['rejected_ids_never_queued']}\n")
+    print(result["timeline"][-1]["report"])
+    return 0 if result["published_days"] == result["days"] and result["rejected_ids_never_queued"] else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--state-dir", type=Path, default=DEFAULT_STATE_DIR)
+    parser.add_argument("--curated-dir", type=Path, default=DEFAULT_CURATED_DIR)
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run")
+    run.add_argument("--apply", action="store_true")
+    run.add_argument("--offline", action="store_true")
+    for command in (run, sub.add_parser("simulate")):
+        command.add_argument("--min-stock-days", type=int, default=7)
+        command.add_argument("--target-stock-days", type=int, default=10)
+        command.add_argument("--max-packages", type=int, default=4)
+    simulate_cmd = sub.choices["simulate"]
+    simulate_cmd.add_argument("--days", type=int, default=7)
+    simulate_cmd.add_argument("--start", default="")
+    simulate_cmd.add_argument("--queue-snapshot", type=Path, default=ROOT / "data" / "feed_queue" / "queue.json")
+    simulate_cmd.add_argument("--empty-queue", action="store_true")
+    status = sub.add_parser("status")
+    status.add_argument("--local", action="store_true")
+    release = sub.add_parser("release-brake")
+    release.add_argument("--apply", action="store_true")
+    release.add_argument("--reason", default="")
+    release.add_argument("--local", action="store_true")
+    args = parser.parse_args(argv)
+    return {"run": cmd_run, "status": cmd_status, "simulate": cmd_simulate, "release-brake": cmd_release}[args.command](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

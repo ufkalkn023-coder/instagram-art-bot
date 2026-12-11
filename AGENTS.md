@@ -37,6 +37,7 @@ These are the owner's standing decisions; change one only when the owner says so
 - **Audio & music:** No AFM (Apple Foundation Models) audio; silent-first video output; music is added manually by the user unless explicitly instructed otherwise.
 - **Reels quality bar:** No 13–15s superficial reels; no unverified or fabricated Visual Critic scores; run deterministic QA before claiming pass.
 - **Creative stability:** Never wire unapproved live creative changes (new formats, fonts, music, or publishing flows) without explicit user approval.
+- **Autonomous Feed (owner decision 2026-12-11, replaces the 2026-12-07 manual-only rule and PREF-011):** topic, artwork, copy, cover, approval and publishing run without manual steps; the owner gets only the daily report (issue "Daily Feed report"). A package is approved only through `src/autonomous_gate.py` plus the Studio publish gate; the brake stops everything after 2 days without a publication or 3 failed packages in a row. Operating and stop steps: `docs/AUTOPILOT.md`. Changing these rules, the gate or the brake still needs owner approval.
 - **Carousel editorial standard:** For Artfolio (`@artfolio.db`) Instagram carousel ideation, research, copywriting, slide sequencing, and cover/profile art direction, activate the `artfolio-carousel-editorial` skill (never auto-start production without a brief/request; code/repo/publish actions require separate authorization).
 
 ## 5. UfukOS Boundary & Security Gate

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "override_policy": "Explicit newer user instructions always override stored preferences. Technical facts and verified engineering solutions live in experiences/, never here.",
-  "updated_at": "2026-12-09",
+  "updated_at": "2026-12-11",
   "preferences": [
     {
       "id": "PREF-001",
@@ -216,8 +216,10 @@
         "Connecting experimental V3/V4 renderers directly to live GitHub Actions publishing",
         "Auto-enabling new formats in production schedules without user sign-off"
       ],
-      "status": "ACTIVE",
-      "recorded_at": "2026-11-25"
+      "status": "OBSOLETE",
+      "recorded_at": "2026-11-25",
+      "superseded_by": "PREF-026",
+      "superseded_reason": "Owner decision 2026-12-11: the Feed carousel flow runs autonomously (docs/AUTOPILOT.md)."
     },
     {
       "id": "PREF-012",
@@ -486,6 +488,28 @@
       ],
       "status": "ACTIVE",
       "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-026",
+      "scope": "workflow",
+      "rule": "The Feed carousel flow is autonomous (owner decision 2026-12-11): production, gate approval and publishing run without manual steps, and the owner gets a daily report. Any other new creative direction (new formats, fonts, music, Reels pipelines or publishing flows) still needs explicit owner approval before it is wired to live automation.",
+      "rationale": "Replaces PREF-011 for carousels only. Approval is safe because src/autonomous_gate.py and the Studio publish gate both must pass, and the brake stops production and publishing on repeated failure.",
+      "trigger_keywords": [
+        "automation",
+        "publish",
+        "live",
+        "schedule",
+        "cron",
+        "workflow",
+        "autopilot"
+      ],
+      "anti_patterns": [
+        "Approving a package outside src/autonomous_gate.py",
+        "Wiring V3/V4 Reels or a new format into the autopilot without owner sign-off",
+        "Loosening the gate or brake without owner approval"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-11"
     }
   ]
 }

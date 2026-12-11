@@ -1,0 +1,76 @@
+"""Daily Feed report and the publication half of the safety brake (2026-12-11)."""
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from src.feed_daily_report import (
+    build_daily_report,
+    publication_brake_needed,
+    publication_title,
+    render_daily_markdown,
+    update_publication_streak,
+)
+
+NOW = datetime(2026, 12, 18, 23, 40, tzinfo=timezone.utc)
+
+
+def _report(**overrides):
+    inputs = {
+        "now": NOW,
+        "history": [{"id": "p1", "posted_at": "2026-12-18T18:02:00Z", "carousel_theme": "A song that left Rome",
+                     "permalink": "https://www.instagram.com/p/ABC/"},
+                    {"id": "p0", "posted_at": "2026-12-16T18:02:00Z", "carousel_theme": "Old"}],
+        "stock": {"stock_days": 9, "ready_count": 9},
+        "production": {"last_run_at": "2026-12-18T06:00:00+00:00", "runs": [
+            {"started_at": "2026-12-18T06:00:00+00:00", "attempts": 3, "gate_failures": 1,
+             "failure_reasons": {"rights": 1}, "approved": [{"title": "X"}, {"title": "Y"}]}]},
+        "brake": {"engaged": False},
+        "schedule": {"status": "WAITING_WINDOW"},
+    }
+    inputs.update(overrides)
+    return build_daily_report(**inputs)
+
+
+def test_clean_day_lists_post_stock_gate_and_no_problem():
+    report = _report()
+    text = render_daily_markdown(report)
+    assert [p["title"] for p in report["published"]] == ["A song that left Rome"]
+    assert "https://www.instagram.com/p/ABC/" in text
+    assert "9 günlük onaylı stok" in text
+    assert "kalite kapısından 1 paket düştü" in text and "hak/lisans 1" in text
+    assert text.rstrip().endswith("Bugün sorun yok.")
+
+
+def test_no_publication_silent_production_and_low_stock_are_problems():
+    report = _report(history=[], stock={"stock_days": 2, "ready_count": 2},
+                     production={"last_run_at": (NOW - timedelta(hours=49)).isoformat(), "runs": []})
+    text = render_daily_markdown(report)
+    assert "Bugün yayın yok" in text and "48 saattir" in text and "2 günlük stok" in text
+    assert "Bugün sorun yok" not in text
+
+
+def test_engaged_brake_is_reported_with_release_steps():
+    text = render_daily_markdown(_report(brake={"engaged": True, "reason": "GATE_FAILED_CONSECUTIVELY",
+                                                "detail": "3 packages in a row failed the gate"}))
+    assert "Güvenlik freni devrede" in text and "release-brake" in text
+
+
+def test_title_falls_back_to_caption_then_id():
+    assert publication_title({"caption": "Silk sheen and ruffs. More text."}) == "Silk sheen and ruffs"
+    assert publication_title({"id": "pub-9"}) == "pub-9"
+
+
+def test_streak_counts_once_per_day_and_brakes_after_two_days():
+    first = update_publication_streak(None, published_today=False, today="2026-12-17")
+    assert first["days_without_publication"] == 1 and not publication_brake_needed(first)
+    same_day = update_publication_streak(first, published_today=False, today="2026-12-17")
+    assert same_day == first  # a manual re-run does not double count
+    second = update_publication_streak(first, published_today=False, today="2026-12-18")
+    assert publication_brake_needed(second)
+    assert update_publication_streak(second, published_today=True, today="2026-12-19")["days_without_publication"] == 0
+
+
+def test_workflow_runs_after_window_with_issue_permission():
+    text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "feed_daily_report.yml").read_text()
+    assert 'cron: "40 23 * * *"' in text
+    assert "issues: write" in text and "--apply-brake" in text
+    assert "contents: read" in text and "contents: write" not in text
