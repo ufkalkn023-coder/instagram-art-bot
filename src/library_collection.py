@@ -1214,8 +1214,13 @@ def _resolve_host(host: str) -> list[str]:
 
 
 def probe_image(url: str, *, session: requests.Session | None = None, max_bytes: int = 262_144,
-                resolve: Callable[[str], list[str]] | None = None) -> dict[str, Any]:
-    """Ranged read of the image head: status, MIME and real pixel size. Nothing is stored."""
+                resolve: Callable[[str], list[str]] | None = None, ranged: bool = True) -> dict[str, Any]:
+    """Read of the image head: status, MIME and real pixel size. Nothing is stored.
+
+    ``ranged`` asks for the first ``max_bytes`` only (200 or 206 accepted). ``ranged=False``
+    sends a plain GET, so the caller can require a 200; the stream is still closed after the
+    header bytes, never downloaded in full.
+    """
     from PIL import ImageFile
 
     sess = session or requests.Session()
@@ -1226,7 +1231,8 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
             if resp is not None:
                 resp.close()
             return {"ok": False, "reason": "url_not_allowed", "transient": False, "bytes": 0, "status": None}
-        headers = aic_request_headers(url, {"User-Agent": USER_AGENT, "Range": f"bytes=0-{max_bytes - 1}"})
+        base = {"User-Agent": USER_AGENT, **({"Range": f"bytes=0-{max_bytes - 1}"} if ranged else {})}
+        headers = aic_request_headers(url, base)
         try:
             resp = sess.get(url, headers=headers, timeout=20, stream=True, allow_redirects=False)
         except requests.RequestException as error:
@@ -1252,7 +1258,7 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
             if parser.image is not None or read >= max_bytes:
                 break
         size = parser.image.size if parser.image is not None else None
-        return {"ok": True, "reason": "ok", "transient": False, "bytes": read,
+        return {"ok": True, "reason": "ok", "transient": False, "bytes": read, "status": resp.status_code,
                 "width": size[0] if size else None, "height": size[1] if size else None}
     except Exception as error:  # corrupt stream or decoder error
         return {"ok": False, "reason": f"decode_{type(error).__name__}", "transient": False, "bytes": 0}

@@ -284,6 +284,22 @@ def cmd_jpsearch_licence(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ndl_full_size(args: argparse.Namespace) -> int:
+    """NDL rows: full-size IIIF image instead of the 256 px thumbnail (200 and >= 1080 px only)."""
+    from src import jpsearch_licence as jl
+
+    with Job(args.control_dir) as job:
+        backup = _promotion_backup(args.db) if args.backup else None
+        conn = lc.open_library(args.db)
+        try:
+            stats = jl.upgrade_ndl_images(conn, limit=args.limit, should_stop=job.should_stop)
+        finally:
+            conn.close()
+    stats["backup"] = str(backup) if backup else None
+    _print(stats)
+    return 0
+
+
 def cmd_remeasure(args: argparse.Namespace) -> int:
     from src import library_promotion as lp
 
@@ -343,6 +359,9 @@ def cmd_nightly(args: argparse.Namespace) -> int:
 
                 out["jpsearch_licence"] = jl.reverify(conn, limit=args.jpsearch_limit, should_stop=job.should_stop,
                                                       max_runtime_s=args.step_runtime)
+                if not job.should_stop():  # NDL thumbnails -> full size (200, >= 1080 px), paced for NDL
+                    out["ndl_full_size"] = {k: v for k, v in jl.upgrade_ndl_images(
+                        conn, limit=args.ndl_limit, should_stop=job.should_stop).items() if k != "examples"}
             runtime = nightly_promote_runtime(args.total_runtime, time.monotonic() - t0, args.tail_reserve)
             if not job.should_stop() and runtime > 0:
                 out["promote"] = lp.promote(conn, phases=NIGHTLY_PHASES, limit=args.promote_limit,
@@ -420,6 +439,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-runtime", type=float)
     p.add_argument("--backup", action="store_true")
     p.set_defaults(func=cmd_jpsearch_licence)
+    p = with_db(sub.add_parser("ndl-full-size", help="Japan Search NDL rows: full-size IIIF image (200, >= 1080 px)"))
+    p.add_argument("--limit", type=int, default=1000)
+    p.add_argument("--backup", action="store_true")
+    p.set_defaults(func=cmd_ndl_full_size)
     p = with_db(sub.add_parser("promote", help="research_only -> publish_ready with the existing publish rules"))
     p.add_argument("--limit", type=int, default=400, help="Rows to check.")
     p.add_argument("--phases", default="weak_topics,museums", help="Comma list of weak_topics, museums, wikidata.")
@@ -442,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="Seconds kept after promotion for re-measure and the coverage refresh.")
     p.add_argument("--summary-out", type=Path, help="Also write the JSON summary here.")
     p.add_argument("--jpsearch-limit", type=int, default=600, help="Japan Search licence checks (1 per second).")
+    p.add_argument("--ndl-limit", type=int, default=200, help="NDL full-size image checks (one per 4 s).")
     p.set_defaults(func=cmd_nightly)
     args = parser.parse_args(argv)
     return args.func(args)

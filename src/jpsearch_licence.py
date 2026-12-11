@@ -20,6 +20,7 @@ Previous values are kept in the check table, so the correction can be reversed.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 from collections import Counter
@@ -158,6 +159,129 @@ def summary(conn: sqlite3.Connection) -> dict[str, Any]:
     ensure_schema(conn)
     return {"verdicts": dict(conn.execute("SELECT verdict, COUNT(*) FROM jpsearch_licence_check GROUP BY 1")),
             "hosts": image_hosts(conn)}
+
+
+# ----------------------------------------------------------------------------- NDL full-size images
+# National Diet Library rows carry only a 256 px IIIF thumbnail. The same IIIF image at full size
+# replaces it only when it answers a plain GET with 200 and its short edge is at least 1080 px
+# (owner decision 2026-12-11). The old address is kept in ``image_url_upgrades``.
+NDL_THUMB = re.compile(r"^(https://www\.dl\.ndl\.go\.jp/api/iiif/[^/?#]+/[^/?#]+)/full/256,/0/default\.jpg$")
+UPGRADE_MIN_SHORT_EDGE = 1080
+# NDL answered 429 after about 20 requests at one a second (2026-12-11): pace it slower and
+# stop at the first 429; the nightly job takes the rest in small batches.
+NDL_REQUEST_INTERVAL_S = 4.0
+
+UPGRADE_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS image_url_upgrades (
+    canonical_id TEXT PRIMARY KEY,
+    old_image_url TEXT NOT NULL,
+    candidate_url TEXT NOT NULL,
+    verdict TEXT NOT NULL,              -- upgraded | kept
+    http_status INTEGER,
+    width INTEGER,
+    height INTEGER,
+    reason TEXT,
+    checked_at TEXT NOT NULL
+);
+"""
+
+
+def ndl_full_url(url: str) -> str | None:
+    """Full-size IIIF address for an NDL 256 px thumbnail, else None."""
+    match = NDL_THUMB.match(str(url or ""))
+    return f"{match.group(1)}/full/full/0/default.jpg" if match else None
+
+
+def _default_full_probe(session: requests.Session) -> Callable[[str], dict[str, Any]]:
+    from src.library_promotion import _domain_match, allowed_hosts, host_of
+
+    hosts = allowed_hosts("museums", "jpsearch")
+
+    def probe(url: str) -> dict[str, Any]:
+        if not _domain_match(host_of(url), hosts):
+            return {"ok": False, "reason": "url_not_allowed", "status": None}
+        saved = lc.IMAGE_HOST_ALLOWLIST
+        lc.IMAGE_HOST_ALLOWLIST = hosts
+        try:
+            return lc.probe_image(url, session=session, ranged=False)
+        finally:
+            lc.IMAGE_HOST_ALLOWLIST = saved
+
+    return probe
+
+
+def upgrade_verdict(result: Mapping[str, Any]) -> tuple[str, str]:
+    """('upgraded' | 'kept', reason): only a 200 with a measured short edge >= 1080 px upgrades."""
+    if not result.get("ok"):
+        return "kept", str(result.get("reason") or "probe_failed")
+    if result.get("status") != 200:
+        return "kept", f"http_{result.get('status')}"
+    w, h = result.get("width"), result.get("height")
+    if not (w and h):
+        return "kept", "size_unknown"
+    if min(w, h) < UPGRADE_MIN_SHORT_EDGE:
+        return "kept", f"below_{UPGRADE_MIN_SHORT_EDGE}px"
+    return "upgraded", "ok"
+
+
+def upgrade_ndl_images(conn: sqlite3.Connection, *, limit: int = 1000,
+                       probe: Callable[[str], dict[str, Any]] | None = None,
+                       sleep: Callable[[float], None] = time.sleep,
+                       should_stop: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+    """Swap NDL thumbnails for full-size IIIF images that pass the 200 / 1080 px rule.
+
+    Only open-licence jpsearch rows outside publish_ready are touched. Transient failures
+    (network, 429, 5xx) are not recorded, so a later run retries them; 429 ends the pass.
+    """
+    ensure_schema(conn)
+    conn.executescript(UPGRADE_SCHEMA_SQL)
+    probe = probe or _default_full_probe(requests.Session())
+    rows = conn.execute(
+        "SELECT n.canonical_id, n.image_url FROM normalized_artworks n JOIN jpsearch_licence_check j "
+        "ON j.canonical_id = n.canonical_id AND j.verdict = 'open' "
+        "WHERE n.museum_code = 'jpsearch' AND n.archive_tier != 'publish_ready' "
+        "AND NOT EXISTS (SELECT 1 FROM image_url_upgrades u WHERE u.canonical_id = n.canonical_id) "
+        "ORDER BY n.canonical_id").fetchall()
+    stats: Counter = Counter()
+    examples: list[dict[str, Any]] = []
+    done = 0
+    for cid, old_url in rows:
+        candidate = ndl_full_url(old_url)
+        if candidate is None:
+            continue
+        if done >= limit or should_stop():
+            break
+        if done:
+            sleep(NDL_REQUEST_INTERVAL_S)
+        done += 1
+        result = probe(candidate)
+        if result.get("transient") or result.get("status") == 429:
+            stats["transient"] += 1
+            if result.get("status") == 429:
+                stats["rate_limited"] += 1
+                break
+            continue
+        verdict, reason = upgrade_verdict(result)
+        w, h = result.get("width"), result.get("height")
+        with conn:
+            conn.execute(
+                "INSERT INTO image_url_upgrades (canonical_id, old_image_url, candidate_url, verdict, http_status, "
+                "width, height, reason, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (cid, old_url, candidate, verdict, result.get("status"), w, h, reason, lc.utc_now()))
+            if verdict == "upgraded":
+                conn.execute("UPDATE normalized_artworks SET image_url = ?, image_width = ?, image_height = ?, "
+                             "aspect_ratio = ? WHERE canonical_id = ? AND image_url = ?",
+                             (candidate, w, h, round(w / h, 3), cid, old_url))
+        stats[verdict] += 1
+        stats[f"reason:{reason}"] += 1
+        if len(examples) < 10:
+            examples.append({"canonical_id": cid, "verdict": verdict, "status": result.get("status"),
+                             "width": w, "height": h, "reason": reason})
+    pending = sum(1 for cid, url in conn.execute(
+        "SELECT n.canonical_id, n.image_url FROM normalized_artworks n WHERE n.museum_code = 'jpsearch' "
+        "AND NOT EXISTS (SELECT 1 FROM image_url_upgrades u WHERE u.canonical_id = n.canonical_id)")
+        if ndl_full_url(url))
+    return {**dict(stats), "checked": done, "pending": pending, "examples": examples}
 
 
 if __name__ == "__main__":  # pragma: no cover - manual inspection helper

@@ -95,3 +95,110 @@ def test_real_jpsearch_allowlist_is_explicit_hosts_only():
     assert lp.JPSEARCH_IMAGE_HOSTS, "the allowlist names the provider image servers"
     assert all("." in h and "*" not in h and h == h.lower() for h in lp.JPSEARCH_IMAGE_HOSTS)
     assert not set(lp.JPSEARCH_IMAGE_HOSTS) & set(lc.IMAGE_HOST_ALLOWLIST)
+
+
+# ----------------------------------------------------------------------------- NDL full-size images
+NDL = "https://www.dl.ndl.go.jp/api/iiif/971864/R0000001/full/256,/0/default.jpg"
+
+
+def test_ndl_full_url_only_rewrites_the_thumbnail_pattern():
+    assert jl.ndl_full_url(NDL) == "https://www.dl.ndl.go.jp/api/iiif/971864/R0000001/full/full/0/default.jpg"
+    assert jl.ndl_full_url("https://www.dl.ndl.go.jp/api/iiif/971864/R0000001/full/full/0/default.jpg") is None
+    assert jl.ndl_full_url("https://evil.example/api/iiif/1/R1/full/256,/0/default.jpg") is None
+
+
+@pytest.mark.parametrize("result,verdict,reason", [
+    ({"ok": True, "status": 200, "width": 2400, "height": 1600}, "upgraded", "ok"),
+    ({"ok": True, "status": 206, "width": 2400, "height": 1600}, "kept", "http_206"),
+    ({"ok": True, "status": 200, "width": 2400, "height": 1000}, "kept", "below_1080px"),
+    ({"ok": True, "status": 200, "width": None, "height": None}, "kept", "size_unknown"),
+    ({"ok": False, "status": 404, "reason": "http_404"}, "kept", "http_404"),
+])
+def test_only_a_200_with_short_edge_1080_upgrades(result, verdict, reason):
+    assert jl.upgrade_verdict(result) == (verdict, reason)
+
+
+def _ndl(conn, cid, rights="pdm"):
+    _jp(conn, cid, url=NDL.replace("971864", cid))
+    jl.reverify(conn, fetch=lambda sid: (200, _record(rights, url=None)), sleep=lambda s: None)
+
+
+def test_upgrade_keeps_the_old_address_and_changes_only_passing_rows(conn):
+    _ndl(conn, "big")
+    _ndl(conn, "small")
+    sizes = {"big": (3000, 2000), "small": (900, 700)}
+
+    def probe(url):
+        w, h = sizes[url.split("/iiif/")[1].split("/")[0]]
+        return {"ok": True, "status": 200, "width": w, "height": h}
+
+    out = jl.upgrade_ndl_images(conn, probe=probe, sleep=lambda s: None)
+    assert out["upgraded"] == 1 and out["kept"] == 1 and out["pending"] == 0
+    url, w, h, aspect = conn.execute("SELECT image_url, image_width, image_height, aspect_ratio FROM "
+                                     "normalized_artworks WHERE canonical_id='jpsearch_big'").fetchone()
+    assert url.endswith("/big/R0000001/full/full/0/default.jpg") and (w, h, aspect) == (3000, 2000, 1.5)
+    assert conn.execute("SELECT image_url FROM normalized_artworks WHERE canonical_id='jpsearch_small'"
+                        ).fetchone()[0] == NDL.replace("971864", "small")
+    old = dict(conn.execute("SELECT canonical_id, old_image_url FROM image_url_upgrades"))
+    assert old == {"jpsearch_big": NDL.replace("971864", "big"), "jpsearch_small": NDL.replace("971864", "small")}
+    assert jl.upgrade_ndl_images(conn, probe=probe, sleep=lambda s: None)["checked"] == 0  # never re-checked
+
+
+def test_upgrade_skips_not_open_rows_and_retries_transient_failures(conn):
+    _ndl(conn, "closed", rights="ccby")
+    _ndl(conn, "flaky")
+    calls = []
+    out = jl.upgrade_ndl_images(conn, sleep=lambda s: None, probe=lambda u: calls.append(u) or
+                                {"ok": False, "reason": "net_Timeout", "transient": True})
+    assert len(calls) == 1 and "flaky" in calls[0]
+    assert out["transient"] == 1 and out["pending"] == 2  # nothing recorded: retried next time
+
+
+def test_sample_limit_checks_only_that_many(conn):
+    for i in range(5):
+        _ndl(conn, f"s{i}")
+    out = jl.upgrade_ndl_images(conn, limit=2, sleep=lambda s: None,
+                                probe=lambda u: {"ok": True, "status": 200, "width": 2000, "height": 2000})
+    assert out["checked"] == 2 and out["upgraded"] == 2 and out["pending"] == 3
+
+
+def test_unranged_probe_sends_no_range_header_and_reports_status(monkeypatch):
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (1200, 1100)).save(buf, "JPEG")
+    seen = {}
+
+    class Resp:
+        status_code = 200
+        headers = {"content-type": "image/jpeg"}
+
+        def iter_content(self, n):
+            yield buf.getvalue()
+
+        def close(self):
+            pass
+
+    class Session:
+        def get(self, url, headers, **kw):
+            seen.update(headers)
+            return Resp()
+
+    monkeypatch.setattr(lc, "_host_allowed", lambda host, resolve=None: True)
+    out = lc.probe_image("https://www.dl.ndl.go.jp/x.jpg", session=Session(), ranged=False)
+    assert "Range" not in seen and out["status"] == 200 and (out["width"], out["height"]) == (1200, 1100)
+    lc.probe_image("https://www.dl.ndl.go.jp/x.jpg", session=Session())
+    assert "Range" in seen
+
+
+def test_ndl_rate_limit_stops_the_pass_and_waits_between_requests(conn):
+    for i in range(3):
+        _ndl(conn, f"r{i}")
+    sleeps = []
+    answers = iter([{"ok": True, "status": 200, "width": 2000, "height": 2000},
+                    {"ok": False, "status": 429, "reason": "http_429", "transient": True}])
+    out = jl.upgrade_ndl_images(conn, sleep=sleeps.append, probe=lambda u: next(answers))
+    assert out["upgraded"] == 1 and out["rate_limited"] == 1 and out["pending"] == 2
+    assert sleeps == [jl.NDL_REQUEST_INTERVAL_S]
