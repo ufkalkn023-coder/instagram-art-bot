@@ -1849,3 +1849,44 @@ def status_report(conn: sqlite3.Connection) -> dict[str, Any]:
             "recent_runs": runs,
             "deferred_pending": deferred_pending,
             "open_failures": conn.execute("SELECT COUNT(*) FROM collection_failures").fetchone()[0]}
+
+
+# ------------------------------------------------------------------ single object
+SINGLE_OBJECT_SOURCES = {"met": ("MET_OBJECT", "normalize_met")}
+
+
+def add_object(conn: sqlite3.Connection, source: str, object_id: str, *, client: PoliteClient | None = None) -> dict[str, Any]:
+    """Add one named museum object through the official API and the normal collection rules.
+
+    Same normalisation, classification and write path as ``collect`` (stream
+    ``single:<source>``); the row then goes through ``verify`` like any collected row.
+    Refuses an object that is already in the library, not public domain, or rejected.
+    """
+    from src import library_collectors as collectors
+
+    if source not in SINGLE_OBJECT_SOURCES or not str(object_id).strip().isdigit():
+        raise ValueError(f"unsupported source or object id: {source} {object_id}")
+    url_name, normalizer = SINGLE_OBJECT_SOURCES[source]
+    object_id = str(object_id).strip()
+    canonical_id = f"{source}_{object_id}"
+    if conn.execute("SELECT 1 FROM normalized_artworks WHERE canonical_id=?", (canonical_id,)).fetchone():
+        return {"canonical_id": canonical_id, "status": "already_present"}
+    client = client or PoliteClient()
+    detail = client.get_json(getattr(collectors, url_name).format(object_id))
+    cand = getattr(collectors, normalizer)(detail)
+    if cand is None:
+        return {"canonical_id": canonical_id, "status": "not_open_access"}
+    decision = classify_candidate(cand)
+    if not decision.accepted:
+        return {"canonical_id": canonical_id, "status": decision.quality_class, "reasons": decision.reasons}
+    run_id = start_run(conn, "single", {"source": source, "object_id": object_id})
+    try:
+        write_candidate(conn, cand, decision, stream=f"single:{source}", run_id=run_id)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        finish_run(conn, run_id, "failed", {"canonical_id": canonical_id})
+        raise
+    finish_run(conn, run_id, "completed", {"canonical_id": canonical_id, "quality_class": decision.quality_class})
+    return {"canonical_id": canonical_id, "status": "added", "quality_class": decision.quality_class,
+            "title": cand.row.get("title"), "artist": cand.row.get("artist_name"), "run_id": run_id}
