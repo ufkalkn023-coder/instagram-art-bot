@@ -152,7 +152,7 @@ def cmd_run(args) -> int:
     stock = queue.stock_status(min_stock_days=args.min_stock_days)
     if not args.apply:
         print(json.dumps({"dry_run": True, "stock": {k: stock.get(k) for k in ("stock_days", "ready_count", "reason")},
-                          "brake": brake_status(store), "model_enabled": model_enabled()}, indent=2))
+                          "brake": brake_status(store), "model": model_state}, indent=2))
         return 0
     import scripts.studio as studio_cli
 
@@ -161,8 +161,8 @@ def cmd_run(args) -> int:
     pilot = _build_pilot(args, store=store, studio=StudioAdapter(service),
                          stock=lambda: queue.stock_status(min_stock_days=args.min_stock_days),
                          history=_history)
-    summary = pilot.run()
-    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    summary = {**pilot.run(), "model": model_state}
+    print(json.dumps(summary, indent=2, ensure_ascii=False), flush=True)
     return 3 if summary["action"] == "braked" else 0
 
 
