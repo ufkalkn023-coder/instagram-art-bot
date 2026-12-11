@@ -25,6 +25,8 @@ def _report(**overrides):
              "failure_reasons": {"rights": 1}, "approved": [{"title": "X"}, {"title": "Y"}]}]},
         "brake": {"engaged": False},
         "schedule": {"status": "WAITING_WINDOW"},
+        "library": {"finished_at": "2026-12-18T05:30:00+00:00", "promote": {"checked": 11800, "promoted": 2350},
+                    "library": {"publish_ready": 7650, "remaining": 24900}, "topics_now_ready": []},
     }
     inputs.update(overrides)
     return build_daily_report(**inputs)
@@ -74,3 +76,24 @@ def test_workflow_runs_after_window_with_issue_permission():
     assert 'cron: "40 23 * * *"' in text
     assert "issues: write" in text and "--apply-brake" in text
     assert "contents: read" in text and "contents: write" not in text
+
+
+def test_library_line_shows_checked_promoted_and_remaining():
+    text = render_daily_markdown(_report())
+    assert ("- Kütüphane: 7.650 publish_ready; son gece 11.800 eser kontrol edildi, 2.350 terfi etti; "
+            "kalan 24.900.") in text
+    assert text.rstrip().endswith("Bugün sorun yok.")
+
+
+def test_library_line_names_topics_that_reached_min_works():
+    library = {"finished_at": "2026-12-18T05:30:00+00:00", "promote": {"checked": 10, "promoted": 2},
+               "library": {"publish_ready": 5, "remaining": 0}, "topics_now_ready": ["goya-prints", "vermeer"]}
+    assert "Yeterli esere ulaşan konu (2): goya-prints, vermeer." in render_daily_markdown(_report(library=library))
+
+
+def test_silent_or_missing_library_job_is_a_problem():
+    stale = {"finished_at": (NOW - timedelta(hours=49)).isoformat(), "promote": {}, "library": {}}
+    for library in (None, stale):
+        report = _report(library=library)
+        assert any("Kütüphane gece görevi 48 saattir" in p for p in report["problems"])
+    assert "gece görevinden özet yok" in render_daily_markdown(_report(library=None))

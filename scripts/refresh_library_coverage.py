@@ -4,6 +4,9 @@
 Default scope: the series topics from the YouTube archive (``series_id``) plus any topic
 from library clusters (``library_cluster`` note); ``--all`` measures every
 topic. Dry run unless --apply. No network, no model.
+
+``--overlay PATH`` (the nightly library job) writes the measurements to a git-ignored
+overlay instead of the pool; the autopilot merges it in (``apply_coverage_overlay``).
 """
 
 from __future__ import annotations
@@ -21,11 +24,14 @@ if str(ROOT) not in sys.path:
 from src.library_coverage import (  # noqa: E402
     PACKAGE_WORKS,
     apply_coverage,
+    apply_coverage_overlay,
     count_coverage,
+    overlay_entry,
     rotation_eligible,
 )
 
 DEFAULT_POOL = ROOT / "data" / "curatorial_topic_pool.json"
+DEFAULT_OVERLAY = ROOT / "data" / "autopilot" / "state" / "library_coverage.json"
 
 
 def library_candidates_fn(library_db: Path):
@@ -46,6 +52,14 @@ def library_candidates_fn(library_db: Path):
     return candidates, len(ready)
 
 
+def load_overlay(path: Path) -> dict:
+    """Overlay topics ({topic_id: fields}); a missing or unreadable file means no overlay."""
+    try:
+        return dict(json.loads(path.read_text(encoding="utf-8")).get("topics") or {})
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def in_scope(topic: dict, all_topics: bool) -> bool:
     return all_topics or bool(topic.get("series_id")) or bool(topic.get("library_cluster"))
 
@@ -58,8 +72,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--library-db", type=Path, default=studio.DEFAULT_ARCHIVE_DB)
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--overlay", type=Path, help="Write measurements here (git-ignored), not to the pool.")
     args = parser.parse_args(argv)
     document = json.loads(args.pool.read_text(encoding="utf-8"))
+    if args.overlay:  # measure on top of earlier nightly results so before/after statuses are honest
+        document["topics"] = apply_coverage_overlay(document["topics"], load_overlay(args.overlay))
     candidates, library_size = library_candidates_fn(args.library_db)
     checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     rows = []
@@ -82,7 +99,21 @@ def main(argv: list[str] | None = None) -> int:
         f"rotation_eligible(>={PACKAGE_WORKS})": sum(r["rotation"] for r in rows),
         "topics": sorted(rows, key=lambda r: (-r["coverage"], r["topic_id"])),
     }
+    before = {t["topic_id"]: t.get("verification_status") for t in document["topics"]}
+    summary["promoted_to_verified_ready"] = sorted(
+        r["topic_id"] for r in rows if r["status"] == "verified_ready" and before.get(r["topic_id"]) != "verified_ready")
     print(json.dumps(summary, indent=1, ensure_ascii=False))
+    if args.overlay:
+        if args.apply:
+            measured = {r["topic_id"] for r in rows}
+            entries = {str(t["topic_id"]): overlay_entry(t) for t in topics if t["topic_id"] in measured}
+            args.overlay.parent.mkdir(parents=True, exist_ok=True)
+            tmp = args.overlay.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"schema_version": 1, "checked_at": checked_at, "topics": entries},
+                                      indent=1) + "\n", encoding="utf-8")
+            tmp.replace(args.overlay)
+            print(f"wrote {args.overlay}", file=sys.stderr)
+        return 0
     if args.apply:
         document["topics"] = topics
         args.pool.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")

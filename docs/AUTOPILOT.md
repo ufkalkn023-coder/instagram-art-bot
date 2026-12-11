@@ -10,6 +10,7 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | Where | What | Code |
 |---|---|---|
 | Production Mac (launchd, 07:15 and 13:15) | When approved stock is under 7 days, produce up to 4 packages (target 10 days), run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
+| Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
 | GitHub Actions (existing) | Daily publication in the daily_once window and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
 | GitHub Actions, 23:40 UTC | Daily report as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
 
@@ -42,6 +43,37 @@ python scripts/refresh_library_coverage.py --apply    # measure; only measured t
 `propose_library_topics.py` is the reverse direction: artists with many publish_ready works
 whose names the archive index (`~/Developer/youtube-archive/index.sqlite`) covers in depth
 become topics, or note their archive sources on an existing topic of the same artist.
+
+## Nightly library job
+
+`scripts/library_nightly.py` runs at 01:30 (launchd) and stops within about 4 hours, before
+the 07:15 autopilot run. It uses free sources only: local museum dumps, image probes and the
+Met open API. No model and no paid API.
+
+1. `collect_artwork_library.py nightly`: backup (seven weekday slots), collect, verify, then
+   promote research_only rows with the existing publish rules (open licence, 1080 px short
+   edge, aspect, quality floor, dedup, 35% museum and 40% type quotas). Order: weak topics,
+   museums, and Wikidata last with stricter metadata. Promotion gets the 4 hours minus the
+   time already spent and a 30-minute tail. Then size-only exclusions are re-measured. The
+   research_only backlog drains over several nights at about 4,500 checks an hour.
+2. `refresh_library_coverage.py --overlay`: re-measure the series and cluster topics. A
+   needs_research topic that reaches its `min_works` becomes verified_ready. The result goes
+   to `data/autopilot/state/library_coverage.json` (git-ignored), never to the tracked pool;
+   the autopilot merges it in when it is newer than the pool's own measurement.
+3. The counts go to R2 `feed-queue/v1/autopilot/library.json`. The daily report shows one
+   line: publish_ready total, rows checked and promoted last night, rows left, and topics
+   that became ready. A job silent for 48 hours is a report problem.
+
+Install, and check a run:
+
+```bash
+sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" ops/launchd/com.artfolio.library-nightly.plist \
+  > ~/Library/LaunchAgents/com.artfolio.library-nightly.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.library-nightly.plist
+cat data/autopilot/state/library_nightly.json                       # last summary
+python scripts/collect_artwork_library.py stop                       # stop a running night
+launchctl bootout gui/$(id -u)/com.artfolio.library-nightly          # remove the job
+```
 
 ## Autonomous gate (`src/autonomous_gate.py`)
 

@@ -285,16 +285,28 @@ def cmd_remeasure(args: argparse.Namespace) -> int:
 NIGHTLY_SOURCES = ("aic", "mia", "met", "nga", "walters")
 
 
+NIGHTLY_PHASES = ("weak_topics", "museums", "wikidata")  # Wikidata only gets budget the museums leave
+
+
+def nightly_promote_runtime(total_s: float, elapsed_s: float, reserve_s: float) -> float:
+    """Seconds left for promotion: the night's total minus time spent and the tail reserve."""
+    return max(0.0, total_s - elapsed_s - reserve_s)
+
+
 def cmd_nightly(args: argparse.Namespace) -> int:
     """Backup, collect from local dumps (+ paced Met detail calls), verify, promote, re-measure.
 
     Free sources only: local dumps, image probes and the Met's open API; no paid or keyed API.
 
-    Sized for a laptop: one thread, bounded batches, a runtime cap per step, one shared lock.
+    Sized for a laptop: one thread, bounded batches, one shared lock, and a total runtime
+    (``--total-runtime``, default 4 h): collect and verify are capped first, promotion gets
+    what is left minus ``--tail-reserve`` for the re-measure and the coverage refresh.
+    The research_only backlog is meant to drain over several nights, not in one.
     """
     from src import library_promotion as lp
 
-    out: dict[str, object] = {}
+    t0 = time.monotonic()
+    out: dict[str, object] = {"started_at": lc.utc_now()}
     with Job(args.control_dir) as job:
         # Seven rotating slots (one per weekday): a week of rollback points, bounded disk use.
         slot = BACKUP_DIR / f"{args.db.stem}.nightly_{time.strftime('%a').lower()}.sqlite3"
@@ -308,14 +320,21 @@ def cmd_nightly(args: argparse.Namespace) -> int:
             if not job.should_stop():
                 v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=job.should_stop)
                 out["verify"] = {k: v[k] for k in v if k.startswith("verify:") or k in ("status", "verified")}
-            if not job.should_stop():
-                out["promote"] = lp.promote(conn, phases=("weak_topics", "museums"), limit=args.promote_limit,
-                                            should_stop=job.should_stop, max_runtime_s=args.step_runtime)
+            runtime = nightly_promote_runtime(args.total_runtime, time.monotonic() - t0, args.tail_reserve)
+            if not job.should_stop() and runtime > 0:
+                out["promote"] = lp.promote(conn, phases=NIGHTLY_PHASES, limit=args.promote_limit,
+                                            should_stop=job.should_stop, max_runtime_s=runtime)
             if not job.should_stop():
                 out["remeasure"] = lp.remeasure_excluded(conn, limit=args.remeasure_limit)
+            out["library"] = lp.library_status(conn)
             out["report_line"] = lp.daily_library_line(conn, time.strftime("%Y-%m-%d", time.gmtime()))
         finally:
             conn.close()
+    out["finished_at"] = lc.utc_now()
+    out["elapsed_s"] = round(time.monotonic() - t0, 1)
+    if args.summary_out:
+        args.summary_out.parent.mkdir(parents=True, exist_ok=True)
+        args.summary_out.write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
     _print(out)
     return 0
 
@@ -386,9 +405,14 @@ def main(argv: list[str] | None = None) -> int:
     p = with_db(sub.add_parser("nightly", help="Backup + collect + verify + promote + remeasure (autopilot job)"))
     p.add_argument("--collect-target", type=int, default=1500)
     p.add_argument("--verify-limit", type=int, default=400)
-    p.add_argument("--promote-limit", type=int, default=400)
-    p.add_argument("--remeasure-limit", type=int, default=100)
-    p.add_argument("--step-runtime", type=float, default=1500.0, help="Seconds per network step.")
+    p.add_argument("--promote-limit", type=int, default=20000,
+                   help="Upper bound on rows checked; the runtime budget normally ends the step first.")
+    p.add_argument("--remeasure-limit", type=int, default=300)
+    p.add_argument("--step-runtime", type=float, default=1500.0, help="Seconds for the collect step.")
+    p.add_argument("--total-runtime", type=float, default=4 * 3600.0, help="Seconds for the whole night.")
+    p.add_argument("--tail-reserve", type=float, default=1800.0,
+                   help="Seconds kept after promotion for re-measure and the coverage refresh.")
+    p.add_argument("--summary-out", type=Path, help="Also write the JSON summary here.")
     p.set_defaults(func=cmd_nightly)
     args = parser.parse_args(argv)
     return args.func(args)
