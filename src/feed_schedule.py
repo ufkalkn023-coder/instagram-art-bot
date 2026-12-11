@@ -195,7 +195,9 @@ def cadence_window(now: datetime, cadence: str) -> tuple[datetime, datetime]:
             slot -= timedelta(hours=1)
     else:
         raise FeedScheduleError("SCHEDULE_CADENCE_INVALID")
-    return slot, slot + timedelta(hours=6 if cadence == SIX_HOURLY else 1)
+    # daily_once gets a six-hour window (17:17-23:17 UTC) because GitHub drops many
+    # scheduled runs; its 12 h spacing still allows only one post per window.
+    return slot, slot + timedelta(hours=6 if cadence in (SIX_HOURLY, DAILY_ONCE) else 1)
 
 
 def next_window_at_or_after(at: datetime, cadence: str) -> datetime:

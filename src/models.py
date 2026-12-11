@@ -546,7 +546,7 @@ class FeedSchedulePermit(_StrictStateModel):
         slot = parse_receipt_occurrence(self.slot_at)
         expiry = parse_receipt_occurrence(self.expires_at)
         created = parse_receipt_occurrence(self.created_at)
-        window_hours = 6 if self.cadence == "six_hourly_utc17" else 1
+        window_hours = 6 if self.cadence in ("six_hourly_utc17", "daily_once_utc1717") else 1
         if (
             slot.minute != 17
             or slot.second != 0
