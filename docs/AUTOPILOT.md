@@ -74,7 +74,10 @@ Met open API. No model and no paid API.
    `collect_artwork_library.py ndl-full-size` swaps in the full-size IIIF image when it answers
    a plain GET with 200 and its short edge is at least 1080 px. The old address stays in
    `image_url_upgrades` (owner decision 2026-12-11). NDL rate-limits quickly, so requests are
-   4 seconds apart, a 429 ends the pass, and the nightly job takes 200 rows a night. Promotion gets the 4 hours minus the
+   4 seconds apart and the nightly job takes 200 rows a night. A 429 ends the pass and pauses
+   the `jpsearch:ndl_full_size` stream through the collection line's `pause_for` (Retry-After,
+   or an hour; visible in `collect_artwork_library.py status`). Two runs in a row ending in 429
+   halve the quota (never below 10). Promotion gets the 4 hours minus the
    time already spent and a 30-minute tail. Then size-only exclusions are re-measured. The
    research_only backlog drains over several nights at about 4,500 checks an hour.
 2. `refresh_library_coverage.py --overlay`: re-measure the series and cluster topics. A

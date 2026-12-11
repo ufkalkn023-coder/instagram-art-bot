@@ -24,6 +24,7 @@ import re
 import sqlite3
 import time
 from collections import Counter
+from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
 import requests
@@ -170,6 +171,10 @@ UPGRADE_MIN_SHORT_EDGE = 1080
 # NDL answered 429 after about 20 requests at one a second (2026-12-11): pace it slower and
 # stop at the first 429; the nightly job takes the rest in small batches.
 NDL_REQUEST_INTERVAL_S = 4.0
+# 429 handling uses the collection line's own source state and pause rule (lc.pause_for:
+# Retry-After, or an hour). Two runs in a row ending in 429 halve the per-run quota.
+NDL_STREAM = lc.Stream("jpsearch", "ndl_full_size", 0)
+NDL_MIN_LIMIT = 10
 
 UPGRADE_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS image_url_upgrades (
@@ -224,17 +229,45 @@ def upgrade_verdict(result: Mapping[str, Any]) -> tuple[str, str]:
     return "upgraded", "ok"
 
 
+def _now_iso(now: datetime) -> str:
+    return now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ndl_quota(cursor: Mapping[str, Any], limit: int) -> int:
+    """Per-run quota after halvings (never below NDL_MIN_LIMIT, never above ``limit``)."""
+    halvings = int(cursor.get("halvings") or 0)
+    return min(limit, max(NDL_MIN_LIMIT, limit >> halvings))
+
+
+def _save_ndl_state(conn: sqlite3.Connection, cursor: Mapping[str, Any], status: str, detail: str | None,
+                    paused_until: str | None) -> None:
+    lc.load_state(conn, NDL_STREAM)  # creates the row on first use
+    lc._set_status(conn, NDL_STREAM, status, detail, paused_until)
+    conn.execute("UPDATE collection_source_state SET cursor_json = ? WHERE stream = ?",
+                 (json.dumps(dict(cursor), sort_keys=True), NDL_STREAM.stream_id))
+
+
 def upgrade_ndl_images(conn: sqlite3.Connection, *, limit: int = 1000,
                        probe: Callable[[str], dict[str, Any]] | None = None,
                        sleep: Callable[[float], None] = time.sleep,
-                       should_stop: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+                       should_stop: Callable[[], bool] = lambda: False,
+                       now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> dict[str, Any]:
     """Swap NDL thumbnails for full-size IIIF images that pass the 200 / 1080 px rule.
 
     Only open-licence jpsearch rows outside publish_ready are touched. Transient failures
-    (network, 429, 5xx) are not recorded, so a later run retries them; 429 ends the pass.
+    (network, 5xx) are not recorded, so a later run retries them. A 429 ends the pass and
+    pauses the NDL stream with ``lc.pause_for`` (Retry-After, or an hour); a run while paused
+    does nothing. Two runs in a row ending in 429 halve the quota (state in
+    ``collection_source_state``, stream ``jpsearch:ndl_full_size``).
     """
     ensure_schema(conn)
     conn.executescript(UPGRADE_SCHEMA_SQL)
+    with conn:
+        state = lc.load_state(conn, NDL_STREAM)
+    cursor = dict(state["cursor"] or {})
+    if state["paused_until"] and state["paused_until"] > _now_iso(now()):
+        return {"checked": 0, "paused_until": state["paused_until"], "quota": ndl_quota(cursor, limit)}
+    limit = ndl_quota(cursor, limit)
     probe = probe or _default_full_probe(requests.Session())
     rows = conn.execute(
         "SELECT n.canonical_id, n.image_url FROM normalized_artworks n JOIN jpsearch_licence_check j "
@@ -245,6 +278,7 @@ def upgrade_ndl_images(conn: sqlite3.Connection, *, limit: int = 1000,
     stats: Counter = Counter()
     examples: list[dict[str, Any]] = []
     done = 0
+    retry_after: float | None = None
     for cid, old_url in rows:
         candidate = ndl_full_url(old_url)
         if candidate is None:
@@ -259,6 +293,7 @@ def upgrade_ndl_images(conn: sqlite3.Connection, *, limit: int = 1000,
             stats["transient"] += 1
             if result.get("status") == 429:
                 stats["rate_limited"] += 1
+                retry_after = result.get("retry_after")
                 break
             continue
         verdict, reason = upgrade_verdict(result)
@@ -277,11 +312,25 @@ def upgrade_ndl_images(conn: sqlite3.Connection, *, limit: int = 1000,
         if len(examples) < 10:
             examples.append({"canonical_id": cid, "verdict": verdict, "status": result.get("status"),
                              "width": w, "height": h, "reason": reason})
+    if stats["rate_limited"]:
+        streak = int(cursor.get("rate_limited_runs") or 0) + 1
+        if streak >= 2:  # two runs in a row: halve the quota, count the next pair from zero
+            cursor["halvings"] = int(cursor.get("halvings") or 0) + 1
+            streak = 0
+        cursor["rate_limited_runs"] = streak
+        until = _now_iso(now() + lc.pause_for("RATE_LIMITED", retry_after))
+        with conn:
+            _save_ndl_state(conn, cursor, "paused", f"RATE_LIMITED HTTP 429 (Retry-After {retry_after})", until)
+        stats["paused_until"] = until
+    elif done:
+        cursor["rate_limited_runs"] = 0
+        with conn:
+            _save_ndl_state(conn, cursor, "active", None, None)
     pending = sum(1 for cid, url in conn.execute(
         "SELECT n.canonical_id, n.image_url FROM normalized_artworks n WHERE n.museum_code = 'jpsearch' "
         "AND NOT EXISTS (SELECT 1 FROM image_url_upgrades u WHERE u.canonical_id = n.canonical_id)")
         if ndl_full_url(url))
-    return {**dict(stats), "checked": done, "pending": pending, "examples": examples}
+    return {**dict(stats), "checked": done, "pending": pending, "quota": limit, "examples": examples}
 
 
 if __name__ == "__main__":  # pragma: no cover - manual inspection helper

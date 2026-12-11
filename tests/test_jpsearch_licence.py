@@ -202,3 +202,76 @@ def test_ndl_rate_limit_stops_the_pass_and_waits_between_requests(conn):
     out = jl.upgrade_ndl_images(conn, sleep=sleeps.append, probe=lambda u: next(answers))
     assert out["upgraded"] == 1 and out["rate_limited"] == 1 and out["pending"] == 2
     assert sleeps == [jl.NDL_REQUEST_INTERVAL_S]
+
+
+def _rate_limited(retry_after=None):
+    return {"ok": False, "status": 429, "reason": "http_429", "transient": True, "retry_after": retry_after}
+
+
+def test_ndl_429_pauses_with_retry_after_through_pause_for(conn):
+    from datetime import datetime, timedelta, timezone
+
+    for i in range(3):
+        _ndl(conn, f"p{i}")
+    t0 = datetime(2026, 12, 12, 1, 30, tzinfo=timezone.utc)
+    out = jl.upgrade_ndl_images(conn, sleep=lambda s: None, probe=lambda u: _rate_limited(7200), now=lambda: t0)
+    assert out["paused_until"] == "2026-12-12T03:30:00Z"  # lc.pause_for: Retry-After seconds
+    status, until, detail = conn.execute("SELECT status, paused_until, status_detail FROM collection_source_state "
+                                         "WHERE stream='jpsearch:ndl_full_size'").fetchone()
+    assert (status, until) == ("paused", "2026-12-12T03:30:00Z") and "429" in detail
+
+    calls = []
+    out = jl.upgrade_ndl_images(conn, sleep=lambda s: None, now=lambda: t0 + timedelta(hours=1),
+                                probe=lambda u: calls.append(u) or {"ok": True, "status": 200, "width": 2000,
+                                                                     "height": 2000})
+    assert calls == [] and out["checked"] == 0  # still paused: no request at all
+    out = jl.upgrade_ndl_images(conn, sleep=lambda s: None, now=lambda: t0 + timedelta(hours=3),
+                                probe=lambda u: {"ok": True, "status": 200, "width": 2000, "height": 2000})
+    assert out["upgraded"] == 3
+    assert conn.execute("SELECT status, paused_until FROM collection_source_state "
+                        "WHERE stream='jpsearch:ndl_full_size'").fetchone() == ("active", None)
+
+
+def test_ndl_without_retry_after_rests_an_hour():
+    from src import library_collection as lc_
+
+    assert lc_.pause_for("RATE_LIMITED", None).total_seconds() == 3600
+
+
+def test_two_nights_in_a_row_with_429_halve_the_quota_and_a_clean_night_resets_the_streak(conn):
+    from datetime import datetime, timedelta, timezone
+
+    for i in range(300):
+        _ndl(conn, f"q{i:03d}")
+    night = datetime(2026, 12, 12, 1, 30, tzinfo=timezone.utc)
+    ok = {"ok": True, "status": 200, "width": 2000, "height": 2000}
+
+    def run(day, answers):
+        it = iter(answers)
+        return jl.upgrade_ndl_images(conn, limit=200, sleep=lambda s: None, now=lambda: night + timedelta(days=day),
+                                     probe=lambda u: next(it, ok))
+
+    assert run(0, [ok, _rate_limited()])["quota"] == 200        # night 1: 429 (streak 1)
+    assert run(1, [_rate_limited()])["quota"] == 200            # night 2: 429 again -> halved
+    assert run(2, [])["quota"] == 100                           # night 3 runs at half and is clean
+    assert run(3, [_rate_limited()])["quota"] == 100            # one 429 after a clean night: no halving
+    out = run(4, [])
+    assert out["quota"] == 100 and out["checked"] <= 100
+    assert jl.ndl_quota({"halvings": 10}, 200) == jl.NDL_MIN_LIMIT
+
+
+def test_probe_reports_retry_after_on_429(monkeypatch):
+    class Resp:
+        status_code = 429
+        headers = {"Retry-After": "120"}
+
+        def close(self):
+            pass
+
+    class Session:
+        def get(self, url, headers, **kw):
+            return Resp()
+
+    monkeypatch.setattr(lc, "_host_allowed", lambda host, resolve=None: True)
+    out = lc.probe_image("https://www.dl.ndl.go.jp/x.jpg", session=Session(), ranged=False)
+    assert out["status"] == 429 and out["retry_after"] == 120.0 and out["transient"] is True

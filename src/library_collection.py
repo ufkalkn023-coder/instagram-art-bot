@@ -1245,8 +1245,9 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
     try:
         if resp.status_code not in (200, 206):
             transient = resp.status_code in (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
+            retry = str(resp.headers.get("Retry-After") or "").strip()
             return {"ok": False, "reason": f"http_{resp.status_code}", "transient": transient, "bytes": 0,
-                    "status": resp.status_code}
+                    "status": resp.status_code, "retry_after": float(retry) if retry.isdigit() else None}
         ctype = str(resp.headers.get("content-type") or "").lower()
         if ctype and "image" not in ctype and "octet-stream" not in ctype:
             return {"ok": False, "reason": "non_image_mime", "transient": False, "bytes": 0}
