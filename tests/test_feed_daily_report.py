@@ -93,9 +93,16 @@ def test_library_line_names_topics_that_reached_min_works():
     assert "Yeterli esere ulaşan konu (2): goya-prints, vermeer." in render_daily_markdown(_report(library=library))
 
 
-def test_silent_or_missing_library_job_is_a_problem():
+def test_silent_library_job_is_a_problem():
     stale = {"finished_at": (NOW - timedelta(hours=49)).isoformat(), "promote": {}, "library": {}}
-    for library in (None, stale):
-        report = _report(library=library)
-        assert any("Kütüphane gece görevi 48 saattir" in p for p in report["problems"])
+    report = _report(library=stale)
+    assert any("Kütüphane gece görevi 48 saattir" in p for p in report["problems"])
+
+
+def test_missing_library_summary_is_a_problem_but_not_called_silent():
+    # No summary at all (job never ran, or its R2 write failed) is not "silent for 48 h".
+    report = _report(library=None)
+    problems = [p for p in report["problems"] if "Kütüphane" in p]
+    assert len(problems) == 1
+    assert "hiç özet" in problems[0] and "48 saattir" not in problems[0]
     assert "gece görevinden özet yok" in render_daily_markdown(_report(library=None))

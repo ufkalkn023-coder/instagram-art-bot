@@ -94,7 +94,10 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     if isinstance(days, int) and days < LOW_STOCK_DAYS:
         problems.append(f"Kuyrukta yalnızca {days} günlük stok var.")
     library_last = _parse((library or {}).get("finished_at"))
-    if library_last is None or now - library_last > timedelta(hours=LIBRARY_SILENT_HOURS):
+    if library_last is None:  # never reported: first run still ahead, or its R2 write failed
+        problems.append("Kütüphane gece görevinden hiç özet yok; ilk çalışması henüz olmadı ya da özet R2'ye "
+                        "yazılamadı (yerel kayıt: ~/Library/Logs/Artfolio/library-nightly.log).")
+    elif now - library_last > timedelta(hours=LIBRARY_SILENT_HOURS):
         problems.append("Kütüphane gece görevi 48 saattir rapor vermedi; üretim Mac'i kapalı ya da launchd işi durmuş olabilir.")
     if (brake or {}).get("engaged"):
         problems.append(f"Güvenlik freni devrede: {(brake or {}).get('reason')} ({(brake or {}).get('detail', '')}).")
