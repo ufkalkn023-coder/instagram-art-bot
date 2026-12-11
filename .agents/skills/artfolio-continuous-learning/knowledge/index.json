@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-10",
+  "updated_at": "2026-12-11",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -2026,6 +2026,30 @@
         "tests/cover_lab/test_headline_typesetting.py"
       ],
       "last_verified": "2026-12-10",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-096",
+      "shard": "instagram-art-bot-push",
+      "title": "NDL IIIF full-size upgrade: ranged probes report 206, NDL answers 429 after about 20 requests at one per second",
+      "project": "instagram-art-bot-push",
+      "category": "data-pipeline",
+      "status": "VERIFIED",
+      "tags": [
+        "library",
+        "jpsearch",
+        "ndl",
+        "iiif",
+        "rate-limit",
+        "http-429"
+      ],
+      "file_paths": [
+        "src/jpsearch_licence.py",
+        "src/library_collection.py",
+        "scripts/collect_artwork_library.py",
+        "tests/test_jpsearch_licence.py"
+      ],
+      "last_verified": "2026-12-12",
       "superseded_by": null
     },
     {
