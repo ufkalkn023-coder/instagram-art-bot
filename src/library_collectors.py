@@ -63,6 +63,12 @@ WALTERS_IMAGE_BASE = "https://art.thewalters.org/images/raw/"
 NGA_OBJECTS_CSV = SOURCE_CACHE_DIR / "nga_objects.csv"
 NGA_IMAGES_CSV = SOURCE_CACHE_DIR / "nga_published_images.csv"
 NGA_TERMS_CSV = SOURCE_CACHE_DIR / "nga_objects_terms.csv"
+AIC_BULK_DIR = SOURCE_CACHE_DIR / "aic" / "artic-api-data" / "json" / "artworks"
+MIA_BULK_DIR = SOURCE_CACHE_DIR / "mia" / "collection-main" / "objects"
+MET_OBJECTS_CSV = SOURCE_CACHE_DIR / "met_objects.csv"
+# Bulk order: paintings first, then drawings, then prints (first segment of the CSV Classification).
+MET_BULK_CLASSIFICATIONS = ("Paintings", "Drawings", "Prints")
+MIA_OPEN_RIGHTS = frozenset({"public domain", "no copyright - united states"})
 # NGA "Index of American Design": 1930s watercolour renderings of American decorative objects.
 # Off Artfolio's focus and ~18k rows that would crowd out painting/drawing; flip to () to include.
 NGA_EXCLUDED_CLASSIFICATIONS = frozenset({"index of american design"})
@@ -534,6 +540,59 @@ def fetch_met(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, 
     return PageResult(cands, {"offset": nxt, "total": total}, exhausted=not ids or nxt >= total, scanned=scanned)
 
 
+@functools.lru_cache(maxsize=2)
+def _met_bulk_ids(path: Path, mtime: float) -> tuple[int, ...]:
+    """Public-domain painting / drawing / print object ids from the Met open-access CSV, in bulk order."""
+    csv.field_size_limit(10_000_000)
+    by_class: dict[str, list[int]] = {c: [] for c in MET_BULK_CLASSIFICATIONS}
+    with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
+        for rec in csv.DictReader(fh):  # streamed
+            if str(rec.get("Is Public Domain") or "").strip() != "True":
+                continue
+            cls = str(rec.get("Classification") or "").split("|")[0].strip()
+            oid = str(rec.get("Object ID") or "").strip()
+            if cls in by_class and oid.isdigit():
+                by_class[cls].append(int(oid))
+    return tuple(i for c in MET_BULK_CLASSIFICATIONS for i in sorted(by_class[c]))
+
+
+def fetch_met_bulk(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int,
+                   csv_path: Path | None = None) -> PageResult:
+    """Ids from the local Met CSV; each object (and its primaryImage) comes from the Met API, paced by PoliteClient.
+
+    The CSV has no image URLs, so this is the only Met line that needs requests; the met budget bounds it.
+    """
+    path = csv_path or MET_OBJECTS_CSV
+    if not path.is_file():
+        raise SourceUnavailable(f"local file missing: {path} (run scripts/fetch_bulk_open_data.sh met)")
+    ids = _met_bulk_ids(path, path.stat().st_mtime)
+    start = max(0, int(cursor.get("index") or 0))
+    cands: list[Candidate] = []
+    scanned = 0
+    for oid in ids[start:start + max(1, int(page_size))]:
+        try:
+            detail = client.get_json(MET_OBJECT.format(oid))
+        except SourceBlocked as blocked:
+            if blocked.status == 404:
+                scanned += 1
+                continue
+            blocked.partial = PageResult(cands, {"index": start + scanned, "total": len(ids)}, False, scanned)  # type: ignore[attr-defined]
+            raise
+        scanned += 1
+        cand = normalize_met(detail)
+        if cand:
+            cands.append(cand)
+    nxt = start + scanned
+    return PageResult(cands, {"index": nxt, "total": len(ids)}, exhausted=nxt >= len(ids), scanned=scanned)
+
+
+def fetch_met_any(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    """``met:bulk`` walks the CSV ids; department segments keep the search walk."""
+    if segment == "bulk":
+        return fetch_met_bulk(client, cursor, segment=segment, page_size=page_size)
+    return fetch_met(client, cursor, segment=segment, page_size=page_size)
+
+
 # ----------------------------------------------------------------------------- Rijksmuseum
 
 RIJKS_SEARCH = "https://data.rijksmuseum.nl/search/collection"
@@ -839,6 +898,117 @@ def fetch_nga(
     return PageResult(cands, {"row": nxt, "total": total}, exhausted=nxt >= total, scanned=scanned)
 
 
+# ----------------------------------------------------------------------------- AIC and Mia (local JSON dumps)
+
+
+@functools.lru_cache(maxsize=4)
+def _json_dump_index(root: Path, mtime: float) -> tuple[Path, ...]:
+    """Every ``{id}.json`` under ``root`` (one level of sub-folders allowed), sorted by numeric id.
+
+    Listed once per folder state (``mtime``) so a page never rescans 140k files.
+    """
+    files = [p for p in root.glob("*.json")] + [p for p in root.glob("*/*.json")]
+
+    def key(p: Path) -> tuple[int, str]:
+        return (int(p.stem), "") if p.stem.isdigit() else (1 << 62, p.stem)
+
+    return tuple(sorted(files, key=key))
+
+
+def _read_json(path: Path) -> Mapping[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, Mapping) else None
+
+
+def _fetch_json_dump(root: Path, normalize: Callable[[Mapping[str, Any]], Candidate | None],
+                     cursor: Mapping[str, Any], page_size: int, hint: str) -> PageResult:
+    if not root.is_dir():
+        raise SourceUnavailable(f"local dump missing: {root} (run scripts/fetch_bulk_open_data.sh {hint})")
+    files = _json_dump_index(root, root.stat().st_mtime)
+    start = max(0, int(cursor.get("index") or 0))
+    page = files[start:start + max(1, int(page_size))]
+    cands = [c for c in (normalize(d) for d in map(_read_json, page) if d is not None) if c]
+    nxt = start + len(page)
+    return PageResult(cands, {"index": nxt, "total": len(files)}, exhausted=nxt >= len(files), scanned=len(page))
+
+
+def fetch_aic_bulk(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int,
+                   root: Path | None = None) -> PageResult:
+    """AIC public data dump: each file is the API record, so ``normalize_aic`` applies unchanged. No network."""
+    return _fetch_json_dump(root or AIC_BULK_DIR, normalize_aic, cursor, page_size, "aic")
+
+
+def fetch_aic_any(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    """``aic:bulk`` reads the dump; every other AIC segment keeps the API walk (and its after_id cursor)."""
+    if segment == "bulk":
+        return fetch_aic_bulk(client, cursor, segment=segment, page_size=page_size)
+    return fetch_aic(client, cursor, segment=segment, page_size=page_size)
+
+
+_MIA_ARTIST_PART = re.compile(r"^\s*([a-z][a-z \-]*?)\s*:\s*(.+?)\s*$", re.I)
+_MIA_NOT_THE_ARTIST = re.compile(r"\b(formerly attributed|previously attributed|once attributed)\b", re.I)
+
+
+def mia_artist(value: Any) -> tuple[str, bool]:
+    """First real ``artist:`` entry of Mia's role list; (name, resolved).
+
+    ``"artist: A; artist: Formerly attributed to B"`` -> ``("A", True)``. A former attribution is
+    never written as the artist; when nothing clean is left the row says Unknown Artist and is flagged.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return "Unknown Artist", False
+    parts = [p for p in text.split(";") if p.strip()]
+    for part in parts:
+        m = _MIA_ARTIST_PART.match(part)
+        role, name = (m.group(1).lower(), m.group(2)) if m else ("artist", part.strip())
+        if role != "artist" or _MIA_NOT_THE_ARTIST.search(name):
+            continue
+        return name, True
+    return "Unknown Artist", False
+
+
+def normalize_mia(d: Mapping[str, Any]) -> Candidate | None:
+    """Mia open-data object JSON; rights checks match ``src/museums/mia.py`` exactly."""
+    oid = str(d.get("id") or "").rstrip("/").rsplit("/", 1)[-1].strip()
+    if not oid or str(d.get("image") or "").lower() != "valid":
+        return None
+    if str(d.get("rights_type") or "").strip().lower() not in MIA_OPEN_RIGHTS:
+        return None
+    if d.get("restricted") not in (None, 0, False, "0"):
+        return None
+    artist, resolved = mia_artist(d.get("artist"))
+    classification = _text(d.get("classification"))
+    object_name = _text(d.get("object_name"))
+    medium = _text(d.get("medium"))
+    culture = _text(d.get("culture"))
+    country = _text(d.get("country"))
+    row = _row(
+        **open_rights("CC0-1.0"),
+        canonical_id=f"mia_{oid}", museum_code="mia", source_object_id=oid, museum_name="Minneapolis Institute of Art",
+        museum_record_url=f"https://collections.artsmia.org/art/{oid}", title=_text(d.get("title")) or "Untitled",
+        artist_name=artist, creation_date=_text(d.get("dated")),
+        artistic_technique_json=json.dumps([medium] if medium else [], ensure_ascii=False),
+        culture=culture, movement_style=_text(d.get("style")), style_or_period=_text(d.get("style")),
+        classification=classification or object_name, cultural_origin=culture or country,
+        origin_place=", ".join(x for x in (country, _text(d.get("continent"))) if x),
+        image_url=f"https://1.api.artsmia.org/full/{oid}.jpg",
+        image_width=_int(d.get("image_width")), image_height=_int(d.get("image_height")),
+    )
+    return Candidate(row=row, raw=dict(d), raw_ref=f"https://collections.artsmia.org/art/{oid}",
+                     notes=[] if resolved else ["artist_needs_verification"],
+                     type_hint=f"{classification} | {object_name} | {medium}", official_payload=True)
+
+
+def fetch_mia_bulk(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int,
+                   root: Path | None = None) -> PageResult:
+    """Mia ``collection-main`` dump (objects/{folder}/{id}.json). No network."""
+    return _fetch_json_dump(root or MIA_BULK_DIR, normalize_mia, cursor, page_size, "mia")
+
+
 def unavailable_nga(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
     """Kept for callers/tests that import it; the live registry now uses fetch_nga."""
     raise SourceUnavailable("NGA bulk CSVs are not cached locally (run scripts/fetch_bulk_open_data.sh nga)")
@@ -855,8 +1025,9 @@ def unavailable_keyed(env: str) -> Callable[..., PageResult]:
 FETCHERS: dict[str, Callable[..., PageResult]] = {
     "cleveland": fetch_cleveland,
     "smk": fetch_smk,
-    "aic": fetch_aic,
-    "met": fetch_met,
+    "aic": fetch_aic_any,
+    "mia": fetch_mia_bulk,
+    "met": fetch_met_any,
     "rijksmuseum": fetch_rijksmuseum,
     "walters": fetch_walters,
     "nga": fetch_nga,

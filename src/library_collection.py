@@ -186,7 +186,10 @@ STREAMS: tuple[Stream, ...] = (
     Stream("smk", "Print", 100, "print"),
     Stream("smk", "Sculpture", 100, "sculpture"),
     Stream("aic", "all", 100),
+    Stream("aic", "bulk", 500),      # local dump; falls back to the API stream when the dump is missing
+    Stream("mia", "bulk", 500),      # local dump only (src/museums/mia.py rights rules)
     Stream("walters", "all", 500),
+    Stream("met", "bulk", 25),                              # open-access CSV ids (paintings, drawings, prints)
     Stream("met", "11", 25, "painting", "europe"),          # European Paintings
     Stream("met", "6", 25, None, "east_asia"),              # Asian Art
     Stream("met", "14", 25, None, "middle_east_north_africa"),  # Islamic Art
@@ -218,6 +221,7 @@ DEFAULT_BUDGETS: dict[str, SourceBudget] = {
     "aic": SourceBudget(200, 1200),
     "walters": SourceBudget(0, 800),
     "nga": SourceBudget(0, 1500),  # local bulk CSVs: no HTTP requests
+    "mia": SourceBudget(0, 1500),  # local bulk JSON: no HTTP requests
     "met": SourceBudget(400, 300),
     "rijksmuseum": SourceBudget(600, 300),
 }
@@ -1175,8 +1179,8 @@ def collect(
 
 
 # Image hosts of the collected museums (registrable domains; subdomains match). Probing anything else is refused.
-IMAGE_HOST_ALLOWLIST = ("artic.edu", "clevelandart.org", "metmuseum.org", "micr.io", "nga.gov", "rijksmuseum.nl",
-                        "smk.dk", "thewalters.org")
+IMAGE_HOST_ALLOWLIST = ("artic.edu", "artsmia.org", "clevelandart.org", "metmuseum.org", "micr.io", "nga.gov",
+                        "rijksmuseum.nl", "smk.dk", "thewalters.org")
 
 
 def _is_local_host(host: str) -> bool:
