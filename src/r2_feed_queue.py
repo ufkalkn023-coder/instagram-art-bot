@@ -186,13 +186,40 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
         return {'refill_needed': True,
                 'reason': 'EXPIRED' if expired else 'EXHAUSTED' if packages else 'EMPTY'}
 
-    def stock_status(self, *, now: datetime | None = None) -> dict:
+    def stock_status(self, *, now: datetime | None = None, min_stock_days: int | None = None) -> dict:
         """Plan early additions without mutating active packages or downloading assets."""
         document, etag = self._read_manifest()
-        return self._stock_status(document, etag, _now(now))
+        return self._stock_status(document, etag, _now(now), min_stock_days=min_stock_days)
 
     @staticmethod
-    def _stock_status(document: dict, etag: str | None, timestamp: datetime) -> dict:
+    def stock_days(ready: list[dict], timestamp: datetime, *, posts_per_day: int = 1) -> int:
+        """Days of publishable stock at the daily cadence, in claim (manifest) order.
+
+        Only scheduled-approved packages count (drafts are never claimed). A package counts
+        only when it is still fresh on the day it would be published, so stock that will
+        expire in the queue does not hide a coming gap.
+        """
+        days = 0
+        slot = 0
+        for package in ready:
+            if manifest_approval_status(package) not in ALLOWED_SCHEDULED_APPROVAL_STATUSES:
+                continue
+            expiry = parse_aware_timestamp(package.get('expires_at'))
+            if expiry is None or expiry <= timestamp + timedelta(days=slot // posts_per_day):
+                continue
+            slot += 1
+            days = slot // posts_per_day
+        return days
+
+    @staticmethod
+    def _stock_status(document: dict, etag: str | None, timestamp: datetime, *,
+                      min_stock_days: int | None = None) -> dict:
+        """Read-only stock decision.
+
+        ``min_stock_days=None`` keeps the legacy single/carousel refill rule (two or fewer
+        READY packages). With a day threshold, refill is needed when fewer than that many
+        days of approved stock remain (owner decision 2026-12-11: carousel-only daily Feed).
+        """
         replacement = R2PreparedFeedQueue._replacement_status(document, timestamp)
         packages = document['packages']
         if any(p['state'] == 'CLAIMED' for p in packages):
@@ -206,16 +233,32 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
         formats = [p['content'].get('publication_format') for p in ready]
         if any(f not in {'single', 'carousel'} for f in formats):
             raise RuntimeError('Prepared stock has an invalid format')
-        if any(a == b for a, b in zip(formats, formats[1:])):
+        # Consecutive carousels are the normal daily Feed; only repeated singles break order.
+        if any(a == b == 'single' for a, b in zip(formats, formats[1:])):
             return {'refill_needed': False, 'reason': 'RETAINED_FORMAT_ORDER_INVALID', 'queue_etag': etag}
         excluded = sorted({require_canonical_artwork_id(art['id'])
                            for p in packages for art in p['content']['artworks']})
-        return {'refill_needed': len(ready) <= 2,
-                'reason': ('LOW_STOCK' if ready else replacement['reason']) if len(ready) <= 2 else 'READY_PRESENT',
+        days = R2PreparedFeedQueue.stock_days(ready, timestamp)
+        if min_stock_days is None:
+            needed = len(ready) <= 2
+            reason = ('LOW_STOCK' if ready else replacement['reason']) if needed else 'READY_PRESENT'
+        else:
+            needed = days < min_stock_days
+            reason = ('LOW_STOCK_DAYS' if ready else replacement['reason']) if needed else 'READY_PRESENT'
+        if min_stock_days is not None and formats and all(f == 'carousel' for f in formats):
+            next_format = 'carousel'  # carousel-only daily Feed; the legacy batch keeps alternating
+        elif formats:
+            next_format = 'single' if formats[-1] == 'carousel' else 'carousel'
+        else:
+            next_format = None
+        return {'refill_needed': needed,
+                'reason': reason,
                 'queue_etag': etag, 'ready_count': len(ready),
+                'stock_days': days,
+                'min_stock_days': min_stock_days,
                 'excluded_artwork_ids': excluded,
                 'first_retained_format': formats[0] if formats else None,
-                'next_format': ('single' if formats[-1] == 'carousel' else 'carousel') if formats else None}
+                'next_format': next_format}
 
     def replenish(self, local: PreparedFeedQueue, *, expected_etag: str | None,
                   now: datetime | None = None):

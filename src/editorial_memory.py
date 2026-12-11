@@ -442,6 +442,8 @@ class EditorialMemory:
 
     path: Path = field(default_factory=lambda: DEFAULT_EDITORIAL_MEMORY_PATH)
     entries: list[dict[str, Any]] = field(default_factory=list)
+    # Other top-level keys (e.g. the owner's ``decisions`` log) survive load/save untouched.
+    extra: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.path = Path(self.path)
@@ -455,6 +457,7 @@ class EditorialMemory:
         raw = json.loads(self.path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
             items = raw.get("entries", [])
+            self.extra = {k: v for k, v in raw.items() if k not in {"version", "entries"}}
         elif isinstance(raw, list):
             items = raw
         else:
@@ -464,7 +467,7 @@ class EditorialMemory:
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"version": 2, "entries": self.entries}
+        payload = {"version": 2, "entries": self.entries, **self.extra}
         tmp = self.path.with_name(f".{self.path.name}.tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         tmp.replace(self.path)  # atomic: an interrupted run never leaves a half-written memory

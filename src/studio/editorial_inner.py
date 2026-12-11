@@ -24,7 +24,8 @@ from typing import Any, Callable, Iterator, Mapping, Sequence
 from src.artwork_metadata import display_artist_name, display_title
 from src.editorial_slides.analysis import analyze, ensure_contrast, hexc
 from src.editorial_slides.engine import Renderer, SlideContext
-from src.editorial_slides.registry import get_design
+from src.contain_policy import allowed_inner_designs, contain_only_enabled
+from src.editorial_slides.registry import DESIGNS, get_design
 from src.editorial_slides.render import build_html
 from src.editorial_slides.sequence import SURNAME_DESIGNS, SlotInput, plan_carousel
 from src.editorial_slides.suitability import traits as slide_traits
@@ -310,7 +311,8 @@ def render_inner_slides(
         slot_plan = {}
         if idx_map:
             plan = plan_carousel([slots[k - 1] for k in idx_map], seed=_seed(topic, headline), pinned=pinned,
-                                recent=recent)
+                                recent=recent,
+                                allowed=allowed_inner_designs(set(DESIGNS)) if contain_only_enabled() else None)
             report["family"] = plan.family
             slot_plan = {idx_map[p.index]: p for p in plan.slots}
         accent = carousel_accent(cover_artwork, list(works.values()))

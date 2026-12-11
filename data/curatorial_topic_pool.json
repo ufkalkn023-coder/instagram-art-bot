@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "topic_count": 1000,
+  "topic_count": 1050,
   "categories": [
     "art_movement",
     "artist_biography",
@@ -61,7 +61,22 @@
         "completeness": 5
       },
       "editorial_score": 94,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "empresyonizm",
+      "series_title_en": "Behind Impressionism",
+      "series_order": 9,
+      "episode": 2,
+      "research_brief": "empresyonizm/02-monet.md",
+      "cc0_candidates": [
+        "nga_45872",
+        "nga_46523",
+        "nga_46524"
+      ],
+      "cover_terms": [
+        "Monet"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "empresyonizm/02"
     },
     {
       "topic_id": "artist_van_gogh_color_rhythm",
@@ -187,7 +202,23 @@
         "completeness": 5
       },
       "editorial_score": 97,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "japonya",
+      "series_title_en": "Japan: Wave, Tea and Yokai",
+      "series_order": 11,
+      "episode": 1,
+      "research_brief": "japonya/01-buyuk-dalga.md",
+      "cc0_candidates": [
+        "met_39799",
+        "cleveland_152435",
+        "cleveland_153622"
+      ],
+      "cover_terms": [
+        "Hokusai",
+        "Wave"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "japonya/01"
     },
     {
       "topic_id": "artist_degas_rehearsal_motion",
@@ -4220,7 +4251,22 @@
         "completeness": 5
       },
       "editorial_score": 91,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "barok",
+      "series_title_en": "Light Born from Darkness",
+      "series_order": 1,
+      "episode": 5,
+      "research_brief": "barok/05-rembrandt.md",
+      "cc0_candidates": [
+        "met_437394",
+        "met_437397",
+        "met_459082"
+      ],
+      "cover_terms": [
+        "Rembrandt"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "barok/05"
     },
     {
       "topic_id": "bio_whistler_london_nocturnes",
@@ -5150,7 +5196,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "barok",
+      "series_title_en": "Light Born from Darkness",
+      "series_order": 1,
+      "episode": 6,
+      "research_brief": "barok/06-vermeer.md",
+      "cc0_candidates": [
+        "met_437879",
+        "met_437881",
+        "nga_60"
+      ],
+      "cover_terms": [
+        "Vermeer"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "barok/06"
     },
     {
       "topic_id": "artist_focus_caravaggio",
@@ -5269,7 +5330,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "goya",
+      "series_title_en": "Goya's Darkness",
+      "series_order": 3,
+      "episode": 1,
+      "research_brief": "goya/01-kraliyet-ailesi.md",
+      "cc0_candidates": [
+        "met_436545",
+        "met_459090",
+        "met_436541"
+      ],
+      "cover_terms": [
+        "Goya"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "goya/01"
     },
     {
       "topic_id": "artist_focus_diego_velazquez",
@@ -5667,7 +5743,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "empresyonizm",
+      "series_title_en": "Behind Impressionism",
+      "series_order": 9,
+      "episode": 3,
+      "research_brief": "empresyonizm/03-renoir.md",
+      "cc0_candidates": [
+        "met_437430",
+        "met_438815",
+        "met_459110"
+      ],
+      "cover_terms": [
+        "Renoir"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "empresyonizm/03"
     },
     {
       "topic_id": "artist_focus_paul_cezanne",
@@ -5827,7 +5918,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "empresyonizm",
+      "series_title_en": "Behind Impressionism",
+      "series_order": 9,
+      "episode": 4,
+      "research_brief": "empresyonizm/04-seurat.md",
+      "cc0_candidates": [
+        "met_437654",
+        "met_437658",
+        "met_339751"
+      ],
+      "cover_terms": [
+        "Seurat"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "empresyonizm/04"
     },
     {
       "topic_id": "artist_focus_odilon_redon",
@@ -6225,7 +6331,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "viyana",
+      "series_title_en": "Vienna 1900",
+      "series_order": 12,
+      "episode": 1,
+      "research_brief": "viyana/01-klimt.md",
+      "cc0_candidates": [
+        "met_436819",
+        "nga_56662",
+        "met_436820"
+      ],
+      "cover_terms": [
+        "Klimt"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "viyana/01"
     },
     {
       "topic_id": "artist_focus_egon_schiele",
@@ -6265,7 +6386,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "viyana",
+      "series_title_en": "Vienna 1900",
+      "series_order": 12,
+      "episode": 2,
+      "research_brief": "viyana/02-schiele.md",
+      "cc0_candidates": [
+        "met_483438",
+        "nga_137887",
+        "nga_153867"
+      ],
+      "cover_terms": [
+        "Schiele"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "viyana/02"
     },
     {
       "topic_id": "artist_focus_edvard_munch",
@@ -6660,7 +6796,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "ronesans",
+      "series_title_en": "The Renaissance Workshop",
+      "series_order": 8,
+      "episode": 3,
+      "research_brief": "ronesans/03-botticelli-atolyesi.md",
+      "cc0_candidates": [
+        "met_435728",
+        "met_459016",
+        "nga_21"
+      ],
+      "cover_terms": [
+        "Botticelli"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "ronesans/03"
     },
     {
       "topic_id": "artist_focus_raphael",
@@ -6699,7 +6850,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "ronesans",
+      "series_title_en": "The Renaissance Workshop",
+      "series_order": 8,
+      "episode": 2,
+      "research_brief": "ronesans/02-raphael.md",
+      "cc0_candidates": [
+        "met_437372",
+        "met_437067",
+        "met_437371"
+      ],
+      "cover_terms": [
+        "Raphael"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "ronesans/02"
     },
     {
       "topic_id": "artist_focus_titian",
@@ -7291,7 +7457,7 @@
     {
       "topic_id": "artist_focus_antoine_watteau",
       "title_en": "Chalk Studies and Reverie by Watteau",
-      "title_tr": "Watteau'nun Tebeir Eskizleri ve Dalgınlık",
+      "title_tr": "Watteau'nun Tebeir Eskizleri ve Dalg\u0131nl\u0131k",
       "category": "artist_focus",
       "format_type": "B",
       "description_en": "Verified public-domain works by Antoine Watteau highlighting distinctive handling, light, and composition.",
@@ -8289,7 +8455,23 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "goya",
+      "series_title_en": "Goya's Darkness",
+      "series_order": 3,
+      "episode": 2,
+      "research_brief": "goya/02-caprichos.md",
+      "cc0_candidates": [
+        "met_333783",
+        "met_333784",
+        "met_333785"
+      ],
+      "cover_terms": [
+        "Goya",
+        "Caprichos"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "goya/02"
     },
     {
       "topic_id": "bio_turner_venice_watercolors",
@@ -9817,7 +9999,22 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "series_id": "empresyonizm",
+      "series_title_en": "Behind Impressionism",
+      "series_order": 9,
+      "episode": 1,
+      "research_brief": "empresyonizm/01-morisot.md",
+      "cc0_candidates": [
+        "met_337864",
+        "nga_42285",
+        "nga_46525"
+      ],
+      "cover_terms": [
+        "Morisot"
+      ],
+      "catalog_status": "ready",
+      "episode_ref": "empresyonizm/01"
     },
     {
       "topic_id": "bio_signac_mediterranean_ports",
@@ -14096,11 +14293,11 @@
     {
       "topic_id": "period_rococo_to_revolution_france",
       "title_en": "From Rococo Pleasure to Revolutionary Austerity (1760-1800)",
-      "title_tr": "Rokoko Hazindan Devrim Sadeliğine (1760-1800)",
+      "title_tr": "Rokoko Hazindan Devrim Sadeli\u011fine (1760-1800)",
       "category": "date_range_period",
       "format_type": "C",
       "description_en": "Public-domain museum works documenting the visual culture of From Rococo Pleasure to Revolutionary Austerity (1760-1800).",
-      "description_tr": "Rokoko Hazindan Devrim Sadeliğine (1760-1800) doneminin gorsel kulturunu belgeleyen kamu mali muze eserleri.",
+      "description_tr": "Rokoko Hazindan Devrim Sadeli\u011fine (1760-1800) doneminin gorsel kulturunu belgeleyen kamu mali muze eserleri.",
       "selection_criteria": {
         "search_queries": [
           "French painting 1780",
@@ -20879,11 +21076,11 @@
     {
       "topic_id": "religion_mihrab_tiles",
       "title_en": "Prayer Niches: Ceramic Mihrabs of the Islamic World",
-      "title_tr": "Mihraplar: Islam Dunyasinin Cini Dua Nişleri",
+      "title_tr": "Mihraplar: Islam Dunyasinin Cini Dua Ni\u015fleri",
       "category": "religion_sacred",
       "format_type": "F",
       "description_en": "Sacred visual traditions and museum-verified iconography: Prayer Niches: Ceramic Mihrabs of the Islamic World.",
-      "description_tr": "Kutsal gorsel gelenekler ve dogrulanmis muze ikonografisi: Mihraplar: Islam Dunyasinin Cini Dua Nişleri.",
+      "description_tr": "Kutsal gorsel gelenekler ve dogrulanmis muze ikonografisi: Mihraplar: Islam Dunyasinin Cini Dua Ni\u015fleri.",
       "selection_criteria": {
         "search_queries": [
           "mihrab tile",
@@ -39632,6 +39829,2706 @@
       },
       "editorial_score": 86,
       "verification_status": "verified_ready"
+    },
+    {
+      "topic_id": "series_barok_01",
+      "title_en": "Caravaggio's Musicians and Their Followers",
+      "title_tr": "Caravaggio: sokaktan sahneye \u0131\u015f\u0131k",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "Caravaggio's young musicians in Rome and the painters who carried the subject to Utrecht.",
+      "description_tr": "Caravaggio: sokaktan sahneye \u0131\u015f\u0131k",
+      "selection_criteria": {
+        "search_queries": [
+          "Caravaggio",
+          "lute player",
+          "Utrecht Caravaggisti",
+          "Honthorst concert"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "barok",
+      "series_title_en": "Light Born from Darkness",
+      "series_order": 1,
+      "episode": 1,
+      "episode_ref": "barok/01",
+      "research_brief": "barok/01-caravaggio.md",
+      "cc0_candidates": [
+        "met_435844",
+        "cleveland_148758",
+        "met_437986"
+      ],
+      "cover_terms": [
+        "Caravaggio"
+      ],
+      "catalog_status": "ready",
+      "cover_kicker": "Caravaggio's musicians and the painters who followed them",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_barok_02",
+      "title_en": "The Gentileschis: Father, Daughter and Two Judiths",
+      "title_tr": "Gentileschi'ler: baba ve k\u0131z, iki Judith",
+      "category": "art_movement",
+      "format_type": "B",
+      "description_en": "Orazio and Artemisia Gentileschi, a shared workshop and two very different heroines.",
+      "description_tr": "Gentileschi'ler: baba ve k\u0131z, iki Judith",
+      "selection_criteria": {
+        "search_queries": [
+          "Gentileschi",
+          "Artemisia Gentileschi",
+          "Orazio Gentileschi"
+        ],
+        "min_works": 4,
+        "target_works": 6,
+        "artist": "Orazio Gentileschi"
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "barok",
+      "series_title_en": "Light Born from Darkness",
+      "series_order": 1,
+      "episode": 2,
+      "episode_ref": "barok/02",
+      "research_brief": "barok/02-gentileschi.md",
+      "cc0_candidates": [
+        "nga_46172",
+        "nga_46434",
+        "nga_231465"
+      ],
+      "cover_terms": [
+        "Gentileschi"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_barok_03",
+      "title_en": "Zurbaran and the Painting of Silence",
+      "title_tr": "Zurbar\u00e1n: sessizli\u011fin ressam\u0131",
+      "category": "art_movement",
+      "format_type": "B",
+      "description_en": "Francisco de Zurbaran's still saints, white cloth and quiet devotional rooms.",
+      "description_tr": "Zurbar\u00e1n: sessizli\u011fin ressam\u0131",
+      "selection_criteria": {
+        "search_queries": [
+          "Zurbaran",
+          "Francisco de Zurbaran"
+        ],
+        "min_works": 4,
+        "target_works": 6,
+        "artist": "Francisco de Zurbaran"
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "barok",
+      "series_title_en": "Light Born from Darkness",
+      "series_order": 1,
+      "episode": 3,
+      "episode_ref": "barok/03",
+      "research_brief": "barok/03-zurbaran.md",
+      "cc0_candidates": [
+        "met_437971",
+        "nga_12209",
+        "nga_41703"
+      ],
+      "cover_terms": [
+        "Zurbaran",
+        "Zurbar\u00e1n"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_barok_04",
+      "title_en": "After Caravaggio: Ribera, La Tour, Valentin and Utrecht",
+      "title_tr": "Takip\u00e7iler: Ribera, La Tour, Valentin, Utrecht",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "How Caravaggio's light travelled through Naples, Lorraine, Rome and Utrecht.",
+      "description_tr": "Takip\u00e7iler: Ribera, La Tour, Valentin, Utrecht",
+      "selection_criteria": {
+        "search_queries": [
+          "Ribera",
+          "Georges de La Tour",
+          "Valentin de Boulogne",
+          "ter Brugghen"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "needs_research",
+      "series_id": "barok",
+      "series_title_en": "Light Born from Darkness",
+      "series_order": 1,
+      "episode": 4,
+      "episode_ref": "barok/04",
+      "research_brief": "barok/04-ribera-latour.md",
+      "cc0_candidates": [
+        "met_435817",
+        "met_436838",
+        "met_436839"
+      ],
+      "cover_terms": [
+        "Caravaggio",
+        "Ribera",
+        "La Tour",
+        "Valentin"
+      ],
+      "catalog_status": "weak",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_barok_07",
+      "title_en": "Wright of Derby: Science by Candlelight",
+      "title_tr": "Wright of Derby: mum \u0131\u015f\u0131\u011f\u0131nda bilim",
+      "category": "art_movement",
+      "format_type": "B",
+      "description_en": "Joseph Wright of Derby paints Enlightenment experiments lit by a single flame.",
+      "description_tr": "Wright of Derby: mum \u0131\u015f\u0131\u011f\u0131nda bilim",
+      "selection_criteria": {
+        "search_queries": [
+          "Joseph Wright of Derby",
+          "Wright of Derby"
+        ],
+        "min_works": 4,
+        "target_works": 6,
+        "artist": "Joseph Wright of Derby"
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "barok",
+      "series_title_en": "Light Born from Darkness",
+      "series_order": 1,
+      "episode": 7,
+      "episode_ref": "barok/07",
+      "research_brief": "barok/07-wright-of-derby.md",
+      "cc0_candidates": [
+        "met_441769",
+        "nga_570",
+        "nga_34160"
+      ],
+      "cover_terms": [
+        "Wright"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_renk_01",
+      "title_en": "Ultramarine: A Blue Dearer than Gold",
+      "title_tr": "Alt\u0131ndan pahal\u0131 mavi: ultramarin",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Lapis lazuli, the costliest pigment of the Middle Ages, and the works that spent it.",
+      "description_tr": "Alt\u0131ndan pahal\u0131 mavi: ultramarin",
+      "selection_criteria": {
+        "search_queries": [
+          "ultramarine",
+          "lapis lazuli",
+          "blue"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "renk",
+      "series_title_en": "The Price of Colour",
+      "series_order": 2,
+      "episode": 1,
+      "episode_ref": "renk/01",
+      "research_brief": "renk/01-ultramarin.md",
+      "cc0_candidates": [
+        "met_547900",
+        "met_39189",
+        "met_549169"
+      ],
+      "cover_terms": [
+        "ultramarine",
+        "lapis",
+        "blue"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_renk_02",
+      "title_en": "Royal Purple: From Sea Snails to Mauve",
+      "title_tr": "Kral rengi mor: salyangozdan mauve'a",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Purple from Tyrian dye to the first synthetic aniline colour.",
+      "description_tr": "Kral rengi mor: salyangozdan mauve'a",
+      "selection_criteria": {
+        "search_queries": [
+          "purple",
+          "Tyrian purple",
+          "mauve"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "renk",
+      "series_title_en": "The Price of Colour",
+      "series_order": 2,
+      "episode": 2,
+      "episode_ref": "renk/02",
+      "research_brief": "renk/02-mor.md",
+      "cc0_candidates": [
+        "met_58589",
+        "nga_3683",
+        "nga_3778"
+      ],
+      "cover_terms": [
+        "purple",
+        "mauve"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_renk_03",
+      "title_en": "The Red Made by Insects",
+      "title_tr": "K\u0131rm\u0131z\u0131y\u0131 b\u00f6cekler yapt\u0131",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Cochineal and kermes reds and the long trade that carried them.",
+      "description_tr": "K\u0131rm\u0131z\u0131y\u0131 b\u00f6cekler yapt\u0131",
+      "selection_criteria": {
+        "search_queries": [
+          "cochineal",
+          "red dye",
+          "kermes"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "renk",
+      "series_title_en": "The Price of Colour",
+      "series_order": 2,
+      "episode": 3,
+      "episode_ref": "renk/03",
+      "research_brief": "renk/03-kirmizi.md",
+      "cc0_candidates": [
+        "met_717562",
+        "nga_2998",
+        "nga_2999"
+      ],
+      "cover_terms": [
+        "red",
+        "cochineal"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_renk_04",
+      "title_en": "Poisonous Greens",
+      "title_tr": "Zehirli ye\u015filler",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Verdigris, emerald and arsenic greens and what they did to painters and rooms.",
+      "description_tr": "Zehirli ye\u015filler",
+      "selection_criteria": {
+        "search_queries": [
+          "green pigment",
+          "verdigris",
+          "emerald green"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "renk",
+      "series_title_en": "The Price of Colour",
+      "series_order": 2,
+      "episode": 4,
+      "episode_ref": "renk/04",
+      "research_brief": "renk/04-zehirli-yesil.md",
+      "cc0_candidates": [
+        "met_902212",
+        "met_193959",
+        "nga_130900"
+      ],
+      "cover_terms": [
+        "green"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_renk_05",
+      "title_en": "The Dangerous Cousins of Orange and Yellow",
+      "title_tr": "Turuncu ve sar\u0131n\u0131n tehlikeli kuzenleri",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Orpiment, realgar, lead-tin yellow and chrome: bright colours with a cost.",
+      "description_tr": "Turuncu ve sar\u0131n\u0131n tehlikeli kuzenleri",
+      "selection_criteria": {
+        "search_queries": [
+          "yellow",
+          "orange",
+          "orpiment",
+          "chrome yellow"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "renk",
+      "series_title_en": "The Price of Colour",
+      "series_order": 2,
+      "episode": 5,
+      "episode_ref": "renk/05",
+      "research_brief": "renk/05-turuncu-sari.md",
+      "cc0_candidates": [
+        "met_337819",
+        "met_337822",
+        "met_337823"
+      ],
+      "cover_terms": [
+        "yellow",
+        "orange"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_renk_06",
+      "title_en": "The Paint Tube and the Synthetic Revolution",
+      "title_tr": "T\u00fcp boya ve sentetik devrim",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Tin tubes and new synthetic colours that sent painters outdoors.",
+      "description_tr": "T\u00fcp boya ve sentetik devrim",
+      "selection_criteria": {
+        "search_queries": [
+          "paint tube",
+          "synthetic pigment",
+          "plein air"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "renk",
+      "series_title_en": "The Price of Colour",
+      "series_order": 2,
+      "episode": 6,
+      "episode_ref": "renk/06",
+      "research_brief": "renk/06-sentetik-devrim.md",
+      "cc0_candidates": [
+        "nga_45872",
+        "nga_46523",
+        "nga_46524"
+      ],
+      "cover_terms": [
+        "tube",
+        "synthetic",
+        "colour"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_renk_07",
+      "title_en": "In Search of the Blackest Black",
+      "title_tr": "En siyah siyah\u0131n pe\u015finde",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Bone black, ivory black and the painters who built pictures out of darkness.",
+      "description_tr": "En siyah siyah\u0131n pe\u015finde",
+      "selection_criteria": {
+        "search_queries": [
+          "black",
+          "ivory black",
+          "bone black"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "renk",
+      "series_title_en": "The Price of Colour",
+      "series_order": 2,
+      "episode": 7,
+      "episode_ref": "renk/07",
+      "research_brief": "renk/07-siyah.md",
+      "cc0_candidates": [
+        "met_334004",
+        "met_334050",
+        "met_459138"
+      ],
+      "cover_terms": [
+        "black"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_renk_08",
+      "title_en": "Gold: From Source to Faith",
+      "title_tr": "Alt\u0131n: k\u00f6kenden inanca",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Gold leaf and gold ground, from mining and beating to screens and altarpieces.",
+      "description_tr": "Alt\u0131n: k\u00f6kenden inanca",
+      "selection_criteria": {
+        "search_queries": [
+          "gold leaf",
+          "gold ground",
+          "gilded"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "renk",
+      "series_title_en": "The Price of Colour",
+      "series_order": 2,
+      "episode": 8,
+      "episode_ref": "renk/08",
+      "research_brief": "renk/08-altin.md",
+      "cc0_candidates": [
+        "met_39664",
+        "met_44858",
+        "met_44918"
+      ],
+      "cover_terms": [
+        "gold"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_goya_03",
+      "title_en": "Goya's Disasters of War",
+      "title_tr": "Sava\u015f\u0131n Felaketleri",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "The Disasters of War prints and what Goya chose to record.",
+      "description_tr": "Sava\u015f\u0131n Felaketleri",
+      "selection_criteria": {
+        "search_queries": [
+          "Disasters of War",
+          "Goya"
+        ],
+        "min_works": 4,
+        "target_works": 6,
+        "artist": "Francisco Goya"
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "goya",
+      "series_title_en": "Goya's Darkness",
+      "series_order": 3,
+      "episode": 3,
+      "episode_ref": "goya/03",
+      "research_brief": "goya/03-savasin-felaketleri.md",
+      "cc0_candidates": [
+        "cleveland_153758",
+        "cleveland_160763",
+        "cleveland_160764"
+      ],
+      "cover_terms": [
+        "Goya",
+        "Disasters of War"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_goya_04",
+      "title_en": "After the Black Paintings: Goya's Last Prints",
+      "title_tr": "Kara Resimler ve son bask\u0131lar",
+      "category": "artist_focus",
+      "format_type": "B",
+      "description_en": "Goya's late prints, told without the Prado's Black Paintings themselves.",
+      "description_tr": "Kara Resimler ve son bask\u0131lar",
+      "selection_criteria": {
+        "search_queries": [
+          "Goya Disparates",
+          "Goya late prints",
+          "Goya bulls"
+        ],
+        "min_works": 4,
+        "target_works": 6,
+        "artist": "Francisco Goya"
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "goya",
+      "series_title_en": "Goya's Darkness",
+      "series_order": 3,
+      "episode": 4,
+      "episode_ref": "goya/04",
+      "research_brief": "goya/04-kara-resimler.md",
+      "cc0_candidates": [
+        "met_333816",
+        "met_333833",
+        "met_333834"
+      ],
+      "cover_terms": [
+        "Goya"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_oteki_dunya_02",
+      "title_en": "The Judge of the Dead: Yama and Enma",
+      "title_tr": "\u00d6l\u00fclerin yarg\u0131c\u0131: Yama / Enma",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Yama in India and Tibet and Enma in Japan, the king who weighs the dead.",
+      "description_tr": "\u00d6l\u00fclerin yarg\u0131c\u0131: Yama / Enma",
+      "selection_criteria": {
+        "search_queries": [
+          "Yama",
+          "Enma",
+          "judge of the dead"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "oteki-dunya",
+      "series_title_en": "The Other World: Hell in East and West",
+      "series_order": 4,
+      "episode": 2,
+      "episode_ref": "oteki-dunya/02",
+      "research_brief": "oteki-dunya/02-yama-enma.md",
+      "cc0_candidates": [
+        "met_44506",
+        "met_44507",
+        "met_44508"
+      ],
+      "cover_terms": [
+        "Yama",
+        "Enma"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_oteki_dunya_03",
+      "title_en": "Jizo, Who Rescues from Hell",
+      "title_tr": "Cehennemden kurtaran: Jiz\u014d",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "The bodhisattva Jizo in Japanese sculpture and painting.",
+      "description_tr": "Cehennemden kurtaran: Jiz\u014d",
+      "selection_criteria": {
+        "search_queries": [
+          "Jizo",
+          "Ksitigarbha"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "oteki-dunya",
+      "series_title_en": "The Other World: Hell in East and West",
+      "series_order": 4,
+      "episode": 3,
+      "episode_ref": "oteki-dunya/03",
+      "research_brief": "oteki-dunya/03-jizo.md",
+      "cc0_candidates": [
+        "met_76084",
+        "cleveland_151529",
+        "met_45598"
+      ],
+      "cover_terms": [
+        "Jizo",
+        "Jiz\u014d"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_oteki_dunya_04",
+      "title_en": "A Catalogue of Hells",
+      "title_tr": "Cehennemlerin katalogu",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Painted hells and their punishments in Buddhist scrolls and European prints.",
+      "description_tr": "Cehennemlerin katalogu",
+      "selection_criteria": {
+        "search_queries": [
+          "hell scroll",
+          "punishments of hell",
+          "hell"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "oteki-dunya",
+      "series_title_en": "The Other World: Hell in East and West",
+      "series_order": 4,
+      "episode": 4,
+      "episode_ref": "oteki-dunya/04",
+      "research_brief": "oteki-dunya/04-cehennem-cezalari.md",
+      "cc0_candidates": [
+        "cleveland_150082",
+        "cleveland_152440",
+        "cleveland_163125"
+      ],
+      "cover_terms": [
+        "hell",
+        "hells"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_oteki_dunya_05",
+      "title_en": "The Last Judgment from van Eyck to the Middle Ages",
+      "title_tr": "Son Yarg\u0131: van Eyck ve Orta \u00c7a\u011f",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "The Last Judgment in medieval and early Netherlandish art.",
+      "description_tr": "Son Yarg\u0131: van Eyck ve Orta \u00c7a\u011f",
+      "selection_criteria": {
+        "search_queries": [
+          "Last Judgment",
+          "van Eyck"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "needs_research",
+      "series_id": "oteki-dunya",
+      "series_title_en": "The Other World: Hell in East and West",
+      "series_order": 4,
+      "episode": 5,
+      "episode_ref": "oteki-dunya/05",
+      "research_brief": "oteki-dunya/05-son-yargi.md",
+      "cc0_candidates": [
+        "met_436282",
+        "met_471975",
+        "cleveland_128118"
+      ],
+      "cover_terms": [
+        "Judgment",
+        "Judgement"
+      ],
+      "catalog_status": "weak",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_oteki_dunya_06",
+      "title_en": "Bosch: Death and the Miser",
+      "title_tr": "Bosch: \u00f6l\u00fcm ve cimri",
+      "category": "religion_sacred",
+      "format_type": "B",
+      "description_en": "Hieronymus Bosch's Death and the Miser and the deathbed choice it stages.",
+      "description_tr": "Bosch: \u00f6l\u00fcm ve cimri",
+      "selection_criteria": {
+        "search_queries": [
+          "Bosch",
+          "Death and the Miser"
+        ],
+        "min_works": 4,
+        "target_works": 6,
+        "artist": "Hieronymus Bosch"
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "ink_black",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "oteki-dunya",
+      "series_title_en": "The Other World: Hell in East and West",
+      "series_order": 4,
+      "episode": 6,
+      "episode_ref": "oteki-dunya/06",
+      "research_brief": "oteki-dunya/06-bosch.md",
+      "cc0_candidates": [
+        "nga_41645",
+        "met_435724",
+        "met_435725"
+      ],
+      "cover_terms": [
+        "Bosch"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_dans_01",
+      "title_en": "Shiva Nataraja, the God Who Dances the Universe",
+      "title_tr": "Shiva Nataraja: evreni dansla d\u00f6nd\u00fcren tanr\u0131",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Chola bronzes of Shiva as Lord of the Dance.",
+      "description_tr": "Shiva Nataraja: evreni dansla d\u00f6nd\u00fcren tanr\u0131",
+      "selection_criteria": {
+        "search_queries": [
+          "Nataraja",
+          "Shiva",
+          "Chola bronze"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "dans",
+      "series_title_en": "Dancing Gods",
+      "series_order": 5,
+      "episode": 1,
+      "episode_ref": "dans/01",
+      "research_brief": "dans/01-nataraja.md",
+      "cc0_candidates": [
+        "cleveland_132820",
+        "cleveland_149995",
+        "cleveland_111811"
+      ],
+      "cover_terms": [
+        "Nataraja",
+        "Shiva"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_dans_02",
+      "title_en": "Krishna and the Cowherd Girls",
+      "title_tr": "Krishna ve inek \u00e7oban\u0131 k\u0131zlar",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Krishna's dance with the gopis in Indian painting.",
+      "description_tr": "Krishna ve inek \u00e7oban\u0131 k\u0131zlar",
+      "selection_criteria": {
+        "search_queries": [
+          "Krishna",
+          "gopis",
+          "Rasa Lila"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "dans",
+      "series_title_en": "Dancing Gods",
+      "series_order": 5,
+      "episode": 2,
+      "episode_ref": "dans/02",
+      "research_brief": "dans/02-krishna.md",
+      "cc0_candidates": [
+        "met_448183",
+        "cleveland_114209",
+        "cleveland_114613"
+      ],
+      "cover_terms": [
+        "Krishna"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_dans_03",
+      "title_en": "Hevajra and the Yoginis",
+      "title_tr": "Hevajra ve yoginiler",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "The dancing tantric deity Hevajra and his circle of yoginis.",
+      "description_tr": "Hevajra ve yoginiler",
+      "selection_criteria": {
+        "search_queries": [
+          "Hevajra",
+          "yogini"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "dans",
+      "series_title_en": "Dancing Gods",
+      "series_order": 5,
+      "episode": 3,
+      "episode_ref": "dans/03",
+      "research_brief": "dans/03-yoginiler.md",
+      "cc0_candidates": [
+        "cleveland_136335",
+        "met_54199",
+        "met_929160"
+      ],
+      "cover_terms": [
+        "Hevajra",
+        "yogini",
+        "yoginis"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_dans_04",
+      "title_en": "The Dancing Mother Goddesses",
+      "title_tr": "Dans eden ana tanr\u0131\u00e7alar",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "The matrikas, mother goddesses in Indian sculpture.",
+      "description_tr": "Dans eden ana tanr\u0131\u00e7alar",
+      "selection_criteria": {
+        "search_queries": [
+          "matrika",
+          "mother goddess",
+          "Chamunda"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "dans",
+      "series_title_en": "Dancing Gods",
+      "series_order": 5,
+      "episode": 4,
+      "episode_ref": "dans/04",
+      "research_brief": "dans/04-ana-tanricalar.md",
+      "cc0_candidates": [
+        "cleveland_144908",
+        "met_321524",
+        "met_321525"
+      ],
+      "cover_terms": [
+        "goddess",
+        "goddesses",
+        "matrika"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_dans_05",
+      "title_en": "Four Moods of Dance: Devotion, Celebration, Victory, Destruction",
+      "title_tr": "Dans\u0131n d\u00f6rt hali: adanma, kutlama, zafer, y\u0131k\u0131m",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Dance as worship, festival, triumph and the end of the world in Asian art.",
+      "description_tr": "Dans\u0131n d\u00f6rt hali: adanma, kutlama, zafer, y\u0131k\u0131m",
+      "selection_criteria": {
+        "search_queries": [
+          "dance",
+          "dancing deity",
+          "dancer"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "dans",
+      "series_title_en": "Dancing Gods",
+      "series_order": 5,
+      "episode": 5,
+      "episode_ref": "dans/05",
+      "research_brief": "dans/05-yaratilis-yikim.md",
+      "cc0_candidates": [
+        "cleveland_114618",
+        "cleveland_133294",
+        "cleveland_136475"
+      ],
+      "cover_terms": [
+        "dance",
+        "dances",
+        "dancing"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_minyatur_01",
+      "title_en": "Pages from the Shahnameh",
+      "title_tr": "\u015eehname'nin sayfalar\u0131",
+      "category": "cross_cultural_dialogue",
+      "format_type": "F",
+      "description_en": "Illustrated pages from Ferdowsi's Book of Kings.",
+      "description_tr": "\u015eehname'nin sayfalar\u0131",
+      "selection_criteria": {
+        "search_queries": [
+          "Shahnameh",
+          "Shahnama"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "minyatur",
+      "series_title_en": "Masters of the Brush: Persian, Mughal, Ottoman",
+      "series_order": 6,
+      "episode": 1,
+      "episode_ref": "minyatur/01",
+      "research_brief": "minyatur/01-pers-sanati.md",
+      "cc0_candidates": [
+        "met_448938",
+        "met_452111",
+        "met_452112"
+      ],
+      "cover_terms": [
+        "Shahnameh",
+        "Shahnama"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_minyatur_02",
+      "title_en": "The Rose and the Nightingale",
+      "title_tr": "G\u00fcl ve b\u00fclb\u00fcl",
+      "category": "cross_cultural_dialogue",
+      "format_type": "F",
+      "description_en": "The rose and nightingale motif in Persian painting and lacquer.",
+      "description_tr": "G\u00fcl ve b\u00fclb\u00fcl",
+      "selection_criteria": {
+        "search_queries": [
+          "rose and nightingale",
+          "gul o bulbul",
+          "nightingale"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "needs_research",
+      "series_id": "minyatur",
+      "series_title_en": "Masters of the Brush: Persian, Mughal, Ottoman",
+      "series_order": 6,
+      "episode": 2,
+      "episode_ref": "minyatur/02",
+      "research_brief": "minyatur/02-gul-bulbul.md",
+      "cc0_candidates": [
+        "nga_36809",
+        "nga_51722",
+        "nga_214656"
+      ],
+      "cover_terms": [
+        "rose",
+        "nightingale"
+      ],
+      "catalog_status": "weak",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_minyatur_03",
+      "title_en": "Mughal Albums and the Jali Screen",
+      "title_tr": "Bab\u00fcr alb\u00fcmleri ve jali",
+      "category": "cross_cultural_dialogue",
+      "format_type": "F",
+      "description_en": "Mughal album pages and the pierced stone screens of the same courts.",
+      "description_tr": "Bab\u00fcr alb\u00fcmleri ve jali",
+      "selection_criteria": {
+        "search_queries": [
+          "Mughal album",
+          "jali",
+          "Mughal"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "minyatur",
+      "series_title_en": "Masters of the Brush: Persian, Mughal, Ottoman",
+      "series_order": 6,
+      "episode": 3,
+      "episode_ref": "minyatur/03",
+      "research_brief": "minyatur/03-babur-jali.md",
+      "cc0_candidates": [
+        "met_451268",
+        "met_451270",
+        "met_451286"
+      ],
+      "cover_terms": [
+        "Mughal"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_minyatur_04",
+      "title_en": "The Quiet Pages of the Ottomans",
+      "title_tr": "Osmanl\u0131'n\u0131n sessiz sayfalar\u0131",
+      "category": "cross_cultural_dialogue",
+      "format_type": "F",
+      "description_en": "Ottoman manuscript painting, calligraphy and the art of the book.",
+      "description_tr": "Osmanl\u0131'n\u0131n sessiz sayfalar\u0131",
+      "selection_criteria": {
+        "search_queries": [
+          "Ottoman manuscript",
+          "Ottoman",
+          "Turkish manuscript"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "minyatur",
+      "series_title_en": "Masters of the Brush: Persian, Mughal, Ottoman",
+      "series_order": 6,
+      "episode": 4,
+      "episode_ref": "minyatur/04",
+      "research_brief": "minyatur/04-osmanli.md",
+      "cc0_candidates": [
+        "met_438662",
+        "walters_28644",
+        "nga_208163"
+      ],
+      "cover_terms": [
+        "Ottoman",
+        "Ottomans"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_bizans_01",
+      "title_en": "Constantinople, Capital of an Empire",
+      "title_tr": "Konstantinopolis: imparatorlu\u011fun ba\u015fkenti",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Objects from Byzantine Constantinople and the city they describe.",
+      "description_tr": "Konstantinopolis: imparatorlu\u011fun ba\u015fkenti",
+      "selection_criteria": {
+        "search_queries": [
+          "Constantinople",
+          "Byzantine"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "bizans",
+      "series_title_en": "Byzantium: Gold and Icon",
+      "series_order": 7,
+      "episode": 1,
+      "episode_ref": "bizans/01",
+      "research_brief": "bizans/01-istanbul.md",
+      "cc0_candidates": [
+        "walters_1416",
+        "nga_10275",
+        "nga_47664"
+      ],
+      "cover_terms": [
+        "Constantinople",
+        "Byzantine"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_bizans_02",
+      "title_en": "Faces Hidden in Byzantine Mosaics",
+      "title_tr": "Mozaiklerde sakl\u0131 y\u00fczler",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Mosaic faces and the tesserae that make them.",
+      "description_tr": "Mozaiklerde sakl\u0131 y\u00fczler",
+      "selection_criteria": {
+        "search_queries": [
+          "Byzantine mosaic",
+          "mosaic"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "bizans",
+      "series_title_en": "Byzantium: Gold and Icon",
+      "series_order": 7,
+      "episode": 2,
+      "episode_ref": "bizans/02",
+      "research_brief": "bizans/02-mozaik.md",
+      "cc0_candidates": [
+        "met_469960",
+        "cleveland_144274",
+        "cleveland_144276"
+      ],
+      "cover_terms": [
+        "mosaic",
+        "mosaics",
+        "Byzantine"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_bizans_03",
+      "title_en": "Gold Ground: Icon and Altarpiece",
+      "title_tr": "Alt\u0131n zemin: ikona ve sunak",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Byzantine icons and the gold-ground panels that followed them in Italy.",
+      "description_tr": "Alt\u0131n zemin: ikona ve sunak",
+      "selection_criteria": {
+        "search_queries": [
+          "icon",
+          "gold ground",
+          "Byzantine icon"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "bizans",
+      "series_title_en": "Byzantium: Gold and Icon",
+      "series_order": 7,
+      "episode": 3,
+      "episode_ref": "bizans/03",
+      "research_brief": "bizans/03-altin-zemin.md",
+      "cc0_candidates": [
+        "met_464428",
+        "cleveland_136862",
+        "cleveland_136863"
+      ],
+      "cover_terms": [
+        "icon",
+        "icons",
+        "gold"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_ronesans_01",
+      "title_en": "Van Eyck and the Invention of the Portrait",
+      "title_tr": "Van Eyck: portrenin icad\u0131",
+      "category": "artistic_technique",
+      "format_type": "B",
+      "description_en": "Jan van Eyck's portraits and the Netherlandish painters who learned from them.",
+      "description_tr": "Van Eyck: portrenin icad\u0131",
+      "selection_criteria": {
+        "search_queries": [
+          "van Eyck",
+          "Jan van Eyck",
+          "Netherlandish portrait"
+        ],
+        "min_works": 4,
+        "target_works": 6,
+        "artist": "Jan van Eyck"
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "ronesans",
+      "series_title_en": "The Renaissance Workshop",
+      "series_order": 8,
+      "episode": 1,
+      "episode_ref": "ronesans/01",
+      "research_brief": "ronesans/01-van-eyck.md",
+      "cc0_candidates": [
+        "met_436282",
+        "nga_46",
+        "met_436283"
+      ],
+      "cover_terms": [
+        "Eyck"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_ronesans_04",
+      "title_en": "Fresco and Cartoon: From Carracci to Raphael",
+      "title_tr": "Fresk ve karton: Carracci'den Raphael'e",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Drawings and cartoons made to carry a design onto a wall.",
+      "description_tr": "Fresk ve karton: Carracci'den Raphael'e",
+      "selection_criteria": {
+        "search_queries": [
+          "cartoon",
+          "fresco study",
+          "Carracci"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "ronesans",
+      "series_title_en": "The Renaissance Workshop",
+      "series_order": 8,
+      "episode": 4,
+      "episode_ref": "ronesans/04",
+      "research_brief": "ronesans/04-fresko.md",
+      "cc0_candidates": [
+        "met_247008",
+        "met_247009",
+        "met_247017"
+      ],
+      "cover_terms": [
+        "fresco",
+        "cartoon"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_ronesans_05",
+      "title_en": "Brunelleschi's Dome and the New Perspective",
+      "title_tr": "Brunelleschi'nin kubbesi",
+      "category": "artistic_technique",
+      "format_type": "F",
+      "description_en": "Florence, its dome and the perspective that painters drew from it.",
+      "description_tr": "Brunelleschi'nin kubbesi",
+      "selection_criteria": {
+        "search_queries": [
+          "perspective",
+          "Florence",
+          "Brunelleschi"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "editorial_split",
+      "palette": "warm_ivory",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "ronesans",
+      "series_title_en": "The Renaissance Workshop",
+      "series_order": 8,
+      "episode": 5,
+      "episode_ref": "ronesans/05",
+      "research_brief": "ronesans/05-perspektif-kubbe.md",
+      "cc0_candidates": [
+        "nga_800",
+        "nga_4899",
+        "nga_8321"
+      ],
+      "cover_terms": [
+        "Brunelleschi",
+        "perspective"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_empresyonizm_05",
+      "title_en": "Van Gogh: Did He Sell Only One Painting?",
+      "title_tr": "Van Gogh: sadece bir tablo mu satt\u0131?",
+      "category": "art_movement",
+      "format_type": "B",
+      "description_en": "Vincent van Gogh's sales, his dealer brother and the myth of the single sale.",
+      "description_tr": "Van Gogh: sadece bir tablo mu satt\u0131?",
+      "selection_criteria": {
+        "search_queries": [
+          "Van Gogh",
+          "Vincent van Gogh"
+        ],
+        "min_works": 4,
+        "target_works": 6,
+        "artist": "Vincent van Gogh"
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "empresyonizm",
+      "series_title_en": "Behind Impressionism",
+      "series_order": 9,
+      "episode": 5,
+      "episode_ref": "empresyonizm/05",
+      "research_brief": "empresyonizm/05-van-gogh.md",
+      "cc0_candidates": [
+        "met_436528",
+        "met_436532",
+        "met_436535"
+      ],
+      "cover_terms": [
+        "Gogh"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_empresyonizm_06",
+      "title_en": "New Paints, New Painting",
+      "title_tr": "Yeni boyalar, yeni resim",
+      "category": "art_movement",
+      "format_type": "F",
+      "description_en": "The pigments that made Impressionist colour possible.",
+      "description_tr": "Yeni boyalar, yeni resim",
+      "selection_criteria": {
+        "search_queries": [
+          "Impressionism",
+          "Impressionist landscape"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "empresyonizm",
+      "series_title_en": "Behind Impressionism",
+      "series_order": 9,
+      "episode": 6,
+      "episode_ref": "empresyonizm/06",
+      "research_brief": "empresyonizm/06-yeni-pigmentler.md",
+      "cc0_candidates": [
+        "met_437299",
+        "nga_46529",
+        "nga_46673"
+      ],
+      "cover_terms": [
+        "paint",
+        "paints",
+        "Impressionist"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_misir_01",
+      "title_en": "Meeting the Gods of Egypt",
+      "title_tr": "M\u0131s\u0131r tanr\u0131lar\u0131yla tan\u0131\u015fma",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "How Egyptian gods are recognised: crowns, animals and attributes.",
+      "description_tr": "M\u0131s\u0131r tanr\u0131lar\u0131yla tan\u0131\u015fma",
+      "selection_criteria": {
+        "search_queries": [
+          "Egyptian god",
+          "Osiris",
+          "Isis",
+          "Amun"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "misir",
+      "series_title_en": "Gods of Egypt",
+      "series_order": 10,
+      "episode": 1,
+      "episode_ref": "misir/01",
+      "research_brief": "misir/01-tanrilarla-tanisma.md",
+      "cc0_candidates": [
+        "met_544874",
+        "met_544887",
+        "met_545870"
+      ],
+      "cover_terms": [
+        "Egypt",
+        "Egyptian",
+        "gods"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_misir_02",
+      "title_en": "A Festival for the Gods",
+      "title_tr": "Tanr\u0131lar i\u00e7in festival",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Processions and festivals in honour of Egyptian gods.",
+      "description_tr": "Tanr\u0131lar i\u00e7in festival",
+      "selection_criteria": {
+        "search_queries": [
+          "Egyptian festival",
+          "Opet",
+          "procession"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "needs_research",
+      "series_id": "misir",
+      "series_title_en": "Gods of Egypt",
+      "series_order": 10,
+      "episode": 2,
+      "episode_ref": "misir/02",
+      "research_brief": "misir/02-festivaller.md",
+      "cc0_candidates": [
+        "met_322890",
+        "met_548212",
+        "met_544563"
+      ],
+      "cover_terms": [
+        "festival",
+        "Egypt",
+        "Egyptian"
+      ],
+      "catalog_status": "weak",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_misir_03",
+      "title_en": "Falcon, Cat, Ibis: Egypt's Animal Gods",
+      "title_tr": "\u015eahin, kedi, ibis: hayvan bi\u00e7imli tanr\u0131lar",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Horus, Bastet, Thoth and the animal forms of Egyptian gods.",
+      "description_tr": "\u015eahin, kedi, ibis: hayvan bi\u00e7imli tanr\u0131lar",
+      "selection_criteria": {
+        "search_queries": [
+          "Bastet",
+          "Horus",
+          "Thoth",
+          "ibis",
+          "falcon"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "soft_sand",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "misir",
+      "series_title_en": "Gods of Egypt",
+      "series_order": 10,
+      "episode": 3,
+      "episode_ref": "misir/03",
+      "research_brief": "misir/03-hayvan-tanrilar.md",
+      "cc0_candidates": [
+        "met_544118",
+        "met_544887",
+        "met_547556"
+      ],
+      "cover_terms": [
+        "falcon",
+        "cat",
+        "ibis",
+        "Egypt"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_japonya_02",
+      "title_en": "Ceramics of the Tea Ceremony",
+      "title_tr": "\u00c7ay t\u00f6reninin seramikleri",
+      "category": "cross_cultural_dialogue",
+      "format_type": "F",
+      "description_en": "Tea bowls, water jars and the taste for imperfection in chanoyu.",
+      "description_tr": "\u00c7ay t\u00f6reninin seramikleri",
+      "selection_criteria": {
+        "search_queries": [
+          "tea bowl",
+          "tea ceremony",
+          "chawan"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "japonya",
+      "series_title_en": "Japan: Wave, Tea and Yokai",
+      "series_order": 11,
+      "episode": 2,
+      "episode_ref": "japonya/02",
+      "research_brief": "japonya/02-cay-seramikleri.md",
+      "cc0_candidates": [
+        "nga_26048",
+        "nga_26049",
+        "nga_26050"
+      ],
+      "cover_terms": [
+        "tea"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_japonya_03",
+      "title_en": "Muqi, the Chinese Painter Japan Loved",
+      "title_tr": "Japonya'n\u0131n sevdi\u011fi \u00c7inli ressam: Muqi",
+      "category": "cross_cultural_dialogue",
+      "format_type": "F",
+      "description_en": "The monk painter Muqi and his afterlife in Japanese collections.",
+      "description_tr": "Japonya'n\u0131n sevdi\u011fi \u00c7inli ressam: Muqi",
+      "selection_criteria": {
+        "search_queries": [
+          "Muqi",
+          "Mu Qi",
+          "Chan painting"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "needs_research",
+      "series_id": "japonya",
+      "series_title_en": "Japan: Wave, Tea and Yokai",
+      "series_order": 11,
+      "episode": 3,
+      "episode_ref": "japonya/03",
+      "research_brief": "japonya/03-muqi.md",
+      "cc0_candidates": [
+        "cleveland_135430",
+        "cleveland_135431",
+        "cleveland_135432"
+      ],
+      "cover_terms": [
+        "Muqi"
+      ],
+      "catalog_status": "weak",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_japonya_04",
+      "title_en": "Yokai: Monsters in Japanese Art",
+      "title_tr": "Yokai: Japon sanat\u0131nda canavarlar",
+      "category": "cross_cultural_dialogue",
+      "format_type": "F",
+      "description_en": "Night parades of demons and spirits in Japanese prints and scrolls.",
+      "description_tr": "Yokai: Japon sanat\u0131nda canavarlar",
+      "selection_criteria": {
+        "search_queries": [
+          "yokai",
+          "demon",
+          "Japanese ghost"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "midnight_blue",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "japonya",
+      "series_title_en": "Japan: Wave, Tea and Yokai",
+      "series_order": 11,
+      "episode": 4,
+      "episode_ref": "japonya/04",
+      "research_brief": "japonya/04-yokai.md",
+      "cc0_candidates": [
+        "cleveland_150855",
+        "cleveland_156155",
+        "cleveland_156856"
+      ],
+      "cover_terms": [
+        "Yokai",
+        "monsters"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_viyana_03",
+      "title_en": "The Nazis and Stolen Vienna",
+      "title_tr": "Naziler ve \u00e7al\u0131nan Viyana",
+      "category": "geography_city",
+      "format_type": "F",
+      "description_en": "Viennese collections looted after 1938 and the works that came back.",
+      "description_tr": "Naziler ve \u00e7al\u0131nan Viyana",
+      "selection_criteria": {
+        "search_queries": [
+          "Vienna",
+          "Klimt",
+          "restitution"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "artist_feature",
+      "palette": "charcoal",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "viyana",
+      "series_title_en": "Vienna 1900",
+      "series_order": 12,
+      "episode": 3,
+      "episode_ref": "viyana/03",
+      "research_brief": "viyana/03-calinti-eserler.md",
+      "cc0_candidates": [
+        "met_436819",
+        "met_483438",
+        "nga_56662"
+      ],
+      "cover_terms": [
+        "Vienna",
+        "stolen"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_cin_bronz_01",
+      "title_en": "The Tomb of Marquis Yi and Its Bells",
+      "title_tr": "Markiz Yi'nin mezar\u0131 ve \u00e7anlar\u0131",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "The bronze bells of Marquis Yi of Zeng and the music they record.",
+      "description_tr": "Markiz Yi'nin mezar\u0131 ve \u00e7anlar\u0131",
+      "selection_criteria": {
+        "search_queries": [
+          "bronze bell",
+          "Marquis Yi",
+          "Zeng"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "needs_research",
+      "series_id": "cin-bronz",
+      "series_title_en": "Bronzes from Chinese Tombs",
+      "series_order": 13,
+      "episode": 1,
+      "episode_ref": "cin-bronz/01",
+      "research_brief": "cin-bronz/01-markiz-yi.md",
+      "cc0_candidates": [
+        "met_737745",
+        "cleveland_122394",
+        "cleveland_138612"
+      ],
+      "cover_terms": [
+        "Marquis Yi",
+        "bells"
+      ],
+      "catalog_status": "weak",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_cin_bronz_02",
+      "title_en": "Chu Silks and the Phoenix",
+      "title_tr": "Chu ipekleri ve anka ku\u015fu",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "The kingdom of Chu, its silks and its phoenix imagery.",
+      "description_tr": "Chu ipekleri ve anka ku\u015fu",
+      "selection_criteria": {
+        "search_queries": [
+          "Chu",
+          "phoenix",
+          "Warring States"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "needs_research",
+      "series_id": "cin-bronz",
+      "series_title_en": "Bronzes from Chinese Tombs",
+      "series_order": 13,
+      "episode": 2,
+      "episode_ref": "cin-bronz/02",
+      "research_brief": "cin-bronz/02-chu-ipek.md",
+      "cc0_candidates": [
+        "cleveland_146035",
+        "cleveland_160734",
+        "met_51587"
+      ],
+      "cover_terms": [
+        "Chu",
+        "phoenix"
+      ],
+      "catalog_status": "weak",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_cin_bronz_03",
+      "title_en": "The Language of Jade",
+      "title_tr": "Ye\u015fimin dili",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "Ritual and burial jades in ancient China.",
+      "description_tr": "Ye\u015fimin dili",
+      "selection_criteria": {
+        "search_queries": [
+          "jade",
+          "bi disc",
+          "cong"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "cin-bronz",
+      "series_title_en": "Bronzes from Chinese Tombs",
+      "series_order": 13,
+      "episode": 3,
+      "episode_ref": "cin-bronz/03",
+      "research_brief": "cin-bronz/03-yesim.md",
+      "cc0_candidates": [
+        "cleveland_160738",
+        "cleveland_148282",
+        "cleveland_148283"
+      ],
+      "cover_terms": [
+        "jade"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_cin_bronz_04",
+      "title_en": "Ritual Vessels for the Ancestors",
+      "title_tr": "Atalar i\u00e7in rit\u00fcel kaplar",
+      "category": "historical_event",
+      "format_type": "F",
+      "description_en": "Shang and Zhou bronze vessels made for ancestral offerings.",
+      "description_tr": "Atalar i\u00e7in rit\u00fcel kaplar",
+      "selection_criteria": {
+        "search_queries": [
+          "ritual vessel",
+          "ding",
+          "Shang bronze"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "minimal_gallery",
+      "palette": "cool_stone",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "cin-bronz",
+      "series_title_en": "Bronzes from Chinese Tombs",
+      "series_order": 13,
+      "episode": 4,
+      "episode_ref": "cin-bronz/04",
+      "research_brief": "cin-bronz/04-ritual-kaplar.md",
+      "cc0_candidates": [
+        "met_42418",
+        "walters_80366",
+        "cleveland_108979"
+      ],
+      "cover_terms": [
+        "ritual",
+        "vessels",
+        "ancestors"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_himalaya_03",
+      "title_en": "Kalachakra: Wheel of Time and Mandala",
+      "title_tr": "Kalachakra: zaman \u00e7ark\u0131 ve mandala",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "The Kalachakra mandala and the cosmology it maps.",
+      "description_tr": "Kalachakra: zaman \u00e7ark\u0131 ve mandala",
+      "selection_criteria": {
+        "search_queries": [
+          "Kalachakra",
+          "mandala"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "needs_research",
+      "series_id": "himalaya",
+      "series_title_en": "Sacred Images of the Himalaya",
+      "series_order": 14,
+      "episode": 3,
+      "episode_ref": "himalaya/03",
+      "research_brief": "himalaya/03-kalachakra.md",
+      "cc0_candidates": [
+        "cleveland_94672",
+        "cleveland_157147",
+        "cleveland_141756"
+      ],
+      "cover_terms": [
+        "Kalachakra",
+        "mandala"
+      ],
+      "catalog_status": "weak",
+      "editorial_score": 86
+    },
+    {
+      "topic_id": "series_himalaya_04",
+      "title_en": "A Pilgrim's Map of Mount Wutai",
+      "title_tr": "Wutai Da\u011f\u0131'na hac haritas\u0131",
+      "category": "religion_sacred",
+      "format_type": "F",
+      "description_en": "Printed and painted maps of the sacred mountain Wutai.",
+      "description_tr": "Wutai Da\u011f\u0131'na hac haritas\u0131",
+      "selection_criteria": {
+        "search_queries": [
+          "Wutai",
+          "pilgrimage map"
+        ],
+        "min_works": 4,
+        "target_works": 6
+      },
+      "potential_sources": [
+        "met",
+        "nga",
+        "cleveland"
+      ],
+      "cover_family": "full_bleed",
+      "palette": "deep_burgundy",
+      "estimated_slides": 7,
+      "score_breakdown": {
+        "curiosity": 14,
+        "thematic_link": 17,
+        "visual_appeal": 13,
+        "originality": 9,
+        "save_potential": 8,
+        "share_potential": 8,
+        "source_reliability": 12,
+        "completeness": 5
+      },
+      "verification_status": "verified_ready",
+      "series_id": "himalaya",
+      "series_title_en": "Sacred Images of the Himalaya",
+      "series_order": 14,
+      "episode": 4,
+      "episode_ref": "himalaya/04",
+      "research_brief": "himalaya/04-wutai.md",
+      "cc0_candidates": [
+        "cleveland_117666",
+        "cleveland_133087",
+        "cleveland_133088"
+      ],
+      "cover_terms": [
+        "Wutai"
+      ],
+      "catalog_status": "ready",
+      "editorial_score": 86
     }
   ]
 }

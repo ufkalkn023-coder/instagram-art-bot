@@ -12,6 +12,16 @@ from src.models import CONFIRMED_RIGHTS_STATUSES
 
 RIGHTS_POLICY_ENV = "ARTFOLIO_RIGHTS_POLICY"
 
+# Holding institutions whose images are licensed for non-commercial use only. The owner
+# rule (2026-12-11) is absolute: never published, whatever licence an aggregator such as
+# Wikidata or Wikimedia Commons reports for the reproduction.
+NON_COMMERCIAL_SOURCES = ("victoria and albert", "v&a", "mauritshuis")
+
+
+def is_non_commercial_source(museum: object) -> bool:
+    name = str(museum or "").casefold()
+    return any(source in name for source in NON_COMMERCIAL_SOURCES)
+
 
 class RightsPolicyMode(str, Enum):
     PERMISSIVE = "permissive"

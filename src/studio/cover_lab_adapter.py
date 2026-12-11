@@ -189,6 +189,9 @@ class StudioCoverDesigner:
                 harmony_hex=harmony_hex,
                 exploration_bonus=exploration_bonus,
                 headline_font=pinned.get("headline_font"),
+                # Curated and series topics may name a cover subtitle (e.g. the topic term
+                # when the cover work is by a follower); otherwise the director derives one.
+                kicker=str(topic.get("cover_kicker") or "").strip(),
             )
             output_jpg.parent.mkdir(parents=True, exist_ok=True)
             with Image.open(png_path) as rendered:
@@ -207,6 +210,8 @@ class StudioCoverDesigner:
             "texture_id": record.get("texture_id"),
             "crop_mode": record.get("crop_mode"),
             "headline": record.get("headline"),
+            "kicker": (record.get("brief") or {}).get("kicker"),
+            "subline": (record.get("brief") or {}).get("subline"),
             "qa_passed": bool(record.get("qa_passed")),
             "qa_checks": qa.get("technical_checks") or {},
             "repair_attempts": record.get("repair_attempts"),

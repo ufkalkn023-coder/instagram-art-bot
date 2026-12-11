@@ -282,6 +282,7 @@ class CoverLabService:
         harmony_hex: str | None = None,
         exploration_bonus: float = 0.0,
         headline_font: str | None = None,
+        kicker: str = "",
     ) -> dict[str, Any]:
         """Direct and render one cover for an already-resolved, rights-verified local artwork.
 
@@ -320,6 +321,7 @@ class CoverLabService:
             exclude_palettes=exclude_palettes,
             harmony_hex=harmony_hex,
             exploration_bonus=exploration_bonus,
+            kicker=kicker,
         )
 
         cover_id = f"cov-{uuid.uuid4().hex[:8]}"

@@ -603,7 +603,9 @@ def _title_refs(text: str, works: Sequence[_Work]) -> list[tuple[_Work, int, int
     folded = fold(text)
     refs: list[tuple[_Work, int, int]] = []
     for work in works:
-        for candidate in (work.title, work.short_title):
+        # "Gentileschi's Lute Player" names "The Lute Player": prose often drops the article.
+        bare = re.sub(r"^(?:the|a|an)\s+(?=\S+\s+\S)", "", work.short_title, flags=re.I)
+        for candidate in dict.fromkeys((work.title, work.short_title, bare)):
             needle = fold(candidate).rstrip(".")
             if not needle:
                 continue
@@ -799,24 +801,54 @@ _BY_EN = r"^\s*,?\s*by\s+([A-Z][\w'’.-]+(?:\s+(?:van|von|de|der|del|da|di|la|l
 _POSSESSIVE_TR = r"([A-ZÇĞİÖŞÜ][\w.-]+(?:\s+[A-ZÇĞİÖŞÜ][\w.-]+){0,3})['’](?:n?[ıiuü]n|n?[ıiuü]n)\s+$"
 
 
+def _adjacent_artist_names(sentence: str, start: int, end: int, lang: str) -> list[str]:
+    before = sentence[max(0, start - 60) : start]
+    after = sentence[end : end + 60]
+    names: list[str] = []
+    pattern = _POSSESSIVE_TR if lang == "tr" else _POSSESSIVE_EN
+    if match := re.search(pattern, before):
+        names.append(match.group(1))
+    if lang != "tr" and (match := re.match(_BY_EN, after)):
+        names.append(match.group(1))
+    return names
+
+
+def _names_artist(name: str, work: _Work) -> bool:
+    name_tokens = {t for t in _tokens(name) if t not in _NAME_PARTICLES}
+    return bool(name_tokens & (set(_tokens(work.artist_display)) | set(work.surnames)))
+
+
+def _resolved_title_refs(sentence: str, works: Sequence[_Work], lang: str) -> list[tuple[_Work, int, int]]:
+    """Title references, with a span shared by works of the same name resolved by its artist.
+
+    "Gentileschi's Lute Player" matches both "The Lute Player" (Gentileschi) and "Lute
+    Player" (Valentin); the possessive names the work, so only Gentileschi's is kept. A
+    span no adjacent name resolves keeps every match, as before.
+    """
+    refs = _title_refs(sentence, works)
+    resolved: list[tuple[_Work, int, int]] = []
+    for work, start, end in refs:
+        rivals = [w for w, s, e in refs if w is not work and s < end and start < e]
+        if rivals:
+            names = _adjacent_artist_names(sentence, start, end, lang)
+            if names and not any(_names_artist(n, work) for n in names) and any(
+                _names_artist(n, w) for n in names for w in rivals
+            ):
+                continue
+        resolved.append((work, start, end))
+    return resolved
+
+
 def _named_artist_mismatch(sentence: str, package: _Package, lang: str) -> list[FactFinding]:
     findings: list[FactFinding] = []
     folded_sentence = fold(sentence)
     if len(folded_sentence) != len(sentence):
         return findings
-    for work, start, end in _title_refs(sentence, package.all_works):
-        before = sentence[max(0, start - 60) : start]
-        after = sentence[end : end + 60]
-        names: list[str] = []
-        pattern = _POSSESSIVE_TR if lang == "tr" else _POSSESSIVE_EN
-        if match := re.search(pattern, before):
-            names.append(match.group(1))
-        if lang != "tr" and (match := re.match(_BY_EN, after)):
-            names.append(match.group(1))
+    for work, start, end in _resolved_title_refs(sentence, package.all_works, lang):
+        names = _adjacent_artist_names(sentence, start, end, lang)
         for name in names:
             name_tokens = {t for t in _tokens(name) if t not in _NAME_PARTICLES}
-            artist_tokens = set(_tokens(work.artist_display)) | set(work.surnames)
-            if name_tokens and not (name_tokens & artist_tokens):
+            if name_tokens and not _names_artist(name, work):
                 findings.append(FactFinding("wrong_artist", ERROR, lang,
                                             f"'{work.title[:60]}' is by {work.artist_display}, prose names {name}",
                                             sentence[:160]))
@@ -835,6 +867,14 @@ def _approximate_context(sentence: str, mention: DateMention) -> bool:
     return bool(_APPROX_BEFORE_RE.search(before) or _APPROX_AFTER_RE.search(after))
 
 
+# Provenance and collection history: a date in such a clause is not the date of making.
+_PROVENANCE_RE = re.compile(
+    r"\b(?:hung|belonged|owned|in the (?:\w+\s+){0,3}collection|acquired|bought|sold|inherited|"
+    r"was published as|published as|exhibited|bequeathed|looted|stolen|restituted)\b",
+    re.I,
+)
+
+
 def _date_findings(sentence: str, package: _Package, lang: str, grounded: callable) -> tuple[list[FactFinding], list[DateMention]]:
     findings: list[FactFinding] = []
     mentions = extract_date_mentions(sentence, lang)
@@ -846,7 +886,8 @@ def _date_findings(sentence: str, package: _Package, lang: str, grounded: callab
         clauses.append((cursor, match.start()))
         cursor = match.end()
     clauses.append((cursor, len(sentence)))
-    title_refs = _title_refs(sentence, package.all_works) if len(fold(sentence)) == len(sentence) else []
+    title_refs = (_resolved_title_refs(sentence, package.all_works, lang)
+                  if len(fold(sentence)) == len(sentence) else [])
     artist_refs = _artist_refs(sentence, package.all_works) if len(fold(sentence)) == len(sentence) else []
     for mention in mentions:
         clause = next(((a, b) for a, b in clauses if a <= mention.start < b), (0, len(sentence)))
@@ -857,7 +898,15 @@ def _date_findings(sentence: str, package: _Package, lang: str, grounded: callab
             for work, s, e in artist_refs:
                 if clause[0] <= s < mention.start and mention.start - e <= 40:
                     strong[id(work)] = work
-        if strong and not any(_date_fits_work(mention, w) for w in strong.values()):
+        if strong and not any(_date_fits_work(mention, w) for w in strong.values()) and _PROVENANCE_RE.search(
+            sentence[clause[0]:clause[1]]
+        ):
+            # "hung in Vienna from 1697 to 1962" dates the work's history, not its making;
+            # such a date is reported (unless grounded) but is not a creation-date error.
+            if not grounded(mention, 0):
+                findings.append(FactFinding("unsourced_date", UNVERIFIED, lang,
+                                            f"{mention.label()} is a provenance date with no source", sentence[:160]))
+        elif strong and not any(_date_fits_work(mention, w) for w in strong.values()):
             expected = "; ".join(f"{w.title[:50]} ({w.date_text or 'undated'})" for w in strong.values())
             code = "century_mismatch" if mention.kind == "c" else "date_mismatch"
             findings.append(FactFinding(code, ERROR, lang, f"prose says {mention.label()}; {expected}", sentence[:160]))

@@ -1,0 +1,163 @@
+"""Autopilot: stock-driven production, rotation, gate-only approval, brake (2026-12-11)."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from src.autopilot import (
+    BRAKE_KEY,
+    Autopilot,
+    AutopilotConfig,
+    LocalStateStore,
+    brake_status,
+    engage_brake,
+    model_enabled,
+    next_topic,
+    release_brake,
+)
+from src.autopilot_simulation import SimulatedFeed, SimulatedStudio, simulate
+
+NOW = datetime(2026, 12, 17, 6, tzinfo=timezone.utc)
+ROTATION = ("barok", "renk", "goya", "dans")
+
+
+def _topic(tid, series=None, episode=0, **extra):
+    return {"topic_id": tid, "title_en": tid.replace("_", " ").title(), "series_id": series, "episode": episode,
+            "cover_terms": [tid.split("_")[1] if series else tid], "verification_status": "verified_ready",
+            "editorial_score": 90, **extra}
+
+
+POOL = [
+    *[_topic(f"series_barok_0{i}", "barok", i) for i in (1, 2, 3)],
+    *[_topic(f"series_renk_0{i}", "renk", i) for i in (1, 2)],
+    *[_topic(f"series_goya_0{i}", "goya", i) for i in (1, 2)],
+    _topic("series_dans_01", "dans", 1),
+    _topic("plain_topic", None, category="art_movement"),
+]
+
+
+def _pilot(tmp_path, studio, *, stock_days=3, history=(), curated=(), config=None):
+    feed = SimulatedFeed([], studio)
+    config = config or AutopilotConfig(rotation=ROTATION)
+    stock = {"stock_days": stock_days, "ready_count": stock_days, "excluded_artwork_ids": [], "reason": None}
+    store = LocalStateStore(tmp_path / "r2")
+    pilot = Autopilot(config, studio=studio, stock=lambda: stock, history=lambda: list(history), pool=POOL,
+                      store=store, state_dir=tmp_path / "state", curated=curated,
+                      safe_composition_ids={"qe_monograph_plate"}, now_fn=lambda: NOW)
+    return pilot, store, feed
+
+
+def test_stock_at_threshold_produces_nothing(tmp_path):
+    studio = SimulatedStudio(fault_every=0)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=7)
+    assert pilot.run()["action"] == "stock_ok"
+    assert studio.manifests == {}
+
+
+def test_low_stock_fills_to_target_with_alternating_series(tmp_path):
+    studio = SimulatedStudio(fault_every=0)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=6)
+    summary = pilot.run()
+    assert summary["needed"] == 4 and len(summary["approved"]) == 4
+    series = [a["series"] for a in summary["approved"]]
+    assert series == ["barok", "renk", "goya", "barok"]
+    assert all(a != b for a, b in zip(series, series[1:]))
+    assert pilot.run()["approved"][0]["series"] == "renk"  # rotation state persists across runs
+
+
+def test_rotation_never_repeats_series_when_alternative_exists():
+    state = {"done": {"series_barok_01": "p"}, "skipped": {}, "last_series": "barok"}
+    topic, _ = next_topic(state, POOL, curated=[], rotation=("barok",), active_series=3)
+    assert topic["topic_id"] == "plain_topic"  # falls back rather than barok twice in a row
+
+
+def test_failed_gate_package_is_rejected_and_never_approved(tmp_path):
+    """Acceptance: a package that fails the gate is never published."""
+    studio = SimulatedStudio(fault_every=1)  # every package carries a fault
+    pilot, store, feed = _pilot(tmp_path, studio, stock_days=0)
+    summary = pilot.run()
+    assert studio.approved == [] and summary["approved"] == []
+    assert set(studio.rejected) == set(studio.manifests)
+    feed.sync_approved(NOW)
+    assert feed.packages == [] and feed.publish(NOW) is None
+    assert summary["gate_failures"] == 3 and summary["action"] == "braked"
+    assert brake_status(store)["reason"] == "GATE_FAILED_CONSECUTIVELY"
+
+
+def test_brake_stops_every_later_run_until_released(tmp_path):
+    studio = SimulatedStudio(fault_every=0)
+    pilot, store, _ = _pilot(tmp_path, studio, stock_days=0)
+    engage_brake(store, reason="PUBLISH_FAILED_2_DAYS", detail="x", by="daily_report", now=NOW)
+    assert pilot.run()["action"] == "braked" and studio.manifests == {}
+    release_brake(store, reason="token renewed", now=NOW)
+    assert pilot.run()["approved"]
+
+
+def test_ninety_day_and_queue_exclusions_reach_the_gate(tmp_path):
+    studio = SimulatedStudio(fault_every=0)
+    pilot, _, _ = _pilot(tmp_path, studio, history=[
+        {"posted_at": (NOW - timedelta(days=89)).isoformat(), "artwork_ids": ["nga_1000"]},
+        {"posted_at": (NOW - timedelta(days=91)).isoformat(), "artwork_ids": ["nga_1001"]},
+    ])
+    ctx = pilot._gate_context(POOL[0], {"excluded_artwork_ids": ["met_1"]}, NOW)
+    assert ctx.recent_published_ids == frozenset({"nga_1000"})
+    assert ctx.queued_ids == frozenset({"met_1"})
+    summary = pilot.run()
+    # the first simulated package reuses nga_1000 as its cover: rejected for the 90-day rule
+    assert summary["failure_reasons"].get("repetition") == 1
+
+
+def test_curated_package_goes_first_and_failure_never_falls_through(tmp_path):
+    spec = {"key": "barok-01", "order": 1, "topic_id": "series_barok_01", "pinned_ids": ["a"],
+            "copy": {"caption": "A caption with a dash — here."}, "copy_record": {}}
+    studio = SimulatedStudio(fault_every=0)
+    pilot, _, _ = _pilot(tmp_path, studio, curated=[spec])
+    summary = pilot.run()
+    assert summary["approved"] == [] and summary["attempts"] == 1
+    assert "curated package barok-01 failed" in summary["notes"][0]
+    spec["copy"]["caption"] = ("Barok returns to one subject across four rooms.\n\n"
+                               "Barok Painter, Study, 1650. National Gallery of Art\n\n#arthistory")
+    assert pilot.run()["approved"][0]["topic_id"] == "series_barok_01"
+
+
+def test_model_flag_follows_existing_configuration():
+    assert model_enabled({"ARTFOLIO_GEMINI_ENABLED": "true"}) is True
+    assert model_enabled({"ARTFOLIO_GEMINI_ENABLED": "false"}) is False
+    assert model_enabled({}) is False
+
+
+def test_run_summary_is_stored_for_the_daily_report(tmp_path):
+    studio = SimulatedStudio(fault_every=0)
+    pilot, store, _ = _pilot(tmp_path, studio, stock_days=6)
+    pilot.run()
+    document, _ = store.read("feed-queue/v1/autopilot/production.json")
+    assert document["last_run_at"].startswith("2026-12-17") and document["runs"][-1]["approved"]
+    assert (tmp_path / "state" / "gate_log.jsonl").is_file()
+    assert store.read(BRAKE_KEY) == (None, None)
+
+
+def test_seven_day_simulation_publishes_every_day(tmp_path):
+    result = simulate(days=7, start=datetime(2026, 12, 11, tzinfo=timezone.utc), initial=[], pool=POOL * 1,
+                      curated=[], rotation=ROTATION, workdir=tmp_path)
+    assert result["published_days"] == 7
+    assert result["rejected"] >= 1 and result["rejected_ids_never_queued"]
+    assert "Artfolio gün sonu" in result["timeline"][-1]["report"]
+
+
+@pytest.mark.parametrize("reason", ["CLAIMED_PRESENT", "QUARANTINED_PRESENT"])
+def test_queue_not_ready_waits(tmp_path, reason):
+    studio = SimulatedStudio(fault_every=0)
+    pilot, _, _ = _pilot(tmp_path, studio)
+    pilot.stock = lambda: {"stock_days": 0, "reason": reason}
+    assert pilot.run()["action"] == "waiting_for_queue"
+
+
+def test_editorial_memory_keeps_the_decision_log_on_save(tmp_path):
+    import json
+
+    from src.editorial_memory import EditorialMemory
+
+    path = tmp_path / "memory.json"
+    path.write_text(json.dumps({"version": 2, "entries": [], "decisions": [{"id": "DEC-1"}]}))
+    memory = EditorialMemory(path=path)
+    memory.save()
+    assert json.loads(path.read_text())["decisions"] == [{"id": "DEC-1"}]

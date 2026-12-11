@@ -115,3 +115,12 @@ def test_approved_package_still_rejected_when_live_source_denies_rights(tmp_path
 def test_approved_package_needs_open_stored_rights_for_fallback(tmp_path, kwargs):
     module = importlib.import_module('src.feed_queue_rights')
     assert not module.revalidate_source_rights(_approved_content(tmp_path, **kwargs), adapters=[])
+
+
+@pytest.mark.parametrize('museum', ['Mauritshuis', 'Victoria and Albert Museum'])
+def test_non_commercial_institution_is_rejected_even_when_approved_and_open(tmp_path, museum):
+    # Owner rule 2026-12-11: a Wikidata PDM reproduction of a Mauritshuis work never publishes.
+    module = importlib.import_module('src.feed_queue_rights')
+    prepared = _approved_content(tmp_path, license='PDM-1.0')
+    prepared.artworks[0]['museum'] = museum
+    assert not module.revalidate_source_rights(prepared, adapters=[])

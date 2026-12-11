@@ -37,3 +37,8 @@ data/design_library/
 output/cover_lab/
 data/cover_lab/second_brain_state.json
 data/cover_lab/cl_preference_proposal.json
+
+# Series research briefs quote video transcripts; local only (scripts/sync_research_briefs.py)
+data/research_briefs/
+# Autopilot runtime state and gate log (production Mac)
+data/autopilot/state/

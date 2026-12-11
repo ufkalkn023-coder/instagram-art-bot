@@ -31,6 +31,7 @@ from src.editorial_research_context import (  # noqa: E402
     build_research_context,
     research_lineage,
 )
+from src.research_briefs import attach_topic_brief  # noqa: E402
 from src.carousel_design import (  # noqa: E402
     ARTFOLIO_COVER_PALETTES,
     choose_cover_family,
@@ -549,6 +550,12 @@ def build_studio_draft_generator(
             attach_research_notes(
                 [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
                 research_context,
+            )
+            # Series topics: episode brief from the YouTube archive, as rewrite-only facts.
+            attach_topic_brief(
+                research_context,
+                topic_copy,
+                [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
             )
 
         precheck_blockers: list[str] = []

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.contain_policy import composition_is_contain_safe, contain_only_enabled
 from src.cover_lab.paths import resolve_cover_lab_paths
 
 
@@ -296,17 +297,39 @@ class CoverDesignSystem:
         return cls(raw, source_path=Path(target))
 
     def compositions_for_family(self, family_id: str) -> list[CompositionSpec]:
-        return [c for c in self.compositions.values() if c.family_id == family_id]
+        comps = [c for c in self.compositions.values() if c.family_id == family_id]
+        if contain_only_enabled():
+            comps = [c for c in comps if composition_is_contain_safe(c)]
+        return comps
 
     def is_selectable(self, family_or_composition_id: str) -> bool:
-        """False for a disabled family (owner decision K2) or a composition in one."""
+        """False for a disabled family (owner decision K2) or a composition in one.
+
+        With ``ARTFOLIO_CONTAIN_ONLY`` set, a composition that crops the work or draws over
+        it, or a family without any contain-safe composition, is not selectable either.
+        """
         comp = self.compositions.get(family_or_composition_id)
         family_id = comp.family_id if comp is not None else family_or_composition_id
-        return family_id not in disabled_cover_families()
+        if family_id in disabled_cover_families():
+            return False
+        if contain_only_enabled():
+            if comp is not None:
+                return composition_is_contain_safe(comp)
+            return any(composition_is_contain_safe(c) for c in self.compositions.values()
+                       if c.family_id == family_id)
+        return True
 
     def selectable_compositions(self) -> list[CompositionSpec]:
         disabled = disabled_cover_families()
-        return [c for c in self.compositions.values() if c.family_id not in disabled]
+        comps = [c for c in self.compositions.values() if c.family_id not in disabled]
+        if contain_only_enabled():
+            comps = [c for c in comps if composition_is_contain_safe(c)]
+        return comps
+
+    def contain_safe_composition_ids(self) -> set[str]:
+        disabled = disabled_cover_families()
+        return {c.id for c in self.compositions.values()
+                if c.family_id not in disabled and composition_is_contain_safe(c)}
 
     def summary(self) -> dict[str, Any]:
         return {
