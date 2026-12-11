@@ -212,3 +212,5 @@ def test_launchd_template_enables_the_model_without_a_key_in_the_file():
     text = Path("ops/launchd/com.artfolio.autopilot.plist").read_text()
     assert "<key>ARTFOLIO_GEMINI_ENABLED</key>\n    <string>true</string>" in text
     assert "GOOGLE_GEMINI_API_KEY</key>" not in text
+    # stdout and stderr in one file overwrite each other under launchd
+    assert "autopilot.log</string>" in text and "autopilot.err.log</string>" in text

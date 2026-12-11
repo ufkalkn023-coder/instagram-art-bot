@@ -35,7 +35,7 @@
   <key>StandardOutPath</key>
   <string>__HOME__/Library/Logs/Artfolio/autopilot.log</string>
   <key>StandardErrorPath</key>
-  <string>__HOME__/Library/Logs/Artfolio/autopilot.log</string>
+  <string>__HOME__/Library/Logs/Artfolio/autopilot.err.log</string>
   <key>ProcessType</key>
   <string>Background</string>
 </dict>
