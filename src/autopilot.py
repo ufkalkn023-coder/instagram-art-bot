@@ -36,6 +36,7 @@ from typing import Any, Protocol
 
 from src.autonomous_gate import GateContext, evaluate_autonomous_gate, failure_category
 from src.library_coverage import rotation_eligible
+from src.publish_diversity import WINDOW_DAYS, DiversityWindow, Profile, package_ids
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STATE_DIR = ROOT / "data" / "autopilot" / "state"
@@ -73,6 +74,10 @@ class AutopilotConfig:
     rotation: tuple[str, ...] = ()
     lane_topics: Mapping[str, Sequence[str]] = field(default_factory=dict)
     coverage_skip_days: int = 14
+    # Publish-side diversity (src/publish_diversity.py): a gate-passed package that breaks the
+    # museum/type shares is held while up to this many other topics are tried in its slot.
+    max_diversity_holds: int = 2
+    diversity_skip_days: int = 7
 
 
 class CoverageMissing(Exception):
@@ -230,14 +235,17 @@ def _coverage(topic: Mapping[str, Any]) -> int:
     return value if isinstance(value, int) else 0
 
 
-def used_topics(state: Mapping[str, Any], now: datetime | None = None, skip_days: int = 14) -> set[str]:
-    """Topics done, skipped for gate failures, or skipped for coverage within ``skip_days``."""
+def used_topics(state: Mapping[str, Any], now: datetime | None = None, skip_days: int = 14,
+                diversity_days: int = 7) -> set[str]:
+    """Topics done, skipped for gate failures, for coverage within ``skip_days``, or held for
+    diversity within ``diversity_days``."""
     used = set(state.get("done", {})) | set(state.get("skipped", {}))
     now = now or utc_now()
-    for topic_id, at in (state.get("coverage_skipped") or {}).items():
-        when = _parse_time(at)
-        if when is None or when >= now - timedelta(days=skip_days):
-            used.add(topic_id)
+    for key, days in (("coverage_skipped", skip_days), ("diversity_deferred", diversity_days)):
+        for topic_id, at in (state.get(key) or {}).items():
+            when = _parse_time(at)
+            if when is None or when >= now - timedelta(days=days):
+                used.add(topic_id)
     return used
 
 
@@ -250,6 +258,7 @@ def next_topic(
     lane_topics: Mapping[str, Sequence[str]] | None = None,
     now: datetime | None = None,
     skip_days: int = 14,
+    diversity_days: int = 7,
 ) -> tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]:
     """Next (topic, curated spec or None) from library-covered topics only.
 
@@ -258,7 +267,7 @@ def next_topic(
     the same lane twice in a row while another lane has a topic. Inside a lane the topic with
     the most coverage goes first, skipping the artist of the last package while possible.
     """
-    used = used_topics(state, now, skip_days)
+    used = used_topics(state, now, skip_days, diversity_days)
     by_id = {str(t.get("topic_id")): t for t in pool}
     last = state.get("last_series")
     for spec in curated:
@@ -301,9 +310,13 @@ class RunReport:
     brake: dict[str, Any] | None = None
     notes: list[str] = field(default_factory=list)
     coverage_skips: list[str] = field(default_factory=list)
+    diversity_holds: list[str] = field(default_factory=list)
+    diversity_relaxed: list[str] = field(default_factory=list)
+    diversity_shares: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        failed = [a for a in self.attempts if not a["passed"]]
+        # A package held for diversity passed the gate: it is neither approved nor a gate failure.
+        failed = [a for a in self.attempts if not a["passed"] and not a.get("diversity_hold")]
         return {
             "started_at": self.started_at,
             "action": self.action,
@@ -317,6 +330,9 @@ class RunReport:
             "brake": self.brake,
             "notes": self.notes,
             "coverage_skips": self.coverage_skips,
+            "diversity_holds": self.diversity_holds,
+            "diversity_relaxed": self.diversity_relaxed,
+            "diversity_shares": self.diversity_shares,
         }
 
 
@@ -336,6 +352,7 @@ class Autopilot:
         brief_text: Callable[[Mapping[str, Any]], str] = lambda topic: "",
         use_model: bool = False,
         now_fn: Callable[[], datetime] = utc_now,
+        profile: Profile | None = None,
     ):
         self.config = config
         self.studio = studio
@@ -349,6 +366,8 @@ class Autopilot:
         self.brief_text = brief_text
         self.use_model = use_model
         self.now_fn = now_fn
+        self.profile = profile  # None: no publish-side diversity check (tests, simulation)
+        self.window: DiversityWindow | None = None
 
     # -------------------------------------------------------------- local state
     @property
@@ -410,26 +429,95 @@ class Autopilot:
         report.action = "produced"
         state = self.load_state()
         queued = set(stock.get("excluded_artwork_ids") or [])
+        self.window = self._diversity_window(queued, now)
         for _ in range(report.needed):
             if not self._produce_one(state, stock, queued, report, now):
                 break
         self._save_state(state)
+        if self.window is not None:
+            report.diversity_shares = {"works": self.window.total, "museum": self.window.shares("museum"),
+                                       "art_type": self.window.shares("art_type")}
         if report.brake:
             report.action = "braked"
         elif not report.approved:
             report.action = "no_package"
         return self._finish(report, now)
 
+    def _diversity_window(self, queued: set[str], now: datetime) -> DiversityWindow | None:
+        """Works published in the last WINDOW_DAYS plus the queue (published in this order)."""
+        if self.profile is None:
+            return None
+        horizon = now - timedelta(days=WINDOW_DAYS)
+        ids: list[str] = []
+        for row in self.history():
+            posted = _parse_time(row.get("posted_at"))
+            if posted is not None and posted >= horizon:
+                ids.extend(str(i) for i in row.get("artwork_ids") or [])
+        ids.extend(sorted(queued))
+        return DiversityWindow.from_ids(ids, self.profile)
+
+    def _accept(self, state: dict[str, Any], queued: set[str], report: RunReport, held: Mapping[str, Any]) -> None:
+        topic, spec, attempt, manifest = held["topic"], held["spec"], held["attempt"], held["manifest"]
+        topic_id = str(topic["topic_id"])
+        ids = package_ids(manifest)
+        queued.update(ids)
+        if self.window is not None:
+            self.window.add(ids, self.profile)
+        state["done"][spec["key"] if spec else topic_id] = attempt["package_id"]
+        if spec:
+            state["done"][topic_id] = attempt["package_id"]
+        state["last_series"] = topic_lane(topic, self.config.lane_topics)
+        state["last_artist"] = topic_artist(topic) or None
+        state["consecutive_gate_failures"] = 0
+        report.approved.append({"package_id": attempt["package_id"], "topic_id": topic_id,
+                                "title": manifest.get("theme_title") or topic.get("title_en"),
+                                "series": topic_series(topic)})
+
+    def _settle_held(self, state: dict[str, Any], queued: set[str], report: RunReport,
+                     held: list[dict[str, Any]]) -> bool:
+        """No package fit the diversity limits: approve the one that breaks them least, reject the rest.
+
+        Publishing never stops for diversity alone; the relaxation is reported.
+        """
+        if not held:
+            return False
+        held.sort(key=lambda h: h["overshoot"])
+        best, rest = held[0], held[1:]
+        try:
+            self.studio.approve(best["attempt"]["package_id"])
+        except Exception as error:  # approval refused: the slot stays empty, never a silent pass
+            report.notes.append(f"approve failed for {best['attempt']['package_id']}: {type(error).__name__}")
+            rest = held
+            best = None
+        for item in rest:
+            self._reject_held(item, report, "autopilot: diversity, another package was chosen")
+        if best is None:
+            return False
+        best["attempt"]["passed"] = True
+        best["attempt"]["diversity_relaxed"] = True
+        report.diversity_relaxed.append(str(best["topic"]["topic_id"]))
+        self._log({**best["attempt"], "diversity_settled": True})
+        self._accept(state, queued, report, best)
+        return True
+
+    def _reject_held(self, item: Mapping[str, Any], report: RunReport, note: str) -> None:
+        try:
+            self.studio.reject(item["attempt"]["package_id"], note)
+        except Exception as error:  # the package stays a draft; never approved
+            report.notes.append(f"reject failed for {item['attempt']['package_id']}: {type(error).__name__}")
+
     def _produce_one(self, state: dict[str, Any], stock: Mapping[str, Any], queued: set[str],
                      report: RunReport, now: datetime) -> bool:
         attempts = 0
+        held: list[dict[str, Any]] = []
         while attempts < self.config.max_attempts_per_package:
             topic, spec = next_topic(state, self.pool, curated=self.curated, rotation=self.config.rotation,
                                      lane_topics=self.config.lane_topics, now=self.now_fn(),
-                                     skip_days=self.config.coverage_skip_days)
+                                     skip_days=self.config.coverage_skip_days,
+                                     diversity_days=self.config.diversity_skip_days)
             if topic is None:
                 report.notes.append("no eligible topic left")
-                return False
+                return self._settle_held(state, queued, report, held)
             topic_id = str(topic["topic_id"])
             attempt: dict[str, Any] = {"at": iso(self.now_fn()), "topic_id": topic_id,
                                        "series": topic_series(topic), "curated": bool(spec),
@@ -465,6 +553,22 @@ class Autopilot:
                 self.studio.annotate(package_id, {"gate": result.to_dict(), "decided_at": iso(self.now_fn()),
                                                   **({"curated_copy": spec.get("copy_record")} if spec else {})})
                 if result.passed:
+                    candidate = {"topic": topic, "spec": spec, "attempt": attempt, "manifest": manifest}
+                    violations = ([] if spec or self.window is None
+                                  else self.window.violations(package_ids(manifest), self.profile))
+                    if violations:
+                        # Not a quality failure: hold it, defer the topic, try another one.
+                        attempt["diversity_hold"] = True
+                        attempt["diversity"] = violations
+                        candidate["overshoot"] = self.window.overshoot(package_ids(manifest), self.profile)
+                        held.append(candidate)
+                        state.setdefault("diversity_deferred", {})[topic_id] = iso(self.now_fn())
+                        report.diversity_holds.append(topic_id)
+                        report.attempts.append(attempt)
+                        self._log(attempt)
+                        if len(held) > self.config.max_diversity_holds:
+                            return self._settle_held(state, queued, report, held)
+                        continue
                     self.studio.approve(package_id)
                     attempt["passed"] = True
             except Exception as error:  # generation or approval refused: a failed attempt
@@ -475,18 +579,10 @@ class Autopilot:
             report.attempts.append(attempt)
             self._log(attempt)
             if attempt["passed"]:
-                manifest_ids = {str(a.get("canonical_id") or a.get("id"))
-                                for a in [manifest.get("cover_artwork") or {}, *manifest.get("artworks", [])]}
-                queued.update(i for i in manifest_ids if i and i != "None")
-                state["done"][spec["key"] if spec else topic_id] = attempt["package_id"]
-                if spec:
-                    state["done"][topic_id] = attempt["package_id"]
-                state["last_series"] = topic_lane(topic, self.config.lane_topics)
-                state["last_artist"] = topic_artist(topic) or None
-                state["consecutive_gate_failures"] = 0
-                report.approved.append({"package_id": attempt["package_id"], "topic_id": topic_id,
-                                        "title": manifest.get("theme_title") or topic.get("title_en"),
-                                        "series": topic_series(topic)})
+                for item in held:  # a package within the limits wins over every held one
+                    self._reject_held(item, report, "autopilot: diversity, a package within the limits was chosen")
+                self._accept(state, queued, report, {"topic": topic, "spec": spec, "attempt": attempt,
+                                                     "manifest": manifest})
                 return True
             if attempt["package_id"]:
                 try:
@@ -503,13 +599,15 @@ class Autopilot:
                     self.store, reason="GATE_FAILED_CONSECUTIVELY",
                     detail=f"{state['consecutive_gate_failures']} packages in a row failed the gate",
                     by="autopilot", now=self.now_fn())
+                for item in held:  # the brake stops production: nothing held is approved
+                    self._reject_held(item, report, "autopilot: brake engaged")
                 return False
             if spec:
                 # A curated package is fixed content: never fall through to another topic in
                 # its place. Stop this run; repeated failures engage the brake and the report.
                 report.notes.append(f"curated package {spec['key']} failed: {', '.join(attempt['failures'][:3])}")
-                return False
-        return False
+                return self._settle_held(state, queued, report, held)
+        return self._settle_held(state, queued, report, held)
 
     # -------------------------------------------------------------- summary
     def _finish(self, report: RunReport, now: datetime) -> dict[str, Any]:

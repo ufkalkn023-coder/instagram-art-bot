@@ -146,29 +146,23 @@ def test_weak_topics_come_first(conn):
     assert _tier(conn, "nga_1") == "research_only"
 
 
-def test_type_quota_limits_overrepresented_paintings(conn):
+def test_no_type_quota_at_promotion_every_quality_work_enters(conn):
+    # Owner decision 2026-12-11: shares bound publishing (src/publish_diversity.py), not the library.
     for i in range(20):
         _add(conn, f"smk_p{i}", museum="smk", tier="publish_ready")
-    for i in range(20):
-        _add(conn, f"aic_p{i}", museum="aic", tier="publish_ready", cls="Drawing")
     for i in range(30):
         _add(conn, f"nga_{i}", url=f"https://api.nga.gov/iiif/{i}.jpg")
     out = lp.promote(conn, phases=("museums",), limit=30, probe=_ok(), sleep=lambda s: None)
-    assert out["promoted"] == 8   # painting may grow to 40% of 70 rows: 28 - 20 = 8
-    assert out["stats"]["quota_deferred:art_type:painting"] == 22
+    assert out["promoted"] == 30
+    assert not any(k.startswith("quota_deferred") for k in out["stats"])
 
 
-def test_museum_quota_defers_without_request(conn):
+def test_no_museum_quota_at_promotion(conn):
     for i in range(10):
         _add(conn, f"nga_p{i}", tier="publish_ready", cls="Drawing")
-    _add(conn, "smk_p", museum="smk", tier="publish_ready", cls="Print")
     _add(conn, "nga_new", cls="Print")
-    calls = []
-    out = lp.promote(conn, phases=("museums",), limit=1, probe=lambda u: calls.append(u) or _ok()(u),
-                     sleep=lambda s: None)
-    assert calls == [] and out["promoted"] == 0
-    assert out["stats"]["quota_deferred:museum:nga"] == 1
-    assert _log(conn, "nga_new") is None
+    out = lp.promote(conn, phases=("museums",), limit=1, probe=_ok(), sleep=lambda s: None)
+    assert out["promoted"] == 1 and _tier(conn, "nga_new") == "publish_ready"
 
 
 def test_wikidata_needs_attribution_and_date(conn):

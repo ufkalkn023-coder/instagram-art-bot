@@ -82,9 +82,11 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
         reasons.update(run.get("failure_reasons") or {})
     # Topics skipped because the publish_ready library cannot fill them: not gate failures.
     coverage_skips = list(dict.fromkeys(t for r in runs for t in r.get("coverage_skips") or []))
+    diversity_holds = sum(len(r.get("diversity_holds") or []) for r in runs)
+    diversity_relaxed = sum(len(r.get("diversity_relaxed") or []) for r in runs)
     problems = list(errors)
     if not published:
-        problems.append(f"Bugün yayın yok (zamanlayıcı: {schedule.get('status', 'UNKNOWN')}).")
+        problems.append(f"Son 24 saatte yayın yok (zamanlayıcı: {schedule.get('status', 'UNKNOWN')}).")
     last_run = _parse((production or {}).get("last_run_at"))
     if last_run is None or now - last_run > timedelta(hours=PRODUCTION_SILENT_HOURS):
         problems.append("Autopilot 48 saattir çalışmadı; üretim Mac'i kapalı ya da launchd işi durmuş olabilir.")
@@ -106,7 +108,8 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
         "production": {"runs": len(runs), "attempts": attempts, "approved": len(approved),
                        "approved_titles": [a.get("title") for a in approved], "gate_failures": failures,
                        "pass_rate": round((attempts - failures) / attempts, 3) if attempts else None,
-                       "failure_reasons": dict(reasons), "coverage_skips": coverage_skips},
+                       "failure_reasons": dict(reasons), "coverage_skips": coverage_skips,
+                       "diversity_holds": diversity_holds, "diversity_relaxed": diversity_relaxed},
         "brake": dict(brake or {"engaged": False}),
         "library": library_summary(library),
         "schedule_status": schedule.get("status"),
@@ -142,13 +145,13 @@ def library_line(library: Mapping[str, Any] | None) -> str:
 
 
 def render_daily_markdown(report: Mapping[str, Any]) -> str:
-    lines = [f"## Artfolio gün sonu · {report['generated_at'][:10]}", ""]
+    lines = [f"## Artfolio günlük rapor · {report['generated_at'][:10]}", ""]
     if report["published"]:
         for row in report["published"]:
             link = row.get("permalink") or "link yok"
             lines.append(f"- Yayımlandı: **{row['title']}** · {link}")
     else:
-        lines.append("- Bugün yayımlanan gönderi yok.")
+        lines.append("- Son 24 saatte yayımlanan gönderi yok.")
     days = report.get("stock_days")
     lines.append(f"- Kuyruk: {days if days is not None else '?'} günlük onaylı stok ({report.get('ready_count') or 0} paket).")
     production = report["production"]
@@ -162,6 +165,10 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
     if skips:
         lines.append(f"- Kapsam yok, atlandı ({len(skips)}): " + ", ".join(skips[:8])
                      + (" ..." if len(skips) > 8 else "") + ".")
+    holds, relaxed = production.get("diversity_holds") or 0, production.get("diversity_relaxed") or 0
+    if holds:
+        lines.append(f"- Çeşitlilik: {holds} paket müze/tür payı sınırı yüzünden bekletildi"
+                     + (f"; {relaxed} kez uygun paket çıkmadı, sınırı en az aşan onaylandı." if relaxed else "."))
     lines.append(library_line(report.get("library")))
     problems = report.get("problems") or []
     lines.append(f"- Hata: {problems[0]}" if len(problems) == 1 else

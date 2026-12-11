@@ -144,7 +144,7 @@ def test_seven_day_simulation_publishes_every_day(tmp_path):
                       curated=[], rotation=ROTATION, workdir=tmp_path)
     assert result["published_days"] == 7
     assert result["rejected"] >= 1 and result["rejected_ids_never_queued"]
-    assert "Artfolio gün sonu" in result["timeline"][-1]["report"]
+    assert "Artfolio günlük rapor" in result["timeline"][-1]["report"]
 
 
 @pytest.mark.parametrize("reason", ["CLAIMED_PRESENT", "QUARANTINED_PRESENT"])

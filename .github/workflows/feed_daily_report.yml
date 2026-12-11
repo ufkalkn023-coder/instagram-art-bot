@@ -1,14 +1,16 @@
 name: Daily Feed report
 
-# Owner decision 2026-12-11: the owner receives only an end-of-day report.
-# Runs after the daily_once publication window (17:17-23:17 UTC), posts the report as a
+# Owner decision 2026-12-11: the owner receives only a daily report.
+# Runs at 05:00 UTC (08:00 Istanbul), after the daily_once publication window (17:17-23:17
+# UTC), the nightly library job (01:30-05:30 Istanbul) and the 07:15 Istanbul autopilot run,
+# so one report covers all three. It covers the last 24 hours, posts the report as a
 # comment on the "Daily Feed report" issue (GitHub emails the owner) and applies the
 # publication brake: two report days in a row without a publication engage the autopilot
 # brake and pause the Feed schedule.
 
 "on":
   schedule:
-    - cron: "40 23 * * *"
+    - cron: "0 5 * * *"
   workflow_dispatch:
 
 permissions:
@@ -51,7 +53,7 @@ jobs:
           number="$(gh issue list --state open --search 'in:title "Daily Feed report"' --json number,title \
             --jq 'map(select(.title == "Daily Feed report")) | .[0].number // empty')"
           if [ -z "$number" ]; then
-            url="$(gh issue create --title "Daily Feed report" --body "Artfolio end-of-day reports (one comment per day).")"
+            url="$(gh issue create --title "Daily Feed report" --body "Artfolio daily reports (one comment per day).")"
             number="${url##*/}"
             gh issue pin "$number" || echo "Pinning skipped"
           fi

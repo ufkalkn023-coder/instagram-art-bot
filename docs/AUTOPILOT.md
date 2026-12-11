@@ -1,7 +1,7 @@
 # Artfolio autopilot
 
 Owner decision, 2026-12-11. Topic choice, artwork choice, copy, cover, approval and
-publishing run without manual steps. The owner receives only an end-of-day report. This
+publishing run without manual steps. The owner receives only a daily report (05:00 UTC). This
 replaces the manual-only decision of 2026-12-07 and PREF-011 (now PREF-026). The decision
 is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` section 4.
 
@@ -12,7 +12,7 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | Production Mac (launchd, 07:15 and 13:15) | When approved stock is under 7 days, produce up to 4 packages (target 10 days), run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
 | Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
 | GitHub Actions (existing) | Daily publication in the daily_once window and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
-| GitHub Actions, 23:40 UTC | Daily report as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
+| GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
 `artfolio_knowledge_v1_4_1.sqlite3` (owner rule 2026-12-11). The autopilot runs Studio with
@@ -27,6 +27,15 @@ lanes: the series in `data/series_catalog_en.json` `rotation` order (Impressioni
 Miniature, Colour, Dance, Byzantium, Egypt, Renaissance, Baroque, then the rest), then one
 `library` lane for the other covered topics. The same lane never comes twice in a row while
 another lane has a topic, and the library lane avoids the artist of the last package.
+
+Diversity (owner decision 2026-12-11, `src/publish_diversity.py`): the 35% museum and 40%
+art type limits apply to what is published, not to what enters the library. The window is the
+works published in the last 30 days plus the queue plus packages approved earlier in the run.
+A gate-passed package that keeps a museum or art type above its limit (its share does not fall)
+is held, its topic waits 7 days, and the next topic is tried. Up to two packages are held per
+slot; if none fits, the one that breaks the limits least is approved and the rest rejected, so
+publishing never stops for diversity alone. Below 24 works in the window nothing is judged.
+Holds are not gate failures and never count toward the brake; the report counts them.
 
 A topic the library cannot fill at run time is skipped as "no coverage" for 14 days. That is
 not a gate failure and never counts toward the brake; the daily report lists the skipped
@@ -50,10 +59,17 @@ become topics, or note their archive sources on an existing topic of the same ar
 the 07:15 autopilot run. It uses free sources only: local museum dumps, image probes and the
 Met open API. No model and no paid API.
 
-1. `collect_artwork_library.py nightly`: backup (seven weekday slots), collect, verify, then
-   promote research_only rows with the existing publish rules (open licence, 1080 px short
-   edge, aspect, quality floor, dedup, 35% museum and 40% type quotas). Order: weak topics,
-   museums, and Wikidata last with stricter metadata. Promotion gets the 4 hours minus the
+1. `collect_artwork_library.py nightly`: backup (seven weekday slots), collect, verify, the
+   Japan Search licence check, then promote research_only rows with the publish rules (open
+   licence, 1080 px short edge, aspect, quality floor, dedup). No museum or type quotas here:
+   they bound publishing (see Diversity above). Order: weak topics, museums, and Wikidata last
+   with stricter metadata.
+
+   Japan Search (`src/jpsearch_licence.py`): each row's licence is read from the Japan Search
+   item API (`contentsRightsType`). Only public domain, PDM or CC0 opens the row for promotion,
+   with its full-size image; CC BY and stricter, unknown or missing stay research_only
+   (`rights_state = 'licence_unconfirmed'`). The provider image servers are allowlisted for
+   jpsearch rows only (`JPSEARCH_IMAGE_HOSTS`). Promotion gets the 4 hours minus the
    time already spent and a 30-minute tail. Then size-only exclusions are re-measured. The
    research_only backlog drains over several nights at about 4,500 checks an hour.
 2. `refresh_library_coverage.py --overlay`: re-measure the series and cluster topics. A
