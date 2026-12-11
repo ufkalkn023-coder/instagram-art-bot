@@ -72,10 +72,17 @@ python scripts/sync_research_briefs.py          # once, and after the archive ch
 
 R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
 
-The model writes copy only when `ARTFOLIO_GEMINI_ENABLED=true` is set in the plist and the
-Gemini key is available, under the existing 5 USD monthly guard. Without the model, only
-curated packages pass the gate. Generated packages stay `awaiting_model` and engage the
-brake after three tries.
+The model writes copy because the plist sets `ARTFOLIO_GEMINI_ENABLED=true`. The key is never
+in the plist or the repository: each run reads it from the Keychain item
+`com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY` (account: your macOS user) into its own
+process. The 5 USD monthly guard (`src/model_usage.py`) applies to every call. Add the key
+once with:
+
+```bash
+security add-generic-password -a "$USER" -s com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY -w
+```
+
+If the key is missing, the run continues without the model and only curated packages pass.
 
 ## Research briefs
 

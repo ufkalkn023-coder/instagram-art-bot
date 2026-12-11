@@ -3,8 +3,9 @@
 <!--
   Artfolio autopilot (owner decision 2026-12-11). Template: replace __REPO__ and __HOME__,
   then load it; see docs/AUTOPILOT.md ("Install on the production Mac").
-  Runs twice a day; a run with enough stock exits at once. Paid model use only when
-  ARTFOLIO_GEMINI_ENABLED=true is set below (existing budget guard applies).
+  Runs twice a day; a run with enough stock exits at once. The model key is never in this
+  file: the autopilot reads it from the Keychain (service
+  com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY); the 5 USD monthly model guard applies.
 -->
 <plist version="1.0">
 <dict>
@@ -24,7 +25,7 @@
     <key>ARTFOLIO_CONTAIN_ONLY</key>
     <string>1</string>
     <key>ARTFOLIO_GEMINI_ENABLED</key>
-    <string>false</string>
+    <string>true</string>
   </dict>
   <key>StartCalendarInterval</key>
   <array>

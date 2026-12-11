@@ -183,3 +183,32 @@ def test_curated_credits_become_house_credits_and_prose_stays_verbatim():
     kept = [line for line in original if not ("metmuseum.org" in line or "nga.gov" in line or "clevelandart" in line)]
     assert all(line in lines for line in kept)  # every non-credit line is unchanged
     assert with_house_credits(out, cover, inner) == out  # already in house format
+
+
+@pytest.mark.parametrize("flag, stored, state, final_flag", [
+    ("true", "k-123", "enabled", "true"),
+    ("true", None, "key_missing", "false"),
+    ("false", "k-123", "disabled", "false"),
+])
+def test_model_key_comes_only_from_the_autopilot_keychain_profile(flag, stored, state, final_flag):
+    from scripts.autopilot import enable_model_from_keychain
+
+    asked = []
+
+    def reader(variable, *, profile):
+        asked.append((variable, profile))
+        return stored
+
+    env = {"ARTFOLIO_GEMINI_ENABLED": flag}
+    assert enable_model_from_keychain(env, reader=reader) == state
+    assert env["ARTFOLIO_GEMINI_ENABLED"] == final_flag
+    assert asked == ([] if flag == "false" else [("GOOGLE_GEMINI_API_KEY", "autopilot")])
+    assert env.get("GOOGLE_GEMINI_API_KEY") == (stored if state == "enabled" else None)
+
+
+def test_launchd_template_enables_the_model_without_a_key_in_the_file():
+    from pathlib import Path
+
+    text = Path("ops/launchd/com.artfolio.autopilot.plist").read_text()
+    assert "<key>ARTFOLIO_GEMINI_ENABLED</key>\n    <string>true</string>" in text
+    assert "GOOGLE_GEMINI_API_KEY</key>" not in text

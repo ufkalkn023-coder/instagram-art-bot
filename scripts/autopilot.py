@@ -121,8 +121,32 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
                      brief_text=brief_text_for_gate, use_model=model_enabled())
 
 
+def enable_model_from_keychain(environ=None, *, reader=None) -> str:
+    """Model key from the Keychain ``autopilot`` profile into this process only.
+
+    Returns ``enabled``, ``disabled`` (ARTFOLIO_GEMINI_ENABLED is not true) or
+    ``key_missing`` (enabled but no key: the run continues without the model and the
+    report shows the resulting ``awaiting_model`` gate failures).
+    """
+    from src.local_credentials import AUTOPILOT_PROFILE, load_keychain_credentials
+
+    environ = os.environ if environ is None else environ
+    if not model_enabled(environ):
+        return "disabled"
+    kwargs = {"reader": reader} if reader is not None else {}
+    present = load_keychain_credentials(AUTOPILOT_PROFILE, environ, **kwargs)
+    if not present.get("GOOGLE_GEMINI_API_KEY"):
+        environ["ARTFOLIO_GEMINI_ENABLED"] = "false"
+        return "key_missing"
+    return "enabled"
+
+
 def cmd_run(args) -> int:
     os.environ[CONTAIN_ONLY_ENV] = "1"
+    model_state = enable_model_from_keychain()
+    if model_state == "key_missing":
+        print("ARTFOLIO_GEMINI_ENABLED=true but the Keychain has no autopilot GOOGLE_GEMINI_API_KEY; "
+              "running without the model", file=sys.stderr)
     queue = _r2_queue()
     store = R2StateStore(queue)
     stock = queue.stock_status(min_stock_days=args.min_stock_days)
