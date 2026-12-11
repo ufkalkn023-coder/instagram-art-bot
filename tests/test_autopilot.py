@@ -23,7 +23,7 @@ ROTATION = ("barok", "renk", "goya", "dans")
 def _topic(tid, series=None, episode=0, **extra):
     return {"topic_id": tid, "title_en": tid.replace("_", " ").title(), "series_id": series, "episode": episode,
             "cover_terms": [tid.split("_")[1] if series else tid], "verification_status": "verified_ready",
-            "editorial_score": 90, **extra}
+            "editorial_score": 90, "library_coverage": 20, "library_coverage_total": 20, **extra}
 
 
 POOL = [
@@ -59,15 +59,19 @@ def test_low_stock_fills_to_target_with_alternating_series(tmp_path):
     summary = pilot.run()
     assert summary["needed"] == 4 and len(summary["approved"]) == 4
     series = [a["series"] for a in summary["approved"]]
-    assert series == ["barok", "renk", "goya", "barok"]
+    assert series == ["barok", "renk", "goya", "dans"]
     assert all(a != b for a, b in zip(series, series[1:]))
-    assert pilot.run()["approved"][0]["series"] == "renk"  # rotation state persists across runs
+    assert pilot.run()["approved"][0]["series"] == "barok"  # rotation state persists across runs
 
 
 def test_rotation_never_repeats_series_when_alternative_exists():
     state = {"done": {"series_barok_01": "p"}, "skipped": {}, "last_series": "barok"}
-    topic, _ = next_topic(state, POOL, curated=[], rotation=("barok",), active_series=3)
-    assert topic["topic_id"] == "plain_topic"  # falls back rather than barok twice in a row
+    topic, _ = next_topic(state, POOL, curated=[], rotation=("barok",))
+    # unlisted lanes follow the rotation (strongest first), never barok twice in a row
+    assert topic["series_id"] != "barok"
+    only_barok = [t for t in POOL if t["series_id"] in {"barok", None}]
+    topic, _ = next_topic(state, only_barok, curated=[], rotation=("barok",))
+    assert topic["topic_id"] == "plain_topic"  # the library lane before barok twice
 
 
 def test_failed_gate_package_is_rejected_and_never_approved(tmp_path):

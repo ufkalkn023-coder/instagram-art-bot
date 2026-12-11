@@ -78,6 +78,8 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     reasons: Counter = Counter()
     for run in runs:
         reasons.update(run.get("failure_reasons") or {})
+    # Topics skipped because the publish_ready library cannot fill them: not gate failures.
+    coverage_skips = list(dict.fromkeys(t for r in runs for t in r.get("coverage_skips") or []))
     problems = list(errors)
     if not published:
         problems.append(f"Bugün yayın yok (zamanlayıcı: {schedule.get('status', 'UNKNOWN')}).")
@@ -99,7 +101,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
         "production": {"runs": len(runs), "attempts": attempts, "approved": len(approved),
                        "approved_titles": [a.get("title") for a in approved], "gate_failures": failures,
                        "pass_rate": round((attempts - failures) / attempts, 3) if attempts else None,
-                       "failure_reasons": dict(reasons)},
+                       "failure_reasons": dict(reasons), "coverage_skips": coverage_skips},
         "brake": dict(brake or {"engaged": False}),
         "schedule_status": schedule.get("status"),
         "problems": problems,
@@ -121,8 +123,12 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
         reasons = ", ".join(f"{REASON_LABELS_TR.get(k, k)} {v}" for k, v in sorted(production["failure_reasons"].items()))
         lines.append(f"- Üretim: {production['approved']} paket onaylandı, kalite kapısından {production['gate_failures']} "
                      f"paket düştü (geçme oranı %{round(production['pass_rate'] * 100)})" + (f"; sebepler: {reasons}." if reasons else "."))
-    else:
+    elif not production.get("coverage_skips"):
         lines.append("- Üretim: bugün yeni paket gerekmedi.")
+    skips = production.get("coverage_skips") or []
+    if skips:
+        lines.append(f"- Kapsam yok, atlandı ({len(skips)}): " + ", ".join(skips[:8])
+                     + (" ..." if len(skips) > 8 else "") + ".")
     problems = report.get("problems") or []
     lines.append(f"- Hata: {problems[0]}" if len(problems) == 1 else
                  "- Hata: " + " · ".join(problems) if problems else "- Bugün sorun yok.")

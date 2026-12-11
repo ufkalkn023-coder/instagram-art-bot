@@ -13,10 +13,35 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | GitHub Actions (existing) | Daily publication in the daily_once window and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
 | GitHub Actions, 23:40 UTC | Daily report as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
 
-Topic order: the curated packages in `data/autopilot/curated/` go first (Barok 01). After
-them come the series episodes in `data/series_catalog_en.json` rotation, three series at a
-time (Barok, Renk, Goya first). The same series never appears twice in a row while
-another topic is available.
+Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
+`artfolio_knowledge_v1_4_1.sqlite3` (owner rule 2026-12-11). The autopilot runs Studio with
+`--library-only`, so the research tier and the local pool are never searched and a pinned
+work outside the library fails the package. The YouTube archive is a source of topics,
+angles and facts, never of works.
+
+Topic order: the curated packages in `data/autopilot/curated/` go first (Barok 01), when
+their topic has library coverage. After them come topics with measured library coverage
+(`src/library_coverage.py`: `verified_ready`, at least 3 primary works and 6 in total), in
+lanes: the series in `data/series_catalog_en.json` `rotation` order (Impressionism,
+Miniature, Colour, Dance, Byzantium, Egypt, Renaissance, Baroque, then the rest), then one
+`library` lane for the other covered topics. The same lane never comes twice in a row while
+another lane has a topic, and the library lane avoids the artist of the last package.
+
+A topic the library cannot fill at run time is skipped as "no coverage" for 14 days. That is
+not a gate failure and never counts toward the brake; the daily report lists the skipped
+topics on one line.
+
+Coverage upkeep (no network, no model):
+
+```bash
+python scripts/import_series_catalog.py --apply       # series topics start as needs_research
+python scripts/propose_library_topics.py --apply      # library clusters with deep archive sources
+python scripts/refresh_library_coverage.py --apply    # measure; only measured topics rotate
+```
+
+`propose_library_topics.py` is the reverse direction: artists with many publish_ready works
+whose names the archive index (`~/Developer/youtube-archive/index.sqlite`) covers in depth
+become topics, or note their archive sources on an existing topic of the same artist.
 
 ## Autonomous gate (`src/autonomous_gate.py`)
 
@@ -73,10 +98,13 @@ python scripts/sync_research_briefs.py          # once, and after the archive ch
 R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
 
 The model writes copy because the plist sets `ARTFOLIO_GEMINI_ENABLED=true`. The key is never
-in the plist or the repository: each run reads it from the Keychain item
+in the plist or the repository. A run uses `GOOGLE_GEMINI_API_KEY` from its environment when
+launchd provides one (`launchctl setenv`, the owner's choice on the production Mac since
+2026-12-11); otherwise it reads the Keychain item
 `com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY` (account: your macOS user) into its own
-process. The 5 USD monthly guard (`src/model_usage.py`) applies to every call. Add the key
-once with:
+process. The run summary shows `"model": "enabled" | "key_missing" | "disabled"`. The 5 USD
+monthly guard (`src/model_usage.py`) applies to every call. To use the Keychain instead, add
+the key once with:
 
 ```bash
 security add-generic-password -a "$USER" -s com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY -w
@@ -93,7 +121,8 @@ git-ignored because the briefs quote video transcripts and the repository is pub
 Brief excerpts reach the copy writer as `research_notes.video_research` with a
 rewrite-only rule. They are a source of facts, never of sentences.
 
-`scripts/import_series_catalog.py --apply` refreshes the series topics in the pool.
+`scripts/import_series_catalog.py --apply` refreshes the series topics in the pool; run the
+coverage upkeep above afterwards.
 
 ## Dry run
 

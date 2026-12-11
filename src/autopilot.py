@@ -5,8 +5,11 @@ One ``Autopilot.run`` call:
 1. stops at once when the safety brake is engaged (see ``BRAKE_KEY``);
 2. reads the queue's day-based stock; below ``min_stock_days`` it plans enough packages to
    reach ``target_stock_days`` (bounded per run);
-3. picks topics: curated packages first (e.g. Barok 01), then series episodes in rotation
-   (never the same series twice in a row), then other pool topics;
+3. picks topics: curated packages first (e.g. Barok 01), then library-covered topics in
+   lane rotation (never the same lane twice in a row). Works come only from the publish_ready
+   library (owner rule 2026-12-11): a topic outside ``rotation_eligible`` is never tried, and
+   a topic the library cannot fill at run time is skipped as "no coverage" (not a gate
+   failure, never counted toward the brake);
 4. produces each package through the Studio, runs the autonomous gate
    (``src.autonomous_gate``) and approves only a package that passes every check; Studio
    approval then re-runs its own gates and puts the package in the publish queue;
@@ -32,7 +35,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from src.autonomous_gate import GateContext, evaluate_autonomous_gate, failure_category
-from src.series_catalog import series_topics
+from src.library_coverage import rotation_eligible
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STATE_DIR = ROOT / "data" / "autopilot" / "state"
@@ -66,8 +69,13 @@ class AutopilotConfig:
     max_failures_per_topic: int = 2
     brake_after_gate_failures: int = 3
     repeat_window_days: int = 90
-    active_series: int = 3
     rotation: tuple[str, ...] = ()
+    lane_topics: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    coverage_skip_days: int = 14
+
+
+class CoverageMissing(Exception):
+    """The publish_ready library cannot fill this topic now: skip it, not a gate failure."""
 
 
 # ------------------------------------------------------------------ ports
@@ -197,37 +205,87 @@ def topic_series(topic: Mapping[str, Any]) -> str:
     return str(topic.get("series_id") or f"category:{topic.get('category') or 'other'}")
 
 
+LIBRARY_LANE = "library"
+
+
+def topic_lane(topic: Mapping[str, Any], lane_topics: Mapping[str, Sequence[str]] | None = None) -> str:
+    """Series id, a lane named in ``lane_topics``, or the shared ``library`` lane for every
+    other covered topic (so library topics take one turn between series, not one per artist)."""
+    topic_id = str(topic.get("topic_id"))
+    for lane, members in (lane_topics or {}).items():
+        if topic_id in members:
+            return lane
+    return str(topic.get("series_id") or LIBRARY_LANE)
+
+
+def topic_artist(topic: Mapping[str, Any]) -> str:
+    from src.library_clusters import topic_artist_key
+
+    return topic_artist_key(topic)
+
+
+def _coverage(topic: Mapping[str, Any]) -> int:
+    value = topic.get("library_coverage")
+    return value if isinstance(value, int) else 0
+
+
+def used_topics(state: Mapping[str, Any], now: datetime | None = None, skip_days: int = 14) -> set[str]:
+    """Topics done, skipped for gate failures, or skipped for coverage within ``skip_days``."""
+    used = set(state.get("done", {})) | set(state.get("skipped", {}))
+    now = now or utc_now()
+    for topic_id, at in (state.get("coverage_skipped") or {}).items():
+        when = _parse_time(at)
+        if when is None or when >= now - timedelta(days=skip_days):
+            used.add(topic_id)
+    return used
+
+
 def next_topic(
     state: Mapping[str, Any],
     pool: Sequence[Mapping[str, Any]],
     *,
     curated: Sequence[Mapping[str, Any]],
     rotation: Sequence[str],
-    active_series: int,
+    lane_topics: Mapping[str, Sequence[str]] | None = None,
+    now: datetime | None = None,
+    skip_days: int = 14,
 ) -> tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]:
-    """Next (topic, curated spec or None). Same series never twice in a row while avoidable."""
-    used = set(state.get("done", {})) | set(state.get("skipped", {}))
+    """Next (topic, curated spec or None) from library-covered topics only.
+
+    Lanes are taken in ``rotation`` order, then any other lane with covered topics (strongest
+    coverage first, the ``library`` lane last); the lane after the last one used wins, never
+    the same lane twice in a row while another lane has a topic. Inside a lane the topic with
+    the most coverage goes first, skipping the artist of the last package while possible.
+    """
+    used = used_topics(state, now, skip_days)
     by_id = {str(t.get("topic_id")): t for t in pool}
     last = state.get("last_series")
     for spec in curated:
         topic = by_id.get(str(spec.get("topic_id")))
-        if topic is not None and spec["topic_id"] not in used and spec.get("key") not in used:
+        if (topic is not None and spec["topic_id"] not in used and spec.get("key") not in used
+                and rotation_eligible(topic)):
             return topic, spec
-    groups = series_topics(list(pool))
-    remaining = {s: [t for t in groups.get(s, []) if t["topic_id"] not in used] for s in rotation}
-    active = [s for s in rotation if remaining.get(s)][:active_series]
-    start = (active.index(last) + 1) if last in active else 0
-    choices = [s for s in active[start:] + active[:start] if s != last]
-    if choices:
-        return remaining[choices[0]][0], None
-    fallback = [t for t in pool if not t.get("series_id") and t["topic_id"] not in used
-                and t.get("verification_status") == "verified_ready" and topic_series(t) != last]
-    if fallback:
-        fallback.sort(key=lambda t: (-int(t.get("editorial_score") or 0), str(t["topic_id"])))
-        return fallback[0], None
-    if active:  # the same series twice only when nothing else is left
-        return remaining[active[0]][0], None
-    return None, None
+    lanes: dict[str, list[Mapping[str, Any]]] = {}
+    for topic in pool:
+        if rotation_eligible(topic) and str(topic.get("topic_id")) not in used:
+            lanes.setdefault(topic_lane(topic, lane_topics), []).append(topic)
+    for topics in lanes.values():
+        topics.sort(key=lambda t: (-_coverage(t), str(t.get("topic_id"))))
+    extra = sorted((lane for lane in lanes if lane not in rotation),
+                   key=lambda lane: (lane == LIBRARY_LANE, -_coverage(lanes[lane][0]), lane))
+    if not lanes:
+        return None, None
+    # The cycle position comes from the full lane order, so an emptied lane keeps its place.
+    full = [*rotation, *extra]
+    if last and last not in full:
+        full.append(last)
+    start = (full.index(last) + 1) if last in full else 0
+    cyclic = [lane for lane in full[start:] + full[:start] if lane in lanes]
+    choices = [lane for lane in cyclic if lane != last] or cyclic
+    topics = lanes[choices[0]]
+    last_artist = state.get("last_artist")
+    fresh = [t for t in topics if not last_artist or topic_artist(t) != last_artist]
+    return (fresh or topics)[0], None
 
 
 # ------------------------------------------------------------------ runner
@@ -241,6 +299,7 @@ class RunReport:
     attempts: list[dict[str, Any]] = field(default_factory=list)
     brake: dict[str, Any] | None = None
     notes: list[str] = field(default_factory=list)
+    coverage_skips: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         failed = [a for a in self.attempts if not a["passed"]]
@@ -256,6 +315,7 @@ class RunReport:
             "pass_rate": round(len(self.approved) / len(self.attempts), 3) if self.attempts else None,
             "brake": self.brake,
             "notes": self.notes,
+            "coverage_skips": self.coverage_skips,
         }
 
 
@@ -361,9 +421,11 @@ class Autopilot:
 
     def _produce_one(self, state: dict[str, Any], stock: Mapping[str, Any], queued: set[str],
                      report: RunReport, now: datetime) -> bool:
-        for _ in range(self.config.max_attempts_per_package):
+        attempts = 0
+        while attempts < self.config.max_attempts_per_package:
             topic, spec = next_topic(state, self.pool, curated=self.curated, rotation=self.config.rotation,
-                                     active_series=self.config.active_series)
+                                     lane_topics=self.config.lane_topics, now=self.now_fn(),
+                                     skip_days=self.config.coverage_skip_days)
             if topic is None:
                 report.notes.append("no eligible topic left")
                 return False
@@ -374,6 +436,22 @@ class Autopilot:
             try:
                 package_id = self.studio.generate(
                     topic, pinned_ids=(spec or {}).get("pinned_ids"), use_model=self.use_model and not spec)
+            except CoverageMissing as missing:
+                # Not a quality failure: the library cannot fill the topic. Skip it for a
+                # while, keep the brake counter as it is and try the next topic.
+                state.setdefault("coverage_skipped", {})[spec["key"] if spec else topic_id] = iso(self.now_fn())
+                report.coverage_skips.append(topic_id)
+                self._log({**attempt, "coverage_skip": True, "error": str(missing)[:300]})
+                continue
+            except Exception as error:  # generation refused for another reason: a failed attempt
+                package_id = None
+                generation_error: Exception | None = error
+            else:
+                generation_error = None
+            attempts += 1
+            try:
+                if generation_error is not None:
+                    raise generation_error
                 attempt["package_id"] = package_id
                 if spec:
                     self.studio.apply_curated_copy(package_id, spec)
@@ -402,7 +480,8 @@ class Autopilot:
                 state["done"][spec["key"] if spec else topic_id] = attempt["package_id"]
                 if spec:
                     state["done"][topic_id] = attempt["package_id"]
-                state["last_series"] = topic_series(topic)
+                state["last_series"] = topic_lane(topic, self.config.lane_topics)
+                state["last_artist"] = topic_artist(topic) or None
                 state["consecutive_gate_failures"] = 0
                 report.approved.append({"package_id": attempt["package_id"], "topic_id": topic_id,
                                         "title": manifest.get("theme_title") or topic.get("title_en"),

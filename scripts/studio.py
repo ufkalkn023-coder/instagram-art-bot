@@ -432,6 +432,58 @@ def _selection_judge_review(
         }
 
 
+def topic_archive_candidates(
+    topic: Mapping[str, Any],
+    archive_eligible: Sequence[dict[str, Any]],
+    *,
+    library_db: Path | None,
+    cache_dirs: Sequence[Path] = (),
+    widened: bool = False,
+) -> list[dict[str, Any]]:
+    """Collect topic candidates: indexed archive search first, then term-matched archive rows.
+
+    The whole archive is never handed to the selector as-is; only rows whose metadata
+    mentions a profile term (or the topic artist) are considered. ``widened`` adds the
+    rights-verified research tier (never used in library-only mode).
+    """
+    profile = build_topic_profile(dict(topic))
+    merged: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    if library_db is not None:
+        for item in load_library_candidates_for_topic(
+            topic,
+            library_db=library_db,
+            publish_ready_only=not widened,
+            include_pool_index=False,
+            limit=300,
+            cache_dirs=cache_dirs,
+        ):
+            norm = _normalize_studio_artwork(item)
+            norm["library_origin"] = "sqlite"
+            if widened:
+                norm.setdefault("archive_tier", "research_only")
+            cid = str(norm.get("canonical_id") or norm.get("id") or "").strip()
+            if cid and cid not in seen:
+                seen.add(cid)
+                merged.append(norm)
+    terms = [t for t in profile.search_terms if len(t) >= 3]
+    surname = profile.artist.split()[-1].lower() if profile.artist else ""
+    for item in archive_eligible:
+        cid = str(item.get("canonical_id") or item.get("id") or "").strip()
+        if not cid or cid in seen:
+            continue
+        blob = " ".join(
+            str(item.get(k) or "") for k in ("title", "description", "style_or_period", "culture", "medium")
+        ).lower() + " " + " ".join(str(x) for x in (item.get("subjects") or ())).lower()
+        artist_blob = str(item.get("artist") or item.get("artist_name") or "").lower()
+        if (surname and surname in artist_blob) or any(t in blob for t in terms) or (
+            profile.structural_is_subject and not profile.artist
+        ):
+            seen.add(cid)
+            merged.append(item)
+    return merged
+
+
 def build_studio_draft_generator(
     pool_dir: Path,
     *,
@@ -442,8 +494,12 @@ def build_studio_draft_generator(
     cache_dir: Path | None = None,
     allow_image_download: bool = True,
     selection_judge: Any = None,
+    library_only: bool = False,
 ):
     """Build a V2 Topic-First Studio draft_generator backed by SQLite publish_ready archive with local-pool fallback.
+
+    ``library_only`` (the autopilot, owner rule 2026-12-11): works come only from the
+    publish_ready library; the widened research tier and the local pool are never searched.
 
     ``selection_judge`` (a ``selection_judge.JudgeConfig``) adds the model judge's review flags
     to ``selection_audit["judge"]``; ``None`` or mode ``off`` records it as disabled.
@@ -459,47 +515,8 @@ def build_studio_draft_generator(
         *,
         widened: bool = False,
     ) -> list[dict[str, Any]]:
-        """Collect topic candidates: indexed archive search first, then term-matched archive rows.
-
-        The whole archive is never handed to the selector as-is; only rows whose metadata
-        mentions a profile term (or the topic artist) are considered.
-        """
-        profile = build_topic_profile(topic)
-        merged: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        if library_db is not None:
-            for item in load_library_candidates_for_topic(
-                topic,
-                library_db=library_db,
-                publish_ready_only=not widened,
-                include_pool_index=False,
-                limit=300,
-                cache_dirs=cache_dirs,
-            ):
-                norm = _normalize_studio_artwork(item)
-                norm["library_origin"] = "sqlite"
-                if widened:
-                    norm.setdefault("archive_tier", "research_only")
-                cid = str(norm.get("canonical_id") or norm.get("id") or "").strip()
-                if cid and cid not in seen:
-                    seen.add(cid)
-                    merged.append(norm)
-        terms = [t for t in profile.search_terms if len(t) >= 3]
-        surname = profile.artist.split()[-1].lower() if profile.artist else ""
-        for item in archive_eligible:
-            cid = str(item.get("canonical_id") or item.get("id") or "").strip()
-            if not cid or cid in seen:
-                continue
-            blob = " ".join(
-                str(item.get(k) or "") for k in ("title", "description", "style_or_period", "culture", "medium")
-            ).lower() + " " + " ".join(str(x) for x in (item.get("subjects") or ())).lower()
-            artist_blob = str(item.get("artist") or item.get("artist_name") or "").lower()
-            if (surname and surname in artist_blob) or any(t in blob for t in terms) or (
-                profile.structural_is_subject and not profile.artist
-            ):
-                seen.add(cid)
-                merged.append(item)
-        return merged
+        return topic_archive_candidates(topic, archive_eligible, library_db=library_db,
+                                        cache_dirs=cache_dirs, widened=widened)
 
     def _finalize_draft(
         *,
@@ -875,7 +892,13 @@ def build_studio_draft_generator(
                 groups.append(_merge_topic_archive_candidates(topic, [], widened=True))
             # A pinned work the term search missed is still offered to the selector's checks.
             groups.append([c for c in archive_pool if str(c.get("canonical_id") or c.get("id")) in set(pinned)])
-        groups.append(local_rows)
+        if library_only:
+            # Only the publish_ready library: drop the widened research tier and the local pool.
+            ready_ids = {str(c.get("canonical_id") or c.get("id")) for c in archive_pool}
+            groups = [[c for c in group if str(c.get("canonical_id") or c.get("id")) in ready_ids]
+                      for group in groups]
+        else:
+            groups.append(local_rows)
         for group in groups:
             for item in group:
                 merged.setdefault(str(item.get("canonical_id") or item.get("id")), item)
@@ -976,7 +999,7 @@ def build_studio_draft_generator(
                     if matched_topic is None:
                         raise StudioError(404, f"Konu bulunamadı: {topic_id}")
                     res, source, passes = _select_topic_with_widening(
-                        matched_topic, archive_pool, blocked_ids, required_total, widen=True
+                        matched_topic, archive_pool, blocked_ids, required_total, widen=not library_only
                     )
                     if res.sufficient and len(res.selected) >= required_total:
                         return _finalize_draft(
@@ -1024,6 +1047,9 @@ def build_studio_draft_generator(
 
         # 2) Local pool path (no archive, or archive unusable). Topic-bound only:
         # the old "balanced random pick" filler is gone on purpose.
+        if library_only:
+            raise StudioError(422, "publish_ready kütüphanesi bu paket için yeterli değil (library_only).",
+                              payload={"status": "library_insufficient", "reason": source_fallback_reason})
         candidates = _load_local_pool_candidates(pool_dir)
         eligible = [c for c in candidates if c.get("id") and c["id"] not in blocked_ids]
 
@@ -1332,6 +1358,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Editorial memory written once per approved package (env ARTFOLIO_EDITORIAL_MEMORY)",
     )
     parser.add_argument(
+        "--library-only",
+        action="store_true",
+        help="Select works only from the publish_ready library (no research tier, no local pool)",
+    )
+    parser.add_argument(
         "--no-review-memory",
         action="store_true",
         help="Do not write Studio decisions to the Second Brain or editorial memory",
@@ -1399,6 +1430,7 @@ def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
             cache_dir=args.cache_dir,
             allow_image_download=not args.offline,
             selection_judge=_selection_judge_config(args),
+            library_only=bool(getattr(args, "library_only", False)),
         ),
         published_ids_provider=_published_provider,
         on_approve=build_studio_on_approve(args.queue_dir, use_r2=args.r2),
