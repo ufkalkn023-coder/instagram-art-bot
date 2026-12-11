@@ -4230,6 +4230,63 @@
         "line-breaking"
       ],
       "occurrences": 1
+    },
+    {
+      "id": "EXP-BOT-096",
+      "title": "NDL IIIF full-size upgrade: ranged probes report 206, NDL answers 429 after about 20 requests at one per second",
+      "recorded_at": "2026-12-12",
+      "project": "instagram-art-bot-push",
+      "component": "library-collection",
+      "file_paths": [
+        "src/jpsearch_licence.py",
+        "src/library_collection.py",
+        "scripts/collect_artwork_library.py",
+        "tests/test_jpsearch_licence.py"
+      ],
+      "task_type": "feature",
+      "category": "data-pipeline",
+      "symptoms": [
+        "Japan Search NDL rows only carried 256 px IIIF thumbnails (/full/256,/0/default.jpg) and failed the resolution rule",
+        "A ranged image probe answers 206, which a 200-only rule must not accept",
+        "The full pass stopped with HTTP 429 after about 20 requests at one request per second"
+      ],
+      "error_signature": "ndl iiif 256 thumbnail / http_429 www.dl.ndl.go.jp",
+      "root_cause": "The old Japan Search collector stored the NDL IIIF thumbnail URL. probe_image sends a Range header by default, so a successful answer is 206 rather than 200. NDL rate-limits IIIF image requests well below one per second.",
+      "failed_approaches": [
+        "Running the whole 892-row pass at one request per second in one session (429 after about 20 requests)"
+      ],
+      "verified_solution": "collect_artwork_library.py ndl-full-size rewrites /full/256,/ to /full/full/, probes with probe_image(ranged=False), and changes image_url only for status 200 with short edge >= 1080 px; the old URL and measurement stay in image_url_upgrades. Requests are 4 s apart; a 429 pauses stream jpsearch:ndl_full_size through lc.pause_for (Retry-After or 1 h) in collection_source_state; two 429 runs in a row halve the per-run quota (floor 10). The nightly job takes 200 rows a night.",
+      "working_commands": [
+        ".venv/bin/python scripts/collect_artwork_library.py --control-dir data/knowledge_engine_v1_4_1 ndl-full-size --db data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3 --limit 10",
+        ".venv/bin/python -m pytest tests/test_jpsearch_licence.py -q"
+      ],
+      "preconditions": [
+        "Backup of the library DB before writing",
+        "Rows must have jpsearch_licence_check.verdict = 'open'"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "10-row sample upgraded (200, about 3,200-4,600 px), then 8 more before NDL answered 429; 18 rows in image_url_upgrades with old URLs; all 892 NDL rows have stated pdm and verdict open; tests for 206 rejection, pause_for pause, quota halving; full suite green.",
+      "test_results": "3407 passed, 37 skipped",
+      "source_refs": [
+        "PR:#47",
+        "commit:2acbab8"
+      ],
+      "preventive_control": "upgrade_verdict accepts only status 200 and min(width, height) >= 1080; 429 pauses the stream instead of retrying",
+      "regression_test": "tests/test_jpsearch_licence.py",
+      "confidence": 0.9,
+      "last_verified": "2026-12-12",
+      "status": "VERIFIED",
+      "tags": [
+        "library",
+        "jpsearch",
+        "ndl",
+        "iiif",
+        "rate-limit",
+        "http-429"
+      ],
+      "occurrences": 1
     }
   ]
 }
