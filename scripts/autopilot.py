@@ -44,6 +44,7 @@ from src.autopilot import (  # noqa: E402
 )
 from src.contain_policy import CONTAIN_ONLY_ENV  # noqa: E402
 from src.curatorial_topics import load_topic_pool  # noqa: E402
+from src.library_coverage import apply_coverage_overlay  # noqa: E402
 from src.series_catalog import load_metadata  # noqa: E402
 
 
@@ -95,6 +96,16 @@ class StudioAdapter:
         self.service.annotate_autopilot(package_id, dict(record))
 
 
+COVERAGE_OVERLAY = ROOT / "data" / "autopilot" / "state" / "library_coverage.json"
+
+
+def load_rotation_pool(overlay_path: Path = COVERAGE_OVERLAY) -> list[dict]:
+    """The topic pool with the nightly library job's newer coverage measurements merged in."""
+    from scripts.refresh_library_coverage import load_overlay
+
+    return apply_coverage_overlay(load_topic_pool(), load_overlay(overlay_path))
+
+
 def _r2_queue():
     """Private queue bucket, credentials from the Keychain collector profile (as Studio --r2)."""
     from src.local_credentials import COLLECTOR_PROFILE, load_keychain_credentials
@@ -128,7 +139,7 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
                              max_packages_per_run=args.max_packages, rotation=tuple(metadata["rotation"]),
                              lane_topics={lane: tuple(ids) for lane, ids in
                                           (metadata.get("lane_topics") or {}).items()})
-    return Autopilot(config, studio=studio, stock=stock, history=history, pool=load_topic_pool(), store=store,
+    return Autopilot(config, studio=studio, stock=stock, history=history, pool=load_rotation_pool(), store=store,
                      state_dir=args.state_dir, curated=load_curated_specs(args.curated_dir),
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
                      brief_text=brief_text_for_gate, use_model=model_enabled())
@@ -207,7 +218,7 @@ def cmd_simulate(args) -> int:
     start = datetime.fromisoformat(args.start).replace(tzinfo=timezone.utc) if args.start else datetime.now(timezone.utc)
     initial = [] if args.empty_queue else initial_queue_from_snapshot(args.queue_snapshot)
     with tempfile.TemporaryDirectory() as workdir:
-        result = simulate(days=args.days, start=start, initial=initial, pool=load_topic_pool(),
+        result = simulate(days=args.days, start=start, initial=initial, pool=load_rotation_pool(),
                           curated=load_curated_specs(args.curated_dir), rotation=load_metadata()["rotation"],
                           workdir=Path(workdir))
     for day in result["timeline"]:

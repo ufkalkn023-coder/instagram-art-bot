@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 PRODUCTION_SILENT_HOURS = 48
+LIBRARY_SILENT_HOURS = 48
 LOW_STOCK_DAYS = 3
 BRAKE_AFTER_DAYS_WITHOUT_PUBLICATION = 2
 REASON_LABELS_TR = {
@@ -68,7 +69,8 @@ def _runs_since(production: Mapping[str, Any] | None, since: datetime) -> list[M
 
 def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], stock: Mapping[str, Any],
                        production: Mapping[str, Any] | None, brake: Mapping[str, Any] | None,
-                       schedule: Mapping[str, Any], errors: Sequence[str] = ()) -> dict[str, Any]:
+                       schedule: Mapping[str, Any], errors: Sequence[str] = (),
+                       library: Mapping[str, Any] | None = None) -> dict[str, Any]:
     since = now - timedelta(hours=24)
     published = publications_since(history, since)
     runs = _runs_since(production, since)
@@ -89,6 +91,9 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     days = stock.get("stock_days")
     if isinstance(days, int) and days < LOW_STOCK_DAYS:
         problems.append(f"Kuyrukta yalnızca {days} günlük stok var.")
+    library_last = _parse((library or {}).get("finished_at"))
+    if library_last is None or now - library_last > timedelta(hours=LIBRARY_SILENT_HOURS):
+        problems.append("Kütüphane gece görevi 48 saattir rapor vermedi; üretim Mac'i kapalı ya da launchd işi durmuş olabilir.")
     if (brake or {}).get("engaged"):
         problems.append(f"Güvenlik freni devrede: {(brake or {}).get('reason')} ({(brake or {}).get('detail', '')}).")
     return {
@@ -103,9 +108,37 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        "pass_rate": round((attempts - failures) / attempts, 3) if attempts else None,
                        "failure_reasons": dict(reasons), "coverage_skips": coverage_skips},
         "brake": dict(brake or {"engaged": False}),
+        "library": library_summary(library),
         "schedule_status": schedule.get("status"),
         "problems": problems,
     }
+
+
+def library_summary(library: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The nightly job's counts for the report: last night's checked/promoted, totals now."""
+    if not library:
+        return None
+    run = library.get("promote") or {}
+    totals = library.get("library") or {}
+    return {"finished_at": library.get("finished_at"), "checked": int(run.get("checked") or 0),
+            "promoted": int(run.get("promoted") or 0), "publish_ready": totals.get("publish_ready"),
+            "remaining": totals.get("remaining"),
+            "topics_now_ready": list(library.get("topics_now_ready") or [])}
+
+
+def _n(value: Any) -> str:
+    return f"{value:,}".replace(",", ".") if isinstance(value, int) else "?"
+
+
+def library_line(library: Mapping[str, Any] | None) -> str:
+    if not library:
+        return "- Kütüphane: gece görevinden özet yok."
+    line = (f"- Kütüphane: {_n(library.get('publish_ready'))} publish_ready; son gece {_n(library['checked'])} eser "
+            f"kontrol edildi, {_n(library['promoted'])} terfi etti; kalan {_n(library.get('remaining'))}.")
+    ready = library.get("topics_now_ready") or []
+    if ready:
+        line += f" Yeterli esere ulaşan konu ({len(ready)}): " + ", ".join(ready[:6]) + (" ..." if len(ready) > 6 else "") + "."
+    return line
 
 
 def render_daily_markdown(report: Mapping[str, Any]) -> str:
@@ -129,6 +162,7 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
     if skips:
         lines.append(f"- Kapsam yok, atlandı ({len(skips)}): " + ", ".join(skips[:8])
                      + (" ..." if len(skips) > 8 else "") + ".")
+    lines.append(library_line(report.get("library")))
     problems = report.get("problems") or []
     lines.append(f"- Hata: {problems[0]}" if len(problems) == 1 else
                  "- Hata: " + " · ".join(problems) if problems else "- Bugün sorun yok.")

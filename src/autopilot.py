@@ -42,6 +42,7 @@ DEFAULT_STATE_DIR = ROOT / "data" / "autopilot" / "state"
 DEFAULT_CURATED_DIR = ROOT / "data" / "autopilot" / "curated"
 STATE_PREFIX = "feed-queue/v1/autopilot"
 PRODUCTION_KEY = f"{STATE_PREFIX}/production.json"
+LIBRARY_KEY = f"{STATE_PREFIX}/library.json"  # nightly library job summary (scripts/library_nightly.py)
 BRAKE_KEY = f"{STATE_PREFIX}/brake.json"
 MAX_STATE_BYTES = 256_000
 EVENT_RETENTION_DAYS = 14

@@ -463,11 +463,31 @@ def remeasure_excluded(conn: sqlite3.Connection, *, limit: int = 200,
     return dict(stats)
 
 
-def daily_library_line(conn: sqlite3.Connection, day_prefix: str) -> str:
-    """Report line: publish_ready total and rows promoted on ``day_prefix`` (YYYY-MM-DD, UTC)."""
+def library_status(conn: sqlite3.Connection) -> dict[str, int]:
+    """Library totals for the report: publish_ready, rows still to check, rows checked so far.
+
+    ``remaining`` is research_only rows with no promotion verdict yet; rejected rows stay
+    research_only but carry a verdict, so they are not counted again.
+    """
+    has_log = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE name='library_promotion_log'").fetchone())
     total = conn.execute("SELECT COUNT(*) FROM normalized_artworks WHERE archive_tier='publish_ready'").fetchone()[0]
+    research = conn.execute("SELECT COUNT(*) FROM normalized_artworks WHERE archive_tier='research_only'").fetchone()[0]
+    checked = 0
+    remaining = research
+    if has_log:  # read-only safe: the table may not exist yet
+        checked = conn.execute("SELECT COUNT(*) FROM library_promotion_log").fetchone()[0]
+        remaining = conn.execute(
+            "SELECT COUNT(*) FROM normalized_artworks n WHERE n.archive_tier='research_only' AND NOT EXISTS "
+            "(SELECT 1 FROM library_promotion_log l WHERE l.canonical_id = n.canonical_id)").fetchone()[0]
+    return {"publish_ready": int(total), "research_only": int(research), "remaining": int(remaining),
+            "checked_total": int(checked)}
+
+
+def daily_library_line(conn: sqlite3.Connection, day_prefix: str) -> str:
+    """Report line: publish_ready total, rows promoted on ``day_prefix`` (YYYY-MM-DD, UTC), rows left."""
+    status = library_status(conn)
     today = 0
     if conn.execute("SELECT 1 FROM sqlite_master WHERE name='library_promotion_log'").fetchone():  # read-only safe
         today = conn.execute("SELECT COUNT(*) FROM library_promotion_log WHERE verdict='promoted' AND checked_at LIKE ?",
                              (f"{day_prefix}%",)).fetchone()[0]
-    return f"Library: {total} publish_ready, {today} added today"
+    return f"Library: {status['publish_ready']} publish_ready, {today} added today, {status['remaining']} left to check"

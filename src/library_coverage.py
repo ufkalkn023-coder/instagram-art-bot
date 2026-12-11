@@ -70,3 +70,33 @@ def rotation_eligible(topic: Mapping[str, Any]) -> bool:
     return (topic.get("verification_status") == "verified_ready" and isinstance(coverage, int)
             and isinstance(total, int) and total >= PACKAGE_WORKS
             and coverage >= required_primary_count(PACKAGE_WORKS))
+
+
+# ------------------------------------------------------------------ nightly overlay
+# The nightly library job re-measures coverage as the library grows. It writes the result to a
+# git-ignored overlay instead of rewriting data/curatorial_topic_pool.json, so the tracked pool
+# stays clean for pulls and PRs. The autopilot reads the pool through ``apply_coverage_overlay``.
+OVERLAY_FIELDS = ("library_coverage", "library_coverage_total", "library_coverage_checked_at",
+                  "verification_status")
+
+
+def overlay_entry(topic: Mapping[str, Any]) -> dict[str, Any]:
+    return {field: topic.get(field) for field in OVERLAY_FIELDS}
+
+
+def apply_coverage_overlay(pool: Sequence[Mapping[str, Any]],
+                           overlay: Mapping[str, Mapping[str, Any]] | None) -> list[dict[str, Any]]:
+    """Pool topics with newer overlay measurements merged in.
+
+    An entry wins only when its ``library_coverage_checked_at`` is newer than the pool's own
+    measurement, so a fresh manual ``refresh_library_coverage.py --apply`` is never undone
+    by an older nightly result. Unknown topics in the overlay are ignored.
+    """
+    out = []
+    for topic in pool:
+        entry = (overlay or {}).get(str(topic.get("topic_id")))
+        if entry and str(entry.get("library_coverage_checked_at") or "") > str(
+                topic.get("library_coverage_checked_at") or ""):
+            topic = {**topic, **{k: entry[k] for k in OVERLAY_FIELDS if k in entry}}
+        out.append(dict(topic))
+    return out

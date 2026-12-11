@@ -222,7 +222,16 @@ def test_daily_line(conn):
     _add(conn, "nga_1")
     lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)
     day = conn.execute("SELECT substr(checked_at, 1, 10) FROM library_promotion_log").fetchone()[0]
-    assert lp.daily_library_line(conn, day) == "Library: 1 publish_ready, 1 added today"
+    assert lp.daily_library_line(conn, day) == "Library: 1 publish_ready, 1 added today, 0 left to check"
+
+
+def test_library_status_counts_rejected_rows_as_checked_not_remaining(conn):
+    _add(conn, "nga_1")
+    assert lp.library_status(conn)["remaining"] == 1
+    lp.promote(conn, phases=("museums",), limit=10, probe=_ok(900, 1200), sleep=lambda s: None)
+    _add(conn, "nga_2")
+    status = lp.library_status(conn)
+    assert status == {"publish_ready": 0, "research_only": 2, "remaining": 1, "checked_total": 1}
 
 
 def test_rows_awaiting_collection_verify_are_left_to_that_line(conn):
