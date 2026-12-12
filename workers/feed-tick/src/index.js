@@ -17,6 +17,9 @@
 
 export const FEED_EVENT = "feed-tick";
 export const REPORT_EVENT = "daily-report-tick";
+// client_payload.source names this Worker in the run title (instagram_bot.yml run-name), so the
+// daily report can tell whether Cloudflare ticks arrive (scripts/report_feed_daily.py).
+export const SOURCE = "cloudflare-worker";
 
 // UTC hours, same as TICK_HOURS_UTC in scripts/feed_tick.py (tests/test_feed_tick_worker.py
 // checks that both and the wrangler.toml crons agree).
@@ -47,7 +50,7 @@ export async function sendTick(eventType, env, fetchImpl = fetch) {
         "User-Agent": "artfolio-feed-tick-worker",
         "X-GitHub-Api-Version": "2022-11-28",
       },
-      body: JSON.stringify({ event_type: eventType }),
+      body: JSON.stringify({ event_type: eventType, client_payload: { source: SOURCE } }),
     });
   } catch (err) {
     return { sent: false, error: `network: ${String(err).slice(0, 200)}` };

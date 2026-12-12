@@ -38,6 +38,50 @@ PUBLISH_WORKFLOW = "instagram_bot.yml"
 PUBLISH_STEP = "Fetch artwork, process image, and post to Instagram"
 
 
+WORKER_SOURCE = "cloudflare-worker"  # client_payload.source of workers/feed-tick ticks
+
+
+def _actions_get(token: str | None, repository: str | None):
+    """GET helper for the repository's Actions API, or None without a token or repository."""
+    import os
+
+    token = token if token is not None else os.environ.get("GITHUB_TOKEN", "")
+    repository = repository or os.environ.get("GITHUB_REPOSITORY", "")
+    if not token or not repository:
+        return None
+    import requests
+
+    def get(path: str, params: dict | None = None) -> dict:
+        resp = requests.get(f"https://api.github.com/repos/{repository}/{path}", params=params, timeout=15,
+                            headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                                     "X-GitHub-Api-Version": "2022-11-28"}, allow_redirects=False)
+        resp.raise_for_status()
+        return resp.json()
+    return get
+
+
+def worker_ticks_since(since: datetime, *, get=None, token: str | None = None,
+                       repository: str | None = None) -> int | None:
+    """Feed runs started by the Cloudflare Worker tick since ``since`` (None: unreadable).
+
+    The Worker names itself in client_payload.source, which instagram_bot.yml puts in the run
+    title. Zero after a whole publication window means its ticks stopped reaching GitHub
+    (expired or revoked token, Worker removed), while the Mac tick may still hide it.
+    """
+    default = _actions_get(token, repository)
+    if default is None:  # no token or repository: no evidence
+        return None
+    get = get or default
+    try:
+        runs = get(f"actions/workflows/{PUBLISH_WORKFLOW}/runs",
+                   {"event": "repository_dispatch", "created": f">={since.strftime('%Y-%m-%dT%H:%M:%SZ')}",
+                    "per_page": 100})
+        return sum(1 for run in runs.get("workflow_runs", [])
+                   if run.get("display_title", "").endswith(f"via {WORKER_SOURCE}"))
+    except Exception:
+        return None
+
+
 def publish_step_ran_since(since: datetime, *, get=None, token: str | None = None,
                            repository: str | None = None) -> bool | None:
     """Did the publish step of the Feed workflow run (not skipped) since ``since``?
@@ -45,21 +89,10 @@ def publish_step_ran_since(since: datetime, *, get=None, token: str | None = Non
     True/False from the Actions API; None when the evidence cannot be read (no token, API
     error, too many runs), so the caller keeps counting the day toward the brake.
     """
-    import os
-
-    token = token if token is not None else os.environ.get("GITHUB_TOKEN", "")
-    repository = repository or os.environ.get("GITHUB_REPOSITORY", "")
-    if not token or not repository:
+    default = _actions_get(token, repository)
+    if default is None:  # no token or repository: no evidence
         return None
-    if get is None:
-        import requests
-
-        def get(path: str, params: dict | None = None) -> dict:
-            resp = requests.get(f"https://api.github.com/repos/{repository}/{path}", params=params, timeout=15,
-                                headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-                                         "X-GitHub-Api-Version": "2022-11-28"}, allow_redirects=False)
-            resp.raise_for_status()
-            return resp.json()
+    get = get or default
     try:
         runs = get(f"actions/workflows/{PUBLISH_WORKFLOW}/runs",
                    {"created": f">={since.strftime('%Y-%m-%dT%H:%M:%SZ')}", "per_page": 100})
@@ -160,6 +193,14 @@ def main(argv: list[str] | None = None) -> int:
                     inputs["schedule"] = {**schedule, "status": "PAUSED"}
             else:
                 errors.append("Fren koşulu oluştu (2 gün yayın yok) ama --apply-brake verilmedi.")
+    if args.r2:
+        ticks = worker_ticks_since(now - timedelta(hours=24))
+        if ticks == 0:
+            errors.append("Cloudflare Worker'dan son 24 saatte hiç tick gelmedi; GitHub token'ının süresi dolmuş, "
+                          "izni değişmiş ya da Worker durmuş olabilir (Cloudflare, Workers, artfolio-feed-tick, "
+                          "Logs). Mac tick'i yedek olarak çalışıyor.")
+        elif ticks is None:
+            errors.append("Cloudflare Worker tick kaydı okunamadı (Actions API); Actions kaydına bakın.")
     report = build_daily_report(now=now, errors=errors, **inputs)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(render_daily_markdown(report), encoding="utf-8")

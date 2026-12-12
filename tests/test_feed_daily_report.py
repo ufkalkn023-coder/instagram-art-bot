@@ -168,3 +168,29 @@ def test_publish_step_name_matches_the_feed_workflow():
 
     text = (Path(__file__).resolve().parents[1] / ".github/workflows/instagram_bot.yml").read_text()
     assert f"- name: {rfd.PUBLISH_STEP}" in text
+
+
+def test_worker_ticks_are_counted_from_the_run_titles():
+    from datetime import datetime, timezone
+
+    from scripts import report_feed_daily as rfd
+
+    since = datetime(2026, 12, 12, 5, tzinfo=timezone.utc)
+    kw = {"token": "t", "repository": "o/r"}
+    seen = {}
+
+    def api(titles):
+        def get(path, params=None):
+            seen.update(params or {})
+            return {"workflow_runs": [{"display_title": t} for t in titles]}
+        return get
+
+    worker = "Instagram Art Bot Scheduler via cloudflare-worker"
+    assert rfd.worker_ticks_since(since, get=api([worker, "Instagram Art Bot Scheduler", worker]), **kw) == 2
+    assert seen["event"] == "repository_dispatch" and seen["created"] == ">=2026-12-12T05:00:00Z"
+    assert rfd.worker_ticks_since(since, get=api(["Instagram Art Bot Scheduler"]), **kw) == 0
+    assert rfd.worker_ticks_since(since, get=api([worker]), token="", repository="o/r") is None
+
+    def broken(path, params=None):
+        raise OSError("api down")
+    assert rfd.worker_ticks_since(since, get=broken, **kw) is None
