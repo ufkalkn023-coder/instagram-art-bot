@@ -42,3 +42,8 @@ data/cover_lab/cl_preference_proposal.json
 data/research_briefs/
 # Autopilot runtime state and gate log (production Mac)
 data/autopilot/state/
+
+# Cloudflare Worker local state
+workers/*/node_modules/
+workers/*/.wrangler/
+workers/*/.dev.vars

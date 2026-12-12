@@ -1,0 +1,9 @@
+{
+  "name": "artfolio-feed-tick",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "deploy": "npx wrangler@4 deploy"
+  }
+}
