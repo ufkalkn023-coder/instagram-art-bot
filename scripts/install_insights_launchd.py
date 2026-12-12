@@ -44,7 +44,9 @@ def launchd_payload(
 ) -> dict[str, object]:
     repo = repo_root.expanduser().resolve()
     reels = reels_root.expanduser().resolve()
-    python = (python_executable or Path(sys.executable)).expanduser().resolve()
+    # absolute(), not resolve(): a venv's python is a symlink to the base interpreter,
+    # and only the symlink path activates the venv's site-packages.
+    python = (python_executable or Path(sys.executable)).expanduser().absolute()
     return {
         "Label": LABEL,
         "ProgramArguments": [
