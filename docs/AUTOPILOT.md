@@ -223,7 +223,7 @@ The Worker has no HTTP route (`workers_dev = false`), so nobody can trigger it f
   Logs or Observability: one JSON line per run (`{"event_type": ..., "sent": true}`). A run
   that could not send fails visibly there (the error names the HTTP status, never the token).
 - GitHub Actions: a "repository_dispatch" run of the Feed workflow at about :35 in the window.
-- Local test of the handler without sending anything: `cd workers/feed-tick && node --test test/`.
+- Local test of the handler without sending anything: `cd workers/feed-tick && node --test test/index.test.js`.
 - Live check after deploy, on the owner's machine: `npx wrangler@4 dev --test-scheduled`, then
   `curl "http://localhost:8787/__scheduled?cron=35+5+*+*+*"`. This sends a real
   "daily-report-tick" only between 05:00 and 05:59 UTC (it checks the hour), and the report

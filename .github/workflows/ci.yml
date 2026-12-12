@@ -46,4 +46,4 @@ jobs:
         run: pytest -q
 
       - name: Feed tick Worker tests
-        run: node --test workers/feed-tick/test/
+        run: node --test workers/feed-tick/test/index.test.js
