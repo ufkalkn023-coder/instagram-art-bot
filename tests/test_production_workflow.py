@@ -67,16 +67,20 @@ def test_job_condition_independently_gates_schedule_and_manual_publishing():
         """
         (github.event_name == 'schedule' &&
          vars.ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED == 'true') ||
+        (github.event_name == 'repository_dispatch' && github.event.action == 'feed-tick' &&
+         vars.ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED == 'true') ||
         (github.event_name == 'workflow_dispatch' &&
          github.event.inputs.confirm_publish == 'PUBLISH_TO_INSTAGRAM')
         """
     )
-    assert f"vars.{SCHEDULE_FLAG} == 'true'" in condition
     assert f"github.event.inputs.confirm_publish == '{CONFIRMATION}'" in condition
 
-    schedule_branch, manual_branch = condition.split(" || ", maxsplit=1)
-    assert "workflow_dispatch" not in schedule_branch
-    assert "confirm_publish" not in schedule_branch
+    schedule_branch, tick_branch, manual_branch = condition.split(" || ")
+    for automatic in (schedule_branch, tick_branch):  # cron and Mac feed-tick: same flag, no manual input
+        assert f"vars.{SCHEDULE_FLAG} == 'true'" in automatic
+        assert "workflow_dispatch" not in automatic
+        assert "confirm_publish" not in automatic
+    assert "github.event.action == 'feed-tick'" in tick_branch
     assert SCHEDULE_FLAG not in manual_branch
     assert "schedule" not in manual_branch
 
@@ -103,7 +107,7 @@ def test_waiting_runs_skip_expensive_checks_and_publication():
     steps = _steps_by_name()
     readiness = steps["Check Feed readiness"]
     assert readiness["id"] == "feed_readiness"
-    assert readiness["if"] == "github.event_name == 'schedule'"
+    assert readiness["if"] == "github.event_name != 'workflow_dispatch'"  # schedule and feed-tick
     assert "manage_feed_schedule.py status" in readiness["run"]
     assert '--expected-sha "$GITHUB_SHA"' in readiness["run"]
     assert "--github-output" in readiness["run"]
@@ -184,3 +188,9 @@ def test_production_workflow_sets_strict_rights_policy_and_fences_legacy_token()
         assert publish_environment[variable] == expected
     assert "${{ secrets.INSTAGRAM_ACCESS_TOKEN }}" not in WORKFLOW_PATH.read_text()
     assert all("keychain" not in step.get("run", "").lower() for step in steps.values())
+
+
+def test_mac_feed_tick_trigger_is_a_named_repository_dispatch():
+    assert _workflow()["on"]["repository_dispatch"] == {"types": ["feed-tick"]}
+    stall = _steps_by_name()["Alert when Feed publication has stalled"]
+    assert stall["if"] == "always() && github.event_name != 'workflow_dispatch'"

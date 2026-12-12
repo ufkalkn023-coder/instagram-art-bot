@@ -25,6 +25,7 @@ from src.feed_schedule import (  # noqa: E402
     publication_stall,
 )
 from src.models import FeedSchedulePermit, parse_receipt_occurrence  # noqa: E402
+from src.production_authorization import SCHEDULE_EVENTS  # noqa: E402
 from src.publication_state import StateConflictError  # noqa: E402
 
 
@@ -64,6 +65,13 @@ class GitHubEvidence:
         return value["object"]["sha"]
 
     def audit_runs(self, permit: FeedSchedulePermit) -> list[dict[str, Any]]:
+        """Schedule-class runs in the permit window: cron runs and Mac feed-tick dispatches."""
+        rows: list[dict[str, Any]] = []
+        for event in sorted(SCHEDULE_EVENTS):
+            rows.extend(self._audit_event_runs(permit, event))
+        return sorted(rows, key=lambda r: (r["created_at"], r["id"]))
+
+    def _audit_event_runs(self, permit: FeedSchedulePermit, event: str) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         total: int | None = None
         retrieved = 0
@@ -72,7 +80,7 @@ class GitHubEvidence:
             value = self._get(
                 "actions/workflows/instagram_bot.yml/runs",
                 {
-                    "event": "schedule",
+                    "event": event,
                     "created": f"{permit.slot_at}..{permit.expires_at}",
                     "per_page": 100,
                     "page": page,

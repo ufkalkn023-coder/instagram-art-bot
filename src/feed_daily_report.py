@@ -183,13 +183,28 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def update_publication_streak(previous: Mapping[str, Any] | None, *, published_today: bool, today: str) -> dict[str, Any]:
-    """Consecutive report days without a publication (one count per calendar day)."""
+def update_publication_streak(previous: Mapping[str, Any] | None, *, published_today: bool, today: str,
+                              attempted: bool | None = True) -> dict[str, Any]:
+    """Consecutive report days without a publication (one count per calendar day).
+
+    ``attempted`` says whether the publish step actually ran in the last 24 hours. A day
+    without a publication in which GitHub never ran the publish step (dropped scheduled
+    runs, 2026-12-11/12) is a scheduler problem, not a publication failure: it does not
+    count toward the brake and is kept as ``scheduler_missed_days``. ``None`` (unknown)
+    counts, so the brake still works when the evidence cannot be read.
+    """
     previous = previous or {}
     if previous.get("last_report_date") == today:
         return dict(previous)
-    streak = 0 if published_today else int(previous.get("days_without_publication", 0)) + 1
-    return {"last_report_date": today, "days_without_publication": streak}
+    streak = int(previous.get("days_without_publication", 0))
+    missed = int(previous.get("scheduler_missed_days", 0))
+    if published_today:
+        streak, missed = 0, 0
+    elif attempted is False:
+        missed += 1
+    else:
+        streak += 1
+    return {"last_report_date": today, "days_without_publication": streak, "scheduler_missed_days": missed}
 
 
 def publication_brake_needed(streak: Mapping[str, Any]) -> bool:

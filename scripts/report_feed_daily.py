@@ -34,6 +34,46 @@ from src.feed_daily_report import (  # noqa: E402
 STREAK_KEY = f"{STATE_PREFIX}/publication_streak.json"
 PUBLISHING_STATES = {"READY", "WAITING_WINDOW"}
 BRAKE_PAUSE_REASON = "AUTOPILOT_BRAKE_NO_PUBLICATION_2_DAYS"
+PUBLISH_WORKFLOW = "instagram_bot.yml"
+PUBLISH_STEP = "Fetch artwork, process image, and post to Instagram"
+
+
+def publish_step_ran_since(since: datetime, *, get=None, token: str | None = None,
+                           repository: str | None = None) -> bool | None:
+    """Did the publish step of the Feed workflow run (not skipped) since ``since``?
+
+    True/False from the Actions API; None when the evidence cannot be read (no token, API
+    error, too many runs), so the caller keeps counting the day toward the brake.
+    """
+    import os
+
+    token = token if token is not None else os.environ.get("GITHUB_TOKEN", "")
+    repository = repository or os.environ.get("GITHUB_REPOSITORY", "")
+    if not token or not repository:
+        return None
+    if get is None:
+        import requests
+
+        def get(path: str, params: dict | None = None) -> dict:
+            resp = requests.get(f"https://api.github.com/repos/{repository}/{path}", params=params, timeout=15,
+                                headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                                         "X-GitHub-Api-Version": "2022-11-28"}, allow_redirects=False)
+            resp.raise_for_status()
+            return resp.json()
+    try:
+        runs = get(f"actions/workflows/{PUBLISH_WORKFLOW}/runs",
+                   {"created": f">={since.strftime('%Y-%m-%dT%H:%M:%SZ')}", "per_page": 100})
+        if int(runs.get("total_count", 0)) > 100:
+            return None
+        for run in runs.get("workflow_runs", []):
+            jobs = get(f"actions/runs/{run['id']}/jobs", {"per_page": 100})
+            for job in jobs.get("jobs", []):
+                for step in job.get("steps", []):
+                    if step.get("name") == PUBLISH_STEP and step.get("conclusion") not in (None, "skipped"):
+                        return True
+        return False
+    except Exception:  # evidence unreadable: count the day (brake stays effective)
+        return None
 
 
 def sample_inputs(now: datetime) -> dict:
@@ -100,7 +140,12 @@ def main(argv: list[str] | None = None) -> int:
     published = bool(publications_since(inputs["history"], now - timedelta(hours=24)))
     if store is not None and not errors:
         streak_doc, etag = store.read(STREAK_KEY)
-        streak = update_publication_streak(streak_doc, published_today=published, today=now.date().isoformat())
+        attempted = None if published else publish_step_ran_since(now - timedelta(hours=24))
+        streak = update_publication_streak(streak_doc, published_today=published, today=now.date().isoformat(),
+                                           attempted=attempted)
+        if attempted is False:
+            errors.append("Yayın adımı son 24 saatte hiç çalışmadı (GitHub zamanlanmış çalıştırmaları düşürdü); "
+                          "bu gün frene sayılmadı.")
         if streak != streak_doc:
             store.write(STREAK_KEY, streak, etag)
         if publication_brake_needed(streak) and not (inputs["brake"] or {}).get("engaged"):

@@ -106,3 +106,50 @@ def test_missing_library_summary_is_a_problem_but_not_called_silent():
     assert len(problems) == 1
     assert "hiç özet" in problems[0] and "48 saattir" not in problems[0]
     assert "gece görevinden özet yok" in render_daily_markdown(_report(library=None))
+
+
+def test_a_day_github_never_ran_the_publish_step_does_not_count_toward_the_brake():
+    first = update_publication_streak(None, published_today=False, today="2026-12-11")
+    assert first["days_without_publication"] == 1
+    missed = update_publication_streak(first, published_today=False, today="2026-12-12", attempted=False)
+    assert missed["days_without_publication"] == 1 and missed["scheduler_missed_days"] == 1
+    assert not publication_brake_needed(missed)
+    unknown = update_publication_streak(missed, published_today=False, today="2026-12-13", attempted=None)
+    assert publication_brake_needed(unknown)  # unreadable evidence still counts
+    assert update_publication_streak(unknown, published_today=True, today="2026-12-14") == {
+        "last_report_date": "2026-12-14", "days_without_publication": 0, "scheduler_missed_days": 0}
+
+
+def _runs_api(steps_by_run):
+    def get(path, params=None):
+        if path.endswith("/runs"):
+            return {"total_count": len(steps_by_run), "workflow_runs": [{"id": i} for i in steps_by_run]}
+        run_id = int(path.split("/")[2])
+        return {"jobs": [{"steps": steps_by_run[run_id]}]}
+    return get
+
+
+def test_publish_step_evidence_from_the_actions_api():
+    from datetime import datetime, timezone
+
+    from scripts import report_feed_daily as rfd
+
+    since = datetime(2026, 12, 11, 5, tzinfo=timezone.utc)
+    skipped = [{"name": rfd.PUBLISH_STEP, "conclusion": "skipped"}]
+    ran = [{"name": rfd.PUBLISH_STEP, "conclusion": "failure"}]
+    kw = {"token": "t", "repository": "o/r"}
+    assert rfd.publish_step_ran_since(since, get=_runs_api({1: skipped}), **kw) is False
+    assert rfd.publish_step_ran_since(since, get=_runs_api({}), **kw) is False
+    assert rfd.publish_step_ran_since(since, get=_runs_api({1: skipped, 2: ran}), **kw) is True
+    assert rfd.publish_step_ran_since(since, get=_runs_api({1: skipped}), token="", repository="o/r") is None
+
+    def broken(path, params=None):
+        raise OSError("api down")
+    assert rfd.publish_step_ran_since(since, get=broken, **kw) is None
+
+
+def test_publish_step_name_matches_the_feed_workflow():
+    from scripts import report_feed_daily as rfd
+
+    text = (Path(__file__).resolve().parents[1] / ".github/workflows/instagram_bot.yml").read_text()
+    assert f"- name: {rfd.PUBLISH_STEP}" in text

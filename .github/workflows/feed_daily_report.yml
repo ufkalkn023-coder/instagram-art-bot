@@ -16,6 +16,7 @@ name: Daily Feed report
 permissions:
   contents: read
   issues: write
+  actions: read  # publish-step evidence: a day GitHub never ran the publish step is not a brake day
 
 concurrency:
   group: artfolio-daily-feed-report
@@ -44,6 +45,7 @@ jobs:
           CLOUDFLARE_STATE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_STATE_R2_BUCKET_NAME }}
           CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/report_feed_daily.py --r2 --apply-brake --expected-sha "$GITHUB_SHA" --output "$RUNNER_TEMP/daily-feed/report.md"
       - name: Post report to the Daily Feed report issue
         env:

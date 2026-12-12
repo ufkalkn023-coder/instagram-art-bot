@@ -6,6 +6,10 @@ name: Instagram Art Bot Scheduler
     - cron: "17 * * * *"
     # Extra attempts inside the daily_once window (17:17-23:17 UTC); GitHub drops many scheduled runs.
     - cron: "47 17-22 * * *"
+  # The production Mac sends this hourly (scripts/feed_tick.py, launchd) because GitHub drops
+  # most cron runs. It is checked exactly like a schedule run: flag, permit, cadence window.
+  repository_dispatch:
+    types: [feed-tick]
   workflow_dispatch: # Allows manual trigger from GitHub Actions tab
     inputs:
       confirm_publish:
@@ -29,6 +33,8 @@ jobs:
   post-to-instagram:
     if: >-
       (github.event_name == 'schedule' &&
+       vars.ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED == 'true') ||
+      (github.event_name == 'repository_dispatch' && github.event.action == 'feed-tick' &&
        vars.ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED == 'true') ||
       (github.event_name == 'workflow_dispatch' &&
        github.event.inputs.confirm_publish == 'PUBLISH_TO_INSTAGRAM')
@@ -61,7 +67,7 @@ jobs:
 
       - name: Check Feed readiness
         id: feed_readiness
-        if: github.event_name == 'schedule'
+        if: github.event_name != 'workflow_dispatch'
         env:
           CLOUDFLARE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_ACCOUNT_ID }}
           CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
@@ -168,7 +174,7 @@ jobs:
       # Runs last and only reads state, so it can never block a publication.
       # A safe skip (e.g. APPROVED_SHA_MISMATCH) is green; long silence turns the run red.
       - name: Alert when Feed publication has stalled
-        if: always() && github.event_name == 'schedule'
+        if: always() && github.event_name != 'workflow_dispatch'
         env:
           FEED_STALL_ALERT_HOURS: ${{ vars.ARTFOLIO_FEED_STALL_ALERT_HOURS || '24' }}
           CLOUDFLARE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_ACCOUNT_ID }}

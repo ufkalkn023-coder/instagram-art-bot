@@ -12,6 +12,12 @@ from uuid import UUID
 
 import requests
 
+# Events that publish as the schedule. GitHub drops many cron runs (2026-12-11/12: two of
+# about forty hourly runs fired), so the production Mac also sends a repository_dispatch
+# "feed-tick" (scripts/feed_tick.py). It carries the same schedule key, flag, permit,
+# cadence and run-identity checks; only the event name differs.
+SCHEDULE_EVENTS = frozenset({"schedule", "repository_dispatch"})
+
 
 MAX_AUTHORIZATION_AGE = timedelta(minutes=60)
 _REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
@@ -70,7 +76,7 @@ def validate_run(
 ) -> ProductionAuthorization:
     """Bind the authorization to GitHub's immutable run identity and creation time."""
     event = environment.get("GITHUB_EVENT_NAME")
-    if event not in {"workflow_dispatch", "schedule"}:
+    if event != "workflow_dispatch" and event not in SCHEDULE_EVENTS:
         raise ProductionAuthorizationError("PRODUCTION_AUTHORIZATION_INVALID")
     try:
         attempt = int(environment.get("GITHUB_RUN_ATTEMPT", ""))
@@ -95,7 +101,7 @@ def validate_run(
     if publication_kind not in {"carousel", "reel"}:
         raise ProductionAuthorizationError("PRODUCTION_AUTHORIZATION_INVALID")
 
-    if event == "schedule":
+    if event in SCHEDULE_EVENTS:
         schedule_flag = (
             "ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED" if publication_kind == "carousel"
             else "ARTFOLIO_REEL_SCHEDULE_ENABLED"
