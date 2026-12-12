@@ -13,6 +13,7 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
 | GitHub Actions (existing) | Daily publication in the daily_once window and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
 | Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" from 17:25 to 22:25 UTC, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
+| Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" from 17:35 to 22:35 UTC and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
 | GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
@@ -131,6 +132,7 @@ python scripts/manage_feed_schedule.py status                         # shows th
 python scripts/manage_feed_schedule.py pause --apply --expected-generation <N> --reason OWNER_STOP
 launchctl bootout gui/$(id -u)/com.artfolio.autopilot                # production
 launchctl bootout gui/$(id -u)/com.artfolio.feed-tick                # stop the Mac ticks
+# Cloudflare Worker ticks: see "Feed tick from Cloudflare", "Stop or change"
 ```
 
 ### Release the brake after fixing the cause
@@ -172,6 +174,72 @@ security add-generic-password -a "$USER" -s com.artfolio.autopilot.GOOGLE_GEMINI
 ```
 
 If the key is missing, the run continues without the model and only curated packages pass.
+
+## Feed tick from Cloudflare
+
+GitHub drops most `schedule` runs and the Mac tick needs the Mac to be on, so a Cloudflare
+Worker (`workers/feed-tick/`, cron triggers) sends the same `repository_dispatch` events
+from Cloudflare: "feed-tick" at 17:35 ... 22:35 UTC and "daily-report-tick" at 05:35 UTC. It
+is on the same Cloudflare account as the R2 queue and runs on the free Workers plan (8 cron
+runs a day).
+
+Duplicates are harmless. The Feed workflow checks a tick like a schedule run (flag, permit,
+cadence window, run identity), so at most one carousel is published per day whether the
+tick comes from the Worker (:35), the Mac (:25) or GitHub cron (:17, :47). The report runs
+one at a time (concurrency group) and skips a day already posted. Keep the Mac tick loaded
+as a fallback.
+
+Why a Worker and not an external cron service (cron-job.org and similar): both can POST the
+dispatch on time, but an external service would keep a GitHub token at a third party, has
+no tests or version history in this repository, and adds another account. The Worker keeps
+the token as an encrypted Cloudflare secret, lives in git with tests
+(`workers/feed-tick/test/`, `tests/test_feed_tick_worker.py`, run in CI) and checks the UTC
+hour itself, so a wrong cron line never sends a tick outside the window.
+
+### Token (owner)
+
+GitHub, Settings, Developer settings, Fine-grained tokens, Generate new token:
+
+- Repository access: only `ufkalkn023-coder/instagram-art-bot`.
+- Repository permissions: **Contents: Read and write** (required by the dispatches API;
+  Metadata: Read-only is added automatically). Nothing else.
+- Expiration: up to one year; put the renewal date in the calendar. An expired token makes
+  every Worker run fail with HTTP 401 while the Mac tick keeps working.
+
+### Deploy (owner, once)
+
+```bash
+cd workers/feed-tick
+npx wrangler@4 login                        # the Cloudflare account that holds the R2 bucket
+npx wrangler@4 secret put GITHUB_TOKEN      # paste the token; it is never written to disk here
+npx wrangler@4 deploy                       # uploads the Worker and its two cron triggers
+```
+
+The Worker has no HTTP route (`workers_dev = false`), so nobody can trigger it from outside.
+
+### Check
+
+- Cloudflare dashboard, Workers, `artfolio-feed-tick`, Settings, Triggers: the two crons.
+  Logs or Observability: one JSON line per run (`{"event_type": ..., "sent": true}`). A run
+  that could not send fails visibly there (the error names the HTTP status, never the token).
+- GitHub Actions: a "repository_dispatch" run of the Feed workflow at about :35 in the window.
+- Local test of the handler without sending anything: `cd workers/feed-tick && node --test test/index.test.js`.
+- Live check after deploy, on the owner's machine: `npx wrangler@4 dev --test-scheduled`, then
+  `curl "http://localhost:8787/__scheduled?cron=35+5+*+*+*"`. This sends a real
+  "daily-report-tick" only between 05:00 and 05:59 UTC (it checks the hour), and the report
+  skips a day already posted. A local `wrangler dev` needs the token in
+  `workers/feed-tick/.dev.vars` (`GITHUB_TOKEN=...`, git-ignored); delete the file afterwards.
+
+### Stop or change
+
+- Pause: Cloudflare dashboard, Workers, `artfolio-feed-tick`, Settings, Triggers, delete the
+  two Cron Triggers. `npx wrangler@4 deploy` from `workers/feed-tick` restores them from
+  `wrangler.toml` (a deploy always replaces the dashboard crons with the file's).
+- Remove: `cd workers/feed-tick && npx wrangler@4 delete`.
+
+To change the hours, edit `TICK_HOURS_UTC` in both `scripts/feed_tick.py` and
+`workers/feed-tick/src/index.js` and the `crons` line in `wrangler.toml`;
+`tests/test_feed_tick_worker.py` fails until the three agree.
 
 ## Research briefs
 

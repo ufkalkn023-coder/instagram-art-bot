@@ -13,6 +13,9 @@ so this job sends a ``repository_dispatch`` for each workflow whose hour has com
   tick on the same day cannot double-count.
 
 Uses the owner's ``gh`` login on this Mac; no token is read or stored here.
+
+The Cloudflare Worker ``workers/feed-tick`` sends the same events at :35 when the Mac is off;
+this Mac tick stays as a fallback (docs/AUTOPILOT.md, "Feed tick from Cloudflare").
 """
 
 from __future__ import annotations

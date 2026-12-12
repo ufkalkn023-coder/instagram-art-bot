@@ -44,3 +44,6 @@ jobs:
 
       - name: Run test suite
         run: pytest -q
+
+      - name: Feed tick Worker tests
+        run: node --test workers/feed-tick/test/index.test.js
