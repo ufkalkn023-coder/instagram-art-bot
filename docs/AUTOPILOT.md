@@ -223,6 +223,10 @@ The Worker has no HTTP route (`workers_dev = false`), so nobody can trigger it f
   Logs or Observability: one JSON line per run (`{"event_type": ..., "sent": true}`). A run
   that could not send fails visibly there (the error names the HTTP status, never the token).
 - GitHub Actions: a "repository_dispatch" run of the Feed workflow at about :35 in the window.
+  Worker ticks carry `client_payload.source = cloudflare-worker`, so their runs are titled
+  "Instagram Art Bot Scheduler via cloudflare-worker". The daily report counts them: zero in the
+  last 24 hours (for example an expired token) is listed as a problem, even while the Mac tick
+  still gets the post out.
 - Local test of the handler without sending anything: `cd workers/feed-tick && node --test test/index.test.js`.
 - Live check after deploy, on the owner's machine: `npx wrangler@4 dev --test-scheduled`, then
   `curl "http://localhost:8787/__scheduled?cron=35+5+*+*+*"`. This sends a real

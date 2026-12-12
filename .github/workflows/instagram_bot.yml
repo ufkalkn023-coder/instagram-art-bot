@@ -1,4 +1,7 @@
 name: Instagram Art Bot Scheduler
+# A tick that names its source (the Cloudflare Worker sends client_payload.source) gets it in the
+# run title; the daily report counts those runs. Other runs keep the default title.
+run-name: ${{ github.event.client_payload.source && format('Instagram Art Bot Scheduler via {0}', github.event.client_payload.source) || '' }}
 
 "on":
   schedule:

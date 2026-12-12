@@ -33,7 +33,10 @@ test("sendTick posts a repository_dispatch with the token", async () => {
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[0].init.headers.Authorization, "Bearer test-token");
   assert.ok(calls[0].init.headers["User-Agent"]);
-  assert.deepEqual(JSON.parse(calls[0].init.body), { event_type: "feed-tick" });
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    event_type: "feed-tick",
+    client_payload: { source: "cloudflare-worker" },
+  });
 });
 
 test("missing secret or repo sends nothing", async () => {
