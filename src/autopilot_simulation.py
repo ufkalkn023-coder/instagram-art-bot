@@ -18,6 +18,7 @@ from typing import Any
 
 from src.autopilot import Autopilot, AutopilotConfig, LocalStateStore, _parse_time
 from src.feed_daily_report import build_daily_report, publication_title, render_daily_markdown
+from src.feed_queue import MAX_PACKAGE_AGE_HOURS
 from src.r2_feed_queue import R2PreparedFeedQueue
 
 SAFE_COMPOSITION = "qe_monograph_plate"
@@ -108,7 +109,7 @@ class SimulatedFeed:
             ids = [a["canonical_id"] for a in [manifest["cover_artwork"], *manifest["artworks"]]]
             self.packages.append({
                 "id": package_id, "state": "READY", "reason": None, "owner": None,
-                "created_at": now.isoformat(), "expires_at": (now + timedelta(days=14)).isoformat(),
+                "created_at": now.isoformat(), "expires_at": (now + timedelta(hours=MAX_PACKAGE_AGE_HOURS)).isoformat(),
                 "content": {"publication_format": "carousel", "artworks": [{"id": i} for i in ids],
                             "publication_metadata": {"approval_status": "approved", "studio_package_id": package_id,
                                                      "title": manifest["theme_title"]}},
