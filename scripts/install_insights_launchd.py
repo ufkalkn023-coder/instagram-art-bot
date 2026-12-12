@@ -28,6 +28,9 @@ from src.local_credentials import (  # noqa: E402
 LABEL = "com.artfolio.instagram-insights"
 DEFAULT_REELS_ROOT = ROOT.parent / "Remotion İnstagram Reels" / "artfolio-reels"
 DEFAULT_LOG_PATH = Path.home() / "Library" / "Logs" / "Artfolio" / "instagram-insights.log"
+# stderr keeps tracebacks of crashes that happen before the collector's own logging
+# (2026-12: a schema mismatch failed every hourly run for days with no visible error).
+DEFAULT_ERROR_LOG_PATH = DEFAULT_LOG_PATH.with_name("instagram-insights.err.log")
 PLIST_PATH = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 
 
@@ -37,6 +40,7 @@ def launchd_payload(
     reels_root: Path = DEFAULT_REELS_ROOT,
     python_executable: Path | None = None,
     log_path: Path = DEFAULT_LOG_PATH,
+    error_log_path: Path = DEFAULT_ERROR_LOG_PATH,
 ) -> dict[str, object]:
     repo = repo_root.expanduser().resolve()
     reels = reels_root.expanduser().resolve()
@@ -57,7 +61,7 @@ def launchd_payload(
         "ProcessType": "Background",
         "LowPriorityIO": True,
         "StandardOutPath": "/dev/null",
-        "StandardErrorPath": "/dev/null",
+        "StandardErrorPath": str(error_log_path.expanduser().resolve()),
     }
 
 
@@ -78,7 +82,9 @@ def install(reels_root: Path) -> None:
     if not (ROOT / "scripts" / "collect_insights.py").is_file():
         raise RuntimeError(f"Collector script is missing under {ROOT}")
     if not (reels_root / "data" / "reel-production-history.json").is_file():
-        raise RuntimeError(f"Artfolio Reels production history is missing under {reels_root}")
+        # The collector maps media from the R2 publication state on its own; local Reels
+        # history is only needed for manual --link, so its absence must not block installs.
+        print(f"[insights] reels_history=MISSING reels_root={reels_root}", file=sys.stderr)
     missing = [
         variable
         for variable in COLLECTOR_CREDENTIALS
@@ -90,7 +96,11 @@ def install(reels_root: Path) -> None:
         )
     PLIST_PATH.parent.mkdir(parents=True, exist_ok=True)
     DEFAULT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    payload = render_plist(reels_root=reels_root)
+    payload = render_plist(
+        reels_root=reels_root,
+        log_path=DEFAULT_LOG_PATH,
+        error_log_path=DEFAULT_ERROR_LOG_PATH,
+    )
     with tempfile.NamedTemporaryFile(dir=PLIST_PATH.parent, prefix=f".{LABEL}.", delete=False) as handle:
         temporary = Path(handle.name)
         handle.write(payload)

@@ -30,12 +30,14 @@ def test_launchd_plist_is_hourly_absolute_and_contains_no_secret_values(tmp_path
         reels_root=tmp_path / "artfolio-reels",
         python_executable=Path("/usr/bin/python3"),
         log_path=tmp_path / "logs" / "insights.log",
+        error_log_path=tmp_path / "logs" / "insights.err.log",
     )
     encoded = render_plist(
         repo_root=tmp_path / "art-bot",
         reels_root=tmp_path / "artfolio-reels",
         python_executable=Path("/usr/bin/python3"),
         log_path=tmp_path / "logs" / "insights.log",
+        error_log_path=tmp_path / "logs" / "insights.err.log",
     )
     decoded = plistlib.loads(encoded)
 
@@ -44,7 +46,9 @@ def test_launchd_plist_is_hourly_absolute_and_contains_no_secret_values(tmp_path
     assert payload["RunAtLoad"] is True
     assert Path(payload["WorkingDirectory"]).is_absolute()
     assert all(Path(value).is_absolute() for value in payload["ProgramArguments"] if "/" in value)
-    assert payload["StandardOutPath"] == payload["StandardErrorPath"] == "/dev/null"
+    assert payload["StandardOutPath"] == "/dev/null"
+    # A crash before the collector's own logging starts must leave a trace.
+    assert payload["StandardErrorPath"] == str((tmp_path / "logs" / "insights.err.log").resolve())
     text = encoded.decode("utf-8")
     for variable, secret in secrets.items():
         assert variable not in text
@@ -207,3 +211,51 @@ def test_keychain_configuration_uses_only_selected_profile_services(
     assert all(arguments[-1] == "-w" for arguments in invocations)
     assert all(service_prefix in arguments[-2] for arguments in invocations)
     assert all(other_prefix not in " ".join(arguments) for arguments in invocations)
+
+
+def _isolated_install(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(launchd_installer.sys, "platform", "darwin")
+    monkeypatch.setattr(
+        launchd_installer,
+        "keychain_credential_available",
+        lambda variable, *, profile: True,
+    )
+    monkeypatch.setattr(launchd_installer, "PLIST_PATH", tmp_path / "agents" / "insights.plist")
+    monkeypatch.setattr(launchd_installer, "DEFAULT_LOG_PATH", tmp_path / "logs" / "insights.log")
+    monkeypatch.setattr(launchd_installer, "DEFAULT_ERROR_LOG_PATH", tmp_path / "logs" / "insights.err.log")
+    monkeypatch.setattr(
+        launchd_installer,
+        "_launchctl",
+        lambda *arguments, allow_failure=False: calls.append(arguments),
+    )
+    return calls
+
+
+def test_install_without_reels_history_warns_and_still_installs(monkeypatch, tmp_path, capsys):
+    # The collector runs without local Reels history; only manual --link needs it.
+    calls = _isolated_install(monkeypatch, tmp_path)
+
+    launchd_installer.install(tmp_path / "missing-reels")
+
+    captured = capsys.readouterr()
+    assert "reels_history=MISSING" in captured.err
+    assert "launchd=INSTALLED" in captured.out
+    payload = plistlib.loads((tmp_path / "agents" / "insights.plist").read_bytes())
+    assert payload["StandardErrorPath"] == str((tmp_path / "logs" / "insights.err.log").resolve())
+    assert [call[0] for call in calls] == ["bootout", "bootstrap"]
+
+
+def test_install_still_refuses_without_keychain_credentials(monkeypatch, tmp_path):
+    calls = _isolated_install(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        launchd_installer,
+        "keychain_credential_available",
+        lambda variable, *, profile: False,
+    )
+
+    with pytest.raises(RuntimeError, match="Keychain credentials are missing"):
+        launchd_installer.install(tmp_path / "missing-reels")
+
+    assert calls == []
+    assert not (tmp_path / "agents" / "insights.plist").exists()
