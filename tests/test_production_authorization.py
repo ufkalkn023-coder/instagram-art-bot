@@ -252,3 +252,17 @@ def test_boolean_github_run_id_is_not_an_authenticated_identity():
     environment["GITHUB_RUN_ID"] = "1"
     with pytest.raises(ProductionAuthorizationError):
         validate_run(environment, run, now=NOW)
+
+
+def test_mac_feed_tick_publishes_as_the_schedule_with_the_same_checks():
+    auth = validate_run(_environment("repository_dispatch"), _run("repository_dispatch"), now=NOW)
+    assert auth.key == "schedule:987654"
+    with pytest.raises(ProductionAuthorizationError, match="PRODUCTION_RERUN_PUBLICATION_BLOCKED"):
+        validate_run(_environment("repository_dispatch", "2"), _run("repository_dispatch", 2), now=NOW)
+    off = _environment("repository_dispatch") | {"ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED": "false"}
+    with pytest.raises(ProductionAuthorizationError, match="PRODUCTION_AUTHORIZATION_INVALID"):
+        validate_run(off, _run("repository_dispatch"), now=NOW)
+    with pytest.raises(ProductionAuthorizationError, match="PRODUCTION_AUTHORIZATION_INVALID"):
+        validate_run(_environment("repository_dispatch"), _run("schedule"), now=NOW)  # event must match the run
+    with pytest.raises(ProductionAuthorizationError, match="PRODUCTION_AUTHORIZATION_INVALID"):
+        validate_run(_environment("push"), _run("push"), now=NOW)

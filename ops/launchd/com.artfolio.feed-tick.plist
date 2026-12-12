@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Artfolio Feed tick. Template: replace __REPO__ and __HOME__, then load it;
+  see docs/AUTOPILOT.md ("Feed tick"). Every hour at :25; scripts/feed_tick.py sends a
+  repository_dispatch only from 17:25 to 22:25 UTC (the daily_once window), because GitHub
+  drops most scheduled runs. The workflow applies the same checks as a schedule run.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.artfolio.feed-tick</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO__/.venv/bin/python</string>
+    <string>__REPO__/scripts/feed_tick.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Minute</key><integer>25</integer></dict>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/feed-tick.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/feed-tick.err.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

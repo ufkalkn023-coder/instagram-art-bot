@@ -21,6 +21,7 @@ from src.models import (
 from src import publication_state, r2_media
 from src.feed_cadence import DAILY_ONCE, SIX_HOURLY, eligibility_deadline, nominal_success
 from src.production_authorization import (
+    SCHEDULE_EVENTS,
     ProductionAuthorization,
     ProductionAuthorizationError,
 )
@@ -921,7 +922,7 @@ def reviewed_runs(
             or run.get("status") != "completed"
             or not isinstance(run.get("conclusion"), str)
             or run["conclusion"] not in GITHUB_TERMINAL_CONCLUSIONS
-            or run.get("event") != "schedule"
+            or run.get("event") not in SCHEDULE_EVENTS
             or run.get("path") != FEED_WORKFLOW
             or run.get("head_branch") != "main"
             or run.get("repository", {}).get("full_name") != FEED_REPOSITORY
