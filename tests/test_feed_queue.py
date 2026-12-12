@@ -5,6 +5,7 @@ from PIL import Image
 import pytest
 
 from src.feed_content import PreparedFeedContent
+from src.feed_queue import MAX_PACKAGE_AGE_HOURS
 
 NOW = datetime(2026, 10, 7, 19, tzinfo=timezone.utc)
 
@@ -69,7 +70,7 @@ def test_expiry_and_current_duplicate_protection_are_rechecked(tmp_path):
     claim = queue.claim("carousel", protected_ids=protected, owner="run:1", now=NOW)
     assert "aic_1-0" not in claim.content.publication_ids
     assert queue.status()[0]["state"] == "QUARANTINED"
-    assert queue.claim("single", protected_ids=set(), owner="run:2", now=NOW + timedelta(days=15)) is None
+    assert queue.claim("single", protected_ids=set(), owner="run:2", now=NOW + timedelta(hours=MAX_PACKAGE_AGE_HOURS + 24)) is None
     assert queue.status()[1]["reason"] == "expired"
 
 

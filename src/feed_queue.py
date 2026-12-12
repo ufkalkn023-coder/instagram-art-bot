@@ -26,10 +26,14 @@ from src.instagram_image import inspect_instagram_image_publishability
 from src.models import CONFIRMED_RIGHTS_STATUSES, require_canonical_artwork_id
 from src.publication_state import canonical_bytes, payload_digest, seal
 
-MAX_MANIFEST_BYTES = 2_000_000
+MAX_MANIFEST_BYTES = 8_000_000
 MAX_QUEUE_PACKAGES = 5
-MAX_MANIFEST_PACKAGES = 14
-MAX_PACKAGE_AGE_HOURS = 14 * 24
+# Owner decision 2026-12-12: room for a month or more of approved stock plus history.
+MAX_MANIFEST_PACKAGES = 120
+# Owner decision 2026-12-12: prepared packages no longer go stale. The field stays in the
+# sealed manifest schema, so the cap is set far out (10 years) instead of removed. Freshness
+# of rights is still re-checked live when a package is claimed (src/feed_queue_rights.py).
+MAX_PACKAGE_AGE_HOURS = 3650 * 24
 ARTWORK_FIELDS = frozenset({
     "id", "title", "artist", "date", "year", "museum", "image_url", "artwork_url", "source",
     "is_public_domain", "rights_status", "license", "credit_line", "alt_text", "medium",
@@ -247,7 +251,7 @@ class PreparedFeedQueue:
         """Append one validated READY package into the local queue without resetting existing entries."""
         timestamp = _now(now)
         if isinstance(ttl_hours, bool) or not isinstance(ttl_hours, int) or not 1 <= ttl_hours <= MAX_PACKAGE_AGE_HOURS:
-            raise ValueError("Prepared content expiry must be within 14 days")
+            raise ValueError("Prepared content expiry is outside the allowed package age")
         with self._lock():
             document = self._load()
             packages = list(document.get("packages", []))
@@ -310,7 +314,7 @@ class PreparedFeedQueue:
         if first_format not in {"single", "carousel"}:
             raise ValueError("Unsupported starting Feed format")
         if isinstance(ttl_hours, bool) or not isinstance(ttl_hours, int) or not 1 <= ttl_hours <= MAX_PACKAGE_AGE_HOURS:
-            raise ValueError("Prepared content expiry must be within 14 days")
+            raise ValueError("Prepared content expiry is outside the allowed package age")
         with self._lock():
             if self.manifest.exists():
                 raise FileExistsError("Use a new directory; existing queue evidence is preserved")
