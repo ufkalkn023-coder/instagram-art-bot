@@ -80,6 +80,21 @@ def test_workflow_runs_after_window_library_job_and_autopilot_with_issue_permiss
     assert "contents: read" in text and "contents: write" not in text
 
 
+def test_mac_report_tick_runs_the_report_once_per_day():
+    import yaml
+
+    workflow = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github" / "workflows"
+                               / "feed_daily_report.yml").read_text())
+    assert workflow["on"]["repository_dispatch"] == {"types": ["daily-report-tick"]}
+    first, *rest = workflow["jobs"]["report"]["steps"]
+    assert first["id"] == "today" and first["if"] == "github.event_name != 'workflow_dispatch'"
+    assert all("steps.today.outputs.posted != 'true'" in step["if"] for step in rest)
+    # The skip check looks for the heading the renderer writes; keep the two in step.
+    heading = render_daily_markdown(_report()).splitlines()[0]
+    assert heading.startswith("## Artfolio günlük rapor · ")
+    assert 'startswith(\\"## Artfolio günlük rapor · $today\\")' in first["run"]
+
+
 def test_library_line_shows_checked_promoted_and_remaining():
     text = render_daily_markdown(_report())
     assert ("- Kütüphane: 7.650 publish_ready; son gece 11.800 eser kontrol edildi, 2.350 terfi etti; "
