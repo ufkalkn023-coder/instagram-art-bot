@@ -26,9 +26,10 @@ from src.instagram_image import inspect_instagram_image_publishability
 from src.models import CONFIRMED_RIGHTS_STATUSES, require_canonical_artwork_id
 from src.publication_state import canonical_bytes, payload_digest, seal
 
-MAX_MANIFEST_BYTES = 2_000_000
+MAX_MANIFEST_BYTES = 8_000_000
 MAX_QUEUE_PACKAGES = 5
-MAX_MANIFEST_PACKAGES = 14
+# Owner decision 2026-12-12: room for a month or more of approved stock plus history.
+MAX_MANIFEST_PACKAGES = 120
 # Owner decision 2026-12-12: prepared packages no longer go stale. The field stays in the
 # sealed manifest schema, so the cap is set far out (10 years) instead of removed. Freshness
 # of rights is still re-checked live when a package is claimed (src/feed_queue_rights.py).

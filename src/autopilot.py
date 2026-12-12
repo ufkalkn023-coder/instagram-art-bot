@@ -4,7 +4,8 @@ One ``Autopilot.run`` call:
 
 1. stops at once when the safety brake is engaged (see ``BRAKE_KEY``);
 2. reads the queue's day-based stock; below ``min_stock_days`` it plans enough packages to
-   reach ``target_stock_days`` (bounded per run);
+   reach ``target_stock_days`` (bounded per run); pending curated specs are always packaged,
+   all of them, whatever the stock;
 3. picks topics: curated packages first (e.g. Barok 01), then library-covered topics in
    lane rotation (never the same lane twice in a row). Works come only from the publish_ready
    library (owner rule 2026-12-11): a topic outside ``rotation_eligible`` is never tried, and
@@ -422,12 +423,18 @@ class Autopilot:
             report.action = "waiting_for_queue"
             report.notes.append(f"queue not ready for additions: {stock.get('reason')}")
             return self._finish(report, now)
-        if days >= self.config.min_stock_days:
+        state = self.load_state()
+        # Owner decision 2026-12-12: curated specs (copy written ahead, no model call) are all
+        # packaged as soon as they exist, whatever the stock; only model production waits for
+        # the stock threshold and the per-run bound.
+        curated_pending = self._pending_curated(state, now)
+        if days >= self.config.min_stock_days and not curated_pending:
             report.action = "stock_ok"
             return self._finish(report, now)
-        report.needed = min(self.config.target_stock_days - days, self.config.max_packages_per_run)
+        model_needed = (min(self.config.target_stock_days - days, self.config.max_packages_per_run)
+                        if days < self.config.min_stock_days else 0)
+        report.needed = max(model_needed, curated_pending)
         report.action = "produced"
-        state = self.load_state()
         queued = set(stock.get("excluded_artwork_ids") or [])
         self.window = self._diversity_window(queued, now)
         for _ in range(report.needed):
@@ -442,6 +449,15 @@ class Autopilot:
         elif not report.approved:
             report.action = "no_package"
         return self._finish(report, now)
+
+    def _pending_curated(self, state: Mapping[str, Any], now: datetime) -> int:
+        """Curated specs ``next_topic`` would still pick (topic in the pool, not used)."""
+        used = used_topics(state, now, self.config.coverage_skip_days, self.config.diversity_skip_days)
+        by_id = {str(t.get("topic_id")): t for t in self.pool}
+        return sum(1 for spec in self.curated
+                   if (topic := by_id.get(str(spec.get("topic_id")))) is not None
+                   and spec["topic_id"] not in used and spec.get("key") not in used
+                   and rotation_eligible(topic))
 
     def _diversity_window(self, queued: set[str], now: datetime) -> DiversityWindow | None:
         """Works published in the last WINDOW_DAYS plus the queue (published in this order)."""
