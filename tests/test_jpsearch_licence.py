@@ -275,3 +275,15 @@ def test_probe_reports_retry_after_on_429(monkeypatch):
     monkeypatch.setattr(lc, "_host_allowed", lambda host, resolve=None: True)
     out = lc.probe_image("https://www.dl.ndl.go.jp/x.jpg", session=Session(), ranged=False)
     assert out["status"] == 429 and out["retry_after"] == 120.0 and out["transient"] is True
+
+
+def test_ndl_host_check_failure_is_retried_not_recorded(conn):
+    _ndl(conn, "h0")
+    out = jl.upgrade_ndl_images(conn, sleep=lambda s: None,
+                                probe=lambda u: {"ok": False, "reason": "url_not_allowed", "transient": False,
+                                                 "bytes": 0, "status": None})
+    assert out["host_check_failed"] == 1 and out["pending"] == 1
+    assert conn.execute("SELECT COUNT(*) FROM image_url_upgrades").fetchone()[0] == 0
+    out = jl.upgrade_ndl_images(conn, sleep=lambda s: None,
+                                probe=lambda u: {"ok": True, "status": 200, "width": 2000, "height": 1500})
+    assert out["upgraded"] == 1 and out["pending"] == 0
