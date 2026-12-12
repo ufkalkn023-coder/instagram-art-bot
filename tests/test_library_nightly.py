@@ -187,3 +187,9 @@ def test_nightly_outputs_are_git_ignored(path):
     import subprocess
 
     assert subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0
+
+
+def test_report_document_carries_the_ndl_full_size_counts():
+    doc = library_nightly.report_document({"ndl_full_size": {"upgraded": 168, "pending": 674}}, None, [], "a", "b")
+    assert doc["ndl_full_size"] == {"upgraded": 168, "pending": 674}
+    assert library_nightly.report_document({}, None, [], "a", "b")["ndl_full_size"] == {}

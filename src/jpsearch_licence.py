@@ -289,6 +289,12 @@ def upgrade_ndl_images(conn: sqlite3.Connection, *, limit: int = 1000,
             sleep(NDL_REQUEST_INTERVAL_S)
         done += 1
         result = probe(candidate)
+        # The candidate is always on the allowlisted NDL host, so url_not_allowed here means the
+        # host did not resolve or a redirect left the allowlist for a moment (32 rows on
+        # 2026-12-12, interleaved with successes): retry next run instead of recording it.
+        if result.get("reason") == "url_not_allowed":
+            stats["host_check_failed"] += 1
+            continue
         if result.get("transient") or result.get("status") == 429:
             stats["transient"] += 1
             if result.get("status") == 429:

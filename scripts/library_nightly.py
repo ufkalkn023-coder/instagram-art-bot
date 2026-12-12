@@ -51,6 +51,7 @@ def report_document(nightly: dict[str, Any], coverage: dict[str, Any] | None, er
                                                 "reject_reasons", "elapsed_s")},
         "collect": {k: (nightly.get("collect") or {}).get(k) for k in ("status", "accepted", "scanned")},
         "remeasure": nightly.get("remeasure") or {},
+        "ndl_full_size": nightly.get("ndl_full_size") or {},
         "library": nightly.get("library") or {},
         "coverage": {k: (coverage or {}).get(k) for k in ("measured", "verified_ready", "needs_research")},
         "topics_now_ready": list((coverage or {}).get("promoted_to_verified_ready") or []),
