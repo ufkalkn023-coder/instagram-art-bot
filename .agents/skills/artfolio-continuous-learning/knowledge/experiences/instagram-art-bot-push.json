@@ -4287,6 +4287,114 @@
         "http-429"
       ],
       "occurrences": 1
+    },
+    {
+      "id": "EXP-BOT-097",
+      "title": "Insights LaunchAgent ran a frozen October release that rejected the daily_once_utc1717 cadence, with stderr in /dev/null",
+      "recorded_at": "2026-12-12",
+      "project": "instagram-art-bot-push",
+      "component": "instagram-insights",
+      "file_paths": [
+        "scripts/install_insights_launchd.py",
+        "scripts/collect_insights.py",
+        "src/publication_state.py",
+        "tests/test_insights_local_automation.py"
+      ],
+      "task_type": "bugfix",
+      "category": "launchd-runtime",
+      "symptoms": [
+        "launchctl print gui/$UID/com.artfolio.instagram-insights shows last exit code = 1 on every hourly run",
+        "~/Library/Logs/Artfolio/instagram-insights.log stopped on 2026-12-10, no error anywhere",
+        "Manual run: StateValidationError: Malformed publication safety state, caused by cadence literal_error input_value='daily_once_utc1717'"
+      ],
+      "error_signature": "Malformed publication safety state / literal_error daily_once_utc1717",
+      "root_cause": "The plist pointed at a release copied on 2026-10-22 under ~/Library/Application Support/Artfolio/instagram-insights/releases/6dcf714..., not the repo checkout. Its state model predates the daily_once_utc1717 cadence (04f4dcc, 2026-12-10), so loading the R2 publication safety state failed. StandardOutPath and StandardErrorPath were /dev/null, so the traceback was lost. Reinstalling from main was blocked because the installer required reel-production-history.json, which no longer exists.",
+      "failed_approaches": [],
+      "verified_solution": "PR #57: the installer warns (reels_history=MISSING) instead of refusing when Reels history is missing (only manual --link needs it), and stderr goes to ~/Library/Logs/Artfolio/instagram-insights.err.log. Reinstall from the main checkout with .venv/bin/python scripts/install_insights_launchd.py install so the job runs current code.",
+      "working_commands": [
+        ".venv/bin/python scripts/collect_insights.py --dry-run --log-file <scratch log>",
+        ".venv/bin/python scripts/install_insights_launchd.py install",
+        "launchctl print gui/$(id -u)/com.artfolio.instagram-insights"
+      ],
+      "preconditions": [
+        "Run the installer from the main checkout, never from a worktree that will be removed",
+        "Keychain collector credentials present (installer still refuses without them)"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "Dry-run of the frozen release reproduced the literal_error; dry-run of main exited 0 with mapped_media=5; after PR #57 + #58 and reinstall, the launchd run at 2026-12-12 16:38 local exited 0 and wrote the summary to instagram-insights.log.",
+      "test_results": "tests/test_insights_local_automation.py 13 passed; full suite 3431 passed, 37 skipped",
+      "source_refs": [
+        "PR:#57",
+        "commit:3edd13d"
+      ],
+      "preventive_control": "Collector stderr is persisted to instagram-insights.err.log; the LaunchAgent runs the repo checkout, so state model changes reach it with git pull",
+      "regression_test": "tests/test_insights_local_automation.py::test_install_without_reels_history_warns_and_still_installs",
+      "confidence": 0.95,
+      "last_verified": "2026-12-12",
+      "status": "VERIFIED",
+      "tags": [
+        "insights",
+        "launchd",
+        "schema-drift",
+        "silent-failure",
+        "stderr"
+      ],
+      "occurrences": 1
+    },
+    {
+      "id": "EXP-BOT-098",
+      "title": "LaunchAgent plist must keep the .venv/bin/python symlink path; resolve() lands on the base interpreter without venv packages",
+      "recorded_at": "2026-12-12",
+      "project": "instagram-art-bot-push",
+      "component": "instagram-insights",
+      "file_paths": [
+        "scripts/install_insights_launchd.py",
+        "tests/test_insights_local_automation.py"
+      ],
+      "task_type": "bugfix",
+      "category": "launchd-runtime",
+      "symptoms": [
+        "After reinstalling, the plist ProgramArguments[0] was ~/.local/share/uv/python/cpython-3.10.21-macos-aarch64-none/bin/python3.10 instead of .venv/bin/python",
+        "instagram-insights.err.log: ModuleNotFoundError: No module named 'boto3'"
+      ],
+      "error_signature": "ModuleNotFoundError: No module named 'boto3' (launchd, base uv python)",
+      "root_cause": "launchd_payload used Path(sys.executable).resolve(). A venv python is a symlink to the base interpreter, and Python finds pyvenv.cfg next to the invoked path, so the resolved path loses the venv's site-packages.",
+      "failed_approaches": [
+        "Reinstalling with .venv/bin/python before the fix (the installer still resolved the symlink)"
+      ],
+      "verified_solution": "PR #58: use .expanduser().absolute() for the interpreter path so the plist keeps .venv/bin/python. Apply the same rule to any LaunchAgent or cron payload that records sys.executable.",
+      "working_commands": [
+        ".venv/bin/python scripts/install_insights_launchd.py install",
+        "plutil -extract ProgramArguments.0 raw ~/Library/LaunchAgents/com.artfolio.instagram-insights.plist"
+      ],
+      "preconditions": [],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "New test failed before the change and passed after; after merge and reinstall the plist shows .venv/bin/python and the launchd run exited 0 with no new stderr lines.",
+      "test_results": "tests/test_insights_local_automation.py 13 passed; full suite 3431 passed, 37 skipped",
+      "source_refs": [
+        "PR:#58",
+        "commit:5fc9a3c"
+      ],
+      "preventive_control": "Regression test asserts ProgramArguments[0] equals the venv symlink path",
+      "regression_test": "tests/test_insights_local_automation.py::test_launchd_plist_keeps_virtualenv_python_symlink",
+      "confidence": 0.95,
+      "last_verified": "2026-12-12",
+      "status": "VERIFIED",
+      "tags": [
+        "insights",
+        "launchd",
+        "venv",
+        "python",
+        "symlink"
+      ],
+      "occurrences": 1,
+      "related_ids": [
+        "EXP-BOT-097"
+      ]
     }
   ]
 }
