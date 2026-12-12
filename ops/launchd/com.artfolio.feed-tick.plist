@@ -3,8 +3,9 @@
 <!--
   Artfolio Feed tick. Template: replace __REPO__ and __HOME__, then load it;
   see docs/AUTOPILOT.md ("Feed tick"). Every hour at :25; scripts/feed_tick.py sends a
-  repository_dispatch only from 17:25 to 22:25 UTC (the daily_once window), because GitHub
-  drops most scheduled runs. The workflow applies the same checks as a schedule run.
+  repository_dispatch "feed-tick" only from 17:25 to 22:25 UTC (the daily_once window) and
+  "daily-report-tick" at 05:25 UTC, because GitHub drops most scheduled runs. Each workflow
+  applies the same checks as its schedule run; the report skips a day already posted.
 -->
 <plist version="1.0">
 <dict>

@@ -42,3 +42,22 @@ def test_launchd_template_runs_hourly():
     assert plist["ProgramArguments"][1] == "__REPO__/scripts/feed_tick.py"
     assert plist["StartCalendarInterval"] == {"Minute": 25}
     assert "/opt/homebrew/bin" in plist["EnvironmentVariables"]["PATH"]
+
+
+def test_report_tick_only_at_0525_utc_and_never_with_the_feed_tick(capsys):
+    calls = []
+    for hour in (4, 6, 16):
+        assert feed_tick.main([], now=datetime(2026, 12, 12, hour, 25, tzinfo=timezone.utc), run=_run(calls)) == 0
+    assert calls == []
+    assert feed_tick.main([], now=datetime(2026, 12, 12, 5, 25, tzinfo=timezone.utc), run=_run(calls)) == 0
+    assert [c[-1] for c in calls] == ["event_type=daily-report-tick"]
+    assert all(len(feed_tick.due_events(datetime(2026, 12, 12, h, 25, tzinfo=timezone.utc))) <= 1 for h in range(24))
+
+
+def test_force_can_send_the_report_tick(capsys):
+    calls = []
+    now = datetime(2026, 12, 12, 9, 0, tzinfo=timezone.utc)
+    assert feed_tick.main(["--force", "--event", "daily-report-tick"], now=now, run=_run(calls)) == 0
+    assert calls[0][-1] == "event_type=daily-report-tick"
+    assert json.loads(capsys.readouterr().out) == {"at": "2026-12-12T09:00:00Z", "event_type": "daily-report-tick",
+                                                   "sent": True}

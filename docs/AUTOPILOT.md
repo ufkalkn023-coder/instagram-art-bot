@@ -12,7 +12,7 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | Production Mac (launchd, 07:15 and 13:15) | When approved stock is under 7 days, produce up to 4 packages (target 10 days), run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
 | Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
 | GitHub Actions (existing) | Daily publication in the daily_once window and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
-| Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" from 17:25 to 22:25 UTC, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity) | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
+| Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" from 17:25 to 22:25 UTC, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
 | GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
@@ -152,6 +152,7 @@ mkdir -p ~/Library/Logs/Artfolio
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.autopilot.plist
 # Feed tick (same steps with com.artfolio.feed-tick.plist); it uses the owner's `gh` login.
 python scripts/feed_tick.py --force             # one tick now; check the Actions tab
+python scripts/feed_tick.py --force --event daily-report-tick  # report tick now (skips if today's is posted)
 python scripts/sync_research_briefs.py          # once, and after the archive changes
 ```
 
