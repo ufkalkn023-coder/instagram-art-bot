@@ -3,17 +3,15 @@
   "updated_at": "2026-12-08",
   "verification_note": "Every field below was checked against the local disk, git, or GitHub repo listing on 2026-12-07. Re-verify branches before acting; they move daily.",
   "current_status": {
-    "purpose": "Artfolio (@artfolio.db): museum-sourced art-history Instagram carousels. Feed publishing is paused on purpose (posts archived); quality work happens locally.",
-    "active_branch": "refactor/artfolio-carousel-core (local, unpushed; never push or merge without approval)",
-    "architecture": "scripts/run_production.py (AutonomousProducer: pool topic ranking, per-slot ledger data/production/runs) -> scripts/studio.py generator -> curatorial_selector -> editorial_research_context -> carousel_copy + cover_headline_editor -> Cover Lab covers -> data/studio packages (draft, review_required)",
+    "purpose": "Artfolio (@artfolio.db): museum-sourced art-history Instagram carousels. Autonomous daily Feed is live since 2026-12-11 (docs/AUTOPILOT.md): one carousel a day from the R2 queue, owner gets only the daily report.",
+    "active_branch": "main. The Mac launchd jobs (autopilot, library-nightly, feed-tick) run from this checkout, so keep it on main and work in .worktrees/<name> branches merged by PR.",
+    "architecture": "Mac autopilot (scripts/autopilot.py, launchd 07:15/13:15) -> curated specs data/autopilot/curated/ first (no model), else library topics via scripts/studio.py --library-only + Gemini -> src/autonomous_gate.py + Studio publish gate -> R2 queue (src/r2_feed_queue.py) -> GitHub instagram_bot.yml publishes daily, triggered by Cloudflare Worker workers/feed-tick (17:35-22:35 UTC) with the Mac feed-tick (:25) and GitHub cron as fallbacks; daily report 05:00 UTC",
     "databases": "data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3 (51,206 works, artwork_facts 31,788 sourced facts); Cover Lab home .worktrees/cover-lab-v1 (design_library.sqlite3, second_brain_state.json) unless ARTFOLIO_COVER_LAB_HOME is set",
     "completed_phases": "1 agent memory, 2-4 curation and Studio, 5 enrichment, 6/6.1 design library (83 compositions), 7 (approved 2026-12-07) research context + feedback origin/retract + alternative-cover exploration; 8 (approved 2026-12-07) autonomous slot production + Studio feedback routing; 9 (approved 2026-12-07) image cache policy, model call guard, memory and browser release; 10 (accepted 2026-12-07) final audit: run model budget, known-bug sweep, real 6-carousel Gemini test, 56-slot simulation, backup + restore rehearsal, docs/ARTFOLIO_1_0_GUIDE.md; 1.0 closure (2026-12-07): owner accepted local controlled draft production, NOT automatic live publishing",
     "known_problems": [
-      "Release (decided 2026-12-07): auto_generate_carousel.yml schedule removed (manual dispatch only); Insights, Reels and weekly report code + workflows restored on this branch so a merge no longer deletes them; Reels workflow has no schedule (closed). instagram_bot.yml and prepare_feed_queue.yml remain scheduled. Merge/push still needs owner approval.",
-      "Feed publishing paused on purpose (SHA mismatch, approved SHA 79d04a3); scheduler runs green without publishing.",
-      "Topic fit is the main accuracy risk. Curator layer 1a merged 2026-12-09 (merge 1486d90): strict accuracy on the unseen 30-topic holdout 61.1% -> 69.4% (blind labels, output/curation/final_eval_2026-12/REPORT.md); culture, geography, technique and medium are still not hard constraints. Open editorial/visual/technical backlog: EXP-BOT-059.",
-      "Collections (from 2026-12-08 run 2): new collections have no artwork_facts write channel (producer facts only via migrations); 24 needs_verification SMK works; Danish titles.",
-      "Layout capacity/preflight still run after model copy (EXP-BOT-054 partial); caption-independent editorial precheck now runs before model calls.",
+      "Cloudflare Worker artfolio-feed-tick deployed 2026-12-12 (PR #55) with the owner's fine-grained GITHUB_TOKEN (Contents RW, 1-year expiry); first live tick not yet verified on 2026-12-12.",
+      "Topic fit is the main accuracy risk. Curator layer 1a merged 2026-12-09 (69.4% strict holdout accuracy); branches fix/curator-layer-1b and fix/curator-layer-1c exist in .worktrees but are not merged.",
+      "Collections: new collections have no artwork_facts write channel (producer facts only via migrations); 24 needs_verification SMK works; Danish titles.",
       "Monthly model cap 5 USD (owner decision): fits 4/day (about 4.3 USD), not 6/day (about 6.5 USD)."
     ],
     "verified_decisions": [
@@ -29,8 +27,8 @@
       "Details: cl_cli.py preflight --task <topic> (VERIFIED records)"
     ],
     "user_preferences": "Turkish to the user, English viewer copy, zero em-dashes, no AFM audio, no new paid APIs, no fabricated QA scores; run cl_cli.py preflight before meaningful work",
-    "security": "Never read or commit .env/tokens; no git push, deploy, publishing or paid API calls without explicit approval",
-    "next_task": "Curator layer 1b: hard constraints for culture, geography, technique and medium; plus coverage (about 60% of holdout topics produce no package). Label corrections: output/curation/label_revisions_2026-12.json, load last. Keep .worktrees/curator-1a until review ends. No push, main merge, deploy, scheduler, publishing or paid calls without explicit owner approval."
+    "security": "Never read or commit .env/tokens; no git push, deploy, publishing or paid API calls without explicit owner approval",
+    "next_task": "On the owner's request ('1 aylik post olustur'): write curated specs (one distinct verified_ready topic each, publish_ready works, verified facts, English copy) in data/autopilot/curated/, run the local gate, show the owner, then launchctl kickstart -k gui/$(id -u)/com.artfolio.autopilot to package and queue them at once (PR #54: no package expiry, 120-package queue)."
   },
   "hardware_profile": {
     "device": "Apple MacBook Air M2 (Mac14,2)",
