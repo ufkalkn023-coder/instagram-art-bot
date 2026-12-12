@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-11",
+  "updated_at": "2026-12-12",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -2048,6 +2048,50 @@
         "src/library_collection.py",
         "scripts/collect_artwork_library.py",
         "tests/test_jpsearch_licence.py"
+      ],
+      "last_verified": "2026-12-12",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-097",
+      "shard": "instagram-art-bot-push",
+      "title": "Insights LaunchAgent ran a frozen October release that rejected the daily_once_utc1717 cadence, with stderr in /dev/null",
+      "project": "instagram-art-bot-push",
+      "category": "launchd-runtime",
+      "status": "VERIFIED",
+      "tags": [
+        "insights",
+        "launchd",
+        "schema-drift",
+        "silent-failure",
+        "stderr"
+      ],
+      "file_paths": [
+        "scripts/install_insights_launchd.py",
+        "scripts/collect_insights.py",
+        "src/publication_state.py",
+        "tests/test_insights_local_automation.py"
+      ],
+      "last_verified": "2026-12-12",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-098",
+      "shard": "instagram-art-bot-push",
+      "title": "LaunchAgent plist must keep the .venv/bin/python symlink path; resolve() lands on the base interpreter without venv packages",
+      "project": "instagram-art-bot-push",
+      "category": "launchd-runtime",
+      "status": "VERIFIED",
+      "tags": [
+        "insights",
+        "launchd",
+        "venv",
+        "python",
+        "symlink"
+      ],
+      "file_paths": [
+        "scripts/install_insights_launchd.py",
+        "tests/test_insights_local_automation.py"
       ],
       "last_verified": "2026-12-12",
       "superseded_by": null
