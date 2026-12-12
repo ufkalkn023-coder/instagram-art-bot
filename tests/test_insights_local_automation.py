@@ -259,3 +259,20 @@ def test_install_still_refuses_without_keychain_credentials(monkeypatch, tmp_pat
 
     assert calls == []
     assert not (tmp_path / "agents" / "insights.plist").exists()
+
+
+def test_launchd_plist_keeps_virtualenv_python_symlink(tmp_path):
+    # Resolving .venv/bin/python lands on the base interpreter, which has none of the
+    # venv packages (2026-12-12: the job failed with "No module named 'boto3'").
+    venv_python = tmp_path / ".venv" / "bin" / "python"
+    venv_python.parent.mkdir(parents=True)
+    venv_python.symlink_to(Path(sys.executable).resolve())
+
+    payload = launchd_payload(
+        repo_root=tmp_path / "art-bot",
+        reels_root=tmp_path / "artfolio-reels",
+        python_executable=venv_python,
+        log_path=tmp_path / "logs" / "insights.log",
+    )
+
+    assert payload["ProgramArguments"][0] == str(venv_python)
