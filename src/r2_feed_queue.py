@@ -283,7 +283,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
             expiry = parse_aware_timestamp(package.get("expires_at"))
             if (package["state"] != "READY" or package.get("owner") is not None
                     or created is None or expiry is None or created > timestamp or expiry <= timestamp
-                    or expiry <= created or (expiry - created).total_seconds() > 14 * 24 * 3600):
+                    or expiry <= created or expiry - created > timedelta(hours=MAX_PACKAGE_AGE_HOURS)):
                 raise ValueError("Prepared batch is expired or not fresh and READY")
             content = local._content(package)
             if previous_format == content.publication_format or ids.intersection(content.publication_ids):
@@ -357,7 +357,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
             or created > timestamp
             or expiry <= timestamp
             or expiry <= created
-            or (expiry - created).total_seconds() > 14 * 24 * 3600
+            or expiry - created > timedelta(hours=MAX_PACKAGE_AGE_HOURS)
         ):
             raise ValueError("Prepared package is expired or not fresh and READY")
         content = local._content(package)

@@ -123,6 +123,26 @@ def test_curated_package_goes_first_and_failure_never_falls_through(tmp_path):
     assert pilot.run()["approved"][0]["topic_id"] == "series_barok_01"
 
 
+def _good_spec(key, topic_id, order):
+    caption = ("A subject returns across several rooms.\n\n"
+               "Barok Painter, Study, 1650. National Gallery of Art\n\n#arthistory")
+    return {"key": key, "order": order, "topic_id": topic_id, "pinned_ids": ["a"],
+            "copy": {"caption": caption}, "copy_record": {}}
+
+
+def test_all_curated_specs_are_packaged_even_when_stock_is_full(tmp_path):
+    specs = [_good_spec(f"spec-{i}", tid, i) for i, tid in enumerate(
+        ["series_barok_01", "series_renk_01", "series_goya_01", "series_dans_01", "series_barok_02",
+         "series_renk_02"], start=1)]
+    studio = SimulatedStudio(fault_every=0)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=20, curated=specs)
+    summary = pilot.run()
+    # More than max_packages_per_run (4), with stock far above min_stock_days (7).
+    assert summary["needed"] == 6 and len(summary["approved"]) == 6
+    assert [a["topic_id"] for a in summary["approved"]] == [spec["topic_id"] for spec in specs]
+    assert pilot.run()["action"] == "stock_ok"  # nothing pending: no model production
+
+
 def test_model_flag_follows_existing_configuration():
     assert model_enabled({"ARTFOLIO_GEMINI_ENABLED": "true"}) is True
     assert model_enabled({"ARTFOLIO_GEMINI_ENABLED": "false"}) is False

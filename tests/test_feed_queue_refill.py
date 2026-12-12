@@ -10,6 +10,7 @@ from src.publication_state import canonical_bytes, seal
 from tests.test_feed_queue import NOW, content
 from tests.test_r2_feed_queue import install, remote
 from tests.test_feed_schedule import SHA, fixture_store, initialize, manager
+from src.feed_queue import MAX_PACKAGE_AGE_HOURS
 
 
 def test_missing_queue_needs_refill_without_writes_or_directory_creation(tmp_path):
@@ -21,7 +22,7 @@ def test_missing_queue_needs_refill_without_writes_or_directory_creation(tmp_pat
 
 @pytest.mark.parametrize('state,age,needed,reason', [
     ('READY', timedelta(), False, 'READY_PRESENT'),
-    ('READY', timedelta(days=14), True, 'EXPIRED'),
+    ('READY', timedelta(hours=MAX_PACKAGE_AGE_HOURS), True, 'EXPIRED'),
     ('CLAIMED', timedelta(days=15), False, 'CLAIMED_PRESENT'),
     ('CONSUMED', timedelta(), True, 'EXHAUSTED'),
     ('QUARANTINED', timedelta(), True, 'EXHAUSTED'),
@@ -51,7 +52,7 @@ def test_one_fresh_package_prevents_replacing_partly_expired_batch(tmp_path):
 @pytest.mark.parametrize('created,expiry', [
     ('bad', '2026-10-01T00:00:00Z'),
     ('2026-10-08T00:00:00Z', '2026-10-22T00:00:00Z'),
-    ('2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z'),
+    ('2026-10-01T00:00:00Z', '2037-01-01T00:00:00Z'),
 ])
 def test_invalid_ready_age_is_an_error_not_refill_permission(tmp_path, created, expiry):
     queue, _ = install(tmp_path)
