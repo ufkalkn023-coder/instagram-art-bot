@@ -505,6 +505,23 @@ def test_artist_alignment_uses_the_name_the_topic_title_uses():
     assert not headline_names_topic("Mary at the Window", cassatt)
 
 
+def test_headline_alignment_ignores_accents():
+    """Topic terms are accent-folded; an accented name in the headline must still match
+    (curated Zurbarán spec, 2026-12-13)."""
+    from src.curatorial_relevance import build_topic_profile, headline_names_topic
+
+    zurbaran = build_topic_profile({"topic_id": "series_barok_03", "category": "art_movement",
+                                    "title_en": "Zurbaran and the Painting of Silence",
+                                    "selection_criteria": {"artist": "Francisco de Zurbaran"}})
+    assert headline_names_topic("Zurbarán painted silence one detail at a time", zurbaran)
+    assert headline_names_topic("Zurbaran painted silence one detail at a time", zurbaran)
+    durer = build_topic_profile({"topic_id": "artist_focus_albrecht_durer", "category": "artist_focus",
+                                 "title_en": "Albrecht Dürer and the Printed Line",
+                                 "selection_criteria": {"artist": "Albrecht Dürer"}})
+    assert headline_names_topic("What Durer Cut Into Wood", durer)
+    assert headline_names_topic("What Dürer Cut Into Wood", durer)
+
+
 def test_invalid_headline_output_logs_failing_fields(tmp_path: Path, caplog):
     """Raw model text is not stored, so the warning must say which schema fields failed."""
     import logging
