@@ -650,3 +650,38 @@ def test_add_object_rejects_unknown_source_and_bad_id(db: Path) -> None:
     with pytest.raises(ValueError):
         lc.add_object(conn, "met", "../1", client=_FakeMetClient(_DENIAL))
     conn.close()
+
+
+def test_unavailable_stream_is_rechecked_once_its_source_returns(db: Path) -> None:
+    # A local bulk file was missing on an earlier run, so the stream was marked unavailable.
+    # Once the file is back, the next collect tries the stream again instead of skipping it forever.
+    conn = lc.open_library(db)
+    missing = {"on": True}
+    pages = _pages({0: [_cand("70", title="River Landscape")]})
+
+    def fetch(client, cursor, *, segment, page_size):
+        if missing["on"]:
+            raise lc.SourceUnavailable("local file missing: nga_objects.csv")
+        return pages(client, cursor, segment=segment, page_size=page_size)
+
+    stats = lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert stats.get("accepted", 0) == 0
+    assert conn.execute("SELECT status FROM collection_source_state").fetchone()[0] == "unavailable"
+    missing["on"] = False
+    stats = lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert stats.get("accepted", 0) == 1
+    assert conn.execute("SELECT status FROM collection_source_state").fetchone()[0] != "unavailable"
+
+
+def test_still_unavailable_stream_stays_skipped(db: Path) -> None:
+    conn = lc.open_library(db)
+    calls = []
+
+    def fetch(client, cursor, *, segment, page_size):
+        calls.append(page_size)
+        raise lc.SourceUnavailable("SMITHSONIAN_API_KEY not set")
+
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert conn.execute("SELECT status FROM collection_source_state").fetchone()[0] == "unavailable"
+    assert all(size == 0 for size in calls[1:])  # later runs only probe, they never page
