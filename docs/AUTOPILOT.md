@@ -176,6 +176,16 @@ python scripts/sync_research_briefs.py          # once, and after the archive ch
 
 R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
 
+### Feed overview for the Studio app
+
+`scripts/feed_overview.py` writes `data/autopilot/state/feed_overview.json`: the approved
+carousels in queue order with an estimated day each (one per day from the scheduler's next
+attempt; the publish diversity check can still change the order), the last 60 publications
+with permalinks and their latest Insights window, stock days, the brake and the last
+autopilot run. It only reads (R2 queue and state, Insights snapshots, local Studio packages;
+credentials from the Keychain `collector` profile) and calls no Meta API. The Studio desktop
+app runs it every 15 minutes while open.
+
 ### Always-on Studio
 
 `ops/launchd/com.artfolio.studio.plist` keeps the Carousel Studio running on
