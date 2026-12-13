@@ -183,3 +183,20 @@ def test_curated_barok_01_copy_passes_the_gate_verbatim():
     manifest["autopilot_curated_copy"] = spec["copy_record"]
     result = _gate(manifest)
     assert result.passed, result.failures
+
+
+def test_topic_term_in_caption_opening_has_no_advisory():
+    result = _gate(passing_manifest())
+    assert result.advisories == []
+    assert result.to_dict()["advisories"] == []
+
+
+def test_caption_opening_without_topic_term_is_advisory_only():
+    manifest = passing_manifest()
+    manifest["caption"] = manifest["caption"].replace(
+        "In 1597 Caravaggio painted four boys and a lute in a room in Rome.",
+        "Four boys and a lute share one small room in Rome, and the light falls on the youngest one first.",
+    )
+    result = _gate(manifest)
+    assert result.passed, result.failures  # never blocks
+    assert result.advisories == ["caption_hook_lacks_topic_term"]
