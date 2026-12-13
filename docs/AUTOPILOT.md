@@ -193,7 +193,7 @@ app runs it every 15 minutes while open.
 and the browser find it ready. It starts at login and restarts if it exits. An approval there
 passes the same publish gate as an autopilot approval and lands in the R2 queue. The package
 list is cached until a manifest changes, so the first page load takes a few seconds and later
-ones are instant. Rejecting an already approved package does not take it out of the queue yet.
+ones are instant. Rejecting an approved package there also withdraws it from the queues (see "Withdraw an approved package" above).
 
 ```bash
 sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" ops/launchd/com.artfolio.studio.plist \
