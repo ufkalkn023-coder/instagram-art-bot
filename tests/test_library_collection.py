@@ -849,3 +849,5 @@ def test_wikidata_stream_runs_only_when_asked() -> None:
     assert FETCHERS["wikidata"] is fetch_wikidata_qlever
     assert any(s.source == "wikidata" and s.segment == "qlever" for s in lc.STREAMS)
     assert "wikidata" not in lc.DEFAULT_BUDGETS   # needs an explicit --budgets entry
+    from src.library_collectors import HOST_INTERVALS
+    assert HOST_INTERVALS["qlever.dev"] >= 20.0   # QLever answered 429 at one request per second

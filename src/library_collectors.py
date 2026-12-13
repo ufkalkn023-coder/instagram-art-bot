@@ -77,6 +77,7 @@ NGA_EXCLUDED_CLASSIFICATIONS = frozenset({"index of american design"})
 
 # Minimum seconds between requests per host (stricter than or equal to the enrichment pacer).
 HOST_INTERVALS = {
+    "qlever.dev": 20.0,  # shared public endpoint; answered 429 at one request per second
     "openaccess-api.clevelandart.org": 0.5,
     "api.smk.dk": 0.5,
     "api.artic.edu": 1.1,
