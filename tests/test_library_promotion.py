@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 
@@ -278,3 +279,149 @@ def test_rejected_rows_are_left_untouched(conn):
                              "WHERE canonical_id='nga_1'").fetchone()
     assert status != "verified_ok" and w is None
     assert conn.execute("SELECT measured_width FROM library_promotion_log").fetchone()[0] == 900
+
+
+def _transient(reason="net_ConnectTimeout"):
+    return {"ok": False, "reason": reason, "status": None, "transient": True, "bytes": 0}
+
+
+def test_stats_count_requests_and_failures_per_host(conn):
+    for i in range(3):
+        _add(conn, f"nga_s{i}")
+    flaky = iter([_transient()])
+    out = lp.promote(conn, phases=("museums",), limit=10, sleep=lambda s: None,
+                     probe=lambda u: next(flaky, None) or _ok()(u))
+    s = out["stats"]
+    assert s["host:api.nga.gov:requests"] == 3
+    assert s["host:api.nga.gov:transient"] == 1
+    assert s["transient:net_ConnectTimeout"] == 1
+    assert isinstance(s["host:api.nga.gov:ms"], int)
+
+
+def test_host_breaker_pauses_failing_host(conn):
+    for i in range(8):
+        _add(conn, f"nga_slow{i}", url=f"https://api.nga.gov/iiif/slow{i}/full/full/0/default.jpg")
+    for i in range(2):
+        _add(conn, f"cleveland_fast{i}", museum="cleveland",
+             url=f"https://openaccess-cdn.clevelandart.org/fast{i}/full.jpg")
+    calls = []
+
+    def probe(u):
+        calls.append(u)
+        return _transient("net_ReadTimeout") if "api.nga.gov" in u else _ok()(u)
+
+    out = lp.promote(conn, phases=("museums",), limit=20, sleep=lambda s: None, probe=probe, max_host_failures=5)
+    assert sum("api.nga.gov" in u for u in calls) == 5
+    assert out["stats"]["host_paused:api.nga.gov"] == 1
+    assert out["stats"]["skipped_paused_host"] == 3
+    assert out["promoted"] == 2
+    assert _log(conn, "nga_slow7") is None   # paused rows stay for a later run
+
+
+def test_success_resets_host_failure_count(conn):
+    for i in range(10):
+        _add(conn, f"nga_alt{i}", url=f"https://api.nga.gov/iiif/alt{i}/full/full/0/default.jpg")
+    n = iter(range(100))
+    out = lp.promote(conn, phases=("museums",), limit=20, sleep=lambda s: None, max_host_failures=2,
+                     probe=lambda u: _transient() if next(n) % 2 == 0 else _ok()(u))
+    assert "host_paused:api.nga.gov" not in out["stats"]
+    assert out["stats"]["host:api.nga.gov:requests"] == 10
+
+
+def test_probe_timeout_reaches_probe_image(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(lc, "probe_image", lambda url, **kw: seen.update(kw) or {"ok": True})
+    lp._probe_with_hosts("https://api.nga.gov/x.jpg", ("api.nga.gov",), None, timeout=(5.0, 10.0))
+    assert seen["timeout"] == (5.0, 10.0)
+
+
+_HOSTS = {"nga": "https://api.nga.gov/iiif/{}/full/full/0/default.jpg",
+          "cleveland": "https://openaccess-cdn.clevelandart.org/{}/full.jpg",
+          "walters": "https://art.thewalters.org/images/art/{}.jpg"}
+
+
+def _seed_three_hosts(conn, n):
+    for museum, url in _HOSTS.items():
+        for i in range(n):
+            cid = f"{museum}_{i}"
+            _add(conn, cid, museum=museum, url=url.format(cid), title=f"{museum} work {i}")
+
+
+def test_concurrency_overlaps_hosts(conn):
+    _seed_three_hosts(conn, 4)
+
+    def probe(u):
+        time.sleep(0.05)
+        return _ok()(u)
+
+    t = time.perf_counter()
+    out = lp.promote(conn, phases=("museums",), limit=50, sleep=lambda s: None, probe=probe, concurrency=3)
+    assert out["checked"] == 12
+    assert time.perf_counter() - t < 12 * 0.05 * 0.6
+
+
+def _deterministic_probe(u):
+    h = sum(map(ord, u)) % 4
+    return [_ok(), _ok(900, 1200), _ok(5000, 1100), _ok(1500, 1800)][h](u)
+
+
+def test_concurrent_and_serial_give_same_verdicts(tmp_path):
+    verdicts = []
+    for c in (1, 4):
+        conn = lc.open_library(tmp_path / f"lib{c}.sqlite3")
+        lp.ensure_promotion_schema(conn)
+        _seed_three_hosts(conn, 5)
+        lp.promote(conn, phases=("museums",), limit=50, sleep=lambda s: None, probe=_deterministic_probe,
+                   concurrency=c)
+        verdicts.append(dict(conn.execute("SELECT canonical_id, verdict FROM library_promotion_log")))
+        conn.close()
+    assert verdicts[0] == verdicts[1] and len(verdicts[0]) == 15
+
+
+def test_concurrent_duplicates_promote_once(conn):
+    _add(conn, "nga_d", url=_HOSTS["nga"].format("d"), title="Same Work")
+    _add(conn, "cleveland_d", museum="cleveland", url=_HOSTS["cleveland"].format("d"), title="Same Work")
+    out = lp.promote(conn, phases=("museums",), limit=10, sleep=lambda s: None, probe=_ok(), concurrency=2)
+    assert out["promoted"] == 1
+    assert sorted(_tier(conn, c) for c in ("nga_d", "cleveland_d")) == ["publish_ready", "research_only"]
+
+
+def test_stop_mid_run_leaves_unprobed_rows_for_later(conn):
+    for i in range(10):
+        _add(conn, f"nga_x{i}", url=_HOSTS["nga"].format(f"x{i}"))
+    calls = []
+
+    def probe(u):
+        calls.append(u)
+        time.sleep(0.02)
+        return _ok()(u)
+
+    out = lp.promote(conn, phases=("museums",), limit=20, sleep=lambda s: None, probe=probe, concurrency=2,
+                     should_stop=lambda: len(calls) >= 3)
+    logged = conn.execute("SELECT COUNT(*) FROM library_promotion_log").fetchone()[0]
+    assert out["status"] == "stopped"
+    assert logged == out["checked"] == len(calls) < 10
+
+
+def test_cli_promote_passes_concurrency(tmp_path, monkeypatch, capsys):
+    from scripts import collect_artwork_library as cli
+
+    db = tmp_path / "lib.sqlite3"
+    lc.open_library(db).close()
+    seen = {}
+    monkeypatch.setattr(lp, "promote", lambda conn, **kw: seen.update(kw) or {"checked": 0})
+    assert cli.main(["--control-dir", str(tmp_path), "promote", "--db", str(db), "--concurrency", "2"]) == 0
+    assert seen["concurrency"] == 2
+
+
+def test_limit_reached_with_rows_left_does_not_hang(conn):
+    import faulthandler
+
+    for i in range(6):
+        _add(conn, f"nga_l{i}", url=_HOSTS["nga"].format(f"l{i}"))
+    faulthandler.dump_traceback_later(10, exit=True)  # a hang kills the test run instead of blocking it
+    try:
+        out = lp.promote(conn, phases=("museums",), limit=2, probe=_ok(), sleep=lambda s: None, concurrency=2)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+    assert out["checked"] == 2
