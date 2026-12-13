@@ -560,6 +560,9 @@ class Autopilot:
                 attempt["package_id"] = package_id
                 if spec:
                     self.studio.apply_curated_copy(package_id, spec)
+                    # The edit marks the copy as manual; the gate accepts it only when the
+                    # curated record is already on the manifest, so attach it before gating.
+                    self.studio.annotate(package_id, {"curated_copy": spec.get("copy_record")})
                 self.studio.recheck(package_id)
                 manifest = self.studio.manifest(package_id)
                 ctx = self._gate_context(topic, {**stock, "excluded_artwork_ids": sorted(queued)}, now)
