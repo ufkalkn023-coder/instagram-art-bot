@@ -175,6 +175,7 @@ class Stream:
 
 
 STREAMS: tuple[Stream, ...] = (
+    Stream("cleveland", "bulk", 500),   # local open-access CSV (scripts/fetch_bulk_open_data.sh)
     Stream("cleveland", "Painting", 100, "painting"),
     Stream("cleveland", "Drawing", 100, "drawing"),
     Stream("cleveland", "Print", 100, "print"),
@@ -948,8 +949,17 @@ def collect(
         if config.sources and s.source not in config.sources:
             continue
         st = load_state(conn, s)
-        if st["status"] in {"exhausted", "unavailable"} and s.page_size > 0:
+        if st["status"] == "exhausted" and s.page_size > 0:
             continue
+        if st["status"] == "unavailable" and s.page_size > 0:
+            # Re-check with an empty probe: a local bulk file or an API key may have arrived since.
+            try:
+                fetchers[s.source](client, {}, segment=s.segment, page_size=0)
+            except SourceUnavailable as why:
+                _set_status(conn, s, "unavailable", str(why))
+                continue
+            _set_status(conn, s, "active", None)
+            stats["streams_reactivated"] += 1
         if st["paused_until"] and st["paused_until"] > now().strftime("%Y-%m-%dT%H:%M:%SZ"):
             stats["streams_paused"] += 1
             continue

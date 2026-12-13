@@ -650,3 +650,109 @@ def test_add_object_rejects_unknown_source_and_bad_id(db: Path) -> None:
     with pytest.raises(ValueError):
         lc.add_object(conn, "met", "../1", client=_FakeMetClient(_DENIAL))
     conn.close()
+
+
+def test_unavailable_stream_is_rechecked_once_its_source_returns(db: Path) -> None:
+    # A local bulk file was missing on an earlier run, so the stream was marked unavailable.
+    # Once the file is back, the next collect tries the stream again instead of skipping it forever.
+    conn = lc.open_library(db)
+    missing = {"on": True}
+    pages = _pages({0: [_cand("70", title="River Landscape")]})
+
+    def fetch(client, cursor, *, segment, page_size):
+        if missing["on"]:
+            raise lc.SourceUnavailable("local file missing: nga_objects.csv")
+        return pages(client, cursor, segment=segment, page_size=page_size)
+
+    stats = lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert stats.get("accepted", 0) == 0
+    assert conn.execute("SELECT status FROM collection_source_state").fetchone()[0] == "unavailable"
+    missing["on"] = False
+    stats = lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert stats.get("accepted", 0) == 1
+    assert conn.execute("SELECT status FROM collection_source_state").fetchone()[0] != "unavailable"
+
+
+def test_still_unavailable_stream_stays_skipped(db: Path) -> None:
+    conn = lc.open_library(db)
+    calls = []
+
+    def fetch(client, cursor, *, segment, page_size):
+        calls.append(page_size)
+        raise lc.SourceUnavailable("SMITHSONIAN_API_KEY not set")
+
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
+    assert conn.execute("SELECT status FROM collection_source_state").fetchone()[0] == "unavailable"
+    assert all(size == 0 for size in calls[1:])  # later runs only probe, they never page
+
+
+# ----------------------------------------------------------------------------- Cleveland bulk CSV
+
+_CMA_HEADER = ["id", "accession_number", "share_license_status", "title", "creation_date", "culture", "technique",
+               "type", "department", "url", "find_spot", "description", "did_you_know", "creators", "provenance",
+               "exhibitions", "citations", "image_web", "image_print", "image_full"]
+
+
+def _cma_csv(tmp_path: Path, rows: list[dict]) -> Path:
+    import csv as _csv
+
+    path = tmp_path / "cleveland_data.csv"
+    with path.open("w", encoding="utf-8-sig", newline="") as fh:
+        w = _csv.DictWriter(fh, fieldnames=_CMA_HEADER)
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: r.get(k, "") for k in _CMA_HEADER})
+    return path
+
+
+_FISHMARKET = {"id": "74228", "accession_number": "2020.113", "share_license_status": "CC0", "title": "Fishmarket",
+               "creation_date": "1902", "culture": "France, 20th century", "technique": "oil on canvas",
+               "type": "Painting", "department": "Modern European Painting and Sculpture",
+               "url": "https://clevelandart.org/art/2020.113",
+               "creators": "Camille Pissarro (French, 1830–1903), artist",
+               "provenance": "Georges Petit, Paris; Wilhelm Hansen, Copenhagen",
+               "exhibitions": "CURRENT: Keithley Collection **LEGACY: Inaugural Exposition of French Art (1915)",
+               "image_web": "https://openaccess-cdn.clevelandart.org/2020.113/2020.113_web.jpg",
+               "image_print": "https://openaccess-cdn.clevelandart.org/2020.113/2020.113_print.jpg",
+               "image_full": "https://openaccess-cdn.clevelandart.org/2020.113/2020.113_full.tif"}
+
+
+def test_cleveland_bulk_reads_cc0_rows_like_the_api(tmp_path: Path) -> None:
+    from src.library_collectors import fetch_cleveland_bulk
+
+    path = _cma_csv(tmp_path, [_FISHMARKET, {**_FISHMARKET, "id": "1", "share_license_status": "Copyrighted"}])
+    page = fetch_cleveland_bulk(None, {}, segment="bulk", page_size=10, csv_path=path)
+    assert page.scanned == 2 and page.exhausted and [c.row["canonical_id"] for c in page.candidates] == ["cleveland_74228"]
+    row = page.candidates[0].row
+    assert row["image_url"].endswith("_print.jpg") and row["artist_name"] == "Camille Pissarro"
+    assert row["image_license"] == "CC0-1.0" and row["classification"] == "Painting"
+    facts, ids = ae.extract_cleveland(page.candidates[0].raw)
+    values = {(f.field, f.value) for f in facts if f}
+    assert ("provenance", "Georges Petit, Paris; Wilhelm Hansen, Copenhagen") in values
+    assert any(field == "exhibition_history" for field, _ in values)
+    assert ("accession_number", "2020.113", "museum_record") in ids
+
+
+def test_cleveland_bulk_pages_with_a_row_cursor(tmp_path: Path) -> None:
+    from src.library_collectors import fetch_cleveland_bulk
+
+    path = _cma_csv(tmp_path, [{**_FISHMARKET, "id": str(i)} for i in range(3)])
+    first = fetch_cleveland_bulk(None, {}, segment="bulk", page_size=2, csv_path=path)
+    second = fetch_cleveland_bulk(None, first.next_cursor, segment="bulk", page_size=2, csv_path=path)
+    assert [c.row["source_object_id"] for c in first.candidates] == ["0", "1"] and not first.exhausted
+    assert [c.row["source_object_id"] for c in second.candidates] == ["2"] and second.exhausted
+
+
+def test_cleveland_bulk_missing_file_is_unavailable(tmp_path: Path) -> None:
+    from src.library_collectors import fetch_cleveland_bulk
+
+    with pytest.raises(lc.SourceUnavailable):
+        fetch_cleveland_bulk(None, {}, segment="bulk", page_size=10, csv_path=tmp_path / "missing.csv")
+
+
+def test_cleveland_bulk_stream_is_registered() -> None:
+    from src.library_collectors import FETCHERS, fetch_cleveland_any
+
+    assert FETCHERS["cleveland"] is fetch_cleveland_any
+    assert any(s.source == "cleveland" and s.segment == "bulk" for s in lc.STREAMS)
