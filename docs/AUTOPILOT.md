@@ -160,6 +160,23 @@ python scripts/sync_research_briefs.py          # once, and after the archive ch
 
 R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
 
+### Always-on Studio
+
+`ops/launchd/com.artfolio.studio.plist` keeps the Carousel Studio running on
+`http://127.0.0.1:38145/` with `--r2` (owner decision 2026-12-13), so the Studio desktop app
+and the browser find it ready. It starts at login and restarts if it exits. An approval there
+passes the same publish gate as an autopilot approval and lands in the R2 queue. The package
+list is cached until a manifest changes, so the first page load takes a few seconds and later
+ones are instant. Rejecting an already approved package does not take it out of the queue yet.
+
+```bash
+sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" ops/launchd/com.artfolio.studio.plist \
+  > ~/Library/LaunchAgents/com.artfolio.studio.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.studio.plist
+launchctl kickstart -k gui/$(id -u)/com.artfolio.studio   # restart after a merge to main
+launchctl bootout gui/$(id -u)/com.artfolio.studio        # stop it
+```
+
 The model writes copy because the plist sets `ARTFOLIO_GEMINI_ENABLED=true`. The key is never
 in the plist or the repository. A run uses `GOOGLE_GEMINI_API_KEY` from its environment when
 launchd provides one (`launchctl setenv`, the owner's choice on the production Mac since

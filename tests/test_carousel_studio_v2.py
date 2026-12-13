@@ -510,3 +510,23 @@ def test_all_10_v2_cover_families_9_palettes_slide_styles_headline_caption_and_g
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_list_packages_cache_refreshes_when_a_manifest_changes(tmp_path: Path) -> None:
+    gen, _ = _make_v2_generator(tmp_path / "src")
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=gen)
+    service.generate_drafts(count=2)
+
+    first = service.list_packages()
+    assert len(first) == 2
+    first[0]["theme_title"] = "mutated by caller"
+    assert service.list_packages()[0]["theme_title"] != "mutated by caller"
+
+    target = first[1]["id"]
+    manifest_path = tmp_path / "studio" / "packages" / target / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["theme_title"] = "Edited on disk by another process"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    refreshed = {item["id"]: item for item in service.list_packages()}
+    assert refreshed[target]["theme_title"] == "Edited on disk by another process"

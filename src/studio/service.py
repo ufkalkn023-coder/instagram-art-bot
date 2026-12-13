@@ -234,6 +234,7 @@ class CarouselStudioService:
         self._cover_designer = cover_designer
         self._review_feedback = review_feedback
         self._lock = threading.RLock()
+        self._list_cache: tuple[tuple[Any, ...], list[dict[str, Any]]] | None = None
 
     def release_render_resources(self) -> None:
         """Close long-lived render resources (Cover Lab browser); reopened lazily on demand."""
@@ -668,7 +669,30 @@ class CarouselStudioService:
             grid_image.save(buf, format="JPEG", quality=90, optimize=True)
             return buf.getvalue()
 
+    def _packages_signature(self) -> tuple[Any, ...]:
+        """Cheap fingerprint of every manifest (name, mtime, size) plus the gate rule version."""
+        entries: list[tuple[str, int, int]] = []
+        if self.packages_dir.exists():
+            for child in sorted(self.packages_dir.iterdir()):
+                try:
+                    stat = (child / "manifest.json").stat()
+                except OSError:
+                    continue
+                entries.append((child.name, stat.st_mtime_ns, stat.st_size))
+        return (gate_rule_version(), tuple(entries))
+
     def list_packages(self) -> list[dict[str, Any]]:
+        # Story similarity compares every package with every other one, so the
+        # list is rebuilt only when a manifest changes on disk.
+        with self._lock:
+            signature = self._packages_signature()
+            if self._list_cache is not None and self._list_cache[0] == signature:
+                return copy.deepcopy(self._list_cache[1])
+            items = self._build_package_list()
+            self._list_cache = (signature, items)
+            return copy.deepcopy(items)
+
+    def _build_package_list(self) -> list[dict[str, Any]]:
         with self._lock:
             manifests = self._load_all_manifests()
             items: list[dict[str, Any]] = []
