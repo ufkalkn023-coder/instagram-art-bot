@@ -108,11 +108,12 @@ def allowed_hosts(phase: str, museum: str = "") -> tuple[str, ...]:
     return base + JPSEARCH_IMAGE_HOSTS if museum == "jpsearch" else base
 
 
-def _probe_with_hosts(url: str, hosts: tuple[str, ...], session: requests.Session) -> dict[str, Any]:
+def _probe_with_hosts(url: str, hosts: tuple[str, ...], session: requests.Session | None,
+                      timeout: float | tuple[float, float] = 20) -> dict[str, Any]:
     saved = lc.IMAGE_HOST_ALLOWLIST
     lc.IMAGE_HOST_ALLOWLIST = hosts
     try:
-        return lc.probe_image(url, session=session)
+        return lc.probe_image(url, session=session, timeout=timeout)
     finally:
         lc.IMAGE_HOST_ALLOWLIST = saved
 
@@ -271,8 +272,14 @@ def promote(
     sleep: Callable[[float], None] = time.sleep,
     should_stop: Callable[[], bool] = lambda: False,
     max_runtime_s: float | None = None,
+    probe_timeout: float | tuple[float, float] = (5.0, 10.0),
+    max_host_failures: int = 5,
 ) -> dict[str, Any]:
-    """Check up to ``limit`` rows across ``phases`` in order; returns counts and reject reasons."""
+    """Check up to ``limit`` rows across ``phases`` in order; returns counts and reject reasons.
+
+    A host with ``max_host_failures`` transient failures in a row is skipped for the rest of the
+    run (its rows stay unlogged, so a later run checks them); one success resets its count.
+    """
     ensure_promotion_schema(conn)
     run_id = lc.start_run(conn, "promote", {"phases": list(phases), "limit": limit})
     t0 = time.perf_counter()
@@ -283,6 +290,8 @@ def promote(
     dedup = _publish_dedup_index(conn)
     last_hit: dict[str, float] = {}
     refused: set[str] = set()
+    paused: set[str] = set()
+    fail_streak: Counter = Counter()
     remaining = limit
     status = "completed"
     for phase in phases:
@@ -305,18 +314,27 @@ def promote(
             if host in refused:
                 stats["skipped_refused_host"] += 1
                 continue
+            if host in paused:
+                stats["skipped_paused_host"] += 1
+                continue
             gap = lc.VERIFY_HOST_INTERVAL.get(host, lc.DEFAULT_HOST_INTERVAL) - (time.monotonic() - last_hit.get(host, 0.0))
             if gap > 0:
                 sleep(gap)
             last_hit[host] = time.monotonic()
             t_probe = time.perf_counter()
-            result = probe(url) if probe is not None else _probe_with_hosts(url, hosts, session)
+            result = probe(url) if probe is not None else _probe_with_hosts(url, hosts, session, probe_timeout)
             stats["image_requests"] += 1
             stats[f"host:{host}:requests"] += 1
             stats[f"host:{host}:ms"] += int((time.perf_counter() - t_probe) * 1000)
             if not result.get("ok") and result.get("transient"):
                 stats[f"host:{host}:transient"] += 1
                 stats[f"transient:{result.get('reason')}"] += 1
+                fail_streak[host] += 1
+                if fail_streak[host] >= max_host_failures:
+                    paused.add(host)
+                    stats[f"host_paused:{host}"] += 1
+            else:
+                fail_streak[host] = 0
             dup = dedup.get(row.get("dedup_key") or "")
             j = judge(row, result, phase=phase, duplicate_of=dup if dup and dup != cid else None)
             if j.verdict == "host_refused":

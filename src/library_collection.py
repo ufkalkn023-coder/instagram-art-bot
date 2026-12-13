@@ -1214,7 +1214,8 @@ def _resolve_host(host: str) -> list[str]:
 
 
 def probe_image(url: str, *, session: requests.Session | None = None, max_bytes: int = 262_144,
-                resolve: Callable[[str], list[str]] | None = None, ranged: bool = True) -> dict[str, Any]:
+                resolve: Callable[[str], list[str]] | None = None, ranged: bool = True,
+                timeout: float | tuple[float, float] = 20) -> dict[str, Any]:
     """Read of the image head: status, MIME and real pixel size. Nothing is stored.
 
     ``ranged`` asks for the first ``max_bytes`` only (200 or 206 accepted). ``ranged=False``
@@ -1234,7 +1235,7 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
         base = {"User-Agent": USER_AGENT, **({"Range": f"bytes=0-{max_bytes - 1}"} if ranged else {})}
         headers = aic_request_headers(url, base)
         try:
-            resp = sess.get(url, headers=headers, timeout=20, stream=True, allow_redirects=False)
+            resp = sess.get(url, headers=headers, timeout=timeout, stream=True, allow_redirects=False)
         except requests.RequestException as error:
             return {"ok": False, "reason": f"net_{type(error).__name__}", "transient": True, "bytes": 0}
         if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
