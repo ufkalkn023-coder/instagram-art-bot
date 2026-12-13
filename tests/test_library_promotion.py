@@ -278,3 +278,20 @@ def test_rejected_rows_are_left_untouched(conn):
                              "WHERE canonical_id='nga_1'").fetchone()
     assert status != "verified_ok" and w is None
     assert conn.execute("SELECT measured_width FROM library_promotion_log").fetchone()[0] == 900
+
+
+def _transient(reason="net_ConnectTimeout"):
+    return {"ok": False, "reason": reason, "status": None, "transient": True, "bytes": 0}
+
+
+def test_stats_count_requests_and_failures_per_host(conn):
+    for i in range(3):
+        _add(conn, f"nga_s{i}")
+    flaky = iter([_transient()])
+    out = lp.promote(conn, phases=("museums",), limit=10, sleep=lambda s: None,
+                     probe=lambda u: next(flaky, None) or _ok()(u))
+    s = out["stats"]
+    assert s["host:api.nga.gov:requests"] == 3
+    assert s["host:api.nga.gov:transient"] == 1
+    assert s["transient:net_ConnectTimeout"] == 1
+    assert isinstance(s["host:api.nga.gov:ms"], int)

@@ -309,8 +309,14 @@ def promote(
             if gap > 0:
                 sleep(gap)
             last_hit[host] = time.monotonic()
+            t_probe = time.perf_counter()
             result = probe(url) if probe is not None else _probe_with_hosts(url, hosts, session)
             stats["image_requests"] += 1
+            stats[f"host:{host}:requests"] += 1
+            stats[f"host:{host}:ms"] += int((time.perf_counter() - t_probe) * 1000)
+            if not result.get("ok") and result.get("transient"):
+                stats[f"host:{host}:transient"] += 1
+                stats[f"transient:{result.get('reason')}"] += 1
             dup = dedup.get(row.get("dedup_key") or "")
             j = judge(row, result, phase=phase, duplicate_of=dup if dup and dup != cid else None)
             if j.verdict == "host_refused":
