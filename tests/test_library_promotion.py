@@ -425,3 +425,81 @@ def test_limit_reached_with_rows_left_does_not_hang(conn):
     finally:
         faulthandler.cancel_dump_traceback_later()
     assert out["checked"] == 2
+
+
+# ----------------------------------------------------------------------------- Wikidata: Commons API sizes
+
+def _wd_url(name, width=1600):
+    from urllib.parse import quote
+    return f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(name)}?width={width}"
+
+
+def _add_wd(conn, cid, name):
+    _add(conn, cid, museum="wikidata", url=_wd_url(name), licence="PDM-1.0", artist="Francisco de Zurbarán",
+         title=f"Still Life {cid}", date="1633")
+
+
+def test_commons_title_from_filepath_url():
+    assert lp.commons_title(_wd_url("Retrato de niña, by José Claudio Antolinez.jpg")) == \
+        "File:Retrato de niña, by José Claudio Antolinez.jpg"
+    assert lp.commons_title("https://api.nga.gov/iiif/x/full/full/0/default.jpg") is None
+
+
+def test_wikidata_phase_judges_commons_sizes_without_downloading_images(conn, monkeypatch):
+    monkeypatch.setattr(lc, "probe_image", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no image request")))
+    _add_wd(conn, "wikidata_Q1", "Big Portrait.jpg")      # 2415 x 3048 -> thumb 1600 x 2019: promoted
+    _add_wd(conn, "wikidata_Q2", "Wide Panorama.jpg")     # 4000 x 2000 -> thumb 1600 x 800: too small
+    _add_wd(conn, "wikidata_Q3", "Gone.jpg")              # missing on Commons
+    sizes = {"File:Big Portrait.jpg": (2415, 3048, "image/jpeg"), "File:Wide Panorama.jpg": (4000, 2000, "image/jpeg")}
+    asked = []
+
+    def lookup(titles):
+        asked.append(list(titles))
+        return {t: lp.commons_result(*sizes[t]) if t in sizes else lp.commons_result(None, None, None)
+                for t in titles}
+
+    out = lp.promote(conn, phases=("wikidata",), limit=10, sleep=lambda s: None, commons_lookup=lookup)
+    assert len(asked) == 1 and sorted(asked[0]) == ["File:Big Portrait.jpg", "File:Gone.jpg", "File:Wide Panorama.jpg"]
+    assert _tier(conn, "wikidata_Q1") == "publish_ready"
+    assert _log(conn, "wikidata_Q2")[1] == ["below_1080px"]
+    assert _tier(conn, "wikidata_Q3") == "broken_image"
+    assert out["stats"].get("image_requests", 0) == 3 and out["stats"]["commons_api_titles"] == 3
+
+
+def test_commons_sizes_stop_on_429_and_leave_rows_for_later():
+    class Resp:
+        status_code = 429
+        def json(self): return {}
+
+    class Session:
+        calls = 0
+        def get(self, *a, **k):
+            Session.calls += 1
+            return Resp()
+
+    res = lp.commons_image_sizes([f"File:{i}.jpg" for i in range(120)], session=Session(), sleep=lambda s: None)
+    assert Session.calls == 1
+    assert all(r["status"] == 429 and not r["ok"] for r in res.values()) and len(res) == 120
+
+
+def test_commons_sizes_batches_of_50_and_follows_normalized_titles():
+    class Resp:
+        status_code = 200
+        def __init__(self, titles): self.titles = titles
+        def json(self):
+            pages = [{"title": t.replace("_", " "), "imageinfo": [{"width": 3000, "height": 2000, "mime": "image/jpeg"}]}
+                     for t in self.titles]
+            norm = [{"from": t, "to": t.replace("_", " ")} for t in self.titles if "_" in t]
+            return {"query": {"pages": pages, "normalized": norm}}
+
+    class Session:
+        batches = []
+        def get(self, url, params=None, **k):
+            titles = params["titles"].split("|")
+            Session.batches.append(len(titles))
+            return Resp(titles)
+
+    titles = [f"File:Work_{i}.jpg" for i in range(120)]
+    res = lp.commons_image_sizes(titles, session=Session(), sleep=lambda s: None)
+    assert Session.batches == [50, 50, 20]
+    assert res["File:Work_7.jpg"]["ok"] and res["File:Work_7.jpg"]["width"] == 3000
