@@ -781,3 +781,73 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
     ]})}, streams=(*STREAM, lc.Stream("met", "11", 10, "painting")))
     order = [r["canonical_id"] for r in lc.select_for_verification(conn, 2)]
     assert sorted(order) == ["cleveland_91", "met_93"]
+
+
+# ----------------------------------------------------------------------------- Wikidata paintings via QLever
+
+def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",
+                museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z"):
+    lit = lambda v: {"type": "literal", "value": v}
+    return {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
+            "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
+            "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
+
+
+def test_wikidata_painting_row_matches_the_existing_wikidata_rows() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    cand = normalize_wikidata_painting(_wd_binding())
+    row = cand.row
+    assert row["canonical_id"] == "wikidata_Q20172252" and row["museum_code"] == "wikidata"
+    assert row["museum_name"] == "Metropolitan Museum of Art" and row["artist_name"] == "Charles C. Ingham"
+    assert row["title"] == "Aunt Rhoda" and row["creation_date"] == "1844" and row["classification"] == "Painting"
+    assert row["image_url"] == ("https://commons.wikimedia.org/wiki/Special:FilePath/"
+                                "Aunt%20Rhoda%20MET%20APS6875.jpg?width=1600")
+    assert (row["image_license"], row["rights_state"], row["work_copyright_status"]) == \
+        ("PDM-1.0", "verified_open_usable", "public_domain")
+    assert row["museum_record_url"] == "https://www.wikidata.org/wiki/Q20172252"
+
+
+def test_provenance_only_collections_are_never_the_museum_name() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    both = normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Bavarian State Painting Collections"))
+    assert both.row["museum_name"] == "Bavarian State Painting Collections"
+    assert normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Munich Central Collecting Point")) is None
+
+
+def test_unlabelled_wikidata_items_are_skipped() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    assert normalize_wikidata_painting(_wd_binding(title="Q123456")) is None
+    assert normalize_wikidata_painting(_wd_binding(creator="Q98765")) is None
+    assert normalize_wikidata_painting(_wd_binding(museums="")) is None
+
+
+def test_wikidata_qlever_pages_by_offset() -> None:
+    from src.library_collectors import fetch_wikidata_qlever
+
+    class Client:
+        def __init__(self): self.calls = []
+        def get_json(self, url, *, params=None, headers=None, timeout=45.0):
+            self.calls.append(params["query"])
+            n = 2 if len(self.calls) == 1 else 1
+            return {"results": {"bindings": [_wd_binding(qid=f"Q{len(self.calls)}{i}") for i in range(n)]}}
+
+    client = Client()
+    first = fetch_wikidata_qlever(client, {}, segment="qlever", page_size=2)
+    second = fetch_wikidata_qlever(client, first.next_cursor, segment="qlever", page_size=2)
+    assert first.next_cursor == {"offset": 2} and not first.exhausted and len(first.candidates) == 2
+    assert second.exhausted and "OFFSET 2" in client.calls[1] and "LIMIT 2" in client.calls[1]
+    probe = fetch_wikidata_qlever(client, {}, segment="qlever", page_size=0)
+    assert probe.candidates == [] and len(client.calls) == 2   # an availability probe sends nothing
+
+
+def test_wikidata_stream_runs_only_when_asked() -> None:
+    from src.library_collectors import FETCHERS, fetch_wikidata_qlever
+
+    assert FETCHERS["wikidata"] is fetch_wikidata_qlever
+    assert any(s.source == "wikidata" and s.segment == "qlever" for s in lc.STREAMS)
+    assert "wikidata" not in lc.DEFAULT_BUDGETS   # needs an explicit --budgets entry
+    from src.library_collectors import HOST_INTERVALS
+    assert HOST_INTERVALS["qlever.dev"] >= 20.0   # QLever answered 429 at one request per second

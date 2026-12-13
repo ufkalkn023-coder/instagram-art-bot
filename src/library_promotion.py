@@ -468,7 +468,9 @@ def promote(
 
     for phase in phases:
         # Over-select: rows on a refused or non-allowlisted host are skipped without using the budget.
-        rows = select_candidates(conn, phase, remaining * 4, min_score=min_score)
+        # Over-select 4x to cover rows on refused hosts; the Commons batch path skips none, so it takes 1x.
+        over = 1 if phase == "wikidata" and probe is None else 4
+        rows = select_candidates(conn, phase, remaining * over, min_score=min_score)
         stats[f"{phase}:selected"] += len(rows)
         groups: dict[str, list[dict[str, Any]]] = {}
         for row in rows:

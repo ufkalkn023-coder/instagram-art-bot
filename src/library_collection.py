@@ -202,6 +202,7 @@ STREAMS: tuple[Stream, ...] = (
     Stream("rijksmuseum", "print", 10, "print"),
     Stream("rijksmuseum", "photograph", 10, "photograph"),
     Stream("nga", "all", 500),
+    Stream("wikidata", "qlever", 2000),  # Wikidata paintings via QLever; runs only with a --budgets entry
     Stream("smithsonian", "all", 0),
     Stream("europeana", "all", 0),
 )
