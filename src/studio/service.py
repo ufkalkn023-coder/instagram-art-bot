@@ -272,15 +272,29 @@ class CarouselStudioService:
         selection = {k: (request or {}).get(k) for k in SELECTION_KEYS if (request or {}).get(k)}
         staged = cover_path.with_name(f".cover_lab_{uuid4().hex[:8]}.jpg")
         try:
-            design = self._cover_designer.render(
-                cover_artwork=cover_artwork,
-                headline=headline,
-                topic=topic,
-                inner_artworks=artworks,
-                output_jpg=staged,
-                selection=selection,
-                harmony_hex=_inner_palette_hex(inner_palette),
-            )
+            # A kept design can fail QA for a new headline (e.g. a single-word last line after
+            # edit_copy). The legacy cover crops the work and never passes the contain policy, so
+            # first retry in the same family with the composition free (the renderer may use the
+            # family's other compositions), then with no selection at all.
+            attempts = [selection]
+            if selection.get("composition_id"):
+                attempts.append({k: v for k, v in selection.items() if k != "composition_id"})
+            if selection:
+                attempts.append({})
+            for index, attempt in enumerate(attempts):
+                design = self._cover_designer.render(
+                    cover_artwork=cover_artwork,
+                    headline=headline,
+                    topic=topic,
+                    inner_artworks=artworks,
+                    output_jpg=staged,
+                    selection=attempt,
+                    harmony_hex=_inner_palette_hex(inner_palette),
+                )
+                if design.get("qa_passed"):
+                    if index:
+                        design["selection_retry"] = {"requested": dict(selection), "used": dict(attempt)}
+                    break
             if not design.get("qa_passed"):
                 failed = sorted(k for k, ok in (design.get("qa_checks") or {}).items() if not ok)
                 raise RuntimeError("Cover Lab technical QA failed: " + ", ".join(failed))
