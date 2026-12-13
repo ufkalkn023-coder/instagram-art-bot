@@ -12,6 +12,7 @@ import webbrowser
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from collections.abc import MutableMapping
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -1485,8 +1486,32 @@ def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
     )
 
 
+def load_r2_queue_credentials(environ: MutableMapping[str, str] | None = None, *, reader: Any = None) -> list[str]:
+    """Fill the Cloudflare R2 queue and state variables from the Keychain collector profile.
+
+    The launchd Studio service (``--r2``) starts with an empty environment, so approve and
+    withdraw had no R2 credentials (withdraw answered 503, 2026-12-13). Only ``CLOUDFLARE_*``
+    values are copied; existing environment values win. Returns the names still missing.
+    """
+    from src.local_credentials import COLLECTOR_PROFILE, load_keychain_credentials
+
+    target = os.environ if environ is None else environ
+    loaded: dict[str, str] = {k: v for k, v in target.items() if k.startswith("CLOUDFLARE_")}
+    kwargs = {"reader": reader} if reader is not None else {}
+    present = load_keychain_credentials(COLLECTOR_PROFILE, loaded, **kwargs)
+    for name, value in loaded.items():
+        if name.startswith("CLOUDFLARE_") and value:
+            target.setdefault(name, value)
+    return [name for name, ok in present.items() if name.startswith("CLOUDFLARE_") and not ok]
+
+
 def run(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.r2:
+        missing = load_r2_queue_credentials()
+        if missing:
+            print("Carousel Studio --r2: Keychain credentials missing: " + ", ".join(missing), file=sys.stderr)
+            return 1
     service = build_studio_service(args)
     try:
         with create_studio_server(service, port=args.port) as server:
