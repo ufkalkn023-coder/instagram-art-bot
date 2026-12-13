@@ -85,3 +85,68 @@ def test_service_passes_pinned_ids_and_excludes_other_drafts(tmp_path: Path) -> 
     with pytest.raises(StudioError) as exc_info:
         service.generate_drafts(count=2, topic_id="t1", pinned_ids=["a", "b", "c", "d", "e", "f"])
     assert exc_info.value.status == 400
+
+
+def _capturing_service(tmp_path: Path):
+    seen: list[dict[str, Any]] = []
+
+    def fake_generator(**kwargs: Any) -> dict[str, Any]:
+        seen.append(kwargs)
+        raise StudioError(422, "stop after capture")
+
+    return CarouselStudioService(tmp_path / "studio", draft_generator=fake_generator), seen
+
+
+@pytest.mark.parametrize("n", [3, 8])
+def test_pinned_ids_count_outside_4_to_7_is_refused(tmp_path: Path, n: int) -> None:
+    service, seen = _capturing_service(tmp_path)
+    with pytest.raises(StudioError) as exc_info:
+        service.generate_drafts(count=1, topic_id="t1", pinned_ids=[f"id{i}" for i in range(n)])
+    assert exc_info.value.status == 400
+    assert not seen
+
+
+def test_duplicate_pinned_id_is_refused(tmp_path: Path) -> None:
+    service, seen = _capturing_service(tmp_path)
+    with pytest.raises(StudioError) as exc_info:
+        service.generate_drafts(count=1, topic_id="t1", pinned_ids=["a", "b", "c", "a", "d"])
+    assert exc_info.value.status == 400
+    assert "a" in str(exc_info.value)
+    assert not seen
+
+
+def test_pinned_work_not_publish_ready_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from src import library_collection as lc
+
+    db = tmp_path / "lib.sqlite3"
+    conn = lc.open_library(db)
+    for cid, tier in [("ok_1", "publish_ready"), ("ok_2", "publish_ready"), ("ok_3", "publish_ready"),
+                      ("raw_4", "research_only")]:
+        conn.execute(
+            "INSERT INTO normalized_artworks (artistic_technique_json, subjects_json, work_copyright_status, "
+            "canonical_id, source_object_id, museum_name, museum_code, title, artist_name, creation_date, "
+            "classification, image_url, image_width, image_height, image_license, rights_state, curator_score, "
+            "archive_tier, dedup_key) VALUES ('[]','[]','public_domain',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (cid, cid, "nga", "nga", f"Moon night {cid}", "Jan Steen", "1660", "Painting",
+             f"https://api.nga.gov/iiif/{cid}/full/full/0/default.jpg", 2000, 1600, "CC0-1.0",
+             "verified_open_usable", 85.0, tier, f"jan steen::{cid}"))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(studio_mod, "load_topic_pool", lambda: [dict(TOPIC)])
+    gen = build_studio_draft_generator(tmp_path / "pool", library_db=db, cache_dir=tmp_path / "cache",
+                                       allow_image_download=False,
+                                       fetcher=lambda *a, **k: (_ for _ in ()).throw(AssertionError("no fetch")))
+    with pytest.raises(StudioError) as exc_info:
+        gen(use_gemini=False, topic_id=TOPIC["topic_id"], pinned_ids=["ok_1", "ok_2", "ok_3", "raw_4"])
+    assert exc_info.value.status == 400
+    assert "raw_4" in str(exc_info.value)
+
+
+def test_pinned_draft_with_unreadable_library_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(studio_mod, "load_topic_pool", lambda: [dict(TOPIC)])
+    gen = build_studio_draft_generator(tmp_path / "pool", library_db=tmp_path / "missing.sqlite3",
+                                       cache_dir=tmp_path / "cache", allow_image_download=False,
+                                       fetcher=lambda *a, **k: (_ for _ in ()).throw(AssertionError("no fetch")))
+    with pytest.raises(StudioError) as exc_info:
+        gen(use_gemini=False, topic_id=TOPIC["topic_id"], pinned_ids=["a", "b", "c", "d"])
+    assert exc_info.value.status == 503

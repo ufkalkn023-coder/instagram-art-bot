@@ -1850,3 +1850,32 @@ def test_preference_suggestions_two_independent_drafts_http_ui_and_advisory_only
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_generate_passes_pinned_ids_and_rejects_non_list(tmp_path: Path) -> None:
+    seen: list[dict] = []
+
+    def fake_generator(**kwargs):
+        seen.append(kwargs)
+        raise StudioError(422, "stop after capture")
+
+    service = CarouselStudioService(tmp_path / "studio", draft_generator=fake_generator)
+    server, thread = _start_test_server(service)
+    port = server.server_port
+    try:
+        _, _, body = _request(port, "GET", "/")
+        token = _extract_csrf_token(body)
+        origin = f"http://127.0.0.1:{port}"
+        ids = ["a1", "b2", "c3", "d4", "e5"]
+        status, _, _ = _request(port, "POST", "/api/generate", origin=origin, token=token,
+                                body={"count": 1, "use_gemini": False, "topic_id": "t1", "pinned_ids": ids})
+        assert status == 422
+        assert seen[-1]["pinned_ids"] == ids
+        status, _, raw = _request(port, "POST", "/api/generate", origin=origin, token=token,
+                                  body={"count": 1, "topic_id": "t1", "pinned_ids": "a1,b2"})
+        assert status == 400
+        assert "pinned_ids" in raw.decode()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
