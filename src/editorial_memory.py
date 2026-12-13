@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import unicodedata
@@ -164,7 +165,18 @@ _CONCEPT_SYNONYMS: dict[str, str] = {
 
 def normalize_text(text: str) -> str:
     """Lowercase, strip accents, and collapse non-alphanumeric separators."""
-    nfkd = unicodedata.normalize("NFKD", str(text or ""))
+    if isinstance(text, str):
+        return _normalize_text_cached(text)
+    return _normalize_text_uncached(str(text or ""))
+
+
+@functools.lru_cache(maxsize=65536)
+def _normalize_text_cached(text: str) -> str:
+    return _normalize_text_uncached(text)
+
+
+def _normalize_text_uncached(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text)
     ascii_only = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", ascii_only.lower())).strip()
 
@@ -188,8 +200,18 @@ def _stem_token(token: str) -> str:
 
 
 def extract_semantic_tokens(text: str) -> set[str]:
-    """Extract normalized, stemmed key concepts from a title or description."""
-    tokens = normalize_text(text).split()
+    """Extract normalized, stemmed key concepts from a title or description.
+
+    Story similarity compares every draft with every other one, so the same
+    texts arrive many times; the cached frozenset is copied so callers keep
+    a mutable set of their own.
+    """
+    return set(_semantic_tokens_cached(normalize_text(text)))
+
+
+@functools.lru_cache(maxsize=65536)
+def _semantic_tokens_cached(normalized: str) -> frozenset[str]:
+    tokens = normalized.split()
     concepts: set[str] = set()
     for token in tokens:
         if len(token) < 2:
@@ -199,7 +221,7 @@ def extract_semantic_tokens(text: str) -> set[str]:
         stemmed = _stem_token(token)
         if stemmed and stemmed not in _STOP_WORDS:
             concepts.add(stemmed)
-    return concepts
+    return frozenset(concepts)
 
 
 def compute_semantic_similarity(text_a: str, text_b: str) -> float:
