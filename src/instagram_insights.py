@@ -24,9 +24,12 @@ OPTIONAL_METRICS = (
     "total_interactions",
     "ig_reels_video_view_total_time",
     "ig_reels_avg_watch_time",
-    "clips_replays_count",
-    "ig_reels_aggregated_all_plays_count",
 )
+# Meta removed these media metrics from every API version on 2025-04-21; requesting them
+# only costs a failed call per snapshot. tests/test_meta_api_contract.py keeps them out.
+DEPRECATED_MEDIA_METRICS = frozenset({
+    "impressions", "plays", "clips_replays_count", "ig_reels_aggregated_all_plays_count",
+})
 TARGET_METRICS = CORE_METRICS + OPTIONAL_METRICS
 MEDIA_FIELDS = ("id", "media_type", "media_product_type", "caption", "permalink", "timestamp")
 REQUEST_TIMEOUT_SECONDS = 20

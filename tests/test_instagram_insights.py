@@ -42,7 +42,7 @@ def test_full_response_uses_configured_endpoint_and_requested_metrics():
     assert response.metrics["views"] == 0
     assert response.returned_metrics == TARGET_METRICS
     assert response.missing_metrics == ()
-    assert calls[0][0][0].endswith("/v22.0/parent-media/insights")
+    assert calls[0][0][0].endswith("/v27.0/parent-media/insights")
     assert calls[0][1]["params"] == {"metric": ",".join(TARGET_METRICS), "access_token": "secret-token"}
 
 
@@ -92,7 +92,7 @@ def test_unsupported_optional_metric_is_isolated_without_losing_core_metrics():
 
 
 def test_multiple_unsupported_metrics_are_retained_while_other_metrics_succeed():
-    unsupported = {"saved", "clips_replays_count"}
+    unsupported = {"saved", "ig_reels_video_view_total_time"}
 
     class Session:
         def get(self, *args, **kwargs):
@@ -156,7 +156,7 @@ def test_discovery_filters_reels_and_uses_get_only():
 
     response = InstagramInsightsClient("token", Session()).discover_recent_media("account")
     assert [item.id for item in response.media] == ["reel"]
-    assert calls[0][0][0].endswith("/v22.0/account/media")
+    assert calls[0][0][0].endswith("/v27.0/account/media")
     assert not hasattr(Session(), "post")
 
 
@@ -183,7 +183,7 @@ def test_discovery_uses_cursor_on_trusted_endpoint_deduplicates_and_bounds_pages
 
     assert [item.id for item in result.media] == ["first", "shared", "second"]
     assert result.api_calls == len(calls) == 2
-    assert calls[0][0] == calls[1][0] == "https://graph.facebook.com/v22.0/account/media"
+    assert calls[0][0] == calls[1][0] == "https://graph.facebook.com/v27.0/account/media"
     assert "after" not in calls[0][1]
     assert calls[1][1]["after"] == "cursor-1"
     assert calls[0][1]["fields"] == calls[1][1]["fields"]
@@ -314,8 +314,8 @@ def test_meta_400_diagnostic_is_sanitized_and_identifies_request(caplog):
     assert "code=100" in diagnostic
     assert "error_subcode=33" in diagnostic
     assert "message=Unsupported get request. access_token=[REDACTED]" in diagnostic
-    assert "endpoint=https://graph.facebook.com/v22.0/178900000000001/media" in diagnostic
-    assert "api_version=v22.0" in diagnostic
+    assert "endpoint=https://graph.facebook.com/v27.0/178900000000001/media" in diagnostic
+    assert "api_version=v27.0" in diagnostic
     assert secret not in diagnostic
     assert secret not in caplog.text
 

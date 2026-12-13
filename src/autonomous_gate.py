@@ -19,6 +19,12 @@ Checks (each failure is a short code; the autopilot logs them for the daily repo
   is not repeated inside, the topic term is on the cover (headline, subtitle or credit);
 * story similarity does not block;
 * repetition: no work published in the last 90 days or already waiting in the queue.
+
+Advisories never block: they are recorded on the attempt so the owner can decide later
+whether one should become a check (changing the gate needs owner approval).
+
+* ``caption_hook_lacks_topic_term``: Instagram shows about 125 caption characters before
+  "more" and its search reads caption text, so the topic term belongs in that opening.
 """
 
 from __future__ import annotations
@@ -39,6 +45,7 @@ CREDIT_PREFIX_RE = re.compile(r"^(?:\d+\.\s|Cover:\s)")
 SPACED_DASH_RE = re.compile(r"\s[-–]\s|--")
 NUMERIC_RANGE_RE = re.compile(r"\b1\d{3}\s*[-–/]\s*\d{2,4}\b")
 HASHTAG_LINE_RE = re.compile(r"^(?:#\w+\s*)+$")
+CAPTION_PREVIEW_CHARS = 125  # caption text Instagram shows before "more"
 _STOP = frozenset({
     "the", "and", "with", "from", "that", "this", "their", "into", "over", "about", "painted",
     "paintings", "painting", "works", "work", "how", "what", "when", "where", "which", "who",
@@ -62,9 +69,11 @@ class GateResult:
     passed: bool
     failures: list[str] = field(default_factory=list)
     checks: dict[str, bool] = field(default_factory=dict)
+    advisories: list[str] = field(default_factory=list)  # recorded, never blocking
 
     def to_dict(self) -> dict[str, Any]:
-        return {"passed": self.passed, "failures": list(self.failures), "checks": dict(self.checks)}
+        return {"passed": self.passed, "failures": list(self.failures), "checks": dict(self.checks),
+                "advisories": list(self.advisories)}
 
 
 def _text(value: object) -> str:
@@ -215,6 +224,17 @@ def image_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[str]:
     return failures
 
 
+def search_advisories(manifest: Mapping[str, Any]) -> list[str]:
+    """Non-blocking discoverability hints; see the module docstring."""
+    topic = manifest.get("topic") if isinstance(manifest.get("topic"), Mapping) else {}
+    terms = topic_terms(topic)
+    prose, _ = split_caption(_text(manifest.get("caption")), package_artworks(manifest))
+    opening = " ".join(prose)[:CAPTION_PREVIEW_CHARS].casefold()
+    if terms and opening and not any(t.casefold() in opening for t in terms):
+        return ["caption_hook_lacks_topic_term"]
+    return []
+
+
 # ------------------------------------------------------------------ existing gates
 def existing_gate_failures(manifest: Mapping[str, Any]) -> list[str]:
     from src.caption_fact_check import check_caption_facts
@@ -268,7 +288,8 @@ def evaluate_autonomous_gate(manifest: Mapping[str, Any], ctx: GateContext | Non
     }
     failures = [code for codes in groups.values() for code in codes]
     return GateResult(passed=not failures, failures=failures,
-                      checks={name: not codes for name, codes in groups.items()})
+                      checks={name: not codes for name, codes in groups.items()},
+                      advisories=search_advisories(manifest))
 
 
 def failure_category(code: str) -> str:

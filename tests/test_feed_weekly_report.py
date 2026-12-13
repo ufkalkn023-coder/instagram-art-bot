@@ -179,6 +179,7 @@ def test_experiments_accumulate_older_observations_without_inflating_weekly_coun
     assert report['experiments']['period']['basis'] == 'All validated stored publications before report generation'
     text = importlib.import_module('src.feed_weekly_report').render_weekly_markdown(report)
     assert 'Deney gözlemleri · birikimli' in text
+    assert 'Gönderme oranı / gözlem' in text and 'Kaydetme oranı / gözlem' in text
     assert (history, attempts) == before
 
 

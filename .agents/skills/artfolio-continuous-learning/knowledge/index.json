@@ -2142,6 +2142,29 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-101",
+      "shard": "instagram-art-bot-push",
+      "title": "Meta silently upgrades expired Graph API versions; probe the facebook-api-version header before pinning",
+      "project": "instagram-art-bot-push",
+      "category": "meta-api",
+      "status": "VERIFIED",
+      "tags": [
+        "meta",
+        "graph-api",
+        "versioning",
+        "alt-text",
+        "insights"
+      ],
+      "file_paths": [
+        "config.py",
+        "src/instagram_poster.py",
+        "src/instagram_insights.py",
+        "tests/test_meta_api_contract.py"
+      ],
+      "last_verified": "2026-12-13",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

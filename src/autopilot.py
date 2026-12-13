@@ -569,6 +569,8 @@ class Autopilot:
                 result = evaluate_autonomous_gate(manifest, ctx)
                 attempt["failures"] = result.failures
                 attempt["checks"] = result.checks
+                if result.advisories:
+                    attempt["advisories"] = result.advisories
                 self.studio.annotate(package_id, {"gate": result.to_dict(), "decided_at": iso(self.now_fn()),
                                                   **({"curated_copy": spec.get("copy_record")} if spec else {})})
                 if result.passed:

@@ -60,5 +60,5 @@ pbcopy < /dev/null
 
 ## Notlar
 
-- Eski `get_long_lived_token.py` emekliye ayrıldı, çünkü tokenı terminale düz metin yazıyordu.
+- Eski `get_long_lived_token.py` tokenı terminale düz metin yazdığı için emekliye ayrıldı ve 2026-12-13 tarihinde repodan silindi.
 - Betik yayın yapmaz, zamanlayıcıya veya workflow'lara dokunmaz.

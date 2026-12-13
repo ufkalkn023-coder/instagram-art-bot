@@ -44,6 +44,17 @@ class PreparedFeedContent:
             and len(self.media_paths) == len(self.artworks) + 1
         )
 
+    def slide_alt_texts(self) -> tuple[str | None, ...]:
+        """One accessibility description per slide, aligned with ``media_paths``.
+
+        A composite cover is made from several works, so it gets the package alt text;
+        every other slide shows one artwork and gets that artwork's own description.
+        """
+        artwork_texts = [artwork_alt_text(artwork) for artwork in self.artworks]
+        if self.is_composite_cover:
+            return (self.alt_text or None, *artwork_texts)
+        return tuple(artwork_texts)
+
     @property
     def publication_ids(self) -> tuple[str, ...]:
         return tuple(art["id"] for art in self.artworks)
@@ -53,6 +64,26 @@ class PreparedFeedContent:
         if self.is_composite_cover:
             return self.publication_ids
         return self.publication_ids[1:]
+
+
+def artwork_alt_text(artwork: dict) -> str | None:
+    """Prefer the stored alt text; otherwise build a factual line from the plaque fields."""
+    stored = artwork.get("alt_text")
+    if isinstance(stored, str) and stored.strip():
+        return stored.strip()
+    title = str(artwork.get("title") or "").strip()
+    if not title:
+        return None
+    parts = [f"'{title}'"]
+    artist = str(artwork.get("artist") or "").strip()
+    if artist:
+        parts.append(f"by {artist}")
+    date = str(artwork.get("date") or artwork.get("year") or "").strip()
+    text = " ".join(parts) + (f", {date}" if date else "")
+    museum = str(artwork.get("museum") or "").strip()
+    if museum:
+        text += f", {museum}"
+    return text + "."
 
 
 def artwork_digest(artwork: dict) -> str:

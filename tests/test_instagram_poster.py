@@ -422,3 +422,63 @@ def test_carousel_item_limits_are_validated_before_requests(monkeypatch, media_u
 
     with pytest.raises(ValueError):
         instagram_poster.post_carousel_to_instagram_graph_api(media_urls, "caption", "account", "token")
+
+
+def test_carousel_children_carry_per_slide_alt_text(monkeypatch):
+    post_calls = []
+    post = response_sequence(
+        *[FakeResponse(200, {"id": f"child-{index}"}) for index in range(4)],
+        FakeResponse(200, {"id": "parent"}),
+        FakeResponse(200, {"id": "media-1"}),
+    )
+
+    def capture_post(*args, **kwargs):
+        post_calls.append(kwargs["data"])
+        return post(*args, **kwargs)
+
+    monkeypatch.setattr(instagram_poster.requests, "post", capture_post)
+    monkeypatch.setattr(
+        instagram_poster.requests,
+        "get",
+        response_sequence(*[FakeResponse(200, {"status_code": "FINISHED"}) for _ in range(5)]),
+    )
+
+    instagram_poster.post_carousel_to_instagram_graph_api(
+        [f"item-{index}" for index in range(4)],
+        "caption",
+        "account",
+        "token",
+        alt_texts=["Cover  of\nthe set.", None, "  ", "x" * 1200],
+    )
+
+    assert post_calls[0]["alt_text"] == "Cover of the set."
+    assert "alt_text" not in post_calls[1]
+    assert "alt_text" not in post_calls[2]
+    assert len(post_calls[3]["alt_text"]) == instagram_poster.MAX_ALT_TEXT_CHARS
+    # Meta rejects alt_text on the carousel container itself.
+    assert "alt_text" not in post_calls[4]
+    assert all("alt_text_custom" not in call for call in post_calls)
+
+
+def test_carousel_alt_texts_must_align_with_media(monkeypatch):
+    monkeypatch.setattr(instagram_poster.requests, "post", lambda *a, **k: pytest.fail("no request"))
+    with pytest.raises(ValueError):
+        instagram_poster.post_carousel_to_instagram_graph_api(
+            [f"item-{index}" for index in range(4)], "caption", "account", "token", alt_texts=["one"]
+        )
+
+
+def test_single_image_uses_documented_alt_text_field(monkeypatch):
+    post_calls = []
+    post = response_sequence(FakeResponse(200, {"id": "container-1"}), FakeResponse(200, {"id": "media-1"}))
+
+    def capture_post(*args, **kwargs):
+        post_calls.append(kwargs["data"])
+        return post(*args, **kwargs)
+
+    monkeypatch.setattr(instagram_poster.requests, "post", capture_post)
+    monkeypatch.setattr(
+        instagram_poster.requests, "get", response_sequence(FakeResponse(200, {"status_code": "FINISHED"}))
+    )
+    instagram_poster.post_to_instagram_graph_api("https://images.example/art.jpg", "caption", "a", "t", alt_text="alt")
+    assert post_calls[0]["alt_text"] == "alt"
