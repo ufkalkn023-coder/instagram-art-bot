@@ -237,8 +237,12 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
         # Consecutive carousels are the normal daily Feed; only repeated singles break order.
         if any(a == b == 'single' for a, b in zip(formats, formats[1:])):
             return {'refill_needed': False, 'reason': 'RETAINED_FORMAT_ORDER_INVALID', 'queue_etag': etag}
+        # A package the owner withdrew is evidence only: its works may be packaged again
+        # (rebuilt copy). Every other entry, published or quarantined, still excludes them.
         excluded = sorted({require_canonical_artwork_id(art['id'])
-                           for p in packages for art in p['content']['artworks']})
+                           for p in packages
+                           if not (p['state'] == 'QUARANTINED' and p.get('reason') == WITHDRAWN_REASON)
+                           for art in p['content']['artworks']})
         days = R2PreparedFeedQueue.stock_days(ready, timestamp)
         if min_stock_days is None:
             needed = len(ready) <= 2

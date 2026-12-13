@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import pytest
 
-from src.feed_queue import PreparedFeedQueue
+from src.feed_queue import WITHDRAWN_REASON, PreparedFeedQueue
 from src.publication_state import canonical_bytes, seal
 from tests.test_feed_queue import NOW, content
 from tests.test_r2_feed_queue import install
@@ -186,3 +186,15 @@ def test_corrupt_ready_timestamp_never_grants_stock_permission(tmp_path):
     with pytest.raises(RuntimeError):
         queue.stock_status(now=NOW)
     assert queue.client.objects == before
+
+
+def test_withdrawn_package_works_can_be_packaged_again(tmp_path):
+    queue = low_stock(tmp_path)
+    document, _ = queue._read_manifest()
+    withdrawn = document['packages'][-1]
+    withdrawn.update(state='QUARANTINED', reason=WITHDRAWN_REASON, owner=None)
+    queue.client.objects[queue.manifest_key] = canonical_bytes(seal(document))
+    excluded = set(queue.stock_status(now=NOW)['excluded_artwork_ids'])
+    assert not excluded & {art['id'] for art in withdrawn['content']['artworks']}
+    others = [p for p in document['packages'] if p is not withdrawn]
+    assert {art['id'] for p in others for art in p['content']['artworks']} <= excluded
