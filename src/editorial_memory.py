@@ -5,12 +5,13 @@ from __future__ import annotations
 import functools
 import json
 import re
-import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+from src.text_folding import fold_diacritics
 
 DEFAULT_EDITORIAL_MEMORY_PATH = Path("data/editorial_memory.json")
 DEFAULT_SIMILARITY_THRESHOLD = 0.65
@@ -164,7 +165,7 @@ _CONCEPT_SYNONYMS: dict[str, str] = {
 
 
 def normalize_text(text: str) -> str:
-    """Lowercase, strip accents, and collapse non-alphanumeric separators."""
+    """Lowercase, fold accents ("ø" -> "o", "é" -> "e"), and collapse non-alphanumeric separators."""
     if isinstance(text, str):
         return _normalize_text_cached(text)
     return _normalize_text_uncached(str(text or ""))
@@ -176,8 +177,7 @@ def _normalize_text_cached(text: str) -> str:
 
 
 def _normalize_text_uncached(text: str) -> str:
-    nfkd = unicodedata.normalize("NFKD", text)
-    ascii_only = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    ascii_only = fold_diacritics(text)
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", ascii_only.lower())).strip()
 
 

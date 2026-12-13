@@ -7,7 +7,6 @@ import logging
 import random
 import re
 import time
-import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections.abc import Mapping, Sequence
@@ -18,6 +17,7 @@ import requests
 from PIL import Image
 
 from src.aic_image_policy import aic_request_headers
+from src.text_folding import fold_diacritics
 from src.image_cache_policy import (
     HOST_GATE,
     WORKING_MAX_EDGE,
@@ -156,9 +156,8 @@ def _default_pool_adapter_specs(query_count: int) -> list[tuple[str, object, int
 
 
 def normalize_artist_name(name: str) -> str:
-    """Accent- and case-insensitive artist normalizer (e.g. 'Paul Cézanne' == 'Paul Cezanne')."""
-    nfkd = unicodedata.normalize("NFKD", str(name or ""))
-    ascii_only = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    """Accent- and case-insensitive artist normalizer ('Paul Cézanne' == 'Paul Cezanne', 'ø' == 'o')."""
+    ascii_only = fold_diacritics(name)
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", ascii_only.lower())).strip() or "unknown"
 
 

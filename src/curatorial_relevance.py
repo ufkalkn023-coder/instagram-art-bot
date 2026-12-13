@@ -37,6 +37,7 @@ from src.curatorial_selector import (
     matches_year_range,
 )
 from src.editorial_memory import normalize_text
+from src.text_folding import fold_diacritics
 
 PRIMARY = "primary"
 SECONDARY = "secondary"
@@ -55,6 +56,8 @@ _STOPWORDS: frozenset[str] = frozenset(
     works museum museums collection collections picture pictures image images artist artists
     painter painters used use uses using
     grand great
+    themselves themselve ourselves ourselve yourselves yourselve himself herself itself myself yourself
+    oneself them they theirs him she hers ours yours
     """.split()
 )
 
@@ -85,7 +88,18 @@ _AMBIGUOUS_TERMS: frozenset[str] = frozenset(
     {"mary", "saint", "st", "holy", "christ", "virgin", "john", "god", "king", "queen", "lord"}
 )
 
+# Classifier nouns that only say what kind of thing their partner word is: "Edo period",
+# "Ming dynasty", "barber shop". General vocabulary, never a topic list.
+_CLASSIFIER_QUALIFIERS: frozenset[str] = frozenset(
+    {"period", "epoch", "dynasty", "reign", "shop", "store", "workshop"}
+)
+
+_REFLEXIVE_PRONOUNS: frozenset[str] = frozenset(
+    {"themselve", "ourselve", "yourselve", "himself", "herself", "itself", "myself", "yourself", "oneself"}
+)
+
 _STYLE_CATEGORIES: frozenset[str] = frozenset({"art_movement"})
+_CITY_CATEGORIES: frozenset[str] = frozenset({"geography_city"})
 _PLACE_CATEGORIES: frozenset[str] = frozenset({"geography_city", "cross_cultural_dialogue"})
 _TECHNIQUE_CATEGORIES: frozenset[str] = frozenset({"artistic_technique"})
 _ARTIST_CATEGORIES: frozenset[str] = frozenset({"artist_focus", "artist_biography"})
@@ -313,7 +327,10 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
     artist = str(criteria.get("artist") or "").strip() or None
     artist_tokens = set(_tokens(artist)) if artist else set()
 
-    title_terms = [t for t in _tokens(title) if t not in _STOPWORDS]
+    # A reflexive pronoun ("Artists Looked Back at Themselves") names the self the queries
+    # look for ("self-portrait"); pronouns are never subject words otherwise.
+    title_terms = [("self" if t in _REFLEXIVE_PRONOUNS else t) for t in _tokens(title)]
+    title_terms = [t for t in title_terms if t not in _STOPWORDS]
     head_terms = [t for t in _tokens(_title_head(title)) if t not in _STOPWORDS]
 
     anchors: list[str] = []
@@ -324,6 +341,9 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
     def _add(bucket: list[str], term: str) -> None:
         if term not in bucket:
             bucket.append(term)
+
+    # Curator-listed required keywords are always evidence words, never mere modifiers.
+    required_terms = {t for phrase in required for t in _tokens(phrase) if t not in _STOPWORDS}
 
     def _classify(term: str) -> str:
         if term in artist_tokens:
@@ -337,8 +357,6 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         toks = [t for t in _tokens(phrase) if t not in _STOPWORDS]
         if toks:
             query_phrases.append(toks)
-    # Curator-listed required keywords are always evidence words, never mere modifiers.
-    required_terms = {t for phrase in required for t in _tokens(phrase) if t not in _STOPWORDS}
 
     # Anchors: specific query terms the title also names.
     for toks in query_phrases:
@@ -349,6 +367,18 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
                 continue
             if any(_same_term(term, t) for t in title_terms):
                 _add(anchors, term)
+
+    # "Open Windows" with the query "open window": the title and a query share the phrase
+    # <anchor> <common noun>, so that noun is the head of the subject, not a mood cue.
+    # It replaces a longer anchor that only stood in for it ("windowsill" ~ "window").
+    title_seq = [t for t in _tokens(title) if t not in _STOPWORDS]
+    for toks in query_phrases:
+        for first, second in zip(toks, toks[1:]):
+            if (first in anchors and _classify(second) == "generic" and second in required_terms
+                    and any(a == first and b == second for a, b in zip(title_seq, title_seq[1:]))):
+                for longer in [a for a in anchors if a != second and _same_term(a, second)]:
+                    anchors.remove(longer)
+                _add(anchors, second)
 
     anchor_source = "query" if anchors else "none"
     # A topic that is explicitly about a common motif ("Open Windows") promotes
@@ -401,11 +431,25 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         display.setdefault(stem(raw), raw)
     groups: list[tuple[str, ...]] = []
     if anchor_source == "query":
+        # A classifier qualifier ("Edo period", "barber shop") only says what kind of thing
+        # its partner is. It never narrows the partner and is never evidence on its own, so
+        # it leaves the anchors whenever every query naming it also names another anchor.
+        def _anchors_in(toks: list[str]) -> list[str]:
+            return [a for a in anchors if any(_same_term(a, t) for t in toks)]
+
+        qualifier_only = {
+            a for a in anchors if a in _CLASSIFIER_QUALIFIERS
+            and all(any(o not in _CLASSIFIER_QUALIFIERS for o in _anchors_in(toks))
+                    for toks in query_phrases if a in _anchors_in(toks))
+        }
+        for q in qualifier_only:
+            anchors.remove(q)
+            _add(modifiers, q)
         solo: set[str] = set()
         multi: list[tuple[str, ...]] = []
-        partners = {m for m in modifiers if m not in _AMBIGUOUS_TERMS}
+        partners = {m for m in modifiers if m not in _AMBIGUOUS_TERMS and m not in _CLASSIFIER_QUALIFIERS}
         for toks in query_phrases:
-            present = tuple(dict.fromkeys(a for a in anchors if any(_same_term(a, t) for t in toks)))
+            present = tuple(dict.fromkeys(_anchors_in(toks)))
             if not present:
                 continue
             # A specific partner word in the same query narrows the anchor:
@@ -418,6 +462,17 @@ def build_topic_profile(topic: Mapping[str, Any]) -> TopicProfile:
         for group in multi:
             if not all(member in solo for member in group) and group not in groups:
                 groups.append(group)
+        # A city topic whose title head is the place itself ("Cairo: ...") is about that
+        # place; query partners ("Cairo street", "Cairo mosque") only steer the search.
+        # A head naming more ("Still Lakes of the Lake District") keeps its compounds.
+        if category in _CITY_CATEGORIES:
+            head_specific = {t for t in _tokens(_title_head(title))
+                             if t not in _STOPWORDS and _classify(t) == "specific"}
+            named = {stem(w.lower()) for q in queries for w in re.findall(r"\b[A-Z][a-z'\-]+", q)}
+            if len(head_specific) == 1:
+                place = next(iter(head_specific))
+                if place in anchors and place in named:
+                    solo.add(place)
         compound_only = frozenset(a for g in groups for a in g if a in anchors and a not in solo)
     else:
         compound_only = frozenset()
@@ -468,7 +523,10 @@ def _term_pattern(term: str) -> re.Pattern[str]:
         body = re.escape(term[:-1]) + "e?"  # Magdalene / Magdalen, Socrates / Socrate
     # Inflections and name variants only. Derivations change the meaning
     # ("fish" -> "fishing", "paint" -> "painter"), so they never count as the term.
-    return re.compile(rf"\b{body}(?:s|es|y|n|ns|an|ans|ian|ians)?\b", re.IGNORECASE)
+    # An agent noun plus "y" names a place or craft, not the person ("potter" -> "pottery",
+    # "brewer" -> "brewery", "inventor" -> "inventory").
+    suffixes = "s|es|n|ns|an|ans|ian|ians" if term.endswith(("er", "or")) else "s|es|y|n|ns|an|ans|ian|ians"
+    return re.compile(rf"\b{body}(?:{suffixes})?\b", re.IGNORECASE)
 
 
 def _find_hit(text: str, term: str, *, filter_names: bool, prose: bool) -> tuple[str | None, str | None]:
@@ -479,7 +537,10 @@ def _find_hit(text: str, term: str, *, filter_names: bool, prose: bool) -> tuple
     pattern = _term_pattern(term)
     segments = re.split(r"(?<=[.!?])\s+|\r?\n+", cleaned) if prose else [cleaned]
     weak: str | None = None
-    for seg in segments:
+    for original in segments:
+        # Topic terms are folded ASCII ("vaxholm"), so the metadata is searched folded too
+        # ("Våxholm", "Hammershøi"); a short segment is still quoted as the museum wrote it.
+        seg = fold_diacritics(original)
         if prose and pattern.search(seg):
             if _COMPANION_REFERENCE_RE.search(seg):
                 weak = weak or "companion_reference_only"
@@ -492,7 +553,7 @@ def _find_hit(text: str, term: str, *, filter_names: bool, prose: bool) -> tuple
                 weak = weak or "weak_name_only_match"
                 continue
             if len(seg) <= 140:
-                return seg.strip(), None
+                return original.strip(), None
             lo = max(0, m.start() - 60)
             return ("..." if lo else "") + seg[lo : m.end() + 60].strip() + "...", None
     return None, weak
@@ -651,8 +712,10 @@ def assess_artwork_relevance(
     profile = topic if isinstance(topic, TopicProfile) else build_topic_profile(topic)
     fields = dict(_split_structured_and_prose_fields(artwork))
     artist_name = str(artwork.get("artist_name") or artwork.get("artist") or "").strip()
-    fields["artist"] = [artist_name] if artist_name else []
     strong = _strong_fields(profile.category)
+    # The maker's name is evidence only where the maker is the topic. Elsewhere a topic
+    # word in it is a surname ("Paulus Potter" for potters), never what the work shows.
+    fields["artist"] = [artist_name] if artist_name and "artist" in strong else []
     filter_names = profile.category not in _ARTIST_CATEGORIES
 
     structural: list[str] = []
