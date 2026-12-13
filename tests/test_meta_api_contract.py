@@ -49,9 +49,11 @@ def _capture(monkeypatch):
     return sent
 
 
-def test_graph_api_version_is_pinned_and_not_the_expired_v22():
+def test_graph_api_version_is_pinned_to_a_live_version():
+    # 2026-12-13: Meta answered v22.0 and v25.0 requests as v26.0, so anything older than
+    # v26.0 is already expired and silently upgraded.
     match = re.fullmatch(r"v(\d+)\.0", config.DEFAULT_GRAPH_API_VERSION)
-    assert match and int(match.group(1)) >= 23
+    assert match and int(match.group(1)) >= 26
 
 
 def test_single_carousel_and_reel_containers_send_only_documented_fields(monkeypatch):

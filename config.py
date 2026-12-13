@@ -36,10 +36,11 @@ EDITORIAL_SLIDES_MODE = "on"
 COVER_DISABLED_FAMILIES = ("sy_generative_form",)
 
 # Instagram Graph API Version & Endpoints. Keep one version source for publish
-# and read-only analytics; deployments can pin a newer tested version. v22.0 expired in
-# 2026 and Meta silently upgrades calls to an expired version, so the default is pinned to
-# a live version (checked 2026-12-13: v27.0 is the newest) to keep behaviour explicit.
-DEFAULT_GRAPH_API_VERSION = "v25.0"
+# and read-only analytics; deployments can pin a newer tested version. Meta silently
+# upgrades calls to an expired version: on 2026-12-13 requests to v22.0 and v25.0 were
+# both answered as v26.0 (facebook-api-version header). v27.0 was the newest version and
+# returned the same account, media and insights data in a live read-only probe.
+DEFAULT_GRAPH_API_VERSION = "v27.0"
 INSTAGRAM_GRAPH_API_VERSION = (
     os.environ.get("INSTAGRAM_GRAPH_API_VERSION", DEFAULT_GRAPH_API_VERSION).strip()
     or DEFAULT_GRAPH_API_VERSION

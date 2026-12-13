@@ -117,7 +117,7 @@ pytest -q
 | --- | --- | --- |
 | `INSTAGRAM_ACCOUNT_ID` | Production | Instagram Business/Creator account ID |
 | `INSTAGRAM_ACCESS_TOKEN` | Production & reconciliation | Meta Graph API access token (Actions maps `INSTAGRAM_PUBLICATION_ACCESS_TOKEN`) |
-| `INSTAGRAM_GRAPH_API_VERSION` | Optional | Overrides Graph API version (default `v25.0`; v22.0 expired in 2026) |
+| `INSTAGRAM_GRAPH_API_VERSION` | Optional | Overrides Graph API version (default `v27.0`; on 2026-12-13 Meta answered v22.0 and v25.0 requests as v26.0) |
 | `ARTFOLIO_RIGHTS_POLICY` | Production | Must be `strict_public_domain` in production |
 | `CLOUDFLARE_R2_ACCOUNT_ID` | Production & R2 | Cloudflare R2 account ID |
 | `CLOUDFLARE_R2_ACCESS_KEY_ID` | Production & R2 | Media bucket access key ID |
