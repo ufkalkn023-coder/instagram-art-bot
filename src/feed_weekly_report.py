@@ -41,6 +41,13 @@ def build_weekly_report(schedule, queue, history, snapshots, *, now: datetime) -
             'winner': None, 'auto_promote': False}
 
 
+def _rate_cell(rate: dict | None) -> str:
+    if not rate:
+        return 'kullanılamıyor / 0'
+    value = 'kullanılamıyor' if rate['mean_rate'] is None else f"{rate['mean_rate']:.1%}"
+    return f"{value} / {rate['observations']}"
+
+
 def render_weekly_markdown(report: dict) -> str:
     analytics, operations = report['analytics'], report['operations']
     summary = analytics['summary']
@@ -53,15 +60,16 @@ def render_weekly_markdown(report: dict) -> str:
              f"Tamamlanan: {summary['complete_windows']} · Kısmi: {summary['partial_windows']} · Kaçırılan: {summary['missed_windows']} · Vadesi gelen: {summary['due_windows']} · Bekleyen: {summary['pending_windows']}",
              'Kaçırılan pencere eksik ölçümdür, kaçırılmış yayın değildir. Yeni gönderilerin ileriki ölçüm saatleri henüz beklemede olabilir.', '',
              '## Aynı hedef yaştaki ölçümler', '',
-             '| Format | Hedef yaş | Kullanılabilir / uygun | Ortalama erişim | Kaydetme oranı / gözlem |',
-             '| --- | --- | --- | --- | --- |']
+             '| Format | Hedef yaş | Kullanılabilir / uygun | Ortalama erişim | Gönderme oranı / gözlem | Kaydetme oranı / gözlem |',
+             '| --- | --- | --- | --- | --- | --- |']
     for cohort in analytics['cohorts']:
         if not cohort['eligible_publications']:
             continue
-        rate = cohort['rates']['save_rate']
-        save = 'kullanılamıyor' if rate['mean_rate'] is None else f"{rate['mean_rate']:.1%}"
         reach = 'kullanılamıyor' if cohort['reach']['mean'] is None else f"{cohort['reach']['mean']:.1f}"
-        lines.append(f"| {cohort['publication_format']} | {cohort['target_age_hours']} saat | {cohort['usable_publications']} / {cohort['eligible_publications']} | {reach} | {save} / {rate['observations']} |")
+        # Sends (shares per reach) are the strongest reach signal for non-followers, so
+        # the report shows them next to saves; the learning model already weights both.
+        share, save = (_rate_cell(cohort['rates'].get(name)) for name in ('share_rate', 'save_rate'))
+        lines.append(f"| {cohort['publication_format']} | {cohort['target_age_hours']} saat | {cohort['usable_publications']} / {cohort['eligible_publications']} | {reach} | {share} | {save} |")
     lines += ['', 'Eksik metrik sıfır değildir. Karşılaştırmalar betimseldir; minimum 5 gözlem gerekir. Otomatik kazanan seçilmez.', '',
               '## Sistem ve içerik stoğu', '',
               f"Zamanlayıcı: {operations['schedule'].get('status', 'UNKNOWN')}",
