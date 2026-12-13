@@ -1,0 +1,23 @@
+{
+ "key": "vangogh-01",
+ "order": 16,
+ "topic_id": "bio_van_gogh_arles_sun",
+ "pinned_ids": [
+  "aic_28560",
+  "aic_14586",
+  "aic_27949",
+  "mia_1218",
+  "cleveland_125249",
+  "cleveland_135310"
+ ],
+ "copy": {
+  "headline": "Van Gogh's year between Arles and Saint-Rémy",
+  "cover_kicker": "The Yellow House, the asylum and the letters to Theo",
+  "caption": "Vincent van Gogh moved into the Yellow House in Arles in September 1888. By the spring of 1889 he had entered the asylum of Saint-Paul at Saint-Rémy, and he kept painting.\n\nThe bedroom exists in three versions; he first painted it in October 1888, a month after moving in, and this one dates from 1889. He listed its colours to his brother Theo: pale lilac walls, a faded red floor, a chrome yellow bed and chairs, a blood-red bedspread. The Poet's Garden is from 1888 as well. Madame Roulin rocks a cradle by pulling a rope. He finished this version in January 1889, after a stay in hospital, and in May gave it to Gauguin as a gesture of reconciliation.\n\nAt Saint-Rémy his doctor allowed him to paint outdoors. The olive trees are one of fifteen canvases of them made between June and December 1889. He described the plane trees to Theo: men repairing the pavement under gigantic trunks, the leaves turning yellow. Two poplars lean against a darkening sky in the Alpilles.\n\nVincent van Gogh, The Bedroom, 1889. Art Institute of Chicago, artic.edu/artworks/28560\nVincent van Gogh, The Poet's Garden, 1888. Art Institute of Chicago, artic.edu/artworks/14586\nVincent van Gogh, Madame Roulin Rocking the Cradle (La berceuse), 1889. Art Institute of Chicago, artic.edu/artworks/27949\nVincent van Gogh, Olive Trees, 1889. Minneapolis Institute of Art, collections.artsmia.org/art/1218\nVincent van Gogh, The Large Plane Trees (Road Menders at Saint-Rémy), 1889. Cleveland Museum of Art, clevelandart.org/art/1947.209\nVincent van Gogh, Two Poplars in the Alpilles near Saint-Rémy, 1889. Cleveland Museum of Art, clevelandart.org/art/1958.32\n\nImages: public domain, museum open access.\n\n#vangogh #postimpressionism #arles #saintremy #arthistory"
+ },
+ "copy_record": {
+  "origin": "curated_owner_verified",
+  "source": "AIC, Mia and Cleveland records, checked 2026-12-13"
+ },
+ "verified": "2026-12-13: six AIC, Mia and Cleveland records; Yellow House dates, bedroom colours letter, La berceuse gift, asylum, olive tree count and plane trees letter from the museum descriptions; rendered slides checked"
+}
