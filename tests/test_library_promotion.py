@@ -503,3 +503,16 @@ def test_commons_sizes_batches_of_50_and_follows_normalized_titles():
     res = lp.commons_image_sizes(titles, session=Session(), sleep=lambda s: None)
     assert Session.batches == [50, 50, 20]
     assert res["File:Work_7.jpg"]["ok"] and res["File:Work_7.jpg"]["width"] == 3000
+
+
+def test_wikidata_phase_asks_commons_only_for_the_rows_it_can_check(conn):
+    for i in range(10):
+        _add_wd(conn, f"wikidata_Q9{i}", f"Painting {i}.jpg")
+    asked = []
+
+    def lookup(titles):
+        asked.extend(titles)
+        return {t: lp.commons_result(3000, 4000, "image/jpeg") for t in titles}
+
+    out = lp.promote(conn, phases=("wikidata",), limit=3, sleep=lambda s: None, commons_lookup=lookup)
+    assert out["checked"] == 3 and len(asked) == 3
