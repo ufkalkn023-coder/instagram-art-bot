@@ -1298,19 +1298,36 @@ def _official_facts_from_cache(conn: sqlite3.Connection, cid: str, museum: str) 
     return count
 
 
+# Verification order by value for the feed (owner decision 2026-12-13): paintings first, prints late,
+# medals, coins and bound volumes last. Nothing is excluded; a lower tier only waits longer.
+_VERIFY_TIER_SQL = """
+    CASE
+        WHEN lower(COALESCE(n.classification, '')) LIKE '%medal%' OR lower(COALESCE(n.classification, '')) LIKE '%plaquette%'
+          OR lower(COALESCE(n.classification, '')) LIKE '%coin%' OR lower(COALESCE(n.classification, '')) LIKE '%volume%'
+          OR c.art_type IS NULL OR c.art_type = '' THEN 3
+        WHEN c.art_type IN ('painting', 'watercolor', 'miniature', 'manuscript_illumination') THEN 0
+        WHEN c.art_type IN ('drawing', 'sculpture', 'photograph') THEN 1
+        WHEN c.art_type = 'print' THEN 2
+        ELSE 3
+    END"""
+
+
 def select_for_verification(conn: sqlite3.Connection, limit: int) -> list[dict[str, Any]]:
-    """Round-robin across museums so one source never fills the daily verification budget."""
+    """Highest value tier first (see _VERIFY_TIER_SQL); within a tier, round-robin across museums so one
+    source never fills the verification budget."""
     conn.row_factory = sqlite3.Row
     rows = conn.execute(
-        """
+        f"""
         SELECT * FROM (
             SELECT c.canonical_id, c.museum_code, c.quality_class, c.art_type, n.image_url, n.image_width,
                    n.image_height, n.image_license, n.rights_state, n.curator_score, n.source_object_id,
                    n.title, n.artist_name, n.creation_date, n.subjects_json, n.classification,
-                   ROW_NUMBER() OVER (PARTITION BY c.museum_code ORDER BY c.collected_at, c.canonical_id) AS rn
+                   {_VERIFY_TIER_SQL} AS tier,
+                   ROW_NUMBER() OVER (PARTITION BY {_VERIFY_TIER_SQL}, c.museum_code
+                                      ORDER BY c.collected_at, c.canonical_id) AS rn
             FROM collection_items c JOIN normalized_artworks n ON n.canonical_id = c.canonical_id
             WHERE c.verify_status IS NULL AND c.quality_class NOT LIKE 'rejected:%'
-        ) ORDER BY rn, museum_code LIMIT ?
+        ) ORDER BY tier, rn, museum_code LIMIT ?
         """,
         (limit,),
     ).fetchall()
