@@ -264,10 +264,12 @@ def headline_names_topic(headline: str, profile: TopicProfile) -> bool:
     terms = headline_alignment_terms(profile)
     if not terms and profile.structural:
         return True
-    text = str(headline or "").lower()
+    # Fold accents on both sides: "Zurbarán" names "zurbaran" and "Durer" names "dürer".
+    text = normalize_text(str(headline or ""))
+    folded = [normalize_text(term) for term in terms]
     return any(
         re.search(rf"\b{re.escape(term[:-1] if len(term) > 5 else term)}", text)
-        for term in terms
+        for term in folded
         if term
     )
 
