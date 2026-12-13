@@ -401,3 +401,14 @@ def test_stop_mid_run_leaves_unprobed_rows_for_later(conn):
     logged = conn.execute("SELECT COUNT(*) FROM library_promotion_log").fetchone()[0]
     assert out["status"] == "stopped"
     assert logged == out["checked"] == len(calls) < 10
+
+
+def test_cli_promote_passes_concurrency(tmp_path, monkeypatch, capsys):
+    from scripts import collect_artwork_library as cli
+
+    db = tmp_path / "lib.sqlite3"
+    lc.open_library(db).close()
+    seen = {}
+    monkeypatch.setattr(lp, "promote", lambda conn, **kw: seen.update(kw) or {"checked": 0})
+    assert cli.main(["--control-dir", str(tmp_path), "promote", "--db", str(db), "--concurrency", "2"]) == 0
+    assert seen["concurrency"] == 2

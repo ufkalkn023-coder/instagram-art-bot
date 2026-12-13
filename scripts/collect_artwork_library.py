@@ -259,7 +259,7 @@ def cmd_promote(args: argparse.Namespace) -> int:
         conn = lc.open_library(args.db)
         try:
             stats = lp.promote(conn, phases=phases, limit=args.limit, should_stop=job.should_stop,
-                               max_runtime_s=args.max_runtime)
+                               max_runtime_s=args.max_runtime, concurrency=args.concurrency)
         finally:
             conn.close()
     stats["backup"] = str(backup) if backup else None
@@ -447,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limit", type=int, default=400, help="Rows to check.")
     p.add_argument("--phases", default="weak_topics,museums", help="Comma list of weak_topics, museums, wikidata.")
     p.add_argument("--max-runtime", type=float, default=3000.0)
+    p.add_argument("--concurrency", type=int, default=4, help="Image hosts probed at once (each one request at a time).")
     p.add_argument("--backup", action="store_true", help="Consistent SQLite backup first")
     p.set_defaults(func=cmd_promote)
     p = with_db(sub.add_parser("remeasure", help="Re-probe low_quality_excluded rows that failed only on resolution"))
