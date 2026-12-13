@@ -4509,6 +4509,64 @@
       ],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-101",
+      "title": "Meta silently upgrades expired Graph API versions; probe the facebook-api-version header before pinning",
+      "recorded_at": "2026-12-13",
+      "project": "instagram-art-bot-push",
+      "component": "instagram_poster",
+      "file_paths": [
+        "config.py",
+        "src/instagram_poster.py",
+        "src/instagram_insights.py",
+        "tests/test_meta_api_contract.py"
+      ],
+      "task_type": "bugfix",
+      "category": "meta-api",
+      "symptoms": [
+        "config pinned v22.0 but publishing and insights kept working, hiding that the version had expired",
+        "carousel children carried no alt text and single images sent the undocumented alt_text_custom field",
+        "insights requested clips_replays_count and ig_reels_aggregated_all_plays_count, which Meta answers with (#100)"
+      ],
+      "error_signature": "(#100) metric[0] must be one of the following values",
+      "root_cause": "Meta answers requests to an expired version as the oldest live version without an error, so an old pin never fails; field and metric names drifted from the docs unnoticed.",
+      "failed_approaches": [
+        "Pinning v25.0 from documentation alone: a live probe showed v25.0 requests were already answered as v26.0"
+      ],
+      "verified_solution": "Read the facebook-api-version response header on a read-only request for each candidate version and pin the newest one that answers as itself (v27.0 on 2026-12-13). Send alt_text per carousel child (max 1000 chars) and keep container fields and insights metrics in tests/test_meta_api_contract.py.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_meta_api_contract.py tests/test_instagram_poster.py tests/test_instagram_insights.py"
+      ],
+      "preconditions": [
+        "Collector Keychain profile holds INSTAGRAM_ACCOUNT_ID and INSTAGRAM_ACCESS_TOKEN; the probe never prints the token"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "Live read-only probe with the collector token (account, media list, carousel insights, header check) for v22.0, v25.0 and v27.0; full suite.",
+      "test_results": "v22.0 and v25.0 served as v26.0; v27.0 served as v27.0 with identical account, media and insights data. Removed metrics return (#100) on both. Full suite 3502 passed, 37 skipped before the v27 switch; targeted tests 101 passed after it.",
+      "source_refs": [
+        "commit:bf642b3",
+        "commit:3064eb1",
+        "commit:34c9c0b",
+        "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media"
+      ],
+      "preventive_control": "tests/test_meta_api_contract.py requires a default version >= v26 and documented container fields and metrics only.",
+      "regression_test": "tests/test_meta_api_contract.py",
+      "confidence": 0.9,
+      "last_verified": "2026-12-13",
+      "status": "VERIFIED",
+      "tags": [
+        "meta",
+        "graph-api",
+        "versioning",
+        "alt-text",
+        "insights"
+      ],
+      "related_ids": [],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }
