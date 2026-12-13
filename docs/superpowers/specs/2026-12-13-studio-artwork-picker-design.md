@@ -100,8 +100,9 @@ the owner's claude.ai subscription, not by the Gemini API.
   table; plus a free search box (title, artist, museum). Thumbnails from the cached image
   path when present, else the museum image URL. The builder decides the exact matching
   query; the server's selector remains the final judge at generate time.
-- Works already used in an approved or queued package are marked, not hidden (the server
-  already refuses reuse where its rules say so).
+- Works already used in an approved or queued package are hidden from the grid and the
+  search (owner decision 2026-12-13). Works of drafts and rejected/withdrawn packages stay
+  visible (PR #71 made withdrawn works reusable).
 
 ### 3. App: one-click draft with Claude copy
 
@@ -115,8 +116,10 @@ the owner's claude.ai subscription, not by the Gemini API.
    the prompt: English, zero em-dashes, no fact not in the data, headline length limit
    matching Studio's field (120), caption structure like existing approved captions.
    Ask for JSON `{headline, caption}` via `sample.json`, `modelTier: "default"`.
-4. Strip any em-dash defensively only by rejecting (do not rewrite silently): if the answer
-   contains `—`, ask once more; if still present, keep the template copy and show the error.
+4. Em-dash repair (owner decision 2026-12-13): if Claude's answer contains `—`, the app
+   replaces it automatically (` — ` and `—` become `, `; doubled punctuation collapsed) and
+   tells the owner in the status line that it did so. The repaired copy still goes through
+   the gate below, which remains the real check.
 5. Save with `POST /api/packages/{id}/regenerate {mode:"edit_copy", revision, headline,
    caption}`; show the gate result (passed, or the blocker messages including fact-check
    errors). Failure at any step leaves the draft with its template copy and a visible
