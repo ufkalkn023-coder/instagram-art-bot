@@ -2386,7 +2386,8 @@
         "completeness": 5
       },
       "editorial_score": 97,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "autopilot_hold": "Curator layer 1c recovery: two portraits carry a window only in their subject tags. Owner review before autonomous use (2026-12-13)."
     },
     {
       "topic_id": "motif_moon_and_nocturnes",
@@ -15152,7 +15153,8 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "autopilot_hold": "Curator layer 1c recovery: Cezanne and Homer works fill a British Edwardian topic; no culture constraint applies. Owner review before autonomous use (2026-12-13)."
     },
     {
       "topic_id": "period_interwar_american_realism",
@@ -17990,7 +17992,8 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "autopilot_hold": "Curator layer 1c recovery: one of six works is Mount Cairo, a mountain in Italy. Owner review before autonomous use (2026-12-13)."
     },
     {
       "topic_id": "geo_jerusalem_stone",
@@ -18336,7 +18339,8 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "autopilot_hold": "Curator layer 1c recovery: sitter portraits matched only by \"of Boston\" in the title and an off-topic Homer. Owner review before autonomous use (2026-12-13)."
     },
     {
       "topic_id": "geo_new_england_coast",
@@ -29048,7 +29052,8 @@
         "completeness": 4
       },
       "editorial_score": 86,
-      "verification_status": "verified_ready"
+      "verification_status": "verified_ready",
+      "autopilot_hold": "Curator layer 1c recovery: a portrait of a sitter named Barber is matched as a barbershop work. Owner review before autonomous use (2026-12-13)."
     },
     {
       "topic_id": "sociology_libraries_reading_rooms",

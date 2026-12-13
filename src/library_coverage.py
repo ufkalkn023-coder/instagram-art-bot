@@ -64,7 +64,14 @@ def rotation_eligible(topic: Mapping[str, Any]) -> bool:
 
     Topics never measured (no ``library_coverage``) are not eligible: coverage is checked
     before a topic enters the rotation, never assumed.
+
+    A topic with an ``autopilot_hold`` reason in the tracked pool is never eligible, whatever
+    its coverage: the owner reviews it first (owner decision 2026-12-13, curator layer 1c
+    recoveries with weak works). The nightly overlay does not carry this field, so a coverage
+    refresh cannot lift the hold; only removing it from the pool does.
     """
+    if topic.get("autopilot_hold"):
+        return False
     coverage = topic.get("library_coverage")
     total = topic.get("library_coverage_total", coverage)
     return (topic.get("verification_status") == "verified_ready" and isinstance(coverage, int)

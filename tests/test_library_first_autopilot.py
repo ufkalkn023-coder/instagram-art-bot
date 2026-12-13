@@ -33,9 +33,11 @@ from src.library_clusters import (
     propose_topics,
     search_phrase,
 )
+from src.curatorial_topics import load_topic_pool
 from src.library_coverage import (
     PACKAGE_WORKS,
     apply_coverage,
+    apply_coverage_overlay,
     count_coverage,
     coverage_status,
     rotation_eligible,
@@ -96,6 +98,46 @@ def test_curated_spec_waits_for_library_coverage():
     spec = {"key": "barok-01", "topic_id": "series_barok_01", "pinned_ids": ["x"]}
     topic, chosen = next_topic({"done": {}, "skipped": {}}, pool, curated=[spec], rotation=("barok", "renk"))
     assert topic["topic_id"] == "other" and chosen is None
+
+
+# ------------------------------------------------------------------ owner hold (2026-12-13)
+HELD_1C = ("geo_cairo_minarets", "geo_boston_harbor", "sociology_barbers_and_bathhouses",
+           "motif_open_windows", "period_edwardian_watercolors")
+CLEAN_1C = ("artist_focus_vilhelm_hammershoi", "sociology_tailors_and_dressmakers",
+            "period_edo_urban_culture", "year_1824_snapshot")
+
+
+def test_held_topic_never_enters_the_rotation_or_a_curated_slot():
+    held = _topic("held", "renk", autopilot_hold="owner review")
+    assert not rotation_eligible(held)
+    pool = [held, _topic("other", "barok", coverage=8)]
+    spec = {"key": "held-01", "topic_id": "held", "pinned_ids": ["x"]}
+    state = {"done": {}, "skipped": {}, "last_series": None}
+    topic, chosen = next_topic(state, pool, curated=[spec], rotation=("renk", "barok"))
+    assert topic["topic_id"] == "other" and chosen is None
+    state["done"]["other"] = "p"
+    assert next_topic(state, pool, curated=[], rotation=("renk", "barok")) == (None, None)
+
+
+def test_coverage_refresh_cannot_lift_a_hold():
+    held = {"topic_id": "held", "selection_criteria": {"min_works": 4}, "autopilot_hold": "owner review"}
+    overlay = {"held": {"library_coverage": 40, "library_coverage_total": 60,
+                        "library_coverage_checked_at": "2026-12-20", "verification_status": "verified_ready"}}
+    [merged] = apply_coverage_overlay([held], overlay)
+    assert merged["verification_status"] == "verified_ready" and merged["autopilot_hold"]
+    assert not rotation_eligible(merged)
+    assert not rotation_eligible(apply_coverage(held, 40, "2026-12-20", total=60))
+
+
+def test_pool_holds_the_weak_layer_1c_recoveries_only():
+    by_id = {t["topic_id"]: t for t in load_topic_pool()}
+    for tid in HELD_1C:
+        assert by_id[tid].get("autopilot_hold"), tid
+        assert "\u2014" not in by_id[tid]["autopilot_hold"]
+        assert not rotation_eligible(apply_coverage(by_id[tid], 40, "2026-12-20", total=60)), tid
+    for tid in CLEAN_1C:
+        assert not by_id[tid].get("autopilot_hold"), tid
+        assert rotation_eligible(apply_coverage(by_id[tid], 40, "2026-12-20", total=60)), tid
 
 
 def test_lane_rotation_alternates_series_and_keeps_its_place():
