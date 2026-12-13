@@ -59,7 +59,7 @@ from src.curatorial_selector import (  # noqa: E402
 from src.curatorial_relevance import build_topic_profile, suggest_alternative_topics  # noqa: E402
 from src.curatorial_topics import discover_topics, load_topic_pool  # noqa: E402
 from src.feed_content import PreparedFeedContent  # noqa: E402
-from src.feed_queue import APPROVED_APPROVAL_STATUS, PreparedFeedQueue  # noqa: E402
+from src.feed_queue import APPROVED_APPROVAL_STATUS, PreparedFeedQueue, QueueWithdrawRefused  # noqa: E402
 from src.models import CONFIRMED_RIGHTS_STATUSES, normalize_artwork_id  # noqa: E402
 from src.museum_pool import (  # noqa: E402
     VERIFIED_RIGHTS_STATUSES,
@@ -1273,6 +1273,41 @@ def build_studio_on_approve(
     return _on_approve
 
 
+def build_studio_on_withdraw(
+    queue_dir: Path,
+    *,
+    use_r2: bool = False,
+    r2_queue_factory: Callable[[Path], R2PreparedFeedQueue] | None = None,
+):
+    """Build an on_withdraw callback taking an approved Studio package out of the feed queues.
+
+    R2 goes first because that is the copy the publisher claims; the local queue follows.
+    Both are idempotent, so a retry after a partial failure is safe.
+    """
+
+    def _on_withdraw(manifest: dict[str, Any]) -> dict[str, Any]:
+        studio_id = manifest.get("id")
+        if not isinstance(studio_id, str) or not studio_id:
+            raise StudioError(400, "Queue withdrawal needs a Studio package id.")
+        record: dict[str, Any] = {}
+        try:
+            if use_r2:
+                remote = (
+                    r2_queue_factory(queue_dir / ".r2-sync")
+                    if r2_queue_factory is not None
+                    else R2PreparedFeedQueue(queue_dir / ".r2-sync")
+                )
+                record["r2"] = remote.withdraw(studio_id)
+            record["local"] = PreparedFeedQueue(queue_dir).withdraw(studio_id)
+        except QueueWithdrawRefused as error:
+            raise StudioError(409, f"Queue withdrawal refused: {error}") from error
+        except (ValueError, RuntimeError, OSError, KeyError) as error:
+            raise StudioError(503, f"Queue withdrawal failed; the package stays approved: {error}") from error
+        return record
+
+    return _on_withdraw
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Serve the local Artfolio Carousel Studio.")
     parser.add_argument(
@@ -1434,6 +1469,7 @@ def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
         ),
         published_ids_provider=_published_provider,
         on_approve=build_studio_on_approve(args.queue_dir, use_r2=args.r2),
+        on_withdraw=build_studio_on_withdraw(args.queue_dir, use_r2=args.r2),
         replacement_provider=build_studio_replacement_provider(
             args.pool_dir,
             library_db=args.library_db,

@@ -74,6 +74,7 @@ from src.studio.common import (
     DraftGenerator,
     LocalArtworksProvider,
     OnApproveCallback,
+    OnWithdrawCallback,
     PublishedIdsProvider,
     ReplacementProvider,
     StudioError,
@@ -210,6 +211,7 @@ class CarouselStudioService:
         draft_generator: DraftGenerator | None = None,
         published_ids_provider: PublishedIdsProvider | None = None,
         on_approve: OnApproveCallback | None = None,
+        on_withdraw: OnWithdrawCallback | None = None,
         replacement_provider: ReplacementProvider | None = None,
         local_artworks_provider: LocalArtworksProvider | None = None,
         next_scheduled_slot: str | None = None,
@@ -225,6 +227,7 @@ class CarouselStudioService:
         self._draft_generator = draft_generator
         self._published_ids_provider = published_ids_provider or (lambda: set())
         self._on_approve = on_approve
+        self._on_withdraw = on_withdraw
         self._replacement_provider = replacement_provider
         self._local_artworks_provider = local_artworks_provider
         self._next_scheduled_slot = next_scheduled_slot
@@ -1748,6 +1751,7 @@ class CarouselStudioService:
             raise StudioError(400, str(error)) from error
         with self._lock:
             manifest = self._load_manifest(package_id)
+            withdrawal = self._withdraw_approved_from_queue(package_id, manifest)
             replacement: dict[str, Any] | None = None
             if replace:
                 excluded = {str(a.get("id") or "") for a in manifest.get("artworks", []) if a.get("id")}
@@ -1760,6 +1764,8 @@ class CarouselStudioService:
                 )
             manifest["status"] = "rejected"
             manifest["sync_ready"] = False
+            if withdrawal is not None:
+                manifest["queue_withdrawal"] = withdrawal
             manifest["replaced_by"] = replacement["id"] if replacement else None
             manifest["updated_at"] = _utc_now_iso()
             manifest["review_decision"] = {
@@ -1778,6 +1784,30 @@ class CarouselStudioService:
                 "rejected": self._public_package(manifest),
                 "replacement": replacement,
             }
+
+    def _withdraw_approved_from_queue(self, package_id: str, manifest: dict[str, Any]) -> dict[str, Any] | None:
+        """Take an approved package out of the feed queue before it may be marked rejected.
+
+        Drafts were never queued, so they return ``None`` and reject behaves as before. For an
+        approved package the queue withdrawal must succeed first; any failure propagates and
+        the manifest stays ``approved``. After a successful withdrawal the manifest records it
+        (still approved, no longer sync-ready), so a later step failing (for example the
+        replacement draft) leaves an honest state and a retry is a queue no-op.
+        """
+        if manifest.get("status") != "approved":
+            return None
+        if self._on_withdraw is None:
+            raise StudioError(
+                409,
+                "Approved package cannot be rejected: queue withdrawal is not configured for this Studio.",
+            )
+        result = self._on_withdraw(copy.deepcopy(manifest))
+        withdrawal = {**(result or {}), "at": _utc_now_iso()}
+        manifest["queue_withdrawal"] = withdrawal
+        manifest["sync_ready"] = False
+        manifest["updated_at"] = withdrawal["at"]
+        _atomic_write_json(self._manifest_path(package_id), manifest)
+        return withdrawal
 
     def _resolve_artwork_index(self, artworks: list[dict[str, Any]], payload: dict[str, Any], verb: str) -> int:
         if "artwork_id" in payload:

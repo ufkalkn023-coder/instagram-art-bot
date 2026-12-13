@@ -118,6 +118,22 @@ A package is approved only when every check passes. A package that fails is reje
 Every attempt goes to `data/autopilot/state/gate_log.jsonl` (local). The pass rate and
 rejection reasons go to R2 `feed-queue/v1/autopilot/production.json` and into the report.
 
+## Withdraw an approved package
+
+Rejecting an `approved` package in the Studio (`POST /api/packages/<id>/reject`) first
+withdraws it from the feed queues, R2 then local (`build_studio_on_withdraw` in
+`scripts/studio.py`, `PreparedFeedQueue.withdraw`). The queue entry becomes `QUARANTINED`
+with reason `withdrawn`, so no runner claims it, and the entry stays as evidence. Only then
+is the manifest marked `rejected`, with the result under `queue_withdrawal`.
+
+- A package that a runner has already claimed or published (`CLAIMED`, `CONSUMED`, or
+  `QUARANTINED` with `unverified_outcome`) cannot be withdrawn. The API answers 409 and the
+  package stays `approved`. Any other queue failure (R2 conflict, lock held) answers 503 and
+  also leaves it `approved`; retrying is safe because withdrawal is idempotent.
+- A package that is not in a queue is a no-op. Rejecting a draft does not touch the queue.
+- A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
+- A Studio started without the queue callback refuses to reject approved packages (409).
+
 ## Safety brake
 
 - **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.
