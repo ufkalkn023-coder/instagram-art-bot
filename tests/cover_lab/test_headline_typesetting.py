@@ -147,3 +147,31 @@ def test_designed_one_word_column_is_not_rebound(engine, tmp_path: Path) -> None
     dom = engine._capture_png(html, tmp_path / "stack.png")
     lines = dom["headline_lines"]["nodes"][0]["lines"]
     assert all(len(ln) == 1 for ln in lines), [[w["text"] for w in ln] for ln in lines]
+
+
+def _vertical_page(tmp_path: Path, name: str, inner: str, height_px: int, size_px: int) -> Path:
+    """A spine headline as the vertical layouts set it: vertical-rl turned 180 degrees."""
+    html = tmp_path / f"{name}.html"
+    html.write_text(
+        "<!doctype html><html><head><style>"
+        f'@font-face {{ font-family: "DL_Probe"; src: url("{(_FONTS / "HankenGrotesk-Regular.ttf").as_uri()}"); '
+        "font-weight: 100 900; font-style: normal; }"
+        "html,body{margin:0;width:1080px;height:1350px;background:#ffffff}"
+        f'h1{{position:absolute;left:80px;top:80px;max-height:{height_px}px;margin:0;font:400 {size_px}px "DL_Probe",sans-serif;'
+        "line-height:0.9;writing-mode:vertical-rl;transform:rotate(180deg);color:#111111}" + HEADLINE_TYPESETTING_CSS +
+        "</style></head><body>"
+        f'<h1 data-role="headline">{inner}</h1>{_autofit_script()}</body></html>',
+        encoding="utf-8",
+    )
+    return html
+
+
+def test_vertical_headline_lines_are_columns_in_reading_order(engine, tmp_path: Path) -> None:
+    # A vertical headline's lines are columns. Grouping its words by height scattered them
+    # ("only / printed death / his ...") and failed covers on a widow that was not there.
+    html = _vertical_page(tmp_path, "spine", "Goya's plates printed only after his death", 700, 90)
+    dom = engine._capture_png(html, tmp_path / "spine.png")
+    lines = [[w["text"] for w in ln] for ln in dom["headline_lines"]["nodes"][0]["lines"]]
+    assert len(lines) >= 2, lines
+    assert [w for ln in lines for w in ln] == "Goya's plates printed only after his death".split(), lines
+    assert len(lines[-1]) >= 2, lines
