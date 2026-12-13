@@ -1199,6 +1199,7 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
             account_id=account_id,
             access_token=access_token,
             before_publish=before_publish,
+            alt_texts=content.slide_alt_texts(),
         )
         if not publish_attempt_started:
             history_tracker.mark_artworks_ambiguous(
@@ -1461,6 +1462,7 @@ def _publish_carousel_with_idempotent_retry(
                 account_id=account_id,
                 access_token=access_token,
                 before_publish=before_publish,
+                alt_texts=content.slide_alt_texts(),
             )
             if not publish_attempt_started:
                 history_tracker.mark_artworks_ambiguous(

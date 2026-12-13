@@ -1,4 +1,4 @@
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 import logging
 import time
 from urllib.parse import quote
@@ -21,6 +21,8 @@ RECONCILIATION_HTTP_TIMEOUT_SECONDS = 10
 RECONCILIATION_RETRY_ATTEMPTS = 2
 MAX_CAROUSEL_ITEMS = MAX_TOTAL_SLIDES
 MIN_CAROUSEL_ITEMS = min(4, MIN_TOTAL_SLIDES)
+# Meta IG User Media reference: alt_text accepts up to 1000 characters.
+MAX_ALT_TEXT_CHARS = 1000
 
 
 class InstagramAPIError(RuntimeError):
@@ -409,8 +411,9 @@ def post_to_instagram_graph_api(
         payload.update({"video_url": media_url, "media_type": "REELS"})
     else:
         payload["image_url"] = media_url
-        if alt_text:
-            payload["alt_text_custom"] = alt_text
+        cleaned_alt_text = _clean_alt_text(alt_text)
+        if cleaned_alt_text:
+            payload["alt_text"] = cleaned_alt_text
 
     container_id = _create_container(account_id, access_token, payload, f"{media_type} container creation")
     logger.info(
@@ -470,26 +473,50 @@ def get_instagram_permalink(media_id: str, access_token: str) -> str | None:
     return permalink if isinstance(permalink, str) else None
 
 
+def _clean_alt_text(alt_text: Optional[str]) -> Optional[str]:
+    """Return alt text Meta accepts (single line, at most 1000 characters) or None."""
+    if not isinstance(alt_text, str):
+        return None
+    cleaned = " ".join(alt_text.split())
+    if not cleaned:
+        return None
+    if len(cleaned) > MAX_ALT_TEXT_CHARS:
+        cleaned = cleaned[: MAX_ALT_TEXT_CHARS - 1].rstrip() + "\u2026"
+    return cleaned
+
+
 def post_carousel_to_instagram_graph_api(
     media_urls: list[str],
     caption: str,
     account_id: str,
     access_token: str,
     before_publish: BeforePublishCallback | None = None,
+    alt_texts: Sequence[Optional[str]] | None = None,
 ) -> str:
-    """Publish a carousel only after every child and parent container is FINISHED."""
+    """Publish a carousel only after every child and parent container is FINISHED.
+
+    ``alt_texts`` is optional and aligned with ``media_urls``; Meta accepts ``alt_text``
+    on image carousel children only, so each slide carries its own description.
+    """
     account_id, access_token = validate_instagram_credentials(
         account_id, access_token
     )
     if not MIN_CAROUSEL_ITEMS <= len(media_urls) <= MAX_CAROUSEL_ITEMS:
         raise ValueError(f"Instagram carousels require {MIN_CAROUSEL_ITEMS}-{MAX_CAROUSEL_ITEMS} media items.")
 
+    if alt_texts is not None and len(alt_texts) != len(media_urls):
+        raise ValueError("Carousel alt_texts must align one-to-one with media_urls.")
+
     child_container_ids = []
     for index, media_url in enumerate(media_urls, start=1):
+        child_payload = {"image_url": media_url, "is_carousel_item": "true"}
+        slide_alt_text = _clean_alt_text(alt_texts[index - 1]) if alt_texts is not None else None
+        if slide_alt_text:
+            child_payload["alt_text"] = slide_alt_text
         child_id = _create_container(
             account_id,
             access_token,
-            {"image_url": media_url, "is_carousel_item": "true"},
+            child_payload,
             f"carousel item {index} creation",
         )
         _wait_until_finished(child_id, access_token)
