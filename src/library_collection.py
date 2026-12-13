@@ -175,6 +175,7 @@ class Stream:
 
 
 STREAMS: tuple[Stream, ...] = (
+    Stream("cleveland", "bulk", 500),   # local open-access CSV (scripts/fetch_bulk_open_data.sh)
     Stream("cleveland", "Painting", 100, "painting"),
     Stream("cleveland", "Drawing", 100, "drawing"),
     Stream("cleveland", "Print", 100, "print"),

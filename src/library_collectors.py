@@ -57,6 +57,7 @@ USER_AGENT = "ArtfolioLibraryCollector/1.0 (+https://github.com/ufkalkn023-coder
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_CACHE_DIR = ROOT / "data" / "knowledge_engine_v1_4_1" / "source_cache"
 WALTERS_CSV = SOURCE_CACHE_DIR / "walters_art.csv"
+CLEVELAND_CSV = SOURCE_CACHE_DIR / "cleveland_data.csv"
 WALTERS_CREATORS_CSV = SOURCE_CACHE_DIR / "walters_creators.csv"
 WALTERS_RELATIONSHIPS_CSV = SOURCE_CACHE_DIR / "walters_relationships.csv"
 WALTERS_IMAGE_BASE = "https://art.thewalters.org/images/raw/"
@@ -275,6 +276,69 @@ def fetch_cleveland(client: PoliteClient, cursor: Mapping[str, Any], *, segment:
     cands = [c for c in (normalize_cleveland(item) for item in batch) if c]
     nxt = skip + len(batch)
     return PageResult(cands, {"skip": nxt, "total": total}, exhausted=not batch or nxt >= total, scanned=len(batch))
+
+
+def _cleveland_csv_item(rec: Mapping[str, Any]) -> dict[str, Any]:
+    """One open-access CSV row in the API's shape, so normalize_cleveland and extract_cleveland apply unchanged.
+
+    The CSV flattens the API's lists into text: provenance, the legacy exhibitions and the citations are
+    kept whole as one entry each rather than split on separators that also occur inside entries.
+    """
+    def text(key: str) -> str:
+        return str(rec.get(key) or "").strip()
+
+    legacy = text("exhibitions").split("LEGACY:", 1)
+    return {
+        "id": text("id"), "accession_number": text("accession_number"),
+        "share_license_status": text("share_license_status"), "title": text("title"),
+        "creation_date": text("creation_date"), "culture": text("culture"), "technique": text("technique"),
+        "type": text("type"), "department": text("department"), "url": text("url"), "find_spot": text("find_spot"),
+        "description": text("description"), "did_you_know": text("did_you_know"),
+        "creators": [{"description": text("creators")}] if text("creators") else [],
+        "images": {k: {"url": text(f"image_{k}")} for k in ("print", "web") if text(f"image_{k}")},
+        "provenance": [{"description": text("provenance")}] if text("provenance") else [],
+        "exhibitions": {"legacy": [legacy[1].strip()]} if len(legacy) == 2 and legacy[1].strip() else {},
+        "citations": [{"citation": text("citations")}] if text("citations") else [],
+    }
+
+
+def fetch_cleveland_bulk(
+    client: PoliteClient | None,
+    cursor: Mapping[str, Any],
+    *,
+    segment: str,
+    page_size: int,
+    csv_path: Path | None = None,
+) -> PageResult:
+    """Cleveland open-access CSV from the local source cache. No network; the same CC0 rule as the API."""
+    path = csv_path or CLEVELAND_CSV
+    if not path.is_file():
+        raise SourceUnavailable(f"local file missing: {path} (run scripts/fetch_bulk_open_data.sh cleveland)")
+    start = int(cursor.get("row") or 0)
+    csv.field_size_limit(10_000_000)
+    cands: list[Candidate] = []
+    scanned = 0
+    at_end = True
+    with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
+        for idx, rec in enumerate(csv.DictReader(fh)):  # streamed; stops once the page is full
+            if idx < start:
+                continue
+            if scanned >= page_size:
+                at_end = False
+                break
+            scanned += 1
+            cand = normalize_cleveland(_cleveland_csv_item(rec))
+            if cand:
+                cands.append(cand)
+    nxt = start + scanned
+    return PageResult(cands, {"row": nxt}, exhausted=at_end, scanned=scanned)
+
+
+def fetch_cleveland_any(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
+    """``cleveland:bulk`` reads the open-access CSV; the type segments keep the API walk."""
+    if segment == "bulk":
+        return fetch_cleveland_bulk(client, cursor, segment=segment, page_size=page_size)
+    return fetch_cleveland(client, cursor, segment=segment, page_size=page_size)
 
 
 # ----------------------------------------------------------------------------- SMK
@@ -1023,7 +1087,7 @@ def unavailable_keyed(env: str) -> Callable[..., PageResult]:
 
 
 FETCHERS: dict[str, Callable[..., PageResult]] = {
-    "cleveland": fetch_cleveland,
+    "cleveland": fetch_cleveland_any,
     "smk": fetch_smk,
     "aic": fetch_aic_any,
     "mia": fetch_mia_bulk,
