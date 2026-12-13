@@ -76,7 +76,10 @@ class SimulatedStudio:
         return package_id
 
     def apply_curated_copy(self, package_id, spec):
-        self.manifests[package_id]["caption"] = spec["copy"]["caption"]
+        # Like Studio's edit_copy: an edited caption is marked as manual copy awaiting revalidation.
+        manifest = self.manifests[package_id]
+        manifest["caption"] = spec["copy"]["caption"]
+        manifest["manual_copy"] = {"fields": ["caption"], "revalidated": False}
 
     def recheck(self, package_id):
         return None
@@ -91,7 +94,11 @@ class SimulatedStudio:
         self.rejected.append(package_id)
 
     def annotate(self, package_id, record):
-        self.manifests[package_id]["autopilot"] = dict(record)
+        # Like StudioService.annotate_autopilot.
+        manifest = self.manifests[package_id]
+        manifest["autopilot"] = dict(record)
+        if record.get("curated_copy"):
+            manifest["autopilot_curated_copy"] = copy.deepcopy(record["curated_copy"])
 
 
 class SimulatedFeed:

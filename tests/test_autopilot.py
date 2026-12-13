@@ -112,7 +112,8 @@ def test_ninety_day_and_queue_exclusions_reach_the_gate(tmp_path):
 
 def test_curated_package_goes_first_and_failure_never_falls_through(tmp_path):
     spec = {"key": "barok-01", "order": 1, "topic_id": "series_barok_01", "pinned_ids": ["a"],
-            "copy": {"caption": "A caption with a dash — here."}, "copy_record": {}}
+            "copy": {"caption": "A caption with a dash — here."},
+            "copy_record": {"origin": "curated_owner_verified"}}
     studio = SimulatedStudio(fault_every=0)
     pilot, _, _ = _pilot(tmp_path, studio, curated=[spec])
     summary = pilot.run()
@@ -127,7 +128,7 @@ def _good_spec(key, topic_id, order):
     caption = ("A subject returns across several rooms.\n\n"
                "Barok Painter, Study, 1650. National Gallery of Art\n\n#arthistory")
     return {"key": key, "order": order, "topic_id": topic_id, "pinned_ids": ["a"],
-            "copy": {"caption": caption}, "copy_record": {}}
+            "copy": {"caption": caption}, "copy_record": {"origin": "curated_owner_verified"}}
 
 
 def test_all_curated_specs_are_packaged_even_when_stock_is_full(tmp_path):
