@@ -329,3 +329,62 @@ def test_real_cover_lab_render_produces_studio_cover(tmp_path: Path) -> None:
     assert design["engine"] == COVER_ENGINE_COVER_LAB
     assert design["family_id"]
     assert design["render_ms"] > 0
+
+
+class _PinnedCompositionFailsDesigner(FakeDesigner):
+    """QA fails while the composition is pinned, passes once it is free."""
+
+    def render(self, **kwargs):
+        design = super().render(**kwargs)
+        pinned = bool((kwargs.get("selection") or {}).get("composition_id"))
+        design["qa_passed"] = not pinned
+        design["qa_checks"] = {"headline_last_line_ok": not pinned}
+        return design
+
+
+def test_pinned_composition_qa_failure_retries_in_family_before_legacy(tmp_path: Path) -> None:
+    designer = _PinnedCompositionFailsDesigner()
+    service = _service(tmp_path, designer)
+    cover = tmp_path / "cover.jpg"
+    _image(cover, (10, 10, 10))
+    selection = {"family_id": "quiet_editorial", "composition_id": "qe_x", "palette_id": "pal"}
+    design = service._apply_cover_design(
+        cover, cover_artwork=_artworks(tmp_path / "c", 1)[0], headline="A new headline for the cover",
+        topic=None, artworks=[], request=selection,
+    )
+    assert design["engine"] == COVER_ENGINE_COVER_LAB
+    assert design["selection_retry"]["requested"]["composition_id"] == "qe_x"
+    assert "composition_id" not in design["selection_retry"]["used"]
+    assert [c["selection"].get("composition_id") for c in designer.calls[-2:]] == ["qe_x", None]
+    assert designer.calls[-1]["selection"]["family_id"] == "quiet_editorial"
+    assert designer.calls[-1]["selection"]["palette_id"] == "pal"
+
+
+def test_selection_retries_end_with_an_unpinned_render_then_legacy(tmp_path: Path) -> None:
+    designer = FakeDesigner(qa_passed=False)
+    service = _service(tmp_path, designer)
+    cover = tmp_path / "cover.jpg"
+    _image(cover, (10, 10, 10))
+    calls_before = len(designer.calls)
+    design = service._apply_cover_design(
+        cover, cover_artwork=_artworks(tmp_path / "c", 1)[0], headline="A new headline for the cover",
+        topic=None, artworks=[], request={"family_id": "quiet_editorial", "composition_id": "qe_x"},
+    )
+    assert design["engine"] == COVER_ENGINE_LEGACY
+    tried = [c["selection"] for c in designer.calls[calls_before:]]
+    assert tried == [{"family_id": "quiet_editorial", "composition_id": "qe_x"},
+                     {"family_id": "quiet_editorial"}, {}]
+
+
+def test_auto_selection_qa_failure_falls_back_without_retry(tmp_path: Path) -> None:
+    designer = FakeDesigner(qa_passed=False)
+    service = _service(tmp_path, designer)
+    cover = tmp_path / "cover.jpg"
+    _image(cover, (10, 10, 10))
+    calls_before = len(designer.calls)
+    design = service._apply_cover_design(
+        cover, cover_artwork=_artworks(tmp_path / "c", 1)[0], headline="A new headline for the cover",
+        topic=None, artworks=[], request=None,
+    )
+    assert design["engine"] == COVER_ENGINE_LEGACY
+    assert len(designer.calls) - calls_before == 1

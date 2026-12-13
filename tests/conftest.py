@@ -133,6 +133,7 @@ _NEEDS_CHROMIUM = {
     ("cover_lab/test_headline_visibility.py", "test_cutout_over_type_block_is_flagged_then_repaired_in_family"),
     ("cover_lab/test_headline_visibility.py", "test_layered_cover_without_occlusion_passes_unchanged"),
     ("cover_lab/test_headline_visibility.py", "test_bridge_art_plane_tuck_is_allowed_and_swap_respects_pinning"),
+    ("cover_lab/test_headline_visibility.py", "test_single_word_last_line_tries_the_next_family_composition"),
     ("cover_lab/test_letter_legibility.py", "test_brand_on_clear_ground_is_legible"),
     ("cover_lab/test_letter_legibility.py", "test_brand_dissolving_into_bright_patch_is_flagged"),
     ("cover_lab/test_letter_legibility.py", "test_brand_covered_by_layer_above_is_flagged"),

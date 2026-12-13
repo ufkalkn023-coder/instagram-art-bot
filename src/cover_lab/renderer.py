@@ -46,6 +46,7 @@ from src.cover_lab.quality import CoverQAReport, audit_cover_render
 from src.design_harvest.headline_fonts import locked_typography_keeps_headline
 
 VISIBILITY_CHECK = "headline_words_visible"
+WIDOW_CHECK = "headline_last_line_ok"
 CARVE_CONFIG = {"pad": 12, "feather": 7}
 CANVAS_SIZE = (1080, 1350)
 
@@ -555,57 +556,61 @@ class CoverRenderEngine:
                     repairs.append({"repair": "carve_occluder_from_content_words", "passed": visibility_ok(qa)})
                     last_dom, last_qa = dom, qa
 
-                # (iii) Try the family's other compositions before handing back a failing QA.
-                if not visibility_ok(last_qa) and allow_composition_swap:
-                    for alt in self.ds.compositions_for_family(comp.family_id):
-                        if alt.id == comp.id or not self.ds.is_selectable(alt.id):
-                            continue
-                        alt_brief = replace(
-                            brief,
-                            composition_id=alt.id,
-                            crop_mode=alt.crop_mode,
-                            layering_mode=alt.layering_mode,
-                            generation_method=alt.generation_method,
-                        )
-                        alt_png = scratch / f"swap_{alt.id}.png"
-                        alt_result = self.render(
+            # (iii) Try the family's other compositions before handing back a failing QA: after
+            # failed occlusion repairs, or when the headline wraps to a single-word last line
+            # (that composition's line breaks cannot change; another layout often fits).
+            widowed = not last_qa.technical_checks.get(WIDOW_CHECK, True)
+            occluded = occlusion_repair and not visibility_ok(last_qa)
+            if allow_composition_swap and (occluded or widowed):
+                for alt in self.ds.compositions_for_family(comp.family_id):
+                    if alt.id == comp.id or not self.ds.is_selectable(alt.id):
+                        continue
+                    alt_brief = replace(
+                        brief,
+                        composition_id=alt.id,
+                        crop_mode=alt.crop_mode,
+                        layering_mode=alt.layering_mode,
+                        generation_method=alt.generation_method,
+                    )
+                    alt_png = scratch / f"swap_{alt.id}.png"
+                    alt_result = self.render(
+                        brief=alt_brief,
+                        artwork=artwork,
+                        output_png=alt_png,
+                        visual_profile=visual_profile,
+                        trimmed_image=trimmed_image,
+                        recent_covers=recent_covers,
+                        inner_slide_artwork_ids=inner_slide_artwork_ids,
+                        save_html=save_html,
+                        max_repairs=max_repairs,
+                        enrichment=enrichment,
+                        allow_composition_swap=False,
+                    )
+                    attempts += 1
+                    repairs.append(
+                        {
+                            "repair": "next_family_composition",
+                            "composition_id": alt.id,
+                            "passed": alt_result.qa_report.technical_passed,
+                        }
+                    )
+                    if alt_result.qa_report.technical_passed:
+                        shutil.copyfile(alt_png, output_png)
+                        if saved_html_path is not None and alt_result.html_path is not None:
+                            shutil.copyfile(alt_result.html_path, saved_html_path)
+                        dom = dict(alt_result.dom_metrics)
+                        dom["occlusion_repairs"] = repairs
+                        return RenderResult(
+                            png_path=output_png,
+                            html_path=saved_html_path,
                             brief=alt_brief,
-                            artwork=artwork,
-                            output_png=alt_png,
-                            visual_profile=visual_profile,
-                            trimmed_image=trimmed_image,
-                            recent_covers=recent_covers,
-                            inner_slide_artwork_ids=inner_slide_artwork_ids,
-                            save_html=save_html,
-                            max_repairs=max_repairs,
-                            enrichment=enrichment,
-                            allow_composition_swap=False,
+                            qa_report=alt_result.qa_report,
+                            dom_metrics=dom,
+                            render_ms=int(round((time.perf_counter() - t0) * 1000)),
+                            repair_attempts=attempts + alt_result.repair_attempts,
                         )
-                        attempts += 1
-                        repairs.append(
-                            {
-                                "repair": "next_family_composition",
-                                "composition_id": alt.id,
-                                "passed": alt_result.qa_report.technical_passed,
-                            }
-                        )
-                        if alt_result.qa_report.technical_passed:
-                            shutil.copyfile(alt_png, output_png)
-                            if saved_html_path is not None and alt_result.html_path is not None:
-                                shutil.copyfile(alt_result.html_path, saved_html_path)
-                            dom = dict(alt_result.dom_metrics)
-                            dom["occlusion_repairs"] = repairs
-                            return RenderResult(
-                                png_path=output_png,
-                                html_path=saved_html_path,
-                                brief=alt_brief,
-                                qa_report=alt_result.qa_report,
-                                dom_metrics=dom,
-                                render_ms=int(round((time.perf_counter() - t0) * 1000)),
-                                repair_attempts=attempts + alt_result.repair_attempts,
-                            )
-                    # Every swap failed: output_png still holds this composition's last
-                    # repaired attempt (swaps render into scratch), so QA stays failing.
+                # Every swap failed: output_png still holds this composition's last
+                # repaired attempt (swaps render into scratch), so QA stays failing.
 
             if repairs:
                 last_dom = dict(last_dom)
