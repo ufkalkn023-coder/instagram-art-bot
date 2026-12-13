@@ -31,8 +31,9 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import parse_qs, unquote, urlparse
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping, Sequence
 from urllib.parse import urlparse
 
 import requests
@@ -265,6 +266,90 @@ def _apply(conn: sqlite3.Connection, row: Mapping[str, Any], phase: str, j: Judg
         _log(conn, cid, phase, j)
 
 
+# ----------------------------------------------------------------------------- Wikidata: Commons API sizes
+# Commons answers 429 when many ?width= thumbnails are rendered one by one. Its API returns the size and
+# MIME type of 50 files per request without touching the images, so the wikidata phase reads those.
+
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+COMMONS_BATCH = 50
+
+
+def commons_title(url: str) -> str | None:
+    """``File:...`` title of a ``commons.wikimedia.org/wiki/Special:FilePath/<name>`` image URL."""
+    parsed = urlparse(str(url or ""))
+    marker = "/wiki/Special:FilePath/"
+    if (parsed.hostname or "").lower() != "commons.wikimedia.org" or marker not in parsed.path:
+        return None
+    name = unquote(parsed.path.split(marker, 1)[1]).replace("_", " ").strip()
+    return f"File:{name}" if name else None
+
+
+def commons_result(width: int | None, height: int | None, mime: str | None) -> dict[str, Any]:
+    """A probe-shaped result for one Commons file (``None`` sizes: the file does not exist)."""
+    if not (width and height):
+        return {"ok": False, "reason": "commons_file_missing", "status": 404, "transient": False, "bytes": 0}
+    if not str(mime or "").startswith("image/") or "svg" in str(mime):
+        return {"ok": False, "reason": f"not_a_raster_image:{mime}", "status": None, "transient": False, "bytes": 0}
+    return {"ok": True, "reason": "ok", "width": int(width), "height": int(height), "bytes": 0}
+
+
+def commons_image_sizes(titles: Sequence[str], *, session: Any, sleep: Callable[[float], None] = time.sleep,
+                        batch: int = COMMONS_BATCH) -> dict[str, dict[str, Any]]:
+    """title -> probe-shaped result from the Commons API, ``batch`` titles per request.
+
+    A refusal (403/429) or a server error stops the run: every title not yet answered gets a transient
+    result with that status, so its row stays unlogged and a later run checks it.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    titles = list(dict.fromkeys(titles))
+    for start in range(0, len(titles), batch):
+        chunk = titles[start:start + batch]
+        try:
+            resp = session.get(COMMONS_API, params={
+                "action": "query", "format": "json", "formatversion": "2", "prop": "imageinfo",
+                "iiprop": "size|mime", "redirects": "1", "maxlag": "5", "titles": "|".join(chunk),
+            }, headers={"User-Agent": lc.USER_AGENT}, timeout=(5, 30))
+        except requests.RequestException as error:
+            for t in titles[start:]:
+                out[t] = {"ok": False, "reason": f"net_{type(error).__name__}", "transient": True, "bytes": 0}
+            break
+        if resp.status_code in (403, 429) or resp.status_code >= 500:
+            status = resp.status_code if resp.status_code in (403, 429) else None
+            for t in titles[start:]:
+                out[t] = {"ok": False, "reason": f"http_{resp.status_code}", "status": status,
+                          "transient": True, "bytes": 0}
+            break
+        data = resp.json() or {}
+        if data.get("error"):  # maxlag and other API errors: retry later
+            for t in titles[start:]:
+                out[t] = {"ok": False, "reason": f"api_{data['error'].get('code', 'error')}", "transient": True,
+                          "bytes": 0}
+            break
+        query = data.get("query") or {}
+        alias = {m["from"]: m["to"] for m in [*(query.get("normalized") or []), *(query.get("redirects") or [])]}
+        pages = {p.get("title"): p for p in query.get("pages") or []}
+        for t in chunk:
+            name = t
+            for _ in range(3):
+                name = alias.get(name, name)
+            info = ((pages.get(name) or {}).get("imageinfo") or [{}])[0]
+            out[t] = commons_result(info.get("width"), info.get("height"), info.get("mime"))
+        if start + batch < len(titles):
+            sleep(1.0)
+    return out
+
+
+def _requested_size(url: str, width: int, height: int) -> tuple[int, int]:
+    """Size of the image the URL serves: ``?width=N`` scales a wider original down to N pixels wide."""
+    try:
+        want = int((parse_qs(urlparse(url).query).get("width") or ["0"])[0])
+    except ValueError:
+        want = 0
+    if want and width > want:
+        return want, round(height * want / width)
+    return width, height
+
+
 class _Budget:
     """Rows a run may still check, shared with the host workers (a probe takes one, a retry gives it back)."""
 
@@ -296,10 +381,11 @@ class _Budget:
 def _host_worker(host: str, rows: list[dict[str, Any]], *, phase: str,
                  probe: Callable[[str], dict[str, Any]] | None, probe_timeout: float | tuple[float, float],
                  sleep: Callable[[float], None], max_host_failures: int, budget: _Budget,
-                 halt: Callable[[], bool], events: queue.Queue) -> None:
+                 halt: Callable[[], bool], events: queue.Queue, interval: float | None = None) -> None:
     """Probe one host's rows in order, one request at a time; results go to the writer thread."""
     session = requests.Session() if probe is None else None
-    interval = lc.VERIFY_HOST_INTERVAL.get(host, lc.DEFAULT_HOST_INTERVAL)
+    if interval is None:
+        interval = lc.VERIFY_HOST_INTERVAL.get(host, lc.DEFAULT_HOST_INTERVAL)
     last: float | None = None
     streak = 0
     try:
@@ -352,6 +438,7 @@ def promote(
     probe_timeout: float | tuple[float, float] = (5.0, 10.0),
     max_host_failures: int = 5,
     concurrency: int = 4,
+    commons_lookup: Callable[[list[str]], dict[str, dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Check up to ``limit`` rows across ``phases``; returns counts and reject reasons.
 
@@ -394,12 +481,26 @@ def promote(
                 stats["skipped_paused_host"] += 1
             else:
                 groups.setdefault(host, []).append(row)
+        phase_probe, phase_interval = probe, None
+        if phase == "wikidata" and probe is None and groups:
+            want = [t for t in (commons_title(r["image_url"]) for g in groups.values() for r in g) if t]
+            stats["commons_api_titles"] += len(set(want))
+            sizes = (commons_lookup or (lambda ts: commons_image_sizes(ts, session=requests.Session(), sleep=sleep)))(want)
+
+            def phase_probe(url: str, _sizes: dict[str, dict[str, Any]] = sizes) -> dict[str, Any]:
+                res = dict(_sizes.get(commons_title(url) or "") or commons_result(None, None, None))
+                if res.get("ok"):
+                    res["width"], res["height"] = _requested_size(url, res["width"], res["height"])
+                return res
+
+            phase_interval = 0.0  # a dictionary lookup, not a request
         budget = _Budget(remaining)
         events: queue.Queue = queue.Queue()
         with ThreadPoolExecutor(max_workers=max(1, int(concurrency))) as pool:
             for host, host_rows in groups.items():
-                pool.submit(_host_worker, host, host_rows, phase=phase, probe=probe, probe_timeout=probe_timeout,
-                            sleep=sleep, max_host_failures=max_host_failures, budget=budget, halt=halt, events=events)
+                pool.submit(_host_worker, host, host_rows, phase=phase, probe=phase_probe, probe_timeout=probe_timeout,
+                            sleep=sleep, max_host_failures=max_host_failures, budget=budget, halt=halt, events=events,
+                            interval=phase_interval)
             open_hosts = len(groups)
             while open_hosts:
                 halt()
