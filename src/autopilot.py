@@ -1,0 +1,651 @@
+"""Artfolio autopilot: keep approved carousel stock without manual steps (owner, 2026-12-11).
+
+One ``Autopilot.run`` call:
+
+1. stops at once when the safety brake is engaged (see ``BRAKE_KEY``);
+2. reads the queue's day-based stock; below ``min_stock_days`` it plans enough packages to
+   reach ``target_stock_days`` (bounded per run); pending curated specs are always packaged,
+   all of them, whatever the stock;
+3. picks topics: curated packages first (e.g. Barok 01), then library-covered topics in
+   lane rotation (never the same lane twice in a row). Works come only from the publish_ready
+   library (owner rule 2026-12-11): a topic outside ``rotation_eligible`` is never tried, and
+   a topic the library cannot fill at run time is skipped as "no coverage" (not a gate
+   failure, never counted toward the brake);
+4. produces each package through the Studio, runs the autonomous gate
+   (``src.autonomous_gate``) and approves only a package that passes every check; Studio
+   approval then re-runs its own gates and puts the package in the publish queue;
+5. rejects a failed package, logs the reasons and tries again; three failed packages in a
+   row engage the brake.
+
+Every attempt is appended to a local gate log; a compact summary goes to the private state
+bucket so the daily report (GitHub Actions) can show produced packages, gate failures and
+the brake. Paid model use stays within the existing configuration: the model is used only
+when ``ARTFOLIO_GEMINI_ENABLED`` is true, under the existing model budget guard.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Protocol
+
+from src.autonomous_gate import GateContext, evaluate_autonomous_gate, failure_category
+from src.library_coverage import rotation_eligible
+from src.publish_diversity import WINDOW_DAYS, DiversityWindow, Profile, package_ids
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_STATE_DIR = ROOT / "data" / "autopilot" / "state"
+DEFAULT_CURATED_DIR = ROOT / "data" / "autopilot" / "curated"
+STATE_PREFIX = "feed-queue/v1/autopilot"
+PRODUCTION_KEY = f"{STATE_PREFIX}/production.json"
+LIBRARY_KEY = f"{STATE_PREFIX}/library.json"  # nightly library job summary (scripts/library_nightly.py)
+BRAKE_KEY = f"{STATE_PREFIX}/brake.json"
+MAX_STATE_BYTES = 256_000
+EVENT_RETENTION_DAYS = 14
+GEMINI_ENABLED_ENV = "ARTFOLIO_GEMINI_ENABLED"
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def model_enabled(environ: Mapping[str, str] | None = None) -> bool:
+    return (environ if environ is not None else os.environ).get(GEMINI_ENABLED_ENV, "").strip().lower() == "true"
+
+
+@dataclass(frozen=True)
+class AutopilotConfig:
+    min_stock_days: int = 7
+    target_stock_days: int = 10
+    max_packages_per_run: int = 4
+    max_attempts_per_package: int = 3
+    max_failures_per_topic: int = 2
+    brake_after_gate_failures: int = 3
+    repeat_window_days: int = 90
+    rotation: tuple[str, ...] = ()
+    lane_topics: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    coverage_skip_days: int = 14
+    # Publish-side diversity (src/publish_diversity.py): a gate-passed package that breaks the
+    # museum/type shares is held while up to this many other topics are tried in its slot.
+    max_diversity_holds: int = 2
+    diversity_skip_days: int = 7
+
+
+class CoverageMissing(Exception):
+    """The publish_ready library cannot fill this topic now: skip it, not a gate failure."""
+
+
+# ------------------------------------------------------------------ ports
+class StudioPort(Protocol):
+    def generate(self, topic: Mapping[str, Any], *, pinned_ids: Sequence[str] | None, use_model: bool) -> str: ...
+    def apply_curated_copy(self, package_id: str, spec: Mapping[str, Any]) -> None: ...
+    def recheck(self, package_id: str) -> None: ...
+    def manifest(self, package_id: str) -> dict[str, Any]: ...
+    def approve(self, package_id: str) -> None: ...
+    def reject(self, package_id: str, note: str) -> None: ...
+    def annotate(self, package_id: str, record: Mapping[str, Any]) -> None: ...
+
+
+class StateStore(Protocol):
+    def read(self, key: str) -> tuple[dict[str, Any] | None, str | None]: ...
+    def write(self, key: str, document: Mapping[str, Any], etag: str | None) -> None: ...
+
+
+class LocalStateStore:
+    """Directory-backed store for dry runs, simulations and tests."""
+
+    def __init__(self, directory: Path):
+        self.directory = Path(directory)
+
+    def _path(self, key: str) -> Path:
+        return self.directory / key.replace("/", "__")
+
+    def read(self, key: str) -> tuple[dict[str, Any] | None, str | None]:
+        path = self._path(key)
+        if not path.is_file():
+            return None, None
+        data = path.read_bytes()
+        return json.loads(data), hashlib.sha256(data).hexdigest()
+
+    def write(self, key: str, document: Mapping[str, Any], etag: str | None) -> None:
+        path = self._path(key)
+        current = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        if current != etag:
+            raise RuntimeError("Autopilot state changed during the run")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(document, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8")
+
+
+class R2StateStore:
+    """Small JSON objects in the private queue bucket, written with ETag CAS."""
+
+    def __init__(self, queue: Any):
+        self.queue = queue  # an R2PreparedFeedQueue: reuses its bounded, verified I/O
+
+    def read(self, key: str) -> tuple[dict[str, Any] | None, str | None]:
+        data, etag = self.queue._read_object(key, MAX_STATE_BYTES, allow_missing=True)
+        return (json.loads(data), etag) if data is not None else (None, None)
+
+    def write(self, key: str, document: Mapping[str, Any], etag: str | None) -> None:
+        encoded = json.dumps(document, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+        if len(encoded) > MAX_STATE_BYTES:
+            raise ValueError("Autopilot state exceeds its bound")
+        self.queue._put(key, encoded, etag=etag, content_type="application/json")
+
+
+# ------------------------------------------------------------------ brake
+def brake_status(store: StateStore) -> dict[str, Any]:
+    document, _ = store.read(BRAKE_KEY)
+    return document or {"engaged": False}
+
+
+def engage_brake(store: StateStore, *, reason: str, detail: str, by: str, now: datetime) -> dict[str, Any]:
+    current, etag = store.read(BRAKE_KEY)
+    if current and current.get("engaged"):
+        return current
+    document = {"engaged": True, "reason": reason, "detail": detail, "by": by, "engaged_at": iso(now),
+                "release": "python scripts/autopilot.py release-brake --apply --reason '<why it is safe>'"}
+    store.write(BRAKE_KEY, document, etag)
+    return document
+
+
+def release_brake(store: StateStore, *, reason: str, now: datetime) -> dict[str, Any]:
+    current, etag = store.read(BRAKE_KEY)
+    document = {"engaged": False, "released_at": iso(now), "release_reason": reason,
+                "previous": current if current and current.get("engaged") else None}
+    store.write(BRAKE_KEY, document, etag)
+    return document
+
+
+# ------------------------------------------------------------------ curated packages
+def load_curated_specs(directory: Path = DEFAULT_CURATED_DIR) -> list[dict[str, Any]]:
+    specs = []
+    for path in sorted(Path(directory).glob("*.json")):
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        spec.setdefault("key", path.stem)
+        specs.append(spec)
+    return sorted(specs, key=lambda s: (int(s.get("order") or 999), s["key"]))
+
+
+def _credit_block_span(lines: Sequence[str], credit_count: int) -> tuple[int, int] | None:
+    """First run of ``credit_count`` credit lines (``<artist>, <title>, <date>. <museum>``)."""
+    for start in range(len(lines) - credit_count + 1):
+        block = lines[start:start + credit_count]
+        if all(line.strip() and ". " in line and "," in line.split(". ", 1)[0] for line in block) and (
+                start == 0 or not lines[start - 1].strip()):
+            return start, start + credit_count
+    return None
+
+
+def with_house_credits(caption: str, cover: Mapping[str, Any], artworks: Sequence[Mapping[str, Any]]) -> str:
+    """Swap a curated caption's credit block for the house credits built from museum records.
+
+    The preflight requires each credit as ``Artist, Title, Date, Medium, Museum`` in slide
+    order (``Cover:`` then ``1.``..``N.``); the curated file writes shorter credits. Only
+    that block is replaced, from the same museum records the slides use (original date
+    forms kept); every other line of the curated text stays as written.
+    """
+    from src.carousel_caption import format_cover_credit, format_ordered_museum_credits
+
+    lines = caption.split("\n")
+    if any(line.startswith("Cover: ") or line.startswith("1. ") for line in lines):
+        return caption
+    span = _credit_block_span(lines, 1 + len(artworks))
+    if span is None:
+        return caption
+    credits = [format_cover_credit(cover), *format_ordered_museum_credits(artworks).split("\n")]
+    return "\n".join(lines[:span[0]] + credits + lines[span[1]:])
+
+
+# ------------------------------------------------------------------ topic rotation
+def topic_series(topic: Mapping[str, Any]) -> str:
+    return str(topic.get("series_id") or f"category:{topic.get('category') or 'other'}")
+
+
+LIBRARY_LANE = "library"
+
+
+def topic_lane(topic: Mapping[str, Any], lane_topics: Mapping[str, Sequence[str]] | None = None) -> str:
+    """Series id, a lane named in ``lane_topics``, or the shared ``library`` lane for every
+    other covered topic (so library topics take one turn between series, not one per artist)."""
+    topic_id = str(topic.get("topic_id"))
+    for lane, members in (lane_topics or {}).items():
+        if topic_id in members:
+            return lane
+    return str(topic.get("series_id") or LIBRARY_LANE)
+
+
+def topic_artist(topic: Mapping[str, Any]) -> str:
+    from src.library_clusters import topic_artist_key
+
+    return topic_artist_key(topic)
+
+
+def _coverage(topic: Mapping[str, Any]) -> int:
+    value = topic.get("library_coverage")
+    return value if isinstance(value, int) else 0
+
+
+def used_topics(state: Mapping[str, Any], now: datetime | None = None, skip_days: int = 14,
+                diversity_days: int = 7) -> set[str]:
+    """Topics done, skipped for gate failures, for coverage within ``skip_days``, or held for
+    diversity within ``diversity_days``."""
+    used = set(state.get("done", {})) | set(state.get("skipped", {}))
+    now = now or utc_now()
+    for key, days in (("coverage_skipped", skip_days), ("diversity_deferred", diversity_days)):
+        for topic_id, at in (state.get(key) or {}).items():
+            when = _parse_time(at)
+            if when is None or when >= now - timedelta(days=days):
+                used.add(topic_id)
+    return used
+
+
+def next_topic(
+    state: Mapping[str, Any],
+    pool: Sequence[Mapping[str, Any]],
+    *,
+    curated: Sequence[Mapping[str, Any]],
+    rotation: Sequence[str],
+    lane_topics: Mapping[str, Sequence[str]] | None = None,
+    now: datetime | None = None,
+    skip_days: int = 14,
+    diversity_days: int = 7,
+) -> tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]:
+    """Next (topic, curated spec or None) from library-covered topics only.
+
+    Lanes are taken in ``rotation`` order, then any other lane with covered topics (strongest
+    coverage first, the ``library`` lane last); the lane after the last one used wins, never
+    the same lane twice in a row while another lane has a topic. Inside a lane the topic with
+    the most coverage goes first, skipping the artist of the last package while possible.
+    """
+    used = used_topics(state, now, skip_days, diversity_days)
+    by_id = {str(t.get("topic_id")): t for t in pool}
+    last = state.get("last_series")
+    for spec in curated:
+        topic = by_id.get(str(spec.get("topic_id")))
+        if (topic is not None and spec["topic_id"] not in used and spec.get("key") not in used
+                and rotation_eligible(topic)):
+            return topic, spec
+    lanes: dict[str, list[Mapping[str, Any]]] = {}
+    for topic in pool:
+        if rotation_eligible(topic) and str(topic.get("topic_id")) not in used:
+            lanes.setdefault(topic_lane(topic, lane_topics), []).append(topic)
+    for topics in lanes.values():
+        topics.sort(key=lambda t: (-_coverage(t), str(t.get("topic_id"))))
+    extra = sorted((lane for lane in lanes if lane not in rotation),
+                   key=lambda lane: (lane == LIBRARY_LANE, -_coverage(lanes[lane][0]), lane))
+    if not lanes:
+        return None, None
+    # The cycle position comes from the full lane order, so an emptied lane keeps its place.
+    full = [*rotation, *extra]
+    if last and last not in full:
+        full.append(last)
+    start = (full.index(last) + 1) if last in full else 0
+    cyclic = [lane for lane in full[start:] + full[:start] if lane in lanes]
+    choices = [lane for lane in cyclic if lane != last] or cyclic
+    topics = lanes[choices[0]]
+    last_artist = state.get("last_artist")
+    fresh = [t for t in topics if not last_artist or topic_artist(t) != last_artist]
+    return (fresh or topics)[0], None
+
+
+# ------------------------------------------------------------------ runner
+@dataclass
+class RunReport:
+    started_at: str
+    action: str = "none"
+    stock_days_before: int | None = None
+    needed: int = 0
+    approved: list[dict[str, Any]] = field(default_factory=list)
+    attempts: list[dict[str, Any]] = field(default_factory=list)
+    brake: dict[str, Any] | None = None
+    notes: list[str] = field(default_factory=list)
+    coverage_skips: list[str] = field(default_factory=list)
+    diversity_holds: list[str] = field(default_factory=list)
+    diversity_relaxed: list[str] = field(default_factory=list)
+    diversity_shares: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        # A package held for diversity passed the gate: it is neither approved nor a gate failure.
+        failed = [a for a in self.attempts if not a["passed"] and not a.get("diversity_hold")]
+        return {
+            "started_at": self.started_at,
+            "action": self.action,
+            "stock_days_before": self.stock_days_before,
+            "needed": self.needed,
+            "approved": self.approved,
+            "attempts": len(self.attempts),
+            "gate_failures": len(failed),
+            "failure_reasons": dict(Counter(failure_category(c) for a in failed for c in a["failures"])),
+            "pass_rate": round(len(self.approved) / len(self.attempts), 3) if self.attempts else None,
+            "brake": self.brake,
+            "notes": self.notes,
+            "coverage_skips": self.coverage_skips,
+            "diversity_holds": self.diversity_holds,
+            "diversity_relaxed": self.diversity_relaxed,
+            "diversity_shares": self.diversity_shares,
+        }
+
+
+class Autopilot:
+    def __init__(
+        self,
+        config: AutopilotConfig,
+        *,
+        studio: StudioPort,
+        stock: Callable[[], Mapping[str, Any]],
+        history: Callable[[], Sequence[Mapping[str, Any]]],
+        pool: Sequence[Mapping[str, Any]],
+        store: StateStore,
+        state_dir: Path = DEFAULT_STATE_DIR,
+        curated: Sequence[Mapping[str, Any]] = (),
+        safe_composition_ids: set[str] | None = None,
+        brief_text: Callable[[Mapping[str, Any]], str] = lambda topic: "",
+        use_model: bool = False,
+        now_fn: Callable[[], datetime] = utc_now,
+        profile: Profile | None = None,
+    ):
+        self.config = config
+        self.studio = studio
+        self.stock = stock
+        self.history = history
+        self.pool = list(pool)
+        self.store = store
+        self.state_dir = Path(state_dir)
+        self.curated = list(curated)
+        self.safe_composition_ids = safe_composition_ids
+        self.brief_text = brief_text
+        self.use_model = use_model
+        self.now_fn = now_fn
+        self.profile = profile  # None: no publish-side diversity check (tests, simulation)
+        self.window: DiversityWindow | None = None
+
+    # -------------------------------------------------------------- local state
+    @property
+    def _state_path(self) -> Path:
+        return self.state_dir / "rotation.json"
+
+    def load_state(self) -> dict[str, Any]:
+        if self._state_path.is_file():
+            return json.loads(self._state_path.read_text(encoding="utf-8"))
+        return {"done": {}, "skipped": {}, "topic_failures": {}, "last_series": None,
+                "consecutive_gate_failures": 0}
+
+    def _save_state(self, state: Mapping[str, Any]) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        tmp = self._state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+        tmp.replace(self._state_path)
+
+    def _log(self, record: Mapping[str, Any]) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        with (self.state_dir / "gate_log.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True, default=str) + "\n")
+
+    # -------------------------------------------------------------- context
+    def _gate_context(self, topic: Mapping[str, Any], stock: Mapping[str, Any], now: datetime) -> GateContext:
+        horizon = now - timedelta(days=self.config.repeat_window_days)
+        recent: set[str] = set()
+        for row in self.history():
+            posted = _parse_time(row.get("posted_at"))
+            if posted is not None and posted >= horizon:
+                recent.update(str(i) for i in row.get("artwork_ids") or [])
+        return GateContext(
+            recent_published_ids=frozenset(recent),
+            queued_ids=frozenset(str(i) for i in stock.get("excluded_artwork_ids") or []),
+            safe_composition_ids=self.safe_composition_ids,
+            research_brief_text=self.brief_text(topic),
+        )
+
+    # -------------------------------------------------------------- run
+    def run(self) -> dict[str, Any]:
+        now = self.now_fn()
+        report = RunReport(started_at=iso(now))
+        brake = brake_status(self.store)
+        if brake.get("engaged"):
+            report.action = "braked"
+            report.brake = brake
+            return self._finish(report, now)
+        stock = dict(self.stock())
+        days = stock.get("stock_days")
+        report.stock_days_before = days
+        if stock.get("reason") in {"CLAIMED_PRESENT", "QUARANTINED_PRESENT"} or days is None:
+            report.action = "waiting_for_queue"
+            report.notes.append(f"queue not ready for additions: {stock.get('reason')}")
+            return self._finish(report, now)
+        state = self.load_state()
+        # Owner decision 2026-12-12: curated specs (copy written ahead, no model call) are all
+        # packaged as soon as they exist, whatever the stock; only model production waits for
+        # the stock threshold and the per-run bound.
+        curated_pending = self._pending_curated(state, now)
+        if days >= self.config.min_stock_days and not curated_pending:
+            report.action = "stock_ok"
+            return self._finish(report, now)
+        model_needed = (min(self.config.target_stock_days - days, self.config.max_packages_per_run)
+                        if days < self.config.min_stock_days else 0)
+        report.needed = max(model_needed, curated_pending)
+        report.action = "produced"
+        queued = set(stock.get("excluded_artwork_ids") or [])
+        self.window = self._diversity_window(queued, now)
+        for _ in range(report.needed):
+            if not self._produce_one(state, stock, queued, report, now):
+                break
+        self._save_state(state)
+        if self.window is not None:
+            report.diversity_shares = {"works": self.window.total, "museum": self.window.shares("museum"),
+                                       "art_type": self.window.shares("art_type")}
+        if report.brake:
+            report.action = "braked"
+        elif not report.approved:
+            report.action = "no_package"
+        return self._finish(report, now)
+
+    def _pending_curated(self, state: Mapping[str, Any], now: datetime) -> int:
+        """Curated specs ``next_topic`` would still pick (topic in the pool, not used)."""
+        used = used_topics(state, now, self.config.coverage_skip_days, self.config.diversity_skip_days)
+        by_id = {str(t.get("topic_id")): t for t in self.pool}
+        return sum(1 for spec in self.curated
+                   if (topic := by_id.get(str(spec.get("topic_id")))) is not None
+                   and spec["topic_id"] not in used and spec.get("key") not in used
+                   and rotation_eligible(topic))
+
+    def _diversity_window(self, queued: set[str], now: datetime) -> DiversityWindow | None:
+        """Works published in the last WINDOW_DAYS plus the queue (published in this order)."""
+        if self.profile is None:
+            return None
+        horizon = now - timedelta(days=WINDOW_DAYS)
+        ids: list[str] = []
+        for row in self.history():
+            posted = _parse_time(row.get("posted_at"))
+            if posted is not None and posted >= horizon:
+                ids.extend(str(i) for i in row.get("artwork_ids") or [])
+        ids.extend(sorted(queued))
+        return DiversityWindow.from_ids(ids, self.profile)
+
+    def _accept(self, state: dict[str, Any], queued: set[str], report: RunReport, held: Mapping[str, Any]) -> None:
+        topic, spec, attempt, manifest = held["topic"], held["spec"], held["attempt"], held["manifest"]
+        topic_id = str(topic["topic_id"])
+        ids = package_ids(manifest)
+        queued.update(ids)
+        if self.window is not None:
+            self.window.add(ids, self.profile)
+        state["done"][spec["key"] if spec else topic_id] = attempt["package_id"]
+        if spec:
+            state["done"][topic_id] = attempt["package_id"]
+        state["last_series"] = topic_lane(topic, self.config.lane_topics)
+        state["last_artist"] = topic_artist(topic) or None
+        state["consecutive_gate_failures"] = 0
+        report.approved.append({"package_id": attempt["package_id"], "topic_id": topic_id,
+                                "title": manifest.get("theme_title") or topic.get("title_en"),
+                                "series": topic_series(topic)})
+
+    def _settle_held(self, state: dict[str, Any], queued: set[str], report: RunReport,
+                     held: list[dict[str, Any]]) -> bool:
+        """No package fit the diversity limits: approve the one that breaks them least, reject the rest.
+
+        Publishing never stops for diversity alone; the relaxation is reported.
+        """
+        if not held:
+            return False
+        held.sort(key=lambda h: h["overshoot"])
+        best, rest = held[0], held[1:]
+        try:
+            self.studio.approve(best["attempt"]["package_id"])
+        except Exception as error:  # approval refused: the slot stays empty, never a silent pass
+            report.notes.append(f"approve failed for {best['attempt']['package_id']}: {type(error).__name__}")
+            rest = held
+            best = None
+        for item in rest:
+            self._reject_held(item, report, "autopilot: diversity, another package was chosen")
+        if best is None:
+            return False
+        best["attempt"]["passed"] = True
+        best["attempt"]["diversity_relaxed"] = True
+        report.diversity_relaxed.append(str(best["topic"]["topic_id"]))
+        self._log({**best["attempt"], "diversity_settled": True})
+        self._accept(state, queued, report, best)
+        return True
+
+    def _reject_held(self, item: Mapping[str, Any], report: RunReport, note: str) -> None:
+        try:
+            self.studio.reject(item["attempt"]["package_id"], note)
+        except Exception as error:  # the package stays a draft; never approved
+            report.notes.append(f"reject failed for {item['attempt']['package_id']}: {type(error).__name__}")
+
+    def _produce_one(self, state: dict[str, Any], stock: Mapping[str, Any], queued: set[str],
+                     report: RunReport, now: datetime) -> bool:
+        attempts = 0
+        held: list[dict[str, Any]] = []
+        while attempts < self.config.max_attempts_per_package:
+            topic, spec = next_topic(state, self.pool, curated=self.curated, rotation=self.config.rotation,
+                                     lane_topics=self.config.lane_topics, now=self.now_fn(),
+                                     skip_days=self.config.coverage_skip_days,
+                                     diversity_days=self.config.diversity_skip_days)
+            if topic is None:
+                report.notes.append("no eligible topic left")
+                return self._settle_held(state, queued, report, held)
+            topic_id = str(topic["topic_id"])
+            attempt: dict[str, Any] = {"at": iso(self.now_fn()), "topic_id": topic_id,
+                                       "series": topic_series(topic), "curated": bool(spec),
+                                       "package_id": None, "passed": False, "failures": []}
+            try:
+                package_id = self.studio.generate(
+                    topic, pinned_ids=(spec or {}).get("pinned_ids"), use_model=self.use_model and not spec)
+            except CoverageMissing as missing:
+                # Not a quality failure: the library cannot fill the topic. Skip it for a
+                # while, keep the brake counter as it is and try the next topic.
+                state.setdefault("coverage_skipped", {})[spec["key"] if spec else topic_id] = iso(self.now_fn())
+                report.coverage_skips.append(topic_id)
+                self._log({**attempt, "coverage_skip": True, "error": str(missing)[:300]})
+                continue
+            except Exception as error:  # generation refused for another reason: a failed attempt
+                package_id = None
+                generation_error: Exception | None = error
+            else:
+                generation_error = None
+            attempts += 1
+            try:
+                if generation_error is not None:
+                    raise generation_error
+                attempt["package_id"] = package_id
+                if spec:
+                    self.studio.apply_curated_copy(package_id, spec)
+                    # The edit marks the copy as manual; the gate accepts it only when the
+                    # curated record is already on the manifest, so attach it before gating.
+                    self.studio.annotate(package_id, {"curated_copy": spec.get("copy_record")})
+                self.studio.recheck(package_id)
+                manifest = self.studio.manifest(package_id)
+                ctx = self._gate_context(topic, {**stock, "excluded_artwork_ids": sorted(queued)}, now)
+                result = evaluate_autonomous_gate(manifest, ctx)
+                attempt["failures"] = result.failures
+                attempt["checks"] = result.checks
+                self.studio.annotate(package_id, {"gate": result.to_dict(), "decided_at": iso(self.now_fn()),
+                                                  **({"curated_copy": spec.get("copy_record")} if spec else {})})
+                if result.passed:
+                    candidate = {"topic": topic, "spec": spec, "attempt": attempt, "manifest": manifest}
+                    violations = ([] if spec or self.window is None
+                                  else self.window.violations(package_ids(manifest), self.profile))
+                    if violations:
+                        # Not a quality failure: hold it, defer the topic, try another one.
+                        attempt["diversity_hold"] = True
+                        attempt["diversity"] = violations
+                        candidate["overshoot"] = self.window.overshoot(package_ids(manifest), self.profile)
+                        held.append(candidate)
+                        state.setdefault("diversity_deferred", {})[topic_id] = iso(self.now_fn())
+                        report.diversity_holds.append(topic_id)
+                        report.attempts.append(attempt)
+                        self._log(attempt)
+                        if len(held) > self.config.max_diversity_holds:
+                            return self._settle_held(state, queued, report, held)
+                        continue
+                    self.studio.approve(package_id)
+                    attempt["passed"] = True
+            except Exception as error:  # generation or approval refused: a failed attempt
+                code = getattr(error, "status", None) or type(error).__name__
+                attempt["failures"] = attempt["failures"] or [f"production_error:{code}"]
+                attempt["error"] = str(error)[:300]
+                attempt["passed"] = False
+            report.attempts.append(attempt)
+            self._log(attempt)
+            if attempt["passed"]:
+                for item in held:  # a package within the limits wins over every held one
+                    self._reject_held(item, report, "autopilot: diversity, a package within the limits was chosen")
+                self._accept(state, queued, report, {"topic": topic, "spec": spec, "attempt": attempt,
+                                                     "manifest": manifest})
+                return True
+            if attempt["package_id"]:
+                try:
+                    self.studio.reject(attempt["package_id"], "autopilot gate: " + ", ".join(attempt["failures"][:6]))
+                except Exception as error:  # the package stays a draft; never approved
+                    report.notes.append(f"reject failed for {attempt['package_id']}: {type(error).__name__}")
+            failures = state.setdefault("topic_failures", {})
+            failures[topic_id] = int(failures.get(topic_id, 0)) + 1
+            if not spec and failures[topic_id] >= self.config.max_failures_per_topic:
+                state["skipped"][topic_id] = attempt["failures"][:6]
+            state["consecutive_gate_failures"] = int(state.get("consecutive_gate_failures", 0)) + 1
+            if state["consecutive_gate_failures"] >= self.config.brake_after_gate_failures:
+                report.brake = engage_brake(
+                    self.store, reason="GATE_FAILED_CONSECUTIVELY",
+                    detail=f"{state['consecutive_gate_failures']} packages in a row failed the gate",
+                    by="autopilot", now=self.now_fn())
+                for item in held:  # the brake stops production: nothing held is approved
+                    self._reject_held(item, report, "autopilot: brake engaged")
+                return False
+            if spec:
+                # A curated package is fixed content: never fall through to another topic in
+                # its place. Stop this run; repeated failures engage the brake and the report.
+                report.notes.append(f"curated package {spec['key']} failed: {', '.join(attempt['failures'][:3])}")
+                return self._settle_held(state, queued, report, held)
+        return self._settle_held(state, queued, report, held)
+
+    # -------------------------------------------------------------- summary
+    def _finish(self, report: RunReport, now: datetime) -> dict[str, Any]:
+        summary = report.to_dict()
+        self._log({"run": summary})
+        document, etag = self.store.read(PRODUCTION_KEY)
+        runs = [r for r in (document or {}).get("runs", [])
+                if (_parse_time(r.get("started_at")) or now) >= now - timedelta(days=EVENT_RETENTION_DAYS)]
+        runs.append(summary)
+        self.store.write(PRODUCTION_KEY, {"schema_version": 1, "last_run_at": iso(now), "runs": runs[-200:]}, etag)
+        return summary
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if not value:
+        return None
+    text = str(value).strip().replace(" ", "T", 1) if "T" not in str(value) else str(value).strip()
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)

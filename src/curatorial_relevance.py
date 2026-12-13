@@ -256,6 +256,59 @@ class TopicProfile:
         }
 
 
+def headline_alignment_terms(profile: TopicProfile) -> list[str]:
+    """Lower-case subject terms a cover headline may name: anchors, related terms, artist surname, year."""
+    terms = [profile.display(t).lower() for t in (*profile.anchor_terms, *profile.related_terms)]
+    if profile.artist:
+        # Single alias source: known-as names ("Rembrandt", "Bruegel") plus the surname.
+        from src.artist_aliases import artist_headline_terms
+
+        terms.extend(artist_headline_terms(profile.artist))
+    if profile.exact_year is not None:
+        terms.append(str(profile.exact_year))
+    return terms
+
+
+def headline_names_topic(headline: str, profile: TopicProfile) -> bool:
+    """The editorial gate's title_content_alignment rule: the headline names what the works show.
+
+    Long terms match on their stem (last letter dropped) so "Immortals" and "Daoist" both count.
+    A structural topic (artist or date) with no derivable subject term always aligns.
+    """
+    terms = headline_alignment_terms(profile)
+    if not terms and profile.structural:
+        return True
+    # Fold accents on both sides: "Zurbarán" names "zurbaran" and "Durer" names "dürer".
+    text = normalize_text(str(headline or ""))
+    folded = [normalize_text(term) for term in terms]
+    return any(
+        re.search(rf"\b{re.escape(term[:-1] if len(term) > 5 else term)}", text)
+        for term in folded
+        if term
+    )
+
+
+def cover_credit_text(artwork: Mapping[str, Any] | None) -> str:
+    """The cover credit line Cover Lab prints for ``artwork`` (artist and date)."""
+    if not artwork:
+        return ""
+    from src.cover_lab.creative_director import cover_credit_line
+
+    artist = artwork.get("artist") or artwork.get("artist_name") or ""
+    date = artwork.get("year") or artwork.get("date") or artwork.get("creation_date") or ""
+    return cover_credit_line(str(artist), str(date))
+
+
+def cover_names_topic(
+    headline: str, profile: TopicProfile, *, subtitle: str = "", credit_line: str = ""
+) -> bool:
+    """Owner decision K4 (PREF-020, 2026-12-09): the topic counts as named when the cover
+    headline, the cover subtitle OR the cover credit line names it."""
+    return any(headline_names_topic(text, profile) for text in (headline, subtitle, credit_line) if text) or (
+        not headline_alignment_terms(profile) and profile.structural
+    )
+
+
 def _is_generic(term: str, category: str) -> bool:
     if category in _STYLE_CATEGORIES and term in _STYLE_TERMS:
         return False

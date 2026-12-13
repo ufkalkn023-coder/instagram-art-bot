@@ -19,8 +19,9 @@ from src.models import (
     parse_receipt_occurrence,
 )
 from src import publication_state, r2_media
-from src.feed_cadence import SIX_HOURLY, eligibility_deadline, nominal_success
+from src.feed_cadence import DAILY_ONCE, SIX_HOURLY, eligibility_deadline, nominal_success
 from src.production_authorization import (
+    SCHEDULE_EVENTS,
     ProductionAuthorization,
     ProductionAuthorizationError,
 )
@@ -183,7 +184,7 @@ def attempt_backoff(control: FeedScheduleControl) -> datetime | None:
 def cadence_window(now: datetime, cadence: str) -> tuple[datetime, datetime]:
     """Return the current nominal slot and its exclusive admission deadline."""
     now = utc(now)
-    if cadence == "daily_utc1717":
+    if cadence in ("daily_utc1717", DAILY_ONCE):
         slot = now.replace(hour=17, minute=17, second=0, microsecond=0)
     elif cadence == SIX_HOURLY:
         slot = now.replace(hour=now.hour - now.hour % 6, minute=17, second=0, microsecond=0)
@@ -195,7 +196,9 @@ def cadence_window(now: datetime, cadence: str) -> tuple[datetime, datetime]:
             slot -= timedelta(hours=1)
     else:
         raise FeedScheduleError("SCHEDULE_CADENCE_INVALID")
-    return slot, slot + timedelta(hours=6 if cadence == SIX_HOURLY else 1)
+    # daily_once gets a six-hour window (17:17-23:17 UTC) because GitHub drops many
+    # scheduled runs; its 12 h spacing still allows only one post per window.
+    return slot, slot + timedelta(hours=6 if cadence in (SIX_HOURLY, DAILY_ONCE) else 1)
 
 
 def next_window_at_or_after(at: datetime, cadence: str) -> datetime:
@@ -479,7 +482,7 @@ class FeedScheduleManager:
             "next_check_at": stamp(next_attempt) if next_attempt is not None else None,
             "next_format": next_format,
             "cadence": cadence,
-            "post_interval_hours": 6 if cadence == SIX_HOURLY else 48,
+            "post_interval_hours": 6 if cadence == SIX_HOURLY else 12 if cadence == DAILY_ONCE else 48,
             "approved_sha": approved_sha,
             "generation": state.generation,
         }
@@ -919,7 +922,7 @@ def reviewed_runs(
             or run.get("status") != "completed"
             or not isinstance(run.get("conclusion"), str)
             or run["conclusion"] not in GITHUB_TERMINAL_CONCLUSIONS
-            or run.get("event") != "schedule"
+            or run.get("event") not in SCHEDULE_EVENTS
             or run.get("path") != FEED_WORKFLOW
             or run.get("head_branch") != "main"
             or run.get("repository", {}).get("full_name") != FEED_REPOSITORY

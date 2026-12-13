@@ -143,7 +143,7 @@ LOCK_FILENAME = "collection.lock"
 ART_TYPES = ("painting", "drawing", "watercolor", "print", "miniature", "manuscript_illumination",
              "sculpture", "photograph")
 CENTURY_BUCKETS = ("pre_15c", "15c_16c", "17c_18c", "19c", "20c_plus", "unknown")
-EXCLUDED_ARCHIVE_TIERS = frozenset({"low_quality_excluded", "broken_image", "duplicate_shadow"})
+EXCLUDED_ARCHIVE_TIERS = frozenset({"low_quality_excluded", "broken_image", "duplicate_shadow", "licence_excluded"})
 
 
 def century_bucket(century: int | None) -> str:
@@ -186,7 +186,10 @@ STREAMS: tuple[Stream, ...] = (
     Stream("smk", "Print", 100, "print"),
     Stream("smk", "Sculpture", 100, "sculpture"),
     Stream("aic", "all", 100),
+    Stream("aic", "bulk", 500),      # local dump; falls back to the API stream when the dump is missing
+    Stream("mia", "bulk", 500),      # local dump only (src/museums/mia.py rights rules)
     Stream("walters", "all", 500),
+    Stream("met", "bulk", 25),                              # open-access CSV ids (paintings, drawings, prints)
     Stream("met", "11", 25, "painting", "europe"),          # European Paintings
     Stream("met", "6", 25, None, "east_asia"),              # Asian Art
     Stream("met", "14", 25, None, "middle_east_north_africa"),  # Islamic Art
@@ -197,7 +200,7 @@ STREAMS: tuple[Stream, ...] = (
     Stream("rijksmuseum", "drawing", 10, "drawing"),
     Stream("rijksmuseum", "print", 10, "print"),
     Stream("rijksmuseum", "photograph", 10, "photograph"),
-    Stream("nga", "all", 0),
+    Stream("nga", "all", 500),
     Stream("smithsonian", "all", 0),
     Stream("europeana", "all", 0),
 )
@@ -217,6 +220,8 @@ DEFAULT_BUDGETS: dict[str, SourceBudget] = {
     "smk": SourceBudget(80, 1500),
     "aic": SourceBudget(200, 1200),
     "walters": SourceBudget(0, 800),
+    "nga": SourceBudget(0, 1500),  # local bulk CSVs: no HTTP requests
+    "mia": SourceBudget(0, 1500),  # local bulk JSON: no HTTP requests
     "met": SourceBudget(400, 300),
     "rijksmuseum": SourceBudget(600, 300),
 }
@@ -1174,8 +1179,8 @@ def collect(
 
 
 # Image hosts of the collected museums (registrable domains; subdomains match). Probing anything else is refused.
-IMAGE_HOST_ALLOWLIST = ("artic.edu", "clevelandart.org", "metmuseum.org", "micr.io", "rijksmuseum.nl",
-                        "smk.dk", "thewalters.org")
+IMAGE_HOST_ALLOWLIST = ("artic.edu", "artsmia.org", "clevelandart.org", "metmuseum.org", "micr.io", "nga.gov",
+                        "rijksmuseum.nl", "smk.dk", "thewalters.org")
 
 
 def _is_local_host(host: str) -> bool:
@@ -1209,8 +1214,13 @@ def _resolve_host(host: str) -> list[str]:
 
 
 def probe_image(url: str, *, session: requests.Session | None = None, max_bytes: int = 262_144,
-                resolve: Callable[[str], list[str]] | None = None) -> dict[str, Any]:
-    """Ranged read of the image head: status, MIME and real pixel size. Nothing is stored."""
+                resolve: Callable[[str], list[str]] | None = None, ranged: bool = True) -> dict[str, Any]:
+    """Read of the image head: status, MIME and real pixel size. Nothing is stored.
+
+    ``ranged`` asks for the first ``max_bytes`` only (200 or 206 accepted). ``ranged=False``
+    sends a plain GET, so the caller can require a 200; the stream is still closed after the
+    header bytes, never downloaded in full.
+    """
     from PIL import ImageFile
 
     sess = session or requests.Session()
@@ -1221,7 +1231,8 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
             if resp is not None:
                 resp.close()
             return {"ok": False, "reason": "url_not_allowed", "transient": False, "bytes": 0, "status": None}
-        headers = aic_request_headers(url, {"User-Agent": USER_AGENT, "Range": f"bytes=0-{max_bytes - 1}"})
+        base = {"User-Agent": USER_AGENT, **({"Range": f"bytes=0-{max_bytes - 1}"} if ranged else {})}
+        headers = aic_request_headers(url, base)
         try:
             resp = sess.get(url, headers=headers, timeout=20, stream=True, allow_redirects=False)
         except requests.RequestException as error:
@@ -1234,8 +1245,9 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
     try:
         if resp.status_code not in (200, 206):
             transient = resp.status_code in (429, 500, 502, 503, 504, 520, 521, 522, 523, 524)
+            retry = str(resp.headers.get("Retry-After") or "").strip()
             return {"ok": False, "reason": f"http_{resp.status_code}", "transient": transient, "bytes": 0,
-                    "status": resp.status_code}
+                    "status": resp.status_code, "retry_after": float(retry) if retry.isdigit() else None}
         ctype = str(resp.headers.get("content-type") or "").lower()
         if ctype and "image" not in ctype and "octet-stream" not in ctype:
             return {"ok": False, "reason": "non_image_mime", "transient": False, "bytes": 0}
@@ -1247,7 +1259,7 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
             if parser.image is not None or read >= max_bytes:
                 break
         size = parser.image.size if parser.image is not None else None
-        return {"ok": True, "reason": "ok", "transient": False, "bytes": read,
+        return {"ok": True, "reason": "ok", "transient": False, "bytes": read, "status": resp.status_code,
                 "width": size[0] if size else None, "height": size[1] if size else None}
     except Exception as error:  # corrupt stream or decoder error
         return {"ok": False, "reason": f"decode_{type(error).__name__}", "transient": False, "bytes": 0}
@@ -1848,3 +1860,44 @@ def status_report(conn: sqlite3.Connection) -> dict[str, Any]:
             "recent_runs": runs,
             "deferred_pending": deferred_pending,
             "open_failures": conn.execute("SELECT COUNT(*) FROM collection_failures").fetchone()[0]}
+
+
+# ------------------------------------------------------------------ single object
+SINGLE_OBJECT_SOURCES = {"met": ("MET_OBJECT", "normalize_met")}
+
+
+def add_object(conn: sqlite3.Connection, source: str, object_id: str, *, client: PoliteClient | None = None) -> dict[str, Any]:
+    """Add one named museum object through the official API and the normal collection rules.
+
+    Same normalisation, classification and write path as ``collect`` (stream
+    ``single:<source>``); the row then goes through ``verify`` like any collected row.
+    Refuses an object that is already in the library, not public domain, or rejected.
+    """
+    from src import library_collectors as collectors
+
+    if source not in SINGLE_OBJECT_SOURCES or not str(object_id).strip().isdigit():
+        raise ValueError(f"unsupported source or object id: {source} {object_id}")
+    url_name, normalizer = SINGLE_OBJECT_SOURCES[source]
+    object_id = str(object_id).strip()
+    canonical_id = f"{source}_{object_id}"
+    if conn.execute("SELECT 1 FROM normalized_artworks WHERE canonical_id=?", (canonical_id,)).fetchone():
+        return {"canonical_id": canonical_id, "status": "already_present"}
+    client = client or PoliteClient()
+    detail = client.get_json(getattr(collectors, url_name).format(object_id))
+    cand = getattr(collectors, normalizer)(detail)
+    if cand is None:
+        return {"canonical_id": canonical_id, "status": "not_open_access"}
+    decision = classify_candidate(cand)
+    if not decision.accepted:
+        return {"canonical_id": canonical_id, "status": decision.quality_class, "reasons": decision.reasons}
+    run_id = start_run(conn, "single", {"source": source, "object_id": object_id})
+    try:
+        write_candidate(conn, cand, decision, stream=f"single:{source}", run_id=run_id)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        finish_run(conn, run_id, "failed", {"canonical_id": canonical_id})
+        raise
+    finish_run(conn, run_id, "completed", {"canonical_id": canonical_id, "quality_class": decision.quality_class})
+    return {"canonical_id": canonical_id, "status": "added", "quality_class": decision.quality_class,
+            "title": cand.row.get("title"), "artist": cand.row.get("artist_name"), "run_id": run_id}

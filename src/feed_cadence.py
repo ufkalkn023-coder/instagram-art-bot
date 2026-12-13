@@ -2,6 +2,13 @@
 from datetime import datetime, timedelta, timezone
 
 SIX_HOURLY = 'six_hourly_utc17'
+# One post a day in the 17:17 UTC window. The one-hour window already keeps scheduled
+# posts about a day apart; 12 h spacing only stops a burst after an off-schedule manual
+# post, and lets a manual post made any time before 05:17 UTC keep the same day's slot.
+DAILY_ONCE = 'daily_once_utc1717'
+DAILY_ONCE_SPACING = timedelta(hours=12)
+# Spacing stored by daily_once states written before the 12 h change; still accepted on load.
+LEGACY_DAILY_ONCE_SPACING = timedelta(hours=20)
 LEGACY_SPACING = timedelta(hours=48)
 SIX_HOUR_SPACING = timedelta(hours=6)
 
@@ -48,7 +55,15 @@ def nominal_success(control):
 
 def eligibility_deadline(control):
     completed = timestamp(control['latest_successful_feed_at'])
+    if control_cadence(control) == DAILY_ONCE:
+        return completed + DAILY_ONCE_SPACING
     if control['schema_version'] == 1 or control_cadence(control) != SIX_HOURLY:
         return completed + LEGACY_SPACING
     permit = nominal_success(control)
     return timestamp(permit['slot_at']) + SIX_HOUR_SPACING if permit else completed + SIX_HOUR_SPACING
+
+
+def legacy_daily_once_eligibility(control, stored):
+    """True when a stored daily_once deadline was written under the earlier 20 h spacing."""
+    return (control_cadence(control) == DAILY_ONCE
+            and stored == timestamp(control['latest_successful_feed_at']) + LEGACY_DAILY_ONCE_SPACING)

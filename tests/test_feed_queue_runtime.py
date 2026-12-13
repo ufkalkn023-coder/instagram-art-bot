@@ -8,6 +8,7 @@ from tests.test_feed_queue import NOW, build
 from tests._helpers import single_runtime
 from tests.test_feed_schedule import auth
 from src.feed_schedule import FeedScheduleManager
+from src.feed_queue import MAX_PACKAGE_AGE_HOURS
 
 
 @pytest.mark.parametrize("phase,expected", [("success", "CONSUMED"), ("ambiguous", "QUARANTINED")])
@@ -53,7 +54,7 @@ def test_expiry_during_revalidation_stops_before_reservation_or_media_staging(mo
         @classmethod
         def now(cls, tz=None):
             cls.calls += 1
-            return NOW if cls.calls == 1 else NOW + timedelta(days=15)
+            return NOW if cls.calls == 1 else NOW + timedelta(hours=MAX_PACKAGE_AGE_HOURS + 24)
     monkeypatch.setattr(main, 'datetime', Clock)
     authorization = auth()
     FeedScheduleManager().admit(authorization)

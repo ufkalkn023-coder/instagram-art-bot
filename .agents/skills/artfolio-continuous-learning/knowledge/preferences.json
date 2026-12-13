@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "override_policy": "Explicit newer user instructions always override stored preferences. Technical facts and verified engineering solutions live in experiences/, never here.",
-  "updated_at": "2026-11-25",
+  "updated_at": "2026-12-11",
   "preferences": [
     {
       "id": "PREF-001",
@@ -216,8 +216,10 @@
         "Connecting experimental V3/V4 renderers directly to live GitHub Actions publishing",
         "Auto-enabling new formats in production schedules without user sign-off"
       ],
-      "status": "ACTIVE",
-      "recorded_at": "2026-11-25"
+      "status": "OBSOLETE",
+      "recorded_at": "2026-11-25",
+      "superseded_by": "PREF-026",
+      "superseded_reason": "Owner decision 2026-12-11: the Feed carousel flow runs autonomously (docs/AUTOPILOT.md)."
     },
     {
       "id": "PREF-012",
@@ -309,6 +311,205 @@
       ],
       "status": "ACTIVE",
       "recorded_at": "2026-11-25"
+    },
+    {
+      "id": "PREF-017",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K1 (Ufuk, 2026-12-09): keep the museum's attribution uncertainty mark '(?)' verbatim in every credit line; in caption prose state the doubt in natural words ('attributed to', 'the attribution remains uncertain'). A dropped mark is a hard caption fact error.",
+      "rationale": "Explicit owner decision. Overrides the Phase 10 rule that dropped '(?)' from credits (cover_credit_line, display_artist_name).",
+      "trigger_keywords": [
+        "attribution",
+        "(?)",
+        "credit",
+        "künye",
+        "uncertain",
+        "caption fact check"
+      ],
+      "anti_patterns": [
+        "Stripping '(?)' from an artist credit",
+        "Naming an uncertainly attributed artist as certain in caption prose"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-018",
+      "scope": "covers",
+      "rule": "Owner decision K2 (Ufuk, 2026-12-09): the Cover Lab family sy_generative_form (geometric forms and rings computed over the artwork) is disabled; no ornament is drawn over the original artwork.",
+      "rationale": "Explicit owner decision. Implemented as config.COVER_DISABLED_FAMILIES (code level); the design system JSON and the design library database keep the family.",
+      "trigger_keywords": [
+        "cover",
+        "cover lab",
+        "sy_generative_form",
+        "ornament",
+        "overlay",
+        "design family"
+      ],
+      "anti_patterns": [
+        "Re-enabling sy_generative_form or forcing one of its compositions",
+        "Adding new cover designs that draw shapes over the artwork without owner approval"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-019",
+      "scope": "workflow",
+      "rule": "Owner decision K3 (Ufuk, 2026-12-09): paid Gemini calls approved for the launch-prep stock run only (20-25 Studio packages), total spend limit 1.50 USD (stop at 1.35 USD cumulative, do not start if the estimate exceeds 1.20 USD).",
+      "rationale": "One-time, task-scoped approval. It is not a standing permission: every later paid run still needs its own explicit owner approval.",
+      "trigger_keywords": [
+        "gemini",
+        "paid",
+        "budget",
+        "stock",
+        "model call"
+      ],
+      "anti_patterns": [
+        "Treating K3 as approval for later paid runs",
+        "Exceeding 1.35 USD in the launch-prep stock run"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-020",
+      "scope": "covers",
+      "rule": "Owner decision K4 (Ufuk, 2026-12-09): title_content_alignment passes when the topic term (artist name or alias, movement, subject term) appears in the cover headline, the cover subtitle OR the cover credit line. The headline alone need not name the topic; the headline prompt asks for an editorially strong headline and does not require repeating a topic already visible elsewhere on the cover. Headlines detached from the topic, misleading or clickbait stay forbidden. If the term appears in none of the three fields the gate still blocks.",
+      "rationale": "Explicit owner decision. Replaces the earlier gate behaviour that required the topic term in the headline itself; the artist alias table (src/artist_aliases.py) stays the source of artist terms.",
+      "trigger_keywords": [
+        "headline",
+        "title_content_alignment",
+        "cover subtitle",
+        "credit line",
+        "başlık",
+        "editorial gate"
+      ],
+      "anti_patterns": [
+        "Blocking a cover whose subtitle or credit already names the topic",
+        "Dropping the ban on detached, misleading or clickbait headlines",
+        "Passing a cover where no field names the topic"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-021",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K5 (Ufuk, 2026-12-09): the banned-term (AI slop) list keeps real AI cliches (meticulous, testament, tapestry, profound, delve, ...). Neutral function phrases and everyday patterns (in order to, ...) are removed. Context-dependent words with real literal uses (journey, realm, ...) are removed too, with no rule for separating figurative use. Terms whose category is unclear stay listed and are flagged in the report.",
+      "rationale": "Explicit owner decision after output/launch_prep_2026-12/followup/slop_review.md showed false positives on artwork titles and neutral English.",
+      "trigger_keywords": [
+        "slop",
+        "banned terms",
+        "ai cliche",
+        "caption validator",
+        "yasaklı terim"
+      ],
+      "anti_patterns": [
+        "Re-adding removed neutral or literal-use terms without owner approval",
+        "Writing a figurative-use classifier for removed words",
+        "Removing a term whose category is unclear without flagging it"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-022",
+      "scope": "data-files",
+      "rule": "Owner decision K6 (Ufuk, 2026-12-09): data/production/selection_judge_cache.jsonl stays. It is on the allowed-to-change list for protected-file hash checks and is gitignored.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). The live selection judge creates and appends this cache; it is not a protected source of truth.",
+      "trigger_keywords": [
+        "selection judge cache",
+        "hash check",
+        "protected files",
+        "gitignore"
+      ],
+      "anti_patterns": [
+        "Deleting the judge cache to restore a hash",
+        "Reporting judge cache growth as an unexplained protected-file change",
+        "Committing the judge cache"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-023",
+      "scope": "all-viewer-content",
+      "rule": "Owner decision K7 (Ufuk, 2026-12-09): museum titles shown in credit lines and plaques render ' — ' and '—' as ', ' at display time. Raw museum data is never changed. The K1 rule that keeps an attribution '(?)' exactly as recorded still applies.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). Zero em-dashes in viewer copy (PREF-004) must hold for museum titles such as 'A Sunday on La Grande Jatte — 1884'.",
+      "trigger_keywords": [
+        "em dash",
+        "museum title",
+        "plaque",
+        "credit line",
+        "normalize"
+      ],
+      "anti_patterns": [
+        "Rewriting the em-dash in the database or manifest raw fields",
+        "Dropping an attribution '(?)' while normalizing",
+        "Normalizing only the caption and not plaques or credit lines"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-024",
+      "scope": "curation",
+      "rule": "Owner decision K8 (Ufuk, 2026-12-09): topics about a material or visual quality (for example 'Luster of Pearls') exclude drawings and pen works that cannot carry the topic visually. The Isaac Fuller pen drawing leaves the Pearls package.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). A pen-and-ink sheet cannot show luster, sheen or color that the topic promises.",
+      "trigger_keywords": [
+        "drawing",
+        "pen and ink",
+        "material topic",
+        "luster",
+        "pearls",
+        "visual quality"
+      ],
+      "anti_patterns": [
+        "Keeping a pen or chalk drawing in a luster, color or surface topic",
+        "Excluding drawings from topics that are about drawing or line"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-025",
+      "scope": "curation",
+      "rule": "Owner decision K9 (Ufuk, 2026-12-09): when a topic title says 'across cultures' or an equivalent, the package holds works from at least 3 different cultural regions.",
+      "rationale": "Explicit owner decision in the round 4 brief (output/launch_prep_2026-12/round3/REPORT_round3.md follow-up). The round 3 Flowers package had 5 of 6 European works under a cross-cultural title.",
+      "trigger_keywords": [
+        "across cultures",
+        "cross-cultural",
+        "cultural regions",
+        "comparison topic"
+      ],
+      "anti_patterns": [
+        "Filling a cross-cultural topic with one region",
+        "Counting two European schools as different cultural regions"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-09"
+    },
+    {
+      "id": "PREF-026",
+      "scope": "workflow",
+      "rule": "The Feed carousel flow is autonomous (owner decision 2026-12-11): production, gate approval and publishing run without manual steps, and the owner gets a daily report. Any other new creative direction (new formats, fonts, music, Reels pipelines or publishing flows) still needs explicit owner approval before it is wired to live automation.",
+      "rationale": "Replaces PREF-011 for carousels only. Approval is safe because src/autonomous_gate.py and the Studio publish gate both must pass, and the brake stops production and publishing on repeated failure.",
+      "trigger_keywords": [
+        "automation",
+        "publish",
+        "live",
+        "schedule",
+        "cron",
+        "workflow",
+        "autopilot"
+      ],
+      "anti_patterns": [
+        "Approving a package outside src/autonomous_gate.py",
+        "Wiring V3/V4 Reels or a new format into the autopilot without owner sign-off",
+        "Loosening the gate or brake without owner approval"
+      ],
+      "status": "ACTIVE",
+      "recorded_at": "2026-12-11"
     }
   ]
 }

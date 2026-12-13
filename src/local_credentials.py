@@ -9,10 +9,14 @@ from collections.abc import MutableMapping
 from dataclasses import dataclass
 from typing import Callable, Literal
 
-CredentialProfileName = Literal["collector", "engagement-audit"]
+CredentialProfileName = Literal["collector", "engagement-audit", "autopilot"]
 
 COLLECTOR_PROFILE: CredentialProfileName = "collector"
 ENGAGEMENT_AUDIT_PROFILE: CredentialProfileName = "engagement-audit"
+AUTOPILOT_PROFILE: CredentialProfileName = "autopilot"
+# Model key for the production-Mac autopilot only (owner decision 2026-12-11); the
+# existing monthly model budget guard still applies to every call.
+AUTOPILOT_CREDENTIALS = ("GOOGLE_GEMINI_API_KEY",)
 
 COLLECTOR_CREDENTIALS = (
     "INSTAGRAM_ACCOUNT_ID",
@@ -50,6 +54,10 @@ _PROFILES: dict[CredentialProfileName, CredentialProfile] = {
     ENGAGEMENT_AUDIT_PROFILE: CredentialProfile(
         service_prefix="com.artfolio.engagement-audit",
         variables=ENGAGEMENT_AUDIT_CREDENTIALS,
+    ),
+    AUTOPILOT_PROFILE: CredentialProfile(
+        service_prefix="com.artfolio.autopilot",
+        variables=AUTOPILOT_CREDENTIALS,
     ),
 }
 

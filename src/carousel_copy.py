@@ -74,6 +74,42 @@ _ART_EXTRA_SLOP_TERMS = (
     "symbolises",
     "mentioned on object",
 )
+# Owner decision K5 (PREF-021, 2026-12-09): terms dropped from the banned list, with the reason.
+# Evidence: output/launch_prep_2026-12/followup/slop_review.md (knowledge DB title hits).
+# .agents/skills/ig-human/slop.json is unchanged (it is also the humanizer's rewrite lexicon).
+OWNER_REMOVED_SLOP_TERMS: dict[str, str] = {
+    # Neutral function phrases and everyday patterns.
+    "in order to": "neutral purpose phrase; 9 museum titles (Tuti-nama leaves)",
+    "thus": "neutral connective; 2 museum titles",
+    "hence": "neutral connective with no stylistic inflation",
+    "nevertheless": "neutral concessive connective",
+    "consequently": "neutral causal connective",
+    "when it comes to": "everyday pattern, not an AI marker on its own",
+    "a wide range of": "everyday quantity phrase",
+    "had the opportunity to": "everyday pattern in biographical prose",
+    # Words with real literal uses in art history (no figurative-use rule, per K5).
+    "journey": "literal travel subject; 30 museum titles (Rama's Journey, Journey of the Magi)",
+    "realm": "literal kingdom; 8 museum titles (Indian manuscript leaves)",
+    "foster": "surname and family term; 5 museum titles (Captain Isaac Foster)",
+    "arsenal": "place and building name; 3 museum titles (The Arsenal, Venice)",
+    "harness": "literal horse gear; museum title (Mending the Harness)",
+    "beacon": "literal signal fire and place name; museum title (Beacon Rock)",
+    "cornerstone": "literal architectural element",
+    "curate": "literal museum profession in art captions",
+    "curated": "literal museum profession in art captions",
+    "cultivate": "literal farming subject in rural genre scenes",
+    "unleash": "literal hunting-dog action in hunt scenes",
+    "spearhead": "literal weapon part in arms and armor collections",
+    "north star": "literal celestial object in night and navigation scenes",
+    "seamless": "literal garment term (the seamless robe of Christ)",
+    "at the end of the day": "literal time of day in genre scenes (evening return from the fields)",
+}
+# Category unclear: kept on the banned list and flagged in the round 3 report (K5).
+OWNER_UNCERTAIN_SLOP_TERMS: tuple[str, ...] = (
+    "moreover", "furthermore", "additionally", "notably", "importantly", "ultimately",
+    "myriad", "elevate", "robust", "showcase", "embark on", "treasure trove", "hack", "iconic",
+    "masterpiece", "closer look", "take a closer look", "remarkable", "innovative", "journey through",
+)
 _FALLBACK_SLOP_TERMS = (
     "delve",
     "delve into",
@@ -218,7 +254,9 @@ def _load_slop_rules() -> tuple[tuple[tuple[str, re.Pattern[str]], ...], tuple[t
     else:
         terms.extend(_FALLBACK_SLOP_TERMS)
 
-    unique_terms = _dedupe_preserving_order([t.casefold() for t in terms])
+    unique_terms = [
+        t for t in _dedupe_preserving_order([t.casefold() for t in terms]) if t not in OWNER_REMOVED_SLOP_TERMS
+    ]
     compiled_terms = tuple(
         (term, re.compile(rf"(?<!\w){re.escape(term)}(?!\w)", re.I)) for term in unique_terms
     )
@@ -735,7 +773,7 @@ def _generate_bundle_with_gemini(
     prompt = (
         "Return strict JSON with keys cover_headline (3-6 words), opening_hook (<=150 chars), "
         "narrative_paragraph (1 concise paragraph), closing_question (string or null), "
-        "hashtags (3-5 clean #Tags), seo_keywords (list of natural English terms). "
+        "hashtags (3-5 tags, each # plus a topic word in CamelCase letters such as #StillLife; no years, numbers or leading digits), seo_keywords (list of natural English terms). "
         "Rules: natural English only, zero em-dashes, no AI cliches, only facts present in records.\n"
         f"Theme: {theme_title}\n"
         f"Include closing question: {include_closing_question}\n"
@@ -1564,7 +1602,7 @@ def _build_deterministic_curatorial_copy(
 
     # Phase 9: catalogue-tag counts ("Museum catalogue records tag 3 of these works with
     # boats") read as mechanical, so they stay internal evidence and never reach the caption.
-    research_en, research_tr = "", ""
+    research_tr = ""
     narrative_paragraph = _clean_no_em_dash(f"{lead_sentence} {detail_sentence}".strip())
     # Ensure no ungrounded years leak into narrative or hook
     for candidate_field_name in ("opening_hook", "narrative_paragraph"):
@@ -1623,13 +1661,8 @@ def _build_deterministic_curatorial_copy(
         tr_context_parts.append(f"Seçkide {artist_list_tr} gibi isimlerin eserleri yer alıyor.")
     if museum_list_tr:
         tr_context_parts.append(f"Kaynak koleksiyonlar: {museum_list_tr}.")
-    tr_reasons = [
-        _clean_no_em_dash(a.get("inclusion_reason_tr") or "")
-        for a in norm_artworks
-        if str(a.get("inclusion_reason_tr") or "").strip()
-    ]
-    if tr_reasons:
-        tr_context_parts.append(f"Küratöryel bağlam notu: {tr_reasons[0]}")
+    # Selection reasons ("Birincil özne: ...", "year_range:...") are internal evidence shown
+    # on each artwork card in Studio; in the caption they are a system-note leak.
     if research_tr:
         tr_context_parts.append(research_tr)
     if tr_context_parts:
@@ -1663,8 +1696,6 @@ def _generate_curatorial_caption_with_gemini(
     headline_editor: Mapping[str, Any] | None = None,
 ) -> CuratorialCaptionResult | None:
     """Opt-in Gemini generator for topic-specific EN + TR captions."""
-    from src.carousel_caption import format_carousel_caption
-
     norm_artworks = [_normalize_artwork_for_copy(a) for a in artworks]
     if client is None:
         api_key = os.environ.get("GOOGLE_GEMINI_API_KEY")
@@ -1708,6 +1739,23 @@ def _generate_curatorial_caption_with_gemini(
         if any(a.get("research_notes") for a in norm_artworks)
         else ""
     )
+    # Owner decision K1 (2026-12-09): the museum's "(?)" stays in the credits (added by the
+    # application); prose states the doubt in words. Only sent when a work carries the mark.
+    attribution_guidance = (
+        'Some artist fields end in "(?)": the museum is unsure of the attribution. Never name '
+        'that artist as certain; write "attributed to" or "the attribution remains uncertain" '
+        'in English and "atfedilen" in caption_tr. '
+        if any("?" in str(a.get("artist") or "") for a in norm_artworks)
+        else ""
+    )
+    # Launch prep 2026-12-09: validate_editorial_copy rejects the whole output on any of these
+    # terms, so the model must see the exact list, not only "no AI cliches".
+    banned_terms_guidance = (
+        "Never use these words or phrases in any English field or hashtag "
+        "(any one of them rejects the whole caption): "
+        + ", ".join(term for term, _ in _load_slop_rules()[0])
+        + ". "
+    )
     headline_guidance = ""
     if headline_editor and headline_editor.get("status") == "grounded":
         payload_input["cover_story"] = {
@@ -1722,46 +1770,148 @@ def _generate_curatorial_caption_with_gemini(
     prompt = (
         "Return strict JSON with keys: cover_headline (3-6 words), opening_hook (<=150 chars), "
         "narrative_paragraph (1 concise paragraph), closing_question (string or null, only if natural), "
-        "hashtags (3-5 clean #Tags), seo_keywords (list of English terms), caption_tr (natural Turkish review translation). "
+        "hashtags (3-5 tags, each # plus a topic word in CamelCase letters such as #StillLife; no years, numbers or leading digits), seo_keywords (list of English terms), caption_tr (natural Turkish review translation). "
         "Rules: natural English for caption fields, zero em-dashes, no AI cliches, no mechanical catalogue openers, "
         "strictly grounded in provided artwork records. Tell the story specific to these works; never report how many "
         "works carry a catalogue tag and never quote raw catalogue labels or classification codes. "
         "caption_tr is an internal control translation and must use correct Turkish characters "
         "(c/ç, g/ğ, i/ı/İ, o/ö, s/ş, u/ü).\n"
-        f"{research_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
+        f"{banned_terms_guidance}{research_guidance}{attribution_guidance}{headline_guidance}{editorial_guidance}\nInput: {json.dumps(payload_input, ensure_ascii=True)}"
     )
+    with client_context as active_client:
+        attempt = _caption_model_attempt(
+            active_client, prompt, "caption", topic, norm_artworks, title_en=title_en, title_tr=title_tr
+        )
+        if attempt.skip:
+            raise ModelSkipped(attempt.skip)
+        if attempt.result is not None or not attempt.violations:
+            return attempt.result
+        # One corrective retry: name the violated rules and terms. Never a third call.
+        retry = _caption_model_attempt(
+            active_client,
+            prompt + "\n" + _caption_retry_feedback(attempt.bundle, norm_artworks, attempt.violations),
+            "caption_retry",
+            topic,
+            norm_artworks,
+            title_en=title_en,
+            title_tr=title_tr,
+        )
+        return retry.result
+
+
+@dataclass(frozen=True)
+class _CaptionAttempt:
+    result: "CuratorialCaptionResult | None" = None
+    violations: tuple[str, ...] = ()
+    bundle: "CarouselCopyBundle | None" = None
+    skip: str | None = None
+
+
+def _caption_model_attempt(
+    active_client: Any,
+    prompt: str,
+    purpose: str,
+    topic: Mapping[str, Any],
+    norm_artworks: Sequence[Mapping[str, Any]],
+    *,
+    title_en: str,
+    title_tr: str,
+) -> _CaptionAttempt:
+    """One guarded caption call. Validator violations are returned so a retry can name them."""
     with guarded_call(
-        "caption",
+        purpose,
         CAPTION_GEMINI_MODEL,
         input_tokens=input_token_bound(prompt),
         max_output_tokens=CAPTION_MAX_OUTPUT_TOKENS,
     ) as call:
         if call["skip"]:
-            raise ModelSkipped(call["skip"])
-        with client_context as active_client:
-            response = active_client.models.generate_content(
-                model=CAPTION_GEMINI_MODEL,
-                contents=prompt,
-                config=_caption_generation_config(),
-            )
+            return _CaptionAttempt(skip=call["skip"])
+        response = active_client.models.generate_content(
+            model=CAPTION_GEMINI_MODEL,
+            contents=prompt,
+            config=_caption_generation_config(),
+        )
         call["response"] = response
         raw_text = getattr(response, "text", "") or ""
         match = re.search(r"\{.*\}", raw_text, re.S)
-        if not match:
-            call.update(outcome="rejected", reason="model_output_invalid")
-            return None
-        try:
-            parsed = json.loads(match.group(0))
-        except ValueError:
-            call.update(outcome="rejected", reason="model_output_invalid")
-            return None
+        parsed: Any = None
+        if match:
+            try:
+                parsed = json.loads(match.group(0))
+            except ValueError:
+                parsed = None
         if not isinstance(parsed, dict):
             call.update(outcome="rejected", reason="model_output_invalid")
-            return None
-        result = _caption_result_from_model(parsed, topic, norm_artworks, title_en=title_en, title_tr=title_tr)
+            return _CaptionAttempt()
+        bundle = _bundle_from_model_output(parsed)
+        violations = validate_editorial_copy(bundle, norm_artworks)
+        result = (
+            None
+            if violations
+            else _caption_result_from_model(parsed, topic, norm_artworks, title_en=title_en, title_tr=title_tr)
+        )
         if result is None:
             call.update(outcome="rejected", reason="model_output_rejected")
-        return result
+            if not violations:
+                violations = ["mechanical_catalogue_caption"]
+        return _CaptionAttempt(result=result, violations=tuple(violations), bundle=bundle)
+
+
+def _bundle_from_model_output(parsed: Mapping[str, Any]) -> CarouselCopyBundle:
+    return CarouselCopyBundle(
+        cover_headline=_clean_no_em_dash(parsed.get("cover_headline") or ""),
+        opening_hook=_clean_no_em_dash(parsed.get("opening_hook") or ""),
+        narrative_paragraph=_clean_no_em_dash(parsed.get("narrative_paragraph") or ""),
+        closing_question=(
+            _clean_no_em_dash(parsed["closing_question"])
+            if parsed.get("closing_question")
+            else None
+        ),
+        hashtags=[str(t).strip() for t in (parsed.get("hashtags") or ())],
+        seo_keywords=[str(k).strip() for k in (parsed.get("seo_keywords") or ())],
+    )
+
+
+def _caption_retry_feedback(
+    bundle: CarouselCopyBundle | None,
+    norm_artworks: Sequence[Mapping[str, Any]],
+    violations: Sequence[str],
+) -> str:
+    """Plain-language list of what the validator rejected, with the offending terms."""
+    lines: list[str] = []
+    prose = ""
+    if bundle is not None:
+        prose = " ".join(
+            filter(None, [bundle.cover_headline, bundle.opening_hook, bundle.narrative_paragraph,
+                          bundle.closing_question or ""])
+        )
+    for code in dict.fromkeys(violations):
+        if code.startswith("ai_slop:"):
+            lines.append(f'- the banned term "{code.split(":", 1)[1]}" appeared; remove it and use no other banned term')
+        elif code.startswith("ai_slop_structure:"):
+            lines.append(f"- a banned sentence pattern ({code.split(':', 1)[1]}) appeared; rewrite that sentence")
+        elif code == "hashtag_invalid_format" and bundle is not None:
+            bad = [t for t in bundle.hashtags if not _SINGLE_HASHTAG_RE.fullmatch(t.strip())]
+            lines.append(f"- invalid hashtags {', '.join(bad)}: a hashtag is # then a letter, then only letters, "
+                         "digits or _ (never start with a digit)")
+        elif code == "ungrounded_material_claim":
+            evidence = _collect_artwork_text(norm_artworks, ("medium", "description"))
+            extra = sorted(_specific_materials(prose) - _specific_materials(evidence))
+            lines.append(f"- materials not in the records: {', '.join(extra) or 'see medium fields'}; "
+                         "name only materials the medium or description fields state")
+        elif code == "ungrounded_year_claim":
+            extra = sorted(set(_YEAR_RE.findall(prose)) - _collect_grounded_years(norm_artworks))
+            lines.append(f"- years not in the records: {', '.join(extra)}; use only the listed years")
+        elif code == "cover_headline_word_count_out_of_range":
+            lines.append(f"- cover_headline must have {MIN_COVER_HEADLINE_WORDS} to {MAX_COVER_HEADLINE_WORDS} words")
+        else:
+            lines.append(f"- {code.replace('_', ' ')}")
+    return (
+        "Your previous JSON was rejected by the validator for these reasons:\n"
+        + "\n".join(lines)
+        + "\nReturn the full corrected JSON with the same keys. Change only what is needed and keep every "
+        "claim grounded in the artwork records."
+    )
 
 
 def _caption_result_from_model(
@@ -1774,18 +1924,7 @@ def _caption_result_from_model(
 ) -> CuratorialCaptionResult | None:
     from src.carousel_caption import format_carousel_caption
 
-    bundle = CarouselCopyBundle(
-        cover_headline=_clean_no_em_dash(parsed.get("cover_headline") or ""),
-        opening_hook=_clean_no_em_dash(parsed.get("opening_hook") or ""),
-        narrative_paragraph=_clean_no_em_dash(parsed.get("narrative_paragraph") or ""),
-        closing_question=(
-            _clean_no_em_dash(parsed["closing_question"])
-            if parsed.get("closing_question")
-            else None
-        ),
-        hashtags=[str(t).strip() for t in (parsed.get("hashtags") or ())],
-        seo_keywords=[str(k).strip() for k in (parsed.get("seo_keywords") or ())],
-    )
+    bundle = _bundle_from_model_output(parsed)
     if validate_editorial_copy(bundle, norm_artworks):
         return None
     caption_en = format_carousel_caption(bundle, norm_artworks)

@@ -1,0 +1,26 @@
+{
+  "key": "barok-01",
+  "order": 1,
+  "topic_id": "series_barok_01",
+  "source": "~/Developer/artfolio-overnight/carousel_caravaggio_musicians.md",
+  "source_sha256": "b62a7a49b6f80a277195464e62255f8511deb0afbdca4a21643e24343cc882e6",
+  "verified": "2026-12-11: all seven images opened and every fact checked against the museum pages (see the source file's verification table)",
+  "pinned_ids": [
+    "cleveland_311773",
+    "met_435844",
+    "nga_46434",
+    "met_439933",
+    "nga_163184",
+    "nga_144298",
+    "met_437986"
+  ],
+  "copy": {
+    "headline": "A song that left Rome",
+    "cover_kicker": "Caravaggio's musicians and the painters who followed them",
+    "caption": "In 1597 Caravaggio painted four boys and a lute in a room in Rome. Within thirty years the subject had a life of its own. Orazio Gentileschi slowed it down to a single player. Valentin de Boulogne dressed his singer in armour. In Utrecht, Honthorst, Baburen and ter Brugghen brought it home and turned it into concerts, toasts and a bagpipe played at full size. The last slide shows where Caravaggio himself ended up.\n\nHonthorst's Concert probably belonged to Prince Frederick Hendrick of Orange by 1632. Gentileschi's Lute Player hung in the Liechtenstein collection in Vienna from 1697 to 1962.\n\nDirck van Baburen, Violin Player with a Wine Glass, 1623. Cleveland Museum of Art, clevelandart.org/art/2018.25\nCaravaggio, The Musicians, 1597. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/435844\nOrazio Gentileschi, The Lute Player, c. 1612/1620. National Gallery of Art, nga.gov/collection/art-object-page.46434.html\nValentin de Boulogne, Lute Player, ca. 1625–26. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/439933\nGerrit van Honthorst, The Concert, 1623. National Gallery of Art, nga.gov/collection/art-object-page.163184.html\nHendrick ter Brugghen, Bagpipe Player, 1624. National Gallery of Art, nga.gov/collection/art-object-page.144298.html\nCaravaggio, The Denial of Saint Peter, 1610. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/437986\n\nImages: public domain, museum open access.\n\n#caravaggio #baroque #arthistory #utrechtcaravaggisti #oldmasters"
+  },
+  "copy_record": {
+    "origin": "curated_owner_verified",
+    "source": "carousel_caravaggio_musicians.md"
+  }
+}

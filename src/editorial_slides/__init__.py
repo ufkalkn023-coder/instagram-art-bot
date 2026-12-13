@@ -6,8 +6,9 @@ Each design takes one verified artwork record and returns a 1080x1350 page that 
 local Chromium renders. The artwork pixels are never generated, extended or edited:
 designs only place, scale or crop the museum image.
 
-This package is a standalone library. It is not wired into Studio, the autonomous
-producer or publishing; that integration needs separate owner approval.
+Studio renders inner slides from this library (src/studio/editorial_inner.py, flag
+config.EDITORIAL_SLIDES_MODE / ARTFOLIO_EDITORIAL_SLIDES, default on since 2026-12-09);
+sequence.py plans roles and designs per carousel. Covers stay with Cover Lab.
 """
 from __future__ import annotations
 

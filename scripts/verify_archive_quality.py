@@ -73,33 +73,54 @@ def run_quality_verification(
     min_score_for_publish: float = 78.0,
     quality_floor: float = 60.0,
     workers: int = 24,
+    only_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     conn = sqlite3.connect(str(db_path))
 
-    # 1) Quarantine low-quality noise so it never pollutes default searches
-    with conn:
-        cur = conn.execute(
-            "UPDATE normalized_artworks SET archive_tier = 'low_quality_excluded' "
-            "WHERE archive_tier = 'research_only' AND COALESCE(curator_score, 0) < ?",
-            (quality_floor,),
-        )
-        quarantined_low_quality = cur.rowcount
+    quarantined_low_quality = 0
+    if only_ids:
+        # Targeted run: the same eligibility and image check for the named works only;
+        # no archive-wide quarantine, no score threshold beyond the quality floor.
+        marks = ",".join("?" for _ in only_ids)
+        rows = conn.execute(
+            f"""
+            SELECT canonical_id, museum_code, image_url, curator_score
+            FROM normalized_artworks
+            WHERE canonical_id IN ({marks})
+              AND source_tier = 'official_museum'
+              AND archive_tier = 'research_only'
+              AND image_verified_status = 'unverified'
+              AND rights_state = 'verified_open_usable'
+              AND COALESCE(curator_score, 0) >= ?
+            ORDER BY canonical_id
+            """,
+            (*only_ids, quality_floor),
+        ).fetchall()
+    else:
+        # 1) Quarantine low-quality noise so it never pollutes default searches
+        with conn:
+            cur = conn.execute(
+                "UPDATE normalized_artworks SET archive_tier = 'low_quality_excluded' "
+                "WHERE archive_tier = 'research_only' AND COALESCE(curator_score, 0) < ?",
+                (quality_floor,),
+            )
+            quarantined_low_quality = cur.rowcount
 
-    # 2) Select highest-quality unverified official museum candidates (excluding AIC bulk hammering)
-    rows = conn.execute(
-        """
-        SELECT canonical_id, museum_code, image_url, curator_score
-        FROM normalized_artworks
-        WHERE source_tier = 'official_museum'
-          AND archive_tier = 'research_only'
-          AND image_verified_status = 'unverified'
-          AND museum_code != 'aic'
-          AND COALESCE(curator_score, 0) >= ?
-        ORDER BY curator_score DESC, canonical_id
-        """,
-        (min_score_for_publish,),
-    ).fetchall()
+        # 2) Select highest-quality unverified official museum candidates (excluding AIC bulk hammering)
+        rows = conn.execute(
+            """
+            SELECT canonical_id, museum_code, image_url, curator_score
+            FROM normalized_artworks
+            WHERE source_tier = 'official_museum'
+              AND archive_tier = 'research_only'
+              AND image_verified_status = 'unverified'
+              AND museum_code != 'aic'
+              AND COALESCE(curator_score, 0) >= ?
+            ORDER BY curator_score DESC, canonical_id
+            """,
+            (min_score_for_publish,),
+        ).fetchall()
 
     # Round-robin across museums so publish_ready grows with balanced museum diversity
     by_museum: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
@@ -199,6 +220,7 @@ def main() -> int:
     parser.add_argument("--min-score", type=float, default=78.0)
     parser.add_argument("--floor", type=float, default=60.0)
     parser.add_argument("--workers", type=int, default=24)
+    parser.add_argument("--ids", nargs="+", help="Verify only these canonical ids (no archive-wide quarantine)")
     args = parser.parse_args()
     summary = run_quality_verification(
         args.db,
@@ -206,7 +228,10 @@ def main() -> int:
         min_score_for_publish=args.min_score,
         quality_floor=args.floor,
         workers=args.workers,
+        only_ids=args.ids,
     )
+    if args.ids:
+        summary["requested_ids"] = list(args.ids)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 

@@ -569,3 +569,51 @@ def test_offline_selection_skips_uncached_works_and_keeps_score_order(tmp_path: 
     assert result.sufficient is True
     assert sorted(item["canonical_id"] for item in result.selected) == ["met_h2", "met_h4"]
     assert result.failed_candidates == ()
+
+
+# --- Follow-up 2026-12-09: undated works never reach a package -----------------------------------
+def test_undated_works_are_excluded_from_selection():
+    """Pearls and Narcissus stock packages were blocked by preflight (missing_credit_metadata:year)
+    because the selector accepted NGA drawings with an empty creation_date."""
+    topic = {
+        "topic_id": "artist_vermeer_dates",
+        "title_en": "Johannes Vermeer Interiors",
+        "selection_criteria": {"artist": "Johannes Vermeer", "min_works": 2, "target_works": 3},
+    }
+    candidates = [
+        _artwork("rijks_1", artist="Johannes Vermeer", date="1660"),
+        _artwork("nga_undated", artist="Johannes Vermeer", date=""),
+        _artwork("nga_blank", artist="Johannes Vermeer", date="   "),
+        _artwork("met_2", artist="Johannes Vermeer", date="c. 1662"),
+    ]
+    result = select_artworks_for_topic(topic, candidates=candidates)
+    ids = [item["canonical_id"] for item in result.selected]
+    assert ids and "nga_undated" not in ids and "nga_blank" not in ids
+    assert set(ids) == {"rijks_1", "met_2"}
+    assert result.rejected_counts.get("missing_credit_date") == 2
+
+
+def test_an_undated_pinned_work_fails_the_pinned_selection_instead_of_shipping():
+    topic = {
+        "topic_id": "artist_vermeer_pinned_dates",
+        "title_en": "Johannes Vermeer Interiors",
+        "selection_criteria": {"artist": "Johannes Vermeer", "min_works": 2, "target_works": 2},
+    }
+    candidates = [
+        _artwork("rijks_1", artist="Johannes Vermeer", date="1660"),
+        _artwork("nga_undated", artist="Johannes Vermeer", date=""),
+        _artwork("met_2", artist="Johannes Vermeer", date="1662"),
+    ]
+    result = select_artworks_for_topic(topic, candidates=candidates, pinned_ids=["rijks_1", "nga_undated"])
+    assert result.sufficient is False
+    assert "nga_undated" not in [item["canonical_id"] for item in result.selected]
+
+
+def test_placeholder_dates_count_as_undated_but_period_names_do_not():
+    from src.curatorial_selector import has_credit_date
+
+    for placeholder in ("?-?", "n.d.", "N.D.", "unknown date", "not dated", "date unknown", "undated",
+                        "http://example.org/x"):
+        assert not has_credit_date({"creation_date": placeholder}), placeholder
+    for real in ("1660", "c. 1662", "17th century", "[江戸後期]", "renaissance"):
+        assert has_credit_date({"creation_date": real}), real

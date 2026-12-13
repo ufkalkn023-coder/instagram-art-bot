@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
 
 import config  # noqa: E402
 import main  # noqa: E402
-from src.feed_queue import PreparedFeedQueue  # noqa: E402
+from src.feed_queue import MAX_PACKAGE_AGE_HOURS, PreparedFeedQueue  # noqa: E402
 from src.feed_schedule import FeedScheduleManager  # noqa: E402
 from src.publication_state import PublicationStateStore  # noqa: E402
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
@@ -73,7 +73,7 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--target", type=int, choices=(3, 4, 5), default=3)
     parser.add_argument("--first-format", choices=("auto", "carousel", "single"), default="auto")
-    parser.add_argument("--ttl-hours", type=int, default=336)
+    parser.add_argument("--ttl-hours", type=int, default=MAX_PACKAGE_AGE_HOURS)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--status", action="store_true", help="Read the manifest only")
     modes.add_argument("--check-refill", action="store_true", help="Read-only R2 queue and exact-SHA schedule gate")

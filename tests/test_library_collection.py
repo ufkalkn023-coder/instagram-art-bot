@@ -137,7 +137,16 @@ def test_modern_photographs_are_out_of_scope() -> None:
     assert lc.classify_candidate(cand).quality_class == "rejected:photo_not_historical"
 
 
-def test_walters_numeric_creator_becomes_identifier() -> None:
+@pytest.fixture()
+def no_walters_creator_cache(monkeypatch, tmp_path: Path) -> None:
+    """Pin the 'creator names not cached' path: these tests must not depend on whether
+    scripts/fetch_bulk_open_data.sh has put walters_creators.csv in the local source cache."""
+    import src.library_collectors as collectors
+
+    monkeypatch.setattr(collectors, "WALTERS_CREATORS_CSV", tmp_path / "missing_walters_creators.csv")
+
+
+def test_walters_numeric_creator_becomes_identifier(no_walters_creator_cache) -> None:
     cand = normalize_walters({"ObjectID": "61", "Images": "A.jpg|B.jpg", "Creators": "5547", "Title": "Temptation",
                               "Classification": "Painting & Drawing", "ObjectName": "drawings", "DateText": "1500"})
     assert cand is not None and cand.row["artist_name"] == "Unknown Artist"
@@ -434,7 +443,7 @@ def test_publish_blocked_when_another_item_names_this_one_as_twin(db: Path) -> N
     conn.close()
 
 
-def test_renormalize_rebuilds_only_collected_rows_from_raw(db: Path) -> None:
+def test_renormalize_rebuilds_only_collected_rows_from_raw(db: Path, no_walters_creator_cache) -> None:
     conn = lc.open_library(db)
     good = normalize_walters({"ObjectID": "61", "Images": "A.jpg", "Creators": "4182|4523", "Title": "Temptation",
                               "Classification": "Painting & Drawing", "ObjectName": "drawings", "DateText": "ca. 1500",
@@ -586,4 +595,58 @@ def test_publish_gate_uses_measured_size_over_source_claim(db: Path) -> None:
     lc.verify(conn, limit=10, with_wikidata=False, probe=lambda url: small, sleep=lambda s: None)
     assert conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id='cleveland_80'").fetchone()[0] \
         == "research_only"
+    conn.close()
+
+
+class _FakeMetClient:
+    def __init__(self, payload):
+        self.payload = payload
+        self.urls: list[str] = []
+
+    def get_json(self, url, params=None):
+        self.urls.append(url)
+        return self.payload
+
+
+_DENIAL = {"objectID": 437986, "isPublicDomain": True, "primaryImage": "https://images.metmuseum.org/x.jpg",
+           "title": "The Denial of Saint Peter", "artistDisplayName": "Caravaggio (Michelangelo Merisi)",
+           "objectDate": "1610", "medium": "Oil on canvas", "classification": "Paintings",
+           "objectName": "Painting", "department": "European Paintings",
+           "objectURL": "https://www.metmuseum.org/art/collection/search/437986"}
+
+
+def test_add_object_uses_the_collection_rules_and_is_additive(db: Path) -> None:
+    before = _digest(db)
+    conn = lc.open_library(db)
+    client = _FakeMetClient(_DENIAL)
+    result = lc.add_object(conn, "met", "437986", client=client)
+    assert result["status"] == "added" and result["canonical_id"] == "met_437986"
+    assert client.urls == ["https://collectionapi.metmuseum.org/public/collection/v1/objects/437986"]
+    row = conn.execute("SELECT title, creation_date, rights_state, image_license FROM normalized_artworks "
+                       "WHERE canonical_id='met_437986'").fetchone()
+    assert row == ("The Denial of Saint Peter", "1610", "verified_open_usable", "CC0-1.0")
+    stream = conn.execute("SELECT stream FROM collection_items WHERE canonical_id='met_437986'").fetchone()
+    assert stream == ("single:met",)
+    # Idempotent: a second call never writes or fetches again.
+    assert lc.add_object(conn, "met", "437986", client=client)["status"] == "already_present"
+    assert len(client.urls) == 1
+    conn.close()
+    assert _digest(db) == before  # pre-existing rows unchanged
+
+
+@pytest.mark.parametrize("payload, status", [({**_DENIAL, "isPublicDomain": False}, "not_open_access"),
+                                             ({**_DENIAL, "primaryImage": ""}, "not_open_access")])
+def test_add_object_refuses_closed_records(db: Path, payload, status) -> None:
+    conn = lc.open_library(db)
+    assert lc.add_object(conn, "met", "437986", client=_FakeMetClient(payload))["status"] == status
+    assert conn.execute("SELECT 1 FROM normalized_artworks WHERE canonical_id='met_437986'").fetchone() is None
+    conn.close()
+
+
+def test_add_object_rejects_unknown_source_and_bad_id(db: Path) -> None:
+    conn = lc.open_library(db)
+    with pytest.raises(ValueError):
+        lc.add_object(conn, "vam", "1", client=_FakeMetClient(_DENIAL))
+    with pytest.raises(ValueError):
+        lc.add_object(conn, "met", "../1", client=_FakeMetClient(_DENIAL))
     conn.close()

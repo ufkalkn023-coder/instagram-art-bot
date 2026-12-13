@@ -1,0 +1,170 @@
+{
+  "_comment": "Structure-only copies of story publication shapes accepted by origin/main (StoryDelivery v1/v3). All identifiers, hashes and text are synthetic.",
+  "v1_single_source_carousel": {
+    "artwork_ids": [
+      "aic_9100001"
+    ],
+    "story_delivery": {
+      "artwork_sha256": {
+        "aic_9100001": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "caption_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "cover_variant": "museum_journal",
+      "headline_kind": "factual_collection",
+      "narrative": "single_study",
+      "pages": [
+        {
+          "artwork_ids": [
+            "aic_9100001"
+          ],
+          "id": "cover",
+          "role": "cover",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "artwork_ids": [
+            "aic_9100001"
+          ],
+          "id": "artwork-1",
+          "role": "artwork",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "artwork_ids": [
+            "aic_9100001"
+          ],
+          "id": "detail-1",
+          "role": "detail",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "artwork_ids": [
+            "aic_9100001"
+          ],
+          "id": "detail-2",
+          "role": "detail",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "artwork_ids": [
+            "aic_9100001"
+          ],
+          "id": "closing",
+          "role": "closing",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ],
+      "public_title": "Synthetic Study",
+      "reviewed_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "reviewed_revision": 1,
+      "schema_version": "artfolio-story-delivery-v1",
+      "source_ids": [
+        "aic_9100001"
+      ],
+      "source_sha256": {
+        "aic_9100001": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "theme_id": "synthetic_theme",
+      "theme_title": "Synthetic Theme"
+    },
+    "type": "carousel"
+  },
+  "v3_single_page_single": {
+    "artwork_ids": [
+      "cleveland_9100002"
+    ],
+    "story_delivery": {
+      "artwork_sha256": {
+        "cleveland_9100002": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "caption_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "cover_variant": "artwork_first",
+      "headline_kind": "factual_collection",
+      "narrative": "single_study",
+      "pages": [
+        {
+          "artwork_ids": [
+            "cleveland_9100002"
+          ],
+          "id": "artwork-1",
+          "role": "artwork",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ],
+      "public_title": "Synthetic Study",
+      "reviewed_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "reviewed_revision": 1,
+      "schema_version": "artfolio-story-delivery-v3",
+      "source_ids": [
+        "cleveland_9100002"
+      ],
+      "source_sha256": {
+        "cleveland_9100002": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "theme_id": "synthetic_theme",
+      "theme_title": "Synthetic Theme"
+    },
+    "type": "single"
+  },
+  "v3_thematic_carousel": {
+    "artwork_ids": [
+      "rijksmuseum_SK-A-9100003",
+      "aic_9100004",
+      "met_9100005"
+    ],
+    "story_delivery": {
+      "artwork_sha256": {
+        "aic_9100004": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "met_9100005": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "rijksmuseum_SK-A-9100003": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "caption_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "cover_variant": "artwork_first",
+      "headline_kind": "factual_collection",
+      "narrative": "thematic_selection",
+      "pages": [
+        {
+          "artwork_ids": [
+            "rijksmuseum_SK-A-9100003"
+          ],
+          "id": "artwork-1",
+          "role": "artwork",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "artwork_ids": [
+            "aic_9100004"
+          ],
+          "id": "artwork-2",
+          "role": "artwork",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "artwork_ids": [
+            "met_9100005"
+          ],
+          "id": "artwork-3",
+          "role": "artwork",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ],
+      "public_title": "Synthetic Study",
+      "reviewed_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "reviewed_revision": 1,
+      "schema_version": "artfolio-story-delivery-v3",
+      "source_ids": [
+        "rijksmuseum_SK-A-9100003",
+        "aic_9100004",
+        "met_9100005"
+      ],
+      "source_sha256": {
+        "aic_9100004": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "met_9100005": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "rijksmuseum_SK-A-9100003": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "theme_id": "synthetic_theme",
+      "theme_title": "Synthetic Theme"
+    },
+    "type": "carousel"
+  }
+}

@@ -45,6 +45,10 @@ HEADLINE_STOPWORDS: frozenset[str] = frozenset(
 MIN_CONTENT_WORD_VISIBLE_RATIO = 0.6
 MIN_CONTENT_LETTER_VISIBLE_RATIO = 0.5
 MIN_HEADLINE_VISIBLE_RATIO = 0.8
+# Owner decision 2026-12-10: every headline word (stopwords included) and the brand mark must
+# keep each letter at least this visible; below it the cover is blocked. Sits under the 0.68
+# slice floor of the acceptable depth renders above and over the 0.37 erased-letter ceiling.
+MIN_LETTER_VISIBLE_RATIO = 0.6
 
 # A pixel counts as headline ink when any RGB channel differs by more than this between the
 # with-headline and without-headline captures (filters grain/antialias noise).
@@ -225,18 +229,68 @@ def evaluate_headline_visibility(
         return True, []
     blocked: list[str] = []
     for w in visibility.get("words", []):
-        if not w.get("content_word") or w.get("visible_ratio") is None:
+        if w.get("visible_ratio") is None:
             continue
         letter = w.get("min_letter_ratio")
-        if float(w["visible_ratio"]) < min_word_ratio:
+        if letter is None and sum(ch.isalnum() for ch in str(w.get("text") or "")) <= 1:
+            letter = w["visible_ratio"]  # a one-letter word is its own letter
+        if w.get("content_word") and float(w["visible_ratio"]) < min_word_ratio:
             blocked.append(f"{w['text']}={w['visible_ratio']}")
-        elif letter is not None and float(letter) < min_letter_ratio:
+        elif letter is not None and float(letter) < max(min_letter_ratio, MIN_LETTER_VISIBLE_RATIO):
             blocked.append(f"{w['text']}:letter={letter}")
     overall = float(visibility.get("headline_visible_ratio", 1.0))
     passed = not blocked and overall >= min_headline_ratio
     if not passed and not blocked:
         blocked = [f"headline={overall}"]
     return passed, blocked
+
+
+def score_brand_marks(marks: list[dict[str, Any]]) -> dict[str, Any]:
+    """Score brand-mark legibility from four captures per mark.
+
+    ``normal`` / ``no_brand`` give the ink the mark really adds to the final image;
+    ``reference`` / ``reference_bare`` paint the same glyphs black on white with every other
+    layer hidden. Contrast is deliberately NOT held constant: a mark that melts into a bright
+    window is as unreadable as one under a cutout.
+    """
+    scored: list[dict[str, Any]] = []
+    for mark in marks:
+        visible = _ink_mask(decode_png(mark["normal"]), decode_png(mark["no_brand"]))
+        reference = _ink_mask(decode_png(mark["reference"]), decode_png(mark["reference_bare"]))
+        vis_px, ref_px = int(visible.sum()), int(reference.sum())
+        entry: dict[str, Any] = {"text": mark["text"], "clip": mark["clip"],
+                                 "visible_ink_px": vis_px, "reference_ink_px": ref_px}
+        if ref_px < MIN_REFERENCE_INK_PX:
+            entry["visible_ratio"] = None
+        else:
+            # Overlap only: ink the mark adds outside its own glyphs (e.g. a shadow) never counts.
+            entry["visible_ratio"] = round(min(1.0, int((visible & reference).sum()) / ref_px), 3)
+            entry["min_letter_ratio"] = _min_letter_slice_ratio(visible & reference, reference, mark["text"])
+        scored.append(entry)
+    return {"status": "measured", "marks": scored}
+
+
+def evaluate_brand_legibility(
+    probe: dict[str, Any] | None, *, min_letter_ratio: float = MIN_LETTER_VISIBLE_RATIO
+) -> tuple[bool, list[str]]:
+    """Return (passed, failures) for the brand mark; probe errors fail closed."""
+    if not probe:
+        return True, []
+    status = probe.get("status")
+    if status == "probe_error":
+        return False, [f"probe_error:{probe.get('error', '')}"]
+    if status != "measured":
+        return True, []
+    failures: list[str] = []
+    for mark in probe.get("marks", []):
+        ratio = mark.get("visible_ratio")
+        if ratio is None:
+            continue
+        letter = mark.get("min_letter_ratio")
+        letter = float(ratio) if letter is None else float(letter)
+        if letter < min_letter_ratio:
+            failures.append(f"{mark['text']}:letter={round(letter, 3)}")
+    return not failures, failures
 
 
 def subject_alpha_on_canvas(

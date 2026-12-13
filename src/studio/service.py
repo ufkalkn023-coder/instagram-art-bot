@@ -49,7 +49,17 @@ from src.editorial_story_similarity import detect_story_similarity
 from src.grid_preview import render_instagram_grid
 from src.model_usage import active_guard, default_guard, use_guard
 from src.production_metrics import stage
-from src.publish_gate import evaluate_publish_gate
+from src.caption_fact_check import check_caption_facts
+from src.publish_gate import (
+    MIN_OVERRIDE_REASON_CHARS,
+    approval_blockers,
+    approvability,
+    evaluate_publish_gate,
+    gate_rule_version,
+    review_state,
+    stale_gate_results,
+    stamp_rule_version,
+)
 from src.studio.review_feedback import StudioReviewFeedback, normalize_rejection_reasons
 from src.studio.cover_lab_adapter import (
     COVER_ENGINE_COVER_LAB,
@@ -64,6 +74,7 @@ from src.studio.common import (
     DraftGenerator,
     LocalArtworksProvider,
     OnApproveCallback,
+    OnWithdrawCallback,
     PublishedIdsProvider,
     ReplacementProvider,
     StudioError,
@@ -95,6 +106,40 @@ COVER_OPTIONS_INDEX = "options.json"
 
 
 
+def _inner_slides_after_legacy_rerender(
+    previous: dict[str, Any], render_inner_indices: set[int] | None, artwork_count: int
+) -> dict[str, Any] | None:
+    """Keep the inner-slide record truthful when the library flag is off for a re-render."""
+    if render_inner_indices is None:
+        return None  # every inner slide is legacy again: no record, as before the library
+    if not render_inner_indices:
+        return previous
+    record = copy.deepcopy(previous)
+    for entry in record.get("slides", []):
+        if entry.get("index") in render_inner_indices and entry.get("index", 0) <= artwork_count:
+            entry.update(engine="legacy", design_id=None, qa_issues=[], attempts=[], fallback_reason="flag_off")
+    return record
+
+
+RECENT_INNER_PACKAGES = 6
+
+
+def _recent_inner_designs(manifests: Sequence[Mapping[str, Any]], *, limit: int = RECENT_INNER_PACKAGES) -> dict[str, int]:
+    """Design use in the latest non-rejected packages with library inner slides (freshness hint)."""
+    with_inner = [
+        m for m in manifests
+        if isinstance(m.get("inner_slides"), dict) and m.get("status") != "rejected"
+    ]
+    with_inner.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
+    counts: dict[str, int] = {}
+    for m in with_inner[:limit]:
+        for slide in m["inner_slides"].get("slides", []):
+            design = slide.get("design_id") if isinstance(slide, dict) else None
+            if design:
+                counts[design] = counts.get(design, 0) + 1
+    return counts
+
+
 def _inner_palette_hex(name: str | None) -> str | None:
     """Background hex of the inner-slide palette, used as a cover harmony hint (or None)."""
     from src.carousel_design import PALETTES_V2
@@ -123,6 +168,9 @@ def _model_budgeted(method):
             return method(self, *args, **kwargs)
 
     return wrapper
+
+
+DECISION_ORIGINS = frozenset({"user", "autopilot"})
 
 
 def _start_model_package() -> None:
@@ -163,6 +211,7 @@ class CarouselStudioService:
         draft_generator: DraftGenerator | None = None,
         published_ids_provider: PublishedIdsProvider | None = None,
         on_approve: OnApproveCallback | None = None,
+        on_withdraw: OnWithdrawCallback | None = None,
         replacement_provider: ReplacementProvider | None = None,
         local_artworks_provider: LocalArtworksProvider | None = None,
         next_scheduled_slot: str | None = None,
@@ -178,6 +227,7 @@ class CarouselStudioService:
         self._draft_generator = draft_generator
         self._published_ids_provider = published_ids_provider or (lambda: set())
         self._on_approve = on_approve
+        self._on_withdraw = on_withdraw
         self._replacement_provider = replacement_provider
         self._local_artworks_provider = local_artworks_provider
         self._next_scheduled_slot = next_scheduled_slot
@@ -187,6 +237,7 @@ class CarouselStudioService:
         self._cover_designer = cover_designer
         self._review_feedback = review_feedback
         self._lock = threading.RLock()
+        self._list_cache: tuple[tuple[Any, ...], list[dict[str, Any]]] | None = None
 
     def release_render_resources(self) -> None:
         """Close long-lived render resources (Cover Lab browser); reopened lazily on demand."""
@@ -225,15 +276,29 @@ class CarouselStudioService:
         selection = {k: (request or {}).get(k) for k in SELECTION_KEYS if (request or {}).get(k)}
         staged = cover_path.with_name(f".cover_lab_{uuid4().hex[:8]}.jpg")
         try:
-            design = self._cover_designer.render(
-                cover_artwork=cover_artwork,
-                headline=headline,
-                topic=topic,
-                inner_artworks=artworks,
-                output_jpg=staged,
-                selection=selection,
-                harmony_hex=_inner_palette_hex(inner_palette),
-            )
+            # A kept design can fail QA for a new headline (e.g. a single-word last line after
+            # edit_copy). The legacy cover crops the work and never passes the contain policy, so
+            # first retry in the same family with the composition free (the renderer may use the
+            # family's other compositions), then with no selection at all.
+            attempts = [selection]
+            if selection.get("composition_id"):
+                attempts.append({k: v for k, v in selection.items() if k != "composition_id"})
+            if selection:
+                attempts.append({})
+            for index, attempt in enumerate(attempts):
+                design = self._cover_designer.render(
+                    cover_artwork=cover_artwork,
+                    headline=headline,
+                    topic=topic,
+                    inner_artworks=artworks,
+                    output_jpg=staged,
+                    selection=attempt,
+                    harmony_hex=_inner_palette_hex(inner_palette),
+                )
+                if design.get("qa_passed"):
+                    if index:
+                        design["selection_retry"] = {"requested": dict(selection), "used": dict(attempt)}
+                    break
             if not design.get("qa_passed"):
                 failed = sorted(k for k, ok in (design.get("qa_checks") or {}).items() if not ok)
                 raise RuntimeError("Cover Lab technical QA failed: " + ", ".join(failed))
@@ -418,6 +483,8 @@ class CarouselStudioService:
     ) -> dict[str, Any]:
         result = copy.deepcopy(pkg)
         pkg_id = result["id"]
+        result["gate_rule_status"] = {"rule_version": gate_rule_version(), "stale": stale_gate_results(pkg)}
+        result["approvability"] = approvability(pkg)
         version = result.get("revision", 1)
         result["slide_urls"] = [
             f"/api/packages/{pkg_id}/slides/{name}?v={version}"
@@ -457,6 +524,8 @@ class CarouselStudioService:
             pkg,
             past_manifests=all_manifests,
         )
+        # Fresh on every read so edited copy is checked before approval (offline, cheap).
+        result["caption_fact_check"] = check_caption_facts(pkg).to_dict()
         saved_review = result.pop("cover_alignment", None)
         if saved_review:
             try:
@@ -537,6 +606,7 @@ class CarouselStudioService:
                 ],
                 "warnings": [],
                 "artwork_relevance": [],
+                "rule_version": gate_rule_version(),
             }
         cover_artwork = manifest.get("cover_artwork")
         report = evaluate_editorial_quality(
@@ -546,12 +616,15 @@ class CarouselStudioService:
             cover_family=str(manifest.get("cover_template") or "hero_triptych"),
             palette=str(manifest.get("cover_palette") or manifest.get("palette") or "light"),
             cover_headline=(manifest.get("copy_bundle") or {}).get("cover_headline"),
+            # The subtitle the reader sees: Cover Lab renders the topic kicker on the cover.
+            cover_subtitle=((manifest.get("copy_bundle") or {}).get("cover_subtitle")
+                            or (manifest.get("cover_design") or {}).get("kicker")),
             cover_artwork=cover_artwork if isinstance(cover_artwork, dict) else None,
             slide_paths=slide_paths,
             technical_preflight_passed=preflight_passed,
             selection_audit=manifest.get("selection_audit") if isinstance(manifest.get("selection_audit"), dict) else None,
         )
-        return report.to_dict()
+        return stamp_rule_version(report.to_dict())
 
     def list_topics(
         self,
@@ -599,7 +672,30 @@ class CarouselStudioService:
             grid_image.save(buf, format="JPEG", quality=90, optimize=True)
             return buf.getvalue()
 
+    def _packages_signature(self) -> tuple[Any, ...]:
+        """Cheap fingerprint of every manifest (name, mtime, size) plus the gate rule version."""
+        entries: list[tuple[str, int, int]] = []
+        if self.packages_dir.exists():
+            for child in sorted(self.packages_dir.iterdir()):
+                try:
+                    stat = (child / "manifest.json").stat()
+                except OSError:
+                    continue
+                entries.append((child.name, stat.st_mtime_ns, stat.st_size))
+        return (gate_rule_version(), tuple(entries))
+
     def list_packages(self) -> list[dict[str, Any]]:
+        # Story similarity compares every package with every other one, so the
+        # list is rebuilt only when a manifest changes on disk.
+        with self._lock:
+            signature = self._packages_signature()
+            if self._list_cache is not None and self._list_cache[0] == signature:
+                return copy.deepcopy(self._list_cache[1])
+            items = self._build_package_list()
+            self._list_cache = (signature, items)
+            return copy.deepcopy(items)
+
+    def _build_package_list(self) -> list[dict[str, Any]]:
         with self._lock:
             manifests = self._load_all_manifests()
             items: list[dict[str, Any]] = []
@@ -699,6 +795,7 @@ class CarouselStudioService:
         palette: PaletteMode | None = None,
         slide_style: SlideStyle = "auto",
         exclude_ids: set[str] | None = None,
+        pinned_ids: list[str] | None = None,
     ) -> dict[str, Any]:
         if self._draft_generator is None:
             raise StudioError(
@@ -718,6 +815,7 @@ class CarouselStudioService:
             theme_title=theme_title,
             topic_id=topic_id,
             exclude_ids=set(exclude_ids or ()),
+            **({"pinned_ids": list(pinned_ids)} if pinned_ids else {}),
         )
         artworks = [_normalize_artwork_metadata(dict(a)) for a in raw.get("artworks", [])]
         if not artworks:
@@ -803,6 +901,7 @@ class CarouselStudioService:
         slides_dir = pkg_dir / "slides"
         tmp_slides = pkg_dir / f".slides_tmp_{uuid4().hex[:8]}"
 
+        inner_slides: dict[str, Any] = {}
         try:
             with stage("slide_render"):
                 slide_names = _render_slides_into(
@@ -815,6 +914,8 @@ class CarouselStudioService:
                     slide_style=resolved_slide_style,  # type: ignore[arg-type]
                     topic=topic,
                     cover_artwork=cover_artwork,
+                    inner_slides_out=inner_slides,
+                    recent_inner_designs=_recent_inner_designs(self._load_all_manifests()),
                 )
             with stage("cover_render"):
                 cover_design = self._apply_cover_design(
@@ -864,6 +965,8 @@ class CarouselStudioService:
                 manifest["cover_artwork"] = cover_artwork
             if cover_design is not None:
                 manifest["cover_design"] = cover_design
+            if inner_slides:
+                manifest["inner_slides"] = inner_slides
             if headline_editor is not None:
                 manifest["cover_headline_editor"] = headline_editor
             if isinstance(raw.get("selection_audit"), dict):
@@ -916,11 +1019,14 @@ class CarouselStudioService:
         cover_template: CoverTemplate | None = None,
         palette: PaletteMode | None = None,
         slide_style: SlideStyle = "auto",
+        pinned_ids: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         if not isinstance(use_gemini, bool):
             raise StudioError(400, "use_gemini must be a boolean.")
         if type(count) is not int or not (1 <= count <= MAX_GENERATE_COUNT):
             raise StudioError(400, f"count must be an integer between 1 and {MAX_GENERATE_COUNT}.")
+        if pinned_ids is not None and (count != 1 or not topic_id):
+            raise StudioError(400, "pinned_ids needs count=1 and a topic_id.")
         with self._lock:
             seen_ids: set[str] = set()
             for pkg in self.list_packages():
@@ -944,6 +1050,7 @@ class CarouselStudioService:
                     palette=palette,
                     slide_style=slide_style,
                     exclude_ids=set(seen_ids),
+                    pinned_ids=pinned_ids,
                 )
                 generated.append(pkg)
                 gen_items = list(pkg.get("artworks", []))
@@ -1101,6 +1208,8 @@ class CarouselStudioService:
 
         tmp_slides = pkg_dir / f".slides_tmp_{uuid4().hex[:8]}"
         tmp_prev_cover: Path | None = None
+        inner_slides: dict[str, Any] = {}
+        previous_inner = manifest.get("inner_slides") if isinstance(manifest.get("inner_slides"), dict) else None
 
         try:
             slide_names = _render_slides_into(
@@ -1118,6 +1227,11 @@ class CarouselStudioService:
                 render_cover=render_cover,
                 render_inner_indices=render_inner_indices,
                 per_slide_styles=per_slide_styles,
+                inner_slides_out=inner_slides,
+                previous_inner_slides=previous_inner,
+                recent_inner_designs=_recent_inner_designs(
+                    [m for m in self._load_all_manifests() if m.get("id") != package_id]
+                ),
             )
             cover_design: dict[str, Any] | None = None
             if render_cover:
@@ -1170,6 +1284,15 @@ class CarouselStudioService:
                 updated.pop("cover_palette", None)
             if cover_design is not None:
                 updated["cover_design"] = cover_design
+            if inner_slides:
+                updated["inner_slides"] = inner_slides
+            elif previous_inner is not None:
+                # flag turned off since the last render: legacy slides replaced the library ones
+                updated["inner_slides"] = _inner_slides_after_legacy_rerender(
+                    previous_inner, render_inner_indices, len(artworks)
+                )
+                if updated["inner_slides"] is None:
+                    updated.pop("inner_slides")
             updated["slide_style"] = effective_slide_style
             updated["copy_bundle"] = _bundle_to_dict(bundle)
             updated["caption"] = caption
@@ -1387,9 +1510,88 @@ class CarouselStudioService:
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
-    def approve_package(self, package_id: str) -> dict[str, Any]:
+    def override_review(self, package_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Owner override of the judge's review request, with a written reason (round 4)."""
+        reason = payload.get("reason")
+        if not isinstance(reason, str) or len(reason.strip()) < MIN_OVERRIDE_REASON_CHARS or len(reason) > 500:
+            raise StudioError(400, f"Gerekçe en az {MIN_OVERRIDE_REASON_CHARS} karakter olmalı.")
         with self._lock:
             manifest = self._load_manifest(package_id)
+            if manifest.get("status") != "draft":
+                raise StudioError(409, "Yalnızca taslak paketin incelemesi geçilebilir.")
+            flags = review_state(manifest)
+            if not flags["needs_human_review"]:
+                raise StudioError(409, "Bu paket için inceleme istenmiyor.")
+            manifest["review_override"] = {"reason": reason.strip(), "review_reasons": flags["reasons"],
+                                           "at": _utc_now_iso(), "origin": "user"}
+            manifest["updated_at"] = _utc_now_iso()
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return self._public_package(manifest)
+
+    def mark_superseded(self, package_id: str, new_package_id: str) -> dict[str, Any]:
+        """Mark an old draft "replaced by <new id>" (round 4 task 7). Nothing is deleted."""
+        if package_id == new_package_id:
+            raise StudioError(400, "Bir paket kendisinin yerine geçemez.")
+        with self._lock:
+            self._load_manifest(new_package_id)  # the replacement must exist
+            manifest = self._load_manifest(package_id)
+            if manifest.get("status") != "draft":
+                raise StudioError(409, "Yalnızca taslak paket eski olarak işaretlenebilir.")
+            manifest["superseded_by"] = {"package_id": new_package_id, "at": _utc_now_iso(),
+                                         "label": f"yerine yenisi geldi: {new_package_id}"}
+            manifest["sync_ready"] = False
+            manifest["updated_at"] = _utc_now_iso()
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return self._public_package(manifest)
+
+    def recheck_package(self, package_id: str) -> dict[str, Any]:
+        """Recompute preflight, editorial gate and publish gate with the current rules (round 4).
+
+        One click from Studio for a stale result. No model call, no copy change, no approval.
+        """
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            slides_dir = self.package_slides_dir(package_id)
+            slide_paths = [slides_dir / name for name in manifest.get("slides", [])]
+            preflight = run_carousel_preflight(
+                slide_paths,
+                str(manifest.get("caption") or ""),
+                manifest.get("artworks", []),
+                self._published_ids(),
+                cover_artwork=manifest.get("cover_artwork"),
+            )
+            manifest["preflight"] = _preflight_to_dict(preflight)
+            editorial = self._evaluate_editorial_quality(manifest, slide_paths, preflight_passed=preflight.passed)
+            if editorial is not None:
+                manifest["editorial_quality"] = editorial
+            gate = evaluate_publish_gate(manifest)
+            manifest["publish_gate"] = stamp_rule_version({**gate, "checked_at": _utc_now_iso()})
+            manifest["updated_at"] = _utc_now_iso()
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return self._public_package(manifest)
+
+    def approve_package(self, package_id: str, *, origin: str = "user") -> dict[str, Any]:
+        """Approve after a fresh preflight, editorial gate, publish gate and approval blockers.
+
+        ``origin="autopilot"`` (owner decision 2026-12-11) records an autonomous decision:
+        the same checks apply, but it never feeds the Second Brain or editorial memory,
+        which learn the owner's taste only from the owner's own decisions.
+        """
+        if origin not in DECISION_ORIGINS:
+            raise StudioError(400, "Unsupported decision origin.")
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            # Round 4: a replaced draft, or a result computed with other rules (stale, fixed
+            # by recheck), is refused before anything is recomputed.
+            early = [b for b in approval_blockers(manifest) if b["code"] in ("superseded", "stale_gate_result")]
+            if early:
+                status = approvability(manifest)
+                raise StudioError(
+                    409,
+                    early[0]["message"],
+                    payload={"error": early[0]["message"], "approvability": status,
+                             "stale": stale_gate_results(manifest)},
+                )
             slides_dir = self.package_slides_dir(package_id)
             slide_paths = [slides_dir / name for name in manifest.get("slides", [])]
             preflight = run_carousel_preflight(
@@ -1443,7 +1645,7 @@ class CarouselStudioService:
             # Publish-queue gate (owner decision 2026-12-07): recomputed from the fresh
             # preflight and editorial results above, never from stored status labels.
             gate = evaluate_publish_gate(manifest)
-            manifest["publish_gate"] = {**gate, "checked_at": _utc_now_iso()}
+            manifest["publish_gate"] = stamp_rule_version({**gate, "checked_at": _utc_now_iso()})
             if not gate["passed"]:
                 manifest["sync_ready"] = False
                 _atomic_write_json(self._manifest_path(package_id), manifest)
@@ -1453,8 +1655,24 @@ class CarouselStudioService:
                     payload={
                         "error": "Publish gate blocked this package.",
                         "publish_gate": manifest["publish_gate"],
-                        "violations": [f"editorial_status:{status}" for status in gate["blocking_statuses"]],
+                        "violations": [f"editorial_status:{status}" for status in gate["blocking_statuses"]]
+                        + [f"caption_fact:{f['code']}:{f['lang']}: {f['detail']}"
+                           for f in gate["caption_fact_check"]["errors"]]
+                        + [f"cover_claim:{c['kind']}:{c['term']}" for c in gate["cover_fact_check"]["errors"]]
+                        + [f"em_dash:{d['field']}" for d in gate["viewer_text_dashes"]],
                     },
+                )
+            # Round 4: the gate passing is not enough; the judge's review and other approval
+            # blockers must be clear (or overridden by the owner with a written reason).
+            status = approvability(manifest, manifest["publish_gate"])
+            if not status["approvable"]:
+                manifest["sync_ready"] = False
+                _atomic_write_json(self._manifest_path(package_id), manifest)
+                raise StudioError(
+                    409,
+                    status["blockers"][0]["message"],
+                    payload={"error": status["blockers"][0]["message"], "approvability": status,
+                             "publish_gate": manifest["publish_gate"]},
                 )
             if isinstance(manifest.get("manual_copy"), dict):
                 manifest["manual_copy"]["revalidated"] = True
@@ -1467,9 +1685,10 @@ class CarouselStudioService:
                 self._on_approve(copy.deepcopy(manifest), self._package_dir(package_id))
             manifest["review_decision"] = {
                 "decision": "approved",
-                "origin": "user",
+                "origin": origin,
                 "at": manifest["approved_at"],
-                "effects": self._apply_review_effects(manifest, "approved"),
+                "effects": (self._apply_review_effects(manifest, "approved") if origin == "user"
+                            else {"skipped": "autonomous_decision"}),
             }
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
@@ -1511,6 +1730,20 @@ class CarouselStudioService:
             _atomic_write_json(self._manifest_path(package_id), manifest)
             return self._public_package(manifest)
 
+    def annotate_autopilot(self, package_id: str, record: dict[str, Any]) -> dict[str, Any]:
+        """Attach the autopilot record (gate result, curated copy source) to a manifest."""
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            manifest["autopilot"] = copy.deepcopy(record)
+            if record.get("curated_copy"):
+                manifest["autopilot_curated_copy"] = copy.deepcopy(record["curated_copy"])
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return manifest
+
+    def load_manifest(self, package_id: str) -> dict[str, Any]:
+        with self._lock:
+            return copy.deepcopy(self._load_manifest(package_id))
+
     def annotate_production(self, package_id: str, production: dict[str, Any]) -> dict[str, Any]:
         """Attach the autonomous production record (stages, readiness) to a package manifest."""
         with self._lock:
@@ -1528,9 +1761,12 @@ class CarouselStudioService:
         reasons: Any = None,
         note: Any = "",
         replace: bool = True,
+        origin: str = "user",
     ) -> dict[str, Any]:
         if not isinstance(use_gemini, bool) or not isinstance(replace, bool):
             raise StudioError(400, "use_gemini and replace must be booleans.")
+        if origin not in DECISION_ORIGINS:
+            raise StudioError(400, "Unsupported decision origin.")
         if not isinstance(note, str) or len(note) > 500:
             raise StudioError(400, "Geçersiz ret notu.")
         try:
@@ -1539,6 +1775,7 @@ class CarouselStudioService:
             raise StudioError(400, str(error)) from error
         with self._lock:
             manifest = self._load_manifest(package_id)
+            withdrawal = self._withdraw_approved_from_queue(package_id, manifest)
             replacement: dict[str, Any] | None = None
             if replace:
                 excluded = {str(a.get("id") or "") for a in manifest.get("artworks", []) if a.get("id")}
@@ -1551,16 +1788,19 @@ class CarouselStudioService:
                 )
             manifest["status"] = "rejected"
             manifest["sync_ready"] = False
+            if withdrawal is not None:
+                manifest["queue_withdrawal"] = withdrawal
             manifest["replaced_by"] = replacement["id"] if replacement else None
             manifest["updated_at"] = _utc_now_iso()
             manifest["review_decision"] = {
                 "decision": "rejected",
-                "origin": "user",
+                "origin": origin,
                 "reasons": reason_list,
                 "note": note.strip(),
                 "at": manifest["updated_at"],
-                "effects": self._apply_review_effects(
-                    manifest, "rejected", reasons=reason_list, note=note.strip()
+                "effects": (
+                    self._apply_review_effects(manifest, "rejected", reasons=reason_list, note=note.strip())
+                    if origin == "user" else {"skipped": "autonomous_decision"}
                 ),
             }
             _atomic_write_json(self._manifest_path(package_id), manifest)
@@ -1568,6 +1808,30 @@ class CarouselStudioService:
                 "rejected": self._public_package(manifest),
                 "replacement": replacement,
             }
+
+    def _withdraw_approved_from_queue(self, package_id: str, manifest: dict[str, Any]) -> dict[str, Any] | None:
+        """Take an approved package out of the feed queue before it may be marked rejected.
+
+        Drafts were never queued, so they return ``None`` and reject behaves as before. For an
+        approved package the queue withdrawal must succeed first; any failure propagates and
+        the manifest stays ``approved``. After a successful withdrawal the manifest records it
+        (still approved, no longer sync-ready), so a later step failing (for example the
+        replacement draft) leaves an honest state and a retry is a queue no-op.
+        """
+        if manifest.get("status") != "approved":
+            return None
+        if self._on_withdraw is None:
+            raise StudioError(
+                409,
+                "Approved package cannot be rejected: queue withdrawal is not configured for this Studio.",
+            )
+        result = self._on_withdraw(copy.deepcopy(manifest))
+        withdrawal = {**(result or {}), "at": _utc_now_iso()}
+        manifest["queue_withdrawal"] = withdrawal
+        manifest["sync_ready"] = False
+        manifest["updated_at"] = withdrawal["at"]
+        _atomic_write_json(self._manifest_path(package_id), manifest)
+        return withdrawal
 
     def _resolve_artwork_index(self, artworks: list[dict[str, Any]], payload: dict[str, Any], verb: str) -> int:
         if "artwork_id" in payload:

@@ -28,6 +28,8 @@ _SLIDE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:jpg|jpeg|png)
 DraftGenerator = Callable[..., dict[str, Any]]
 PublishedIdsProvider = Callable[[], set[str]]
 OnApproveCallback = Callable[[dict[str, Any], Path], None]
+# Withdraws an approved package from the feed queue(s); returns a record, raises StudioError on failure.
+OnWithdrawCallback = Callable[[dict[str, Any]], dict[str, Any]]
 ReplacementProvider = Callable[..., dict[str, Any] | None]
 LocalArtworksProvider = Callable[[], list[dict[str, Any]]]
 

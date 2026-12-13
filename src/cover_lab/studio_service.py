@@ -19,6 +19,7 @@ from src.cover_lab.paths import CoverLabPaths, resolve_cover_lab_paths
 from src.cover_lab.renderer import CoverRenderEngine
 from src.cover_lab.second_brain import CoverLabSecondBrain
 from src.cover_lab.sheets import build_contact_sheet, build_instagram_grid_simulation
+from src.design_harvest.headline_fonts import locked_typography_keeps_headline
 
 
 def _utc_now() -> str:
@@ -111,6 +112,7 @@ class CoverLabService:
                     ],
                 }
                 for f in self.ds.families.values()
+                if self.ds.is_selectable(f.id)
             ],
             "palettes": [
                 {
@@ -279,6 +281,8 @@ class CoverLabService:
         exclude_artwork_from_history: bool = False,
         harmony_hex: str | None = None,
         exploration_bonus: float = 0.0,
+        headline_font: str | None = None,
+        kicker: str = "",
     ) -> dict[str, Any]:
         """Direct and render one cover for an already-resolved, rights-verified local artwork.
 
@@ -317,6 +321,7 @@ class CoverLabService:
             exclude_palettes=exclude_palettes,
             harmony_hex=harmony_hex,
             exploration_bonus=exploration_bonus,
+            kicker=kicker,
         )
 
         cover_id = f"cov-{uuid.uuid4().hex[:8]}"
@@ -333,8 +338,11 @@ class CoverLabService:
                     ground_hex=pal_spec.ground,
                     seed=f"{cover_id}|{brief.headline}",
                     variation_index=variation_index,
+                    pinned_font_title=headline_font,
                 )
             except Exception:
+                if headline_font:
+                    raise  # a pinned package font must never be swapped silently
                 enrichment = None
 
         result = self._get_engine().render(
@@ -391,6 +399,15 @@ class CoverLabService:
             "artwork": artwork.to_dict(),
             "visual_profile": vis_profile.to_dict(),
             "design_library_enrichment": enrichment.to_dict() if enrichment is not None else None,
+            # Font that actually sets the headline; typography-locked compositions keep their own.
+            "headline_font": (
+                enrichment.font_asset.get("title")
+                if enrichment is not None and enrichment.font_asset
+                and not locked_typography_keeps_headline(
+                    self.ds.compositions[brief.composition_id], self.ds.typography_pairings[brief.typography_id]
+                )
+                else None
+            ),
         }
         # Save sidecar metadata JSON alongside PNG
         out_png.with_suffix(".json").write_text(

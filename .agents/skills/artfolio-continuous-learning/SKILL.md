@@ -2,8 +2,9 @@
 name: artfolio-continuous-learning
 description: >-
   Structured continuous learning, selective recall, checkpointing, and
-  regression prevention for Artfolio repositories. Activate before meaningful
-  development, rendering, or debugging tasks and at task completion across
+  regression prevention for Artfolio repositories. Use for task-specific recall
+  before render, publishing, data-pipeline or debugging work in an area with
+  past failures, and to record a verified reusable fix afterwards, across
   instagram-art-bot-push and artfolio-reels-v3.
 ---
 
@@ -17,14 +18,16 @@ Maintain a verified, low-noise operational memory across Artfolio sessions so ag
 TASK -> RECALL -> EXECUTE -> VERIFY -> REFLECT -> RECORD -> PREVENT -> REUSE
 ```
 
-## 1. Task Start (Preflight & Selective Recall)
+## 1. Preflight & Selective Recall
+
+Run this when the task touches render, publishing, data pipelines or an area with past failures, or when the session has no SessionStart hook (Codex, Antigravity). Skip it for small isolated edits.
 
 Resolve `<skill_dir>` from the active discovery path before running commands:
 1. `~/.codex/skills/artfolio-continuous-learning`
 2. `~/.gemini/config/skills/artfolio-continuous-learning`
 3. `/Users/ufuk/Developer/instagram-art-bot-push/.agents/skills/artfolio-continuous-learning`
 
-Run preflight at task start:
+Preflight:
 
 ```bash
 python3 <skill_dir>/scripts/cl_cli.py preflight --cwd "$PWD" --task "<short task summary>"
@@ -50,16 +53,7 @@ python3 <skill_dir>/scripts/cl_cli.py checkpoint save --task "<task-id>" --summa
 
 ## 3. Task End (Retrospective & Controlled Improvement)
 
-Before concluding any non-trivial task, answer the retrospective checklist:
-1. **What was done?** Concise scope of files and behavior changed.
-2. **Problem solved:** Symptom or failure mode addressed.
-3. **Root cause:** Underlying technical or process cause (not just the symptom).
-4. **Failed vs. verified methods:** What failed and what succeeded with evidence.
-5. **Verification & tests:** Exact commands run after the final edit and their observed results.
-6. **Preventive control:** Regression test, assertion, schema check, or preflight rule added.
-7. **Skill / rule updates:** Whether a preference, experience, or doc needs updating (and whether human approval is required).
-
-Record **only** verified, reusable experiences:
+Record an experience only when the task produced a reusable fix that a verification command confirmed. A good record states the symptom, the root cause, what failed and what worked, the verification command and its result, and the preventive control added (test, assertion, schema check or preflight rule). If none of that applies, record nothing.
 
 ```bash
 # Single-agent or Orchestrator:

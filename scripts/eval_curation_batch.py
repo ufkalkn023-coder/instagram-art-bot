@@ -123,6 +123,9 @@ def main(argv: list[str] | None = None) -> int:
                 "cover_design": {k: (manifest.get("cover_design") or {}).get(k) for k in (
                     "engine", "family_id", "composition_id", "qa_passed")},
                 "works": _work_rows(manifest, _metadata(conn, ids)),
+                "preselected_fallbacks": [str(f.get("canonical_id") or "") for f in
+                                          (manifest.get("selection_audit") or {}).get("preselected_fallbacks") or []],
+                "judge": (manifest.get("selection_audit") or {}).get("judge"),
                 "editorial_quality": {k: eq.get(k) for k in (
                     "passed", "verdict", "ready_for_publish", "score", "editorial_score", "technical_score",
                     "blocking_reasons", "warnings", "review_reasons", "dimension_scores", "checks")},

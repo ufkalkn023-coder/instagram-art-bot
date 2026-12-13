@@ -1,0 +1,299 @@
+# Artfolio autopilot
+
+Owner decision, 2026-12-11. Topic choice, artwork choice, copy, cover, approval and
+publishing run without manual steps. The owner receives only a daily report (05:00 UTC). This
+replaces the manual-only decision of 2026-12-07 and PREF-011 (now PREF-026). The decision
+is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` section 4.
+
+## Parts
+
+| Where | What | Code |
+|---|---|---|
+| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days, also produce up to 4 model packages (target 10 days); run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
+| Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
+| GitHub Actions (existing) | Daily publication in the daily_once window and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
+| Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" from 17:25 to 22:25 UTC, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
+| Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" from 17:35 to 22:35 UTC and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
+| GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
+
+Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
+`artfolio_knowledge_v1_4_1.sqlite3` (owner rule 2026-12-11). The autopilot runs Studio with
+`--library-only`, so the research tier and the local pool are never searched and a pinned
+work outside the library fails the package. The YouTube archive is a source of topics,
+angles and facts, never of works.
+
+Topic order: the curated packages in `data/autopilot/curated/` go first (Barok 01), when
+their topic has library coverage. After them come topics with measured library coverage
+(`src/library_coverage.py`: `verified_ready`, at least 3 primary works and 6 in total), in
+lanes: the series in `data/series_catalog_en.json` `rotation` order (Impressionism,
+Miniature, Colour, Dance, Byzantium, Egypt, Renaissance, Baroque, then the rest), then one
+`library` lane for the other covered topics. The same lane never comes twice in a row while
+another lane has a topic, and the library lane avoids the artist of the last package.
+
+Diversity (owner decision 2026-12-11, `src/publish_diversity.py`): the 35% museum and 40%
+art type limits apply to what is published, not to what enters the library. The window is the
+works published in the last 30 days plus the queue plus packages approved earlier in the run.
+A gate-passed package that keeps a museum or art type above its limit (its share does not fall)
+is held, its topic waits 7 days, and the next topic is tried. Up to two packages are held per
+slot; if none fits, the one that breaks the limits least is approved and the rest rejected, so
+publishing never stops for diversity alone. Below 24 works in the window nothing is judged.
+Holds are not gate failures and never count toward the brake; the report counts them.
+
+A topic the library cannot fill at run time is skipped as "no coverage" for 14 days. That is
+not a gate failure and never counts toward the brake; the daily report lists the skipped
+topics on one line.
+
+Coverage upkeep (no network, no model):
+
+```bash
+python scripts/import_series_catalog.py --apply       # series topics start as needs_research
+python scripts/propose_library_topics.py --apply      # library clusters with deep archive sources
+python scripts/refresh_library_coverage.py --apply    # measure; only measured topics rotate
+```
+
+`propose_library_topics.py` is the reverse direction: artists with many publish_ready works
+whose names the archive index (`~/Developer/youtube-archive/index.sqlite`) covers in depth
+become topics, or note their archive sources on an existing topic of the same artist.
+
+## Nightly library job
+
+`scripts/library_nightly.py` runs at 01:30 (launchd) and stops within about 4 hours, before
+the 07:15 autopilot run. It uses free sources only: local museum dumps, image probes and the
+Met open API. No model and no paid API.
+
+1. `collect_artwork_library.py nightly`: backup (seven weekday slots), collect, verify, the
+   Japan Search licence check, then promote research_only rows with the publish rules (open
+   licence, 1080 px short edge, aspect, quality floor, dedup). No museum or type quotas here:
+   they bound publishing (see Diversity above). Order: weak topics, museums, and Wikidata last
+   with stricter metadata.
+
+   Japan Search (`src/jpsearch_licence.py`): each row's licence is read from the Japan Search
+   item API (`contentsRightsType`). Only public domain, PDM or CC0 opens the row for promotion,
+   with its full-size image; CC BY and stricter, unknown or missing stay research_only
+   (`rights_state = 'licence_unconfirmed'`). The provider image servers are allowlisted for
+   jpsearch rows only (`JPSEARCH_IMAGE_HOSTS`).
+   National Diet Library rows only carry a 256 px IIIF thumbnail;
+   `collect_artwork_library.py ndl-full-size` swaps in the full-size IIIF image when it answers
+   a plain GET with 200 and its short edge is at least 1080 px. The old address stays in
+   `image_url_upgrades` (owner decision 2026-12-11). NDL rate-limits quickly, so requests are
+   4 seconds apart and the nightly job takes 200 rows a night. A 429 ends the pass and pauses
+   the `jpsearch:ndl_full_size` stream through the collection line's `pause_for` (Retry-After,
+   or an hour; visible in `collect_artwork_library.py status`). Two runs in a row ending in 429
+   halve the quota (never below 10). Promotion gets the 4 hours minus the
+   time already spent and a 30-minute tail. Then size-only exclusions are re-measured. The
+   research_only backlog drains over several nights at about 4,500 checks an hour.
+2. `refresh_library_coverage.py --overlay`: re-measure the series and cluster topics. A
+   needs_research topic that reaches its `min_works` becomes verified_ready. The result goes
+   to `data/autopilot/state/library_coverage.json` (git-ignored), never to the tracked pool;
+   the autopilot merges it in when it is newer than the pool's own measurement.
+3. The counts go to R2 `feed-queue/v1/autopilot/library.json`. The daily report shows one
+   line: publish_ready total, rows checked and promoted last night, rows left, and topics
+   that became ready. A job silent for 48 hours is a report problem.
+
+Install, and check a run:
+
+```bash
+sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" ops/launchd/com.artfolio.library-nightly.plist \
+  > ~/Library/LaunchAgents/com.artfolio.library-nightly.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.library-nightly.plist
+cat data/autopilot/state/library_nightly.json                       # last summary
+python scripts/collect_artwork_library.py stop                       # stop a running night
+launchctl bootout gui/$(id -u)/com.artfolio.library-nightly          # remove the job
+```
+
+## Autonomous gate (`src/autonomous_gate.py`)
+
+A package is approved only when every check passes. A package that fails is rejected
+(`origin=autopilot`) and never reaches the queue.
+
+- **Existing checks.** The editorial quality gate (12 checks plus AI slop) has passed, the preflight has passed, and `caption_fact_check` finds no error. The copy comes from the model or is curated copy, and there is no approval blocker. `story_similarity` does not block.
+- **Rights.** Each work has `rights_state=verified_open_usable`, is public domain, and has a CC0 or PDM licence. A non-commercial source (V&A, Mauritshuis) is never allowed. The queue claim also re-checks this (`src/feed_queue_rights.py`).
+- **Text.** No em-dash, no dash used to separate sentences, and no numeric ranges in prose. No banned clichés. The museum credit keeps the original date and every "(?)". No 8-word run is copied from a research brief.
+- **Image.**
+  - The cover composition is contain-only (`ARTFOLIO_CONTAIN_ONLY=1`, `src/contain_policy.py`), and no inner design crops.
+  - The cover artwork is not repeated inside.
+  - The topic term appears in the cover headline, kicker or credit.
+- **Repetition.** No work published in the last 90 days, and no work already in the queue.
+
+Every attempt goes to `data/autopilot/state/gate_log.jsonl` (local). The pass rate and
+rejection reasons go to R2 `feed-queue/v1/autopilot/production.json` and into the report.
+
+## Withdraw an approved package
+
+Rejecting an `approved` package in the Studio (`POST /api/packages/<id>/reject`) first
+withdraws it from the feed queues, R2 then local (`build_studio_on_withdraw` in
+`scripts/studio.py`, `PreparedFeedQueue.withdraw`). The queue entry becomes `QUARANTINED`
+with reason `withdrawn`, so no runner claims it, and the entry stays as evidence. Only then
+is the manifest marked `rejected`, with the result under `queue_withdrawal`.
+
+- A package that a runner has already claimed or published (`CLAIMED`, `CONSUMED`, or
+  `QUARANTINED` with `unverified_outcome`) cannot be withdrawn. The API answers 409 and the
+  package stays `approved`. Any other queue failure (R2 conflict, lock held) answers 503 and
+  also leaves it `approved`; retrying is safe because withdrawal is idempotent.
+- A package that is not in a queue is a no-op. Rejecting a draft does not touch the queue.
+- A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
+- A Studio started without the queue callback refuses to reject approved packages (409).
+
+## Safety brake
+
+- **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.
+- **2 report days in a row without a publication**: the report job engages the brake and pauses the Feed schedule. This is an operator pause, so auto re-arm never lifts it. A day in which GitHub never ran the publish step (checked through the Actions API) does not count; the report names it as a scheduler problem instead. If that evidence cannot be read, the day counts.
+- **A curated package that cannot be built** stops the run. No other topic is produced in its place. Repeated failures engage the brake.
+- **Silence**: the report warns when the autopilot has not run for 48 hours.
+
+### Stop everything
+
+```bash
+python scripts/manage_feed_schedule.py status                         # shows the generation
+python scripts/manage_feed_schedule.py pause --apply --expected-generation <N> --reason OWNER_STOP
+launchctl bootout gui/$(id -u)/com.artfolio.autopilot                # production
+launchctl bootout gui/$(id -u)/com.artfolio.feed-tick                # stop the Mac ticks
+# Cloudflare Worker ticks: see "Feed tick from Cloudflare", "Stop or change"
+```
+
+### Release the brake after fixing the cause
+
+```bash
+python scripts/autopilot.py status
+python scripts/autopilot.py release-brake --apply --reason "<what was fixed>"
+# only if the report paused publishing:
+python scripts/manage_feed_schedule.py enable-continuous --apply --expected-generation <N> \
+  --approved-sha <main SHA> --cadence daily_once_utc1717 --evidence-ref <green CI run URL>
+```
+
+## Install on the production Mac
+
+```bash
+sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" ops/launchd/com.artfolio.autopilot.plist \
+  > ~/Library/LaunchAgents/com.artfolio.autopilot.plist
+mkdir -p ~/Library/Logs/Artfolio
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.autopilot.plist
+# Feed tick (same steps with com.artfolio.feed-tick.plist); it uses the owner's `gh` login.
+python scripts/feed_tick.py --force             # one tick now; check the Actions tab
+python scripts/feed_tick.py --force --event daily-report-tick  # report tick now (skips if today's is posted)
+python scripts/sync_research_briefs.py          # once, and after the archive changes
+```
+
+R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
+
+### Always-on Studio
+
+`ops/launchd/com.artfolio.studio.plist` keeps the Carousel Studio running on
+`http://127.0.0.1:38145/` with `--r2` (owner decision 2026-12-13), so the Studio desktop app
+and the browser find it ready. It starts at login and restarts if it exits. An approval there
+passes the same publish gate as an autopilot approval and lands in the R2 queue. The package
+list is cached until a manifest changes, so the first page load takes a few seconds and later
+ones are instant. Rejecting an already approved package does not take it out of the queue yet.
+
+```bash
+sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" ops/launchd/com.artfolio.studio.plist \
+  > ~/Library/LaunchAgents/com.artfolio.studio.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.studio.plist
+launchctl kickstart -k gui/$(id -u)/com.artfolio.studio   # restart after a merge to main
+launchctl bootout gui/$(id -u)/com.artfolio.studio        # stop it
+```
+
+The model writes copy because the plist sets `ARTFOLIO_GEMINI_ENABLED=true`. The key is never
+in the plist or the repository. A run uses `GOOGLE_GEMINI_API_KEY` from its environment when
+launchd provides one (`launchctl setenv`, the owner's choice on the production Mac since
+2026-12-11); otherwise it reads the Keychain item
+`com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY` (account: your macOS user) into its own
+process. The run summary shows `"model": "enabled" | "key_missing" | "disabled"`. The 5 USD
+monthly guard (`src/model_usage.py`) applies to every call. To use the Keychain instead, add
+the key once with:
+
+```bash
+security add-generic-password -a "$USER" -s com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY -w
+```
+
+If the key is missing, the run continues without the model and only curated packages pass.
+
+## Feed tick from Cloudflare
+
+GitHub drops most `schedule` runs and the Mac tick needs the Mac to be on, so a Cloudflare
+Worker (`workers/feed-tick/`, cron triggers) sends the same `repository_dispatch` events
+from Cloudflare: "feed-tick" at 17:35 ... 22:35 UTC and "daily-report-tick" at 05:35 UTC. It
+is on the same Cloudflare account as the R2 queue and runs on the free Workers plan (8 cron
+runs a day).
+
+Duplicates are harmless. The Feed workflow checks a tick like a schedule run (flag, permit,
+cadence window, run identity), so at most one carousel is published per day whether the
+tick comes from the Worker (:35), the Mac (:25) or GitHub cron (:17, :47). The report runs
+one at a time (concurrency group) and skips a day already posted. Keep the Mac tick loaded
+as a fallback.
+
+Why a Worker and not an external cron service (cron-job.org and similar): both can POST the
+dispatch on time, but an external service would keep a GitHub token at a third party, has
+no tests or version history in this repository, and adds another account. The Worker keeps
+the token as an encrypted Cloudflare secret, lives in git with tests
+(`workers/feed-tick/test/`, `tests/test_feed_tick_worker.py`, run in CI) and checks the UTC
+hour itself, so a wrong cron line never sends a tick outside the window.
+
+### Token (owner)
+
+GitHub, Settings, Developer settings, Fine-grained tokens, Generate new token:
+
+- Repository access: only `ufkalkn023-coder/instagram-art-bot`.
+- Repository permissions: **Contents: Read and write** (required by the dispatches API;
+  Metadata: Read-only is added automatically). Nothing else.
+- Expiration: up to one year; put the renewal date in the calendar. An expired token makes
+  every Worker run fail with HTTP 401 while the Mac tick keeps working.
+
+### Deploy (owner, once)
+
+```bash
+cd workers/feed-tick
+npx wrangler@4 login                        # the Cloudflare account that holds the R2 bucket
+npx wrangler@4 secret put GITHUB_TOKEN      # paste the token; it is never written to disk here
+npx wrangler@4 deploy                       # uploads the Worker and its two cron triggers
+```
+
+The Worker has no HTTP route (`workers_dev = false`), so nobody can trigger it from outside.
+
+### Check
+
+- Cloudflare dashboard, Workers, `artfolio-feed-tick`, Settings, Triggers: the two crons.
+  Logs or Observability: one JSON line per run (`{"event_type": ..., "sent": true}`). A run
+  that could not send fails visibly there (the error names the HTTP status, never the token).
+- GitHub Actions: a "repository_dispatch" run of the Feed workflow at about :35 in the window.
+  Worker ticks carry `client_payload.source = cloudflare-worker`, so their runs are titled
+  "Instagram Art Bot Scheduler via cloudflare-worker". The daily report counts them: zero in the
+  last 24 hours (for example an expired token) is listed as a problem, even while the Mac tick
+  still gets the post out.
+- Local test of the handler without sending anything: `cd workers/feed-tick && node --test test/index.test.js`.
+- Live check after deploy, on the owner's machine: `npx wrangler@4 dev --test-scheduled`, then
+  `curl "http://localhost:8787/__scheduled?cron=35+5+*+*+*"`. This sends a real
+  "daily-report-tick" only between 05:00 and 05:59 UTC (it checks the hour), and the report
+  skips a day already posted. A local `wrangler dev` needs the token in
+  `workers/feed-tick/.dev.vars` (`GITHUB_TOKEN=...`, git-ignored); delete the file afterwards.
+
+### Stop or change
+
+- Pause: Cloudflare dashboard, Workers, `artfolio-feed-tick`, Settings, Triggers, delete the
+  two Cron Triggers. `npx wrangler@4 deploy` from `workers/feed-tick` restores them from
+  `wrangler.toml` (a deploy always replaces the dashboard crons with the file's).
+- Remove: `cd workers/feed-tick && npx wrangler@4 delete`.
+
+To change the hours, edit `TICK_HOURS_UTC` in both `scripts/feed_tick.py` and
+`workers/feed-tick/src/index.js` and the `crons` line in `wrangler.toml`;
+`tests/test_feed_tick_worker.py` fails until the three agree.
+
+## Research briefs
+
+`scripts/sync_research_briefs.py` copies the episode briefs (text only) from
+`~/Developer/youtube-archive/briefs/` into `data/research_briefs/`. That folder is
+git-ignored because the briefs quote video transcripts and the repository is public.
+
+Brief excerpts reach the copy writer as `research_notes.video_research` with a
+rewrite-only rule. They are a source of facts, never of sentences.
+
+`scripts/import_series_catalog.py --apply` refreshes the series topics in the pool; run the
+coverage upkeep above afterwards.
+
+## Dry run
+
+```bash
+python scripts/autopilot.py simulate --days 7 --start 2026-12-11                # from the local queue snapshot
+python scripts/autopilot.py simulate --days 7 --start 2026-12-11 --empty-queue
+python scripts/report_feed_daily.py --sample --output /tmp/daily.md
+```

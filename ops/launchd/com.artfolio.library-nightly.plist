@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Artfolio nightly library job. Template: replace __REPO__ and __HOME__, then load it;
+  see docs/AUTOPILOT.md ("Nightly library job").
+  01:30 local, about 4 hours (the total runtime argument of scripts/library_nightly.py), so it ends before
+  the 07:15 autopilot run. One thread, low CPU and I/O priority: sized for a 16 GB M2 Air.
+  Free sources only (local dumps, image probes, the Met open API); no model, no paid API.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.artfolio.library-nightly</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO__/.venv/bin/python</string>
+    <string>__REPO__/scripts/library_nightly.py</string>
+    <string>--total-runtime</string>
+    <string>14400</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>1</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/library-nightly.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/library-nightly.err.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+</dict>
+</plist>

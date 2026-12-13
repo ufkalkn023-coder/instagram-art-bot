@@ -10,6 +10,7 @@ from botocore.exceptions import ClientError, EndpointConnectionError
 
 from src.publication_state import StateConfiguration, canonical_bytes, seal
 from tests.test_feed_queue import NOW, build, content
+from src.feed_queue import MAX_PACKAGE_AGE_HOURS
 
 
 class MemoryS3:
@@ -99,7 +100,7 @@ def test_expired_install_rejected_before_any_remote_write(tmp_path):
     local, _ = build(tmp_path)
     queue = remote(tmp_path)
     with pytest.raises(ValueError, match='expired'):
-        queue.install(local, now=NOW + timedelta(days=15))
+        queue.install(local, now=NOW + timedelta(hours=MAX_PACKAGE_AGE_HOURS + 24))
     assert not queue.client.writes
 
 
@@ -148,7 +149,7 @@ def test_remote_status_is_read_only_and_counts_missing_queue_as_empty(tmp_path):
 
 def test_all_expired_ready_packages_can_be_replaced_with_archived_evidence(tmp_path):
     queue, _ = install(tmp_path)
-    later = NOW + timedelta(days=15)
+    later = NOW + timedelta(hours=MAX_PACKAGE_AGE_HOURS + 24)
     from src.feed_queue import PreparedFeedQueue
     local = PreparedFeedQueue(tmp_path / 'later')
     index = 0

@@ -11,7 +11,7 @@ description: >-
 
 # ig-human
 
-> **Artfolio (`@artfolio.db`) Project Adaptation:** Read `.agents/skills/ig-human/voice.md` before rewriting. `slop.json` in this folder is customized for Artfolio (art-history terms like `landscape` and `tapestry` are preserved, while art-history AI cliches like `timeless masterpiece`, `window into the past`, and `closer look` are flagged). Always enforce zero em-dashes (`—`) and preserve official museum titles, credit lines, and URLs verbatim.
+> **Artfolio (`@artfolio.db`) Project Adaptation:** Read `.agents/skills/ig-human/voice.md` before rewriting. `slop.json` in this folder is customized for Artfolio (art-history terms like `landscape` and `tapestry` are preserved, while art-history AI cliches like `timeless masterpiece`, `window into the past`, and `closer look` are flagged). Preserve official museum titles, credit lines, and URLs verbatim.
 
 Two tools live in this folder and they both actually run. Use them. Do not
 eyeball this.

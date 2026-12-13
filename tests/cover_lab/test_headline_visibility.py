@@ -280,3 +280,41 @@ def test_real_veronese_annunciation_regression(engine: CoverRenderEngine, tmp_pa
     assert after.qa_report.technical_passed is True, after.qa_report.blocking_failures
     assert after.brief.family_id == "layered_typography"
     assert _word(after, "Annunciation")["visible_ratio"] >= 0.95
+
+
+def test_single_word_last_line_tries_the_next_family_composition(
+    engine: CoverRenderEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A headline that wraps to a single-word last line in one composition used to fall back
+    to the legacy cover (rejected by the contain policy); the renderer now tries the family's
+    other compositions first (curated Zurbarán spec, 2026-12-13)."""
+    import src.cover_lab.quality as quality_mod
+
+    real = quality_mod.headline_single_word_last_lines
+    calls = {"n": 0}
+
+    def widow_once(probe):
+        calls["n"] += 1
+        return ["time"] if calls["n"] == 1 else real(probe)
+
+    art = _synthetic_artwork(tmp_path)
+    trimmed, prof = analyze_artwork(art.local_path)
+    brief = _brief(engine.ds, art, prof, "lt_dual_knockout_bridge", "Light as a Frame")
+
+    monkeypatch.setattr(quality_mod, "headline_single_word_last_lines", widow_once)
+    pinned = engine.render(
+        brief=brief, artwork=art, output_png=tmp_path / "pinned.png",
+        visual_profile=prof, trimmed_image=trimmed, allow_composition_swap=False,
+    )
+    assert pinned.qa_report.technical_checks["headline_last_line_ok"] is False
+    assert pinned.brief.composition_id == "lt_dual_knockout_bridge"
+
+    calls["n"] = 0
+    swapped = engine.render(
+        brief=brief, artwork=art, output_png=tmp_path / "swapped.png",
+        visual_profile=prof, trimmed_image=trimmed,
+    )
+    assert swapped.qa_report.technical_passed is True, swapped.qa_report.blocking_failures
+    assert swapped.brief.family_id == "layered_typography"
+    assert swapped.brief.composition_id != "lt_dual_knockout_bridge"
+    assert swapped.dom_metrics["occlusion_repairs"][-1]["repair"] == "next_family_composition"

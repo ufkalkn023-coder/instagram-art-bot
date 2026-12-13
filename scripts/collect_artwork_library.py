@@ -205,6 +205,27 @@ def cmd_migrate_aic_cursor(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_add_object(args: argparse.Namespace) -> int:
+    backup = None
+    if args.backup:
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        backup = BACKUP_DIR / f"{args.db.stem}.before-add-{args.source}-{args.object_id}.sqlite3"
+        source = sqlite3.connect(args.db)
+        try:
+            with sqlite3.connect(backup) as target:
+                source.backup(target)
+        finally:
+            source.close()
+    with Job(args.control_dir):
+        conn = lc.open_library(args.db)
+        try:
+            result = lc.add_object(conn, args.source, args.object_id)
+        finally:
+            conn.close()
+    _print({**result, "backup": str(backup) if backup else None})
+    return 0 if result["status"] in {"added", "already_present"} else 1
+
+
 def cmd_merge(args: argparse.Namespace) -> int:
     if args.backup:
         target = BACKUP_DIR / f"{args.db.stem}.{time.strftime('%Y%m%dT%H%M%S')}.pre-collection-merge.sqlite3"
@@ -219,6 +240,144 @@ def cmd_merge(args: argparse.Namespace) -> int:
         finally:
             conn.close()
     _print({"merged": counts})
+    return 0
+
+
+def _promotion_backup(db: Path) -> Path:
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    return lc.backup_database(db, BACKUP_DIR / f"{db.stem}.before_promotion_{stamp}.sqlite3")
+
+
+def cmd_promote(args: argparse.Namespace) -> int:
+    from src import library_promotion as lp
+
+    phases = tuple(x.strip() for x in args.phases.split(",") if x.strip())
+    if set(phases) - set(lp.PHASES):
+        raise SystemExit(f"unknown phases {sorted(set(phases) - set(lp.PHASES))}; choose from {lp.PHASES}")
+    with Job(args.control_dir) as job:
+        backup = _promotion_backup(args.db) if args.backup else None
+        conn = lc.open_library(args.db)
+        try:
+            stats = lp.promote(conn, phases=phases, limit=args.limit, should_stop=job.should_stop,
+                               max_runtime_s=args.max_runtime)
+        finally:
+            conn.close()
+    stats["backup"] = str(backup) if backup else None
+    _print(stats)
+    return 0
+
+
+def cmd_jpsearch_licence(args: argparse.Namespace) -> int:
+    """Re-read Japan Search rows from the item API and record their stated licence."""
+    from src import jpsearch_licence as jl
+
+    with Job(args.control_dir) as job:
+        backup = _promotion_backup(args.db) if args.backup else None
+        conn = lc.open_library(args.db)
+        try:
+            stats = jl.reverify(conn, limit=args.limit, should_stop=job.should_stop, max_runtime_s=args.max_runtime)
+            stats["summary"] = jl.summary(conn)
+        finally:
+            conn.close()
+    stats["backup"] = str(backup) if backup else None
+    _print(stats)
+    return 0
+
+
+def cmd_ndl_full_size(args: argparse.Namespace) -> int:
+    """NDL rows: full-size IIIF image instead of the 256 px thumbnail (200 and >= 1080 px only)."""
+    from src import jpsearch_licence as jl
+
+    with Job(args.control_dir) as job:
+        backup = _promotion_backup(args.db) if args.backup else None
+        conn = lc.open_library(args.db)
+        try:
+            stats = jl.upgrade_ndl_images(conn, limit=args.limit, should_stop=job.should_stop)
+        finally:
+            conn.close()
+    stats["backup"] = str(backup) if backup else None
+    _print(stats)
+    return 0
+
+
+def cmd_remeasure(args: argparse.Namespace) -> int:
+    from src import library_promotion as lp
+
+    with Job(args.control_dir):
+        backup = _promotion_backup(args.db) if args.backup else None
+        conn = lc.open_library(args.db)
+        try:
+            stats = lp.remeasure_excluded(conn, limit=args.limit)
+        finally:
+            conn.close()
+    stats["backup"] = str(backup) if backup else None
+    _print(stats)
+    return 0
+
+
+NIGHTLY_SOURCES = ("aic", "mia", "met", "nga", "walters")
+
+
+NIGHTLY_PHASES = ("weak_topics", "museums", "wikidata")  # Wikidata only gets budget the museums leave
+
+
+def nightly_promote_runtime(total_s: float, elapsed_s: float, reserve_s: float) -> float:
+    """Seconds left for promotion: the night's total minus time spent and the tail reserve."""
+    return max(0.0, total_s - elapsed_s - reserve_s)
+
+
+def cmd_nightly(args: argparse.Namespace) -> int:
+    """Backup, collect from local dumps (+ paced Met detail calls), verify, promote, re-measure.
+
+    Free sources only: local dumps, image probes and the Met's open API; no paid or keyed API.
+
+    Sized for a laptop: one thread, bounded batches, one shared lock, and a total runtime
+    (``--total-runtime``, default 4 h): collect and verify are capped first, promotion gets
+    what is left minus ``--tail-reserve`` for the re-measure and the coverage refresh.
+    The research_only backlog is meant to drain over several nights, not in one.
+    """
+    from src import library_promotion as lp
+
+    t0 = time.monotonic()
+    out: dict[str, object] = {"started_at": lc.utc_now()}
+    with Job(args.control_dir) as job:
+        # Seven rotating slots (one per weekday): a week of rollback points, bounded disk use.
+        slot = BACKUP_DIR / f"{args.db.stem}.nightly_{time.strftime('%a').lower()}.sqlite3"
+        out["backup"] = str(lc.backup_database(args.db, slot))
+        conn = lc.open_library(args.db)
+        try:
+            # No museum/type shares on the way in (owner decision 2026-12-11): they bound publishing.
+            config = lc.CollectConfig(target=args.collect_target, sources=NIGHTLY_SOURCES,
+                                      max_runtime_s=args.step_runtime, max_source_share=1.0, max_type_share=1.0)
+            out["collect"] = {k: v for k, v in lc.collect(conn, config, should_stop=job.should_stop).items()
+                              if k in ("status", "accepted", "scanned", "by_source", "elapsed_s")}
+            if not job.should_stop():
+                v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=job.should_stop)
+                out["verify"] = {k: v[k] for k in v if k.startswith("verify:") or k in ("status", "verified")}
+            if not job.should_stop():  # new Japan Search rows get their licence read before promotion
+                from src import jpsearch_licence as jl
+
+                out["jpsearch_licence"] = jl.reverify(conn, limit=args.jpsearch_limit, should_stop=job.should_stop,
+                                                      max_runtime_s=args.step_runtime)
+                if not job.should_stop():  # NDL thumbnails -> full size (200, >= 1080 px), paced for NDL
+                    out["ndl_full_size"] = {k: v for k, v in jl.upgrade_ndl_images(
+                        conn, limit=args.ndl_limit, should_stop=job.should_stop).items() if k != "examples"}
+            runtime = nightly_promote_runtime(args.total_runtime, time.monotonic() - t0, args.tail_reserve)
+            if not job.should_stop() and runtime > 0:
+                out["promote"] = lp.promote(conn, phases=NIGHTLY_PHASES, limit=args.promote_limit,
+                                            should_stop=job.should_stop, max_runtime_s=runtime)
+            if not job.should_stop():
+                out["remeasure"] = lp.remeasure_excluded(conn, limit=args.remeasure_limit)
+            out["library"] = lp.library_status(conn)
+            out["report_line"] = lp.daily_library_line(conn, time.strftime("%Y-%m-%d", time.gmtime()))
+        finally:
+            conn.close()
+    out["finished_at"] = lc.utc_now()
+    out["elapsed_s"] = round(time.monotonic() - t0, 1)
+    if args.summary_out:
+        args.summary_out.parent.mkdir(parents=True, exist_ok=True)
+        args.summary_out.write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
+    _print(out)
     return 0
 
 
@@ -266,10 +425,48 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--diff-csv", type=Path, help="Optional path to write a per-row diff CSV.")
     p.add_argument("--apply", action="store_true", help="Apply the migration (default is read-only dry-run).")
     p.set_defaults(func=cmd_migrate_aic_cursor)
+    p = with_db(sub.add_parser("add-object", help="Add one named object from an official API, then run verify"))
+    p.add_argument("--source", required=True, choices=sorted(lc.SINGLE_OBJECT_SOURCES))
+    p.add_argument("--object-id", required=True)
+    p.add_argument("--backup", action="store_true", help="Consistent SQLite backup first")
+    p.set_defaults(func=cmd_add_object)
     p = with_db(sub.add_parser("merge", help="Add verified staging rows to the library"))
     p.add_argument("--staging", type=Path, required=True)
     p.add_argument("--backup", action="store_true")
     p.set_defaults(func=cmd_merge)
+    p = with_db(sub.add_parser("jpsearch-licence", help="Japan Search: read each row's licence from the item API"))
+    p.add_argument("--limit", type=int, default=2000)
+    p.add_argument("--max-runtime", type=float)
+    p.add_argument("--backup", action="store_true")
+    p.set_defaults(func=cmd_jpsearch_licence)
+    p = with_db(sub.add_parser("ndl-full-size", help="Japan Search NDL rows: full-size IIIF image (200, >= 1080 px)"))
+    p.add_argument("--limit", type=int, default=1000)
+    p.add_argument("--backup", action="store_true")
+    p.set_defaults(func=cmd_ndl_full_size)
+    p = with_db(sub.add_parser("promote", help="research_only -> publish_ready with the existing publish rules"))
+    p.add_argument("--limit", type=int, default=400, help="Rows to check.")
+    p.add_argument("--phases", default="weak_topics,museums", help="Comma list of weak_topics, museums, wikidata.")
+    p.add_argument("--max-runtime", type=float, default=3000.0)
+    p.add_argument("--backup", action="store_true", help="Consistent SQLite backup first")
+    p.set_defaults(func=cmd_promote)
+    p = with_db(sub.add_parser("remeasure", help="Re-probe low_quality_excluded rows that failed only on resolution"))
+    p.add_argument("--limit", type=int, default=200)
+    p.add_argument("--backup", action="store_true")
+    p.set_defaults(func=cmd_remeasure)
+    p = with_db(sub.add_parser("nightly", help="Backup + collect + verify + promote + remeasure (autopilot job)"))
+    p.add_argument("--collect-target", type=int, default=1500)
+    p.add_argument("--verify-limit", type=int, default=400)
+    p.add_argument("--promote-limit", type=int, default=20000,
+                   help="Upper bound on rows checked; the runtime budget normally ends the step first.")
+    p.add_argument("--remeasure-limit", type=int, default=300)
+    p.add_argument("--step-runtime", type=float, default=1500.0, help="Seconds for the collect step.")
+    p.add_argument("--total-runtime", type=float, default=4 * 3600.0, help="Seconds for the whole night.")
+    p.add_argument("--tail-reserve", type=float, default=1800.0,
+                   help="Seconds kept after promotion for re-measure and the coverage refresh.")
+    p.add_argument("--summary-out", type=Path, help="Also write the JSON summary here.")
+    p.add_argument("--jpsearch-limit", type=int, default=600, help="Japan Search licence checks (1 per second).")
+    p.add_argument("--ndl-limit", type=int, default=200, help="NDL full-size image checks (one per 4 s).")
+    p.set_defaults(func=cmd_nightly)
     args = parser.parse_args(argv)
     return args.func(args)
 

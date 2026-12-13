@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 COVER_ENGINE_COVER_LAB = "cover_lab"
 COVER_ENGINE_LEGACY = "legacy"
-SELECTION_KEYS = ("family_id", "composition_id", "palette_id", "typography_id")
+SELECTION_KEYS = ("family_id", "composition_id", "palette_id", "typography_id", "headline_font")
 _REQUIRED_MODULES = ("playwright", "scipy", "numpy")
 MAX_COVER_OPTIONS = 6
 
@@ -125,8 +125,15 @@ class StudioCoverDesigner:
             if raw is None or not str(raw).strip():
                 continue
             value = str(raw).strip()
+            if key == "headline_font":
+                # Pinned design-library headline font: must exist and pass the sans-only pool rule.
+                self.service.get_design_library_bridge().find_headline_font(value)
+                clean[key] = value
+                continue
             if value not in known[key]:
                 raise ValueError(f"Unknown Cover Lab {key}: {value}")
+            if key in {"family_id", "composition_id"} and not ds.is_selectable(value):
+                raise ValueError(f"Cover Lab {key} {value} is disabled by owner decision (K2, 2026-12-09).")
             clean[key] = value
         comp_id = clean.get("composition_id")
         fam_id = clean.get("family_id")
@@ -181,6 +188,10 @@ class StudioCoverDesigner:
                 exclude_artwork_from_history=True,
                 harmony_hex=harmony_hex,
                 exploration_bonus=exploration_bonus,
+                headline_font=pinned.get("headline_font"),
+                # Curated and series topics may name a cover subtitle (e.g. the topic term
+                # when the cover work is by a follower); otherwise the director derives one.
+                kicker=str(topic.get("cover_kicker") or "").strip(),
             )
             output_jpg.parent.mkdir(parents=True, exist_ok=True)
             with Image.open(png_path) as rendered:
@@ -195,9 +206,12 @@ class StudioCoverDesigner:
             "composition_id": record.get("composition_id"),
             "palette_id": record.get("palette_id"),
             "typography_id": record.get("typography_id"),
+            "headline_font": record.get("headline_font"),
             "texture_id": record.get("texture_id"),
             "crop_mode": record.get("crop_mode"),
             "headline": record.get("headline"),
+            "kicker": (record.get("brief") or {}).get("kicker"),
+            "subline": (record.get("brief") or {}).get("subline"),
             "qa_passed": bool(record.get("qa_passed")),
             "qa_checks": qa.get("technical_checks") or {},
             "repair_attempts": record.get("repair_attempts"),

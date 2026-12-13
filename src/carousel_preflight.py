@@ -34,7 +34,8 @@ class PreflightResult:
     caption_length: int = 0
 
 
-_DASH_RUN_RE = re.compile(r"\s*[-\u2013\u2014]\s*")
+# Commas too: K7 shows a museum title's em-dash as ", " while older captions printed " - ".
+_DASH_RUN_RE = re.compile(r"\s*[-\u2013\u2014,]\s*")
 
 
 def _norm(value: object) -> str:

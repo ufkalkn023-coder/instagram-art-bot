@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -165,6 +166,17 @@ _CONCEPT_SYNONYMS: dict[str, str] = {
 
 def normalize_text(text: str) -> str:
     """Lowercase, fold accents ("ø" -> "o", "é" -> "e"), and collapse non-alphanumeric separators."""
+    if isinstance(text, str):
+        return _normalize_text_cached(text)
+    return _normalize_text_uncached(str(text or ""))
+
+
+@functools.lru_cache(maxsize=65536)
+def _normalize_text_cached(text: str) -> str:
+    return _normalize_text_uncached(text)
+
+
+def _normalize_text_uncached(text: str) -> str:
     ascii_only = fold_diacritics(text)
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", ascii_only.lower())).strip()
 
@@ -188,8 +200,18 @@ def _stem_token(token: str) -> str:
 
 
 def extract_semantic_tokens(text: str) -> set[str]:
-    """Extract normalized, stemmed key concepts from a title or description."""
-    tokens = normalize_text(text).split()
+    """Extract normalized, stemmed key concepts from a title or description.
+
+    Story similarity compares every draft with every other one, so the same
+    texts arrive many times; the cached frozenset is copied so callers keep
+    a mutable set of their own.
+    """
+    return set(_semantic_tokens_cached(normalize_text(text)))
+
+
+@functools.lru_cache(maxsize=65536)
+def _semantic_tokens_cached(normalized: str) -> frozenset[str]:
+    tokens = normalized.split()
     concepts: set[str] = set()
     for token in tokens:
         if len(token) < 2:
@@ -199,7 +221,7 @@ def extract_semantic_tokens(text: str) -> set[str]:
         stemmed = _stem_token(token)
         if stemmed and stemmed not in _STOP_WORDS:
             concepts.add(stemmed)
-    return concepts
+    return frozenset(concepts)
 
 
 def compute_semantic_similarity(text_a: str, text_b: str) -> float:
@@ -442,6 +464,8 @@ class EditorialMemory:
 
     path: Path = field(default_factory=lambda: DEFAULT_EDITORIAL_MEMORY_PATH)
     entries: list[dict[str, Any]] = field(default_factory=list)
+    # Other top-level keys (e.g. the owner's ``decisions`` log) survive load/save untouched.
+    extra: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.path = Path(self.path)
@@ -455,6 +479,7 @@ class EditorialMemory:
         raw = json.loads(self.path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
             items = raw.get("entries", [])
+            self.extra = {k: v for k, v in raw.items() if k not in {"version", "entries"}}
         elif isinstance(raw, list):
             items = raw
         else:
@@ -464,7 +489,7 @@ class EditorialMemory:
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"version": 2, "entries": self.entries}
+        payload = {"version": 2, "entries": self.entries, **self.extra}
         tmp = self.path.with_name(f".{self.path.name}.tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         tmp.replace(self.path)  # atomic: an interrupted run never leaves a half-written memory

@@ -5,19 +5,23 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 import webbrowser
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.carousel_caption import format_ordered_museum_credits  # noqa: E402
+from src.caption_fact_check import check_caption_facts  # noqa: E402
 from src.carousel_copy import build_curatorial_caption_bundle, load_caption_skill_guidance  # noqa: E402
 from src.production_metrics import stage  # noqa: E402
 from src.studio.review_feedback import StudioReviewFeedback  # noqa: E402
@@ -27,6 +31,7 @@ from src.editorial_research_context import (  # noqa: E402
     build_research_context,
     research_lineage,
 )
+from src.research_briefs import attach_topic_brief  # noqa: E402
 from src.carousel_design import (  # noqa: E402
     ARTFOLIO_COVER_PALETTES,
     choose_cover_family,
@@ -54,7 +59,7 @@ from src.curatorial_selector import (  # noqa: E402
 from src.curatorial_relevance import build_topic_profile, suggest_alternative_topics  # noqa: E402
 from src.curatorial_topics import discover_topics, load_topic_pool  # noqa: E402
 from src.feed_content import PreparedFeedContent  # noqa: E402
-from src.feed_queue import APPROVED_APPROVAL_STATUS, PreparedFeedQueue  # noqa: E402
+from src.feed_queue import APPROVED_APPROVAL_STATUS, PreparedFeedQueue, QueueWithdrawRefused  # noqa: E402
 from src.models import CONFIRMED_RIGHTS_STATUSES, normalize_artwork_id  # noqa: E402
 from src.museum_pool import (  # noqa: E402
     VERIFIED_RIGHTS_STATUSES,
@@ -380,6 +385,107 @@ def _enrich_selected_artworks(
     return enriched
 
 
+def _selection_judge_review(
+    topic: dict[str, Any],
+    works: Sequence[dict[str, Any]],
+    fallbacks: Sequence[dict[str, Any]],
+    *,
+    config: Any,
+    library_db: Path | None,
+) -> dict[str, Any]:
+    """Model judge review flags for a finished selection (owner decision 2026-12-09).
+
+    Runs after selection, never removes or swaps a work and never blocks publishing: any
+    failure is recorded as a review flag and the draft continues.
+    """
+    from src import selection_judge
+
+    if config is None or getattr(config, "mode", "off") == "off":
+        return {"enabled": False, "status": "disabled", "needs_human_review": False, "blocks_publish": False}
+
+    def _cid(item: Mapping[str, Any]) -> str:
+        return str(item.get("canonical_id") or item.get("id") or "").strip()
+
+    try:
+        conn = None
+        if library_db is not None and Path(library_db).is_file():
+            conn = selection_judge.open_knowledge_db(Path(library_db))
+        try:
+            return selection_judge.review_selection(
+                topic,
+                [_cid(w) for w in works if _cid(w)],
+                [_cid(f) for f in fallbacks if _cid(f)],
+                config=config,
+                conn=conn,
+            )
+        finally:
+            if conn is not None:
+                conn.close()
+    except Exception as error:  # noqa: BLE001 - the judge must never stop draft production
+        return {
+            "enabled": True,
+            "mode": getattr(config, "mode", None),
+            "status": "error",
+            "error": type(error).__name__,
+            "needs_human_review": True,
+            "blocks_publish": False,
+            "review_reasons": ["judge_error"],
+        }
+
+
+def topic_archive_candidates(
+    topic: Mapping[str, Any],
+    archive_eligible: Sequence[dict[str, Any]],
+    *,
+    library_db: Path | None,
+    cache_dirs: Sequence[Path] = (),
+    widened: bool = False,
+) -> list[dict[str, Any]]:
+    """Collect topic candidates: indexed archive search first, then term-matched archive rows.
+
+    The whole archive is never handed to the selector as-is; only rows whose metadata
+    mentions a profile term (or the topic artist) are considered. ``widened`` adds the
+    rights-verified research tier (never used in library-only mode).
+    """
+    profile = build_topic_profile(dict(topic))
+    merged: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    if library_db is not None:
+        for item in load_library_candidates_for_topic(
+            topic,
+            library_db=library_db,
+            publish_ready_only=not widened,
+            include_pool_index=False,
+            limit=300,
+            cache_dirs=cache_dirs,
+        ):
+            norm = _normalize_studio_artwork(item)
+            norm["library_origin"] = "sqlite"
+            if widened:
+                norm.setdefault("archive_tier", "research_only")
+            cid = str(norm.get("canonical_id") or norm.get("id") or "").strip()
+            if cid and cid not in seen:
+                seen.add(cid)
+                merged.append(norm)
+    terms = [t for t in profile.search_terms if len(t) >= 3]
+    # Folded on both sides: a topic spelled "Hammershoi" must find "Hammershøi" records.
+    surname = fold_diacritics(profile.artist.split()[-1]).lower() if profile.artist else ""
+    for item in archive_eligible:
+        cid = str(item.get("canonical_id") or item.get("id") or "").strip()
+        if not cid or cid in seen:
+            continue
+        blob = " ".join(
+            str(item.get(k) or "") for k in ("title", "description", "style_or_period", "culture", "medium")
+        ).lower() + " " + " ".join(str(x) for x in (item.get("subjects") or ())).lower()
+        artist_blob = fold_diacritics(item.get("artist") or item.get("artist_name") or "").lower()
+        if (surname and surname in artist_blob) or any(t in blob for t in terms) or (
+            profile.structural_is_subject and not profile.artist
+        ):
+            seen.add(cid)
+            merged.append(item)
+    return merged
+
+
 def build_studio_draft_generator(
     pool_dir: Path,
     *,
@@ -389,8 +495,17 @@ def build_studio_draft_generator(
     library_db: Path | None = None,
     cache_dir: Path | None = None,
     allow_image_download: bool = True,
+    selection_judge: Any = None,
+    library_only: bool = False,
 ):
-    """Build a V2 Topic-First Studio draft_generator backed by SQLite publish_ready archive with local-pool fallback."""
+    """Build a V2 Topic-First Studio draft_generator backed by SQLite publish_ready archive with local-pool fallback.
+
+    ``library_only`` (the autopilot, owner rule 2026-12-11): works come only from the
+    publish_ready library; the widened research tier and the local pool are never searched.
+
+    ``selection_judge`` (a ``selection_judge.JudgeConfig``) adds the model judge's review flags
+    to ``selection_audit["judge"]``; ``None`` or mode ``off`` records it as disabled.
+    """
     recent_covers: list[str] = []
     recent_palettes: list[str] = []
     cache_dirs = _resolve_cache_dirs(pool_dir, cache_dir)
@@ -402,48 +517,8 @@ def build_studio_draft_generator(
         *,
         widened: bool = False,
     ) -> list[dict[str, Any]]:
-        """Collect topic candidates: indexed archive search first, then term-matched archive rows.
-
-        The whole archive is never handed to the selector as-is; only rows whose metadata
-        mentions a profile term (or the topic artist) are considered.
-        """
-        profile = build_topic_profile(topic)
-        merged: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        if library_db is not None:
-            for item in load_library_candidates_for_topic(
-                topic,
-                library_db=library_db,
-                publish_ready_only=not widened,
-                include_pool_index=False,
-                limit=300,
-                cache_dirs=cache_dirs,
-            ):
-                norm = _normalize_studio_artwork(item)
-                norm["library_origin"] = "sqlite"
-                if widened:
-                    norm.setdefault("archive_tier", "research_only")
-                cid = str(norm.get("canonical_id") or norm.get("id") or "").strip()
-                if cid and cid not in seen:
-                    seen.add(cid)
-                    merged.append(norm)
-        terms = [t for t in profile.search_terms if len(t) >= 3]
-        # Folded on both sides: a topic spelled "Hammershoi" must find "Hammershøi" records.
-        surname = fold_diacritics(profile.artist.split()[-1]).lower() if profile.artist else ""
-        for item in archive_eligible:
-            cid = str(item.get("canonical_id") or item.get("id") or "").strip()
-            if not cid or cid in seen:
-                continue
-            blob = " ".join(
-                str(item.get(k) or "") for k in ("title", "description", "style_or_period", "culture", "medium")
-            ).lower() + " " + " ".join(str(x) for x in (item.get("subjects") or ())).lower()
-            artist_blob = fold_diacritics(item.get("artist") or item.get("artist_name") or "").lower()
-            if (surname and surname in artist_blob) or any(t in blob for t in terms) or (
-                profile.structural_is_subject and not profile.artist
-            ):
-                seen.add(cid)
-                merged.append(item)
-        return merged
+        return topic_archive_candidates(topic, archive_eligible, library_db=library_db,
+                                        cache_dirs=cache_dirs, widened=widened)
 
     def _finalize_draft(
         *,
@@ -494,6 +569,12 @@ def build_studio_draft_generator(
             attach_research_notes(
                 [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
                 research_context,
+            )
+            # Series topics: episode brief from the YouTube archive, as rewrite-only facts.
+            attach_topic_brief(
+                research_context,
+                topic_copy,
+                [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
             )
 
         precheck_blockers: list[str] = []
@@ -592,6 +673,14 @@ def build_studio_draft_generator(
             inner_artworks=inner_artworks,
             search_passes=search_passes,
         )
+        with stage("selection_judge"):
+            selection_audit["judge"] = _selection_judge_review(
+                chosen_topic,
+                [*([cover_artwork] if cover_artwork is not None else []), *inner_artworks],
+                preselected_fallbacks,
+                config=selection_judge,
+                library_db=library_db,
+            )
 
         draft: dict[str, Any] = {
             "theme_title": copy_result.title_en or topic_copy.get("title_en") or "Historic Paintings",
@@ -631,21 +720,52 @@ def build_studio_draft_generator(
         required_total: int,
         *,
         download: bool,
+        pinned_ids: Sequence[str] | None = None,
     ):
-        return select_artworks_for_topic(
-            topic,
-            candidates=candidates,
-            fetch_live=False,
-            download_images=download,
-            validate_local_images=True,
-            prefer_cached=True,
-            cache_dir=effective_cache_dir,
-            cache_dirs=cache_dirs,
-            excluded_ids=blocked_ids,
-            min_works=required_total,
-            target_works=required_total,
-            fallback_count=DEFAULT_FALLBACK_COUNT,
-        )
+        def _run(blocked: set[str]):
+            return select_artworks_for_topic(
+                topic,
+                candidates=candidates,
+                fetch_live=False,
+                download_images=download,
+                validate_local_images=True,
+                prefer_cached=True,
+                cache_dir=effective_cache_dir,
+                cache_dirs=cache_dirs,
+                excluded_ids=blocked,
+                min_works=required_total,
+                target_works=required_total,
+                fallback_count=DEFAULT_FALLBACK_COUNT,
+                pinned_ids=list(pinned_ids) if pinned_ids else None,
+            )
+
+        return _judged_selection(topic, _run, blocked_ids)
+
+    def _judged_selection(topic: dict[str, Any], run: Callable[[set[str]], Any], blocked_ids: set[str]):
+        """Round 4: the judge's topic-level verdict acts inside selection, for every slot.
+
+        Every pass (archive, widened archive, local pool, pinned) goes through here, and the
+        judge looks at the outcome, so image-resolution and download replacements are judged
+        like any other slot. A judge failure never stops production: the plain selection is
+        used and the post-selection review flags the package.
+        """
+        if selection_judge is None or getattr(selection_judge, "mode", "off") == "off":
+            return run(set(blocked_ids))
+        from src import selection_judge as sj
+
+        conn = None
+        try:
+            if library_db is not None and Path(library_db).is_file():
+                conn = sj.open_knowledge_db(Path(library_db))
+            res, _excluded = sj.judge_filtered_selection(topic, run, set(blocked_ids), config=selection_judge,
+                                                          conn=conn)
+            return res
+        except Exception as error:  # noqa: BLE001 - the judge must never stop draft production
+            logger.warning("[judge] selection-time judging failed (%s); plain selection used", type(error).__name__)
+            return run(set(blocked_ids))
+        finally:
+            if conn is not None:
+                conn.close()
 
     def _pass_record(name: str, candidates: Sequence[Any], res: Any) -> dict[str, Any]:
         comp = res.composition or {}
@@ -739,16 +859,110 @@ def build_studio_draft_generator(
             },
         )
 
+    def _pinned_draft(
+        *,
+        topic_id: str,
+        pinned_ids: Sequence[str],
+        blocked_ids: set[str],
+        use_gemini: bool,
+        theme_title: str,
+    ) -> dict[str, Any]:
+        """Draft from an explicit ordered list (slot 0 is the cover), via the selector's pinned path.
+
+        Every pinned work must still pass topic, rights and image checks; a failing work fails
+        the draft (422) and is never replaced by another work.
+        """
+        pinned = [str(aid).strip() for aid in pinned_ids if str(aid).strip()]
+        archive_pool: list[dict[str, Any]] = []
+        if library_db is not None:
+            archive_rows, _ = _load_archive_candidates(library_db, cache_dirs=cache_dirs)
+            archive_pool = [c for c in archive_rows if c.get("id") and c["id"] not in blocked_ids]
+        local_rows = _load_local_pool_candidates(pool_dir)
+        discovered = discover_topics(archive_pool or local_rows, limit=80)
+        topic = next(
+            (t for t in [*load_topic_pool(), *discovered]
+             if str(t.get("topic_id") or "").strip().lower() == topic_id.strip().lower()),
+            None,
+        )
+        if topic is None:
+            raise StudioError(404, f"Konu bulunamadı: {topic_id}")
+        merged: dict[str, dict[str, Any]] = {}
+        groups: list[list[dict[str, Any]]] = []
+        if library_db is not None:
+            with stage("artwork_search"):
+                groups.append(_merge_topic_archive_candidates(topic, archive_pool))
+                groups.append(_merge_topic_archive_candidates(topic, [], widened=True))
+            # A pinned work the term search missed is still offered to the selector's checks.
+            groups.append([c for c in archive_pool if str(c.get("canonical_id") or c.get("id")) in set(pinned)])
+        if library_only:
+            # Only the publish_ready library: drop the widened research tier and the local pool.
+            ready_ids = {str(c.get("canonical_id") or c.get("id")) for c in archive_pool}
+            groups = [[c for c in group if str(c.get("canonical_id") or c.get("id")) in ready_ids]
+                      for group in groups]
+        else:
+            groups.append(local_rows)
+        for group in groups:
+            for item in group:
+                merged.setdefault(str(item.get("canonical_id") or item.get("id")), item)
+        candidates = list(merged.values())
+        res = _run_pinned_selection(topic, candidates, blocked_ids, pinned)
+        if not (res.sufficient and len(res.selected) == len(pinned)):
+            message = (
+                f"Sabitlenmiş eser listesi '{topic.get('title_en') or topic_id}' konusu için kullanılamadı; "
+                "başarısız eserler başka eserle değiştirilmedi."
+            )
+            raise StudioError(422, message, payload={
+                "error": message,
+                "status": "pinned_selection_failed",
+                "topic_id": topic.get("topic_id"),
+                "pinned_ids": pinned,
+                "failed_candidates": list(res.failed_candidates),
+                "notes": list(res.notes),
+            })
+        return _finalize_draft(
+            chosen_topic=topic,
+            selected=[dict(item) for item in res.selected],
+            use_gemini=use_gemini,
+            theme_title=theme_title,
+            source="pinned_selection",
+            source_fallback_reason=None,
+            separate_cover=len(res.selected) >= MIN_CAROUSEL_ARTWORKS + 1,
+            failed_candidates=res.failed_candidates,
+            selection=res,
+            search_passes=[_pass_record("pinned_selection", candidates, res)],
+        )
+
+    def _run_pinned_selection(
+        topic: dict[str, Any],
+        candidates: list[dict[str, Any]],
+        blocked_ids: set[str],
+        pinned: list[str],
+    ):
+        with stage("artwork_search"):
+            return _select(topic, candidates, blocked_ids, len(pinned),
+                           download=allow_image_download, pinned_ids=pinned)
+
     def _generator(
         *,
         use_gemini: bool = False,
         theme_title: str = "",
         topic_id: str | None = None,
         exclude_ids: set[str] | None = None,
+        pinned_ids: Sequence[str] | None = None,
     ) -> dict[str, Any]:
         blocked_ids = set(exclude_ids or ())
         if published_ids_provider is not None:
             blocked_ids.update(published_ids_provider())
+        if pinned_ids:
+            if not topic_id:
+                raise StudioError(400, "pinned_ids requires topic_id.")
+            return _pinned_draft(
+                topic_id=topic_id,
+                pinned_ids=pinned_ids,
+                blocked_ids=blocked_ids,
+                use_gemini=use_gemini,
+                theme_title=theme_title,
+            )
 
         inner_target = min(max(MIN_CAROUSEL_ARTWORKS, default_count), MAX_CAROUSEL_ARTWORKS)
         required_total = inner_target + 1
@@ -787,7 +1001,7 @@ def build_studio_draft_generator(
                     if matched_topic is None:
                         raise StudioError(404, f"Konu bulunamadı: {topic_id}")
                     res, source, passes = _select_topic_with_widening(
-                        matched_topic, archive_pool, blocked_ids, required_total, widen=True
+                        matched_topic, archive_pool, blocked_ids, required_total, widen=not library_only
                     )
                     if res.sufficient and len(res.selected) >= required_total:
                         return _finalize_draft(
@@ -835,6 +1049,9 @@ def build_studio_draft_generator(
 
         # 2) Local pool path (no archive, or archive unusable). Topic-bound only:
         # the old "balanced random pick" filler is gone on purpose.
+        if library_only:
+            raise StudioError(422, "publish_ready kütüphanesi bu paket için yeterli değil (library_only).",
+                              payload={"status": "library_insufficient", "reason": source_fallback_reason})
         candidates = _load_local_pool_candidates(pool_dir)
         eligible = [c for c in candidates if c.get("id") and c["id"] not in blocked_ids]
 
@@ -1011,6 +1228,18 @@ def build_studio_on_approve(
         gate = manifest.get("publish_gate")
         if not isinstance(gate, dict) or gate.get("passed") is not True:
             raise StudioError(422, "Queue approval refused: publish gate has not passed for this package.")
+        # Second, independent look at the copy being queued (dates, names, attribution, leaks).
+        facts = check_caption_facts(manifest)
+        if not facts.passed:
+            codes = ", ".join(sorted({f.code for f in facts.errors}))
+            raise StudioError(422, f"Queue approval refused: caption fact check found errors ({codes}).")
+        # Round 4: an open judge review (or any other approval blocker) keeps it out of the queue.
+        from src.publish_gate import approval_blockers
+
+        blockers = approval_blockers(manifest)
+        if blockers:
+            codes = ", ".join(b["code"] for b in blockers)
+            raise StudioError(422, f"Queue approval refused: approval blockers open ({codes}); review required.")
         slides_dir = package_dir / "slides"
         slide_paths = tuple(str(slides_dir / name) for name in manifest.get("slides", []))
         artworks = tuple(_normalize_studio_artwork(art) for art in manifest.get("artworks", []))
@@ -1044,6 +1273,41 @@ def build_studio_on_approve(
             raise StudioError(422, f"Queue approval sync failed: {error}") from error
 
     return _on_approve
+
+
+def build_studio_on_withdraw(
+    queue_dir: Path,
+    *,
+    use_r2: bool = False,
+    r2_queue_factory: Callable[[Path], R2PreparedFeedQueue] | None = None,
+):
+    """Build an on_withdraw callback taking an approved Studio package out of the feed queues.
+
+    R2 goes first because that is the copy the publisher claims; the local queue follows.
+    Both are idempotent, so a retry after a partial failure is safe.
+    """
+
+    def _on_withdraw(manifest: dict[str, Any]) -> dict[str, Any]:
+        studio_id = manifest.get("id")
+        if not isinstance(studio_id, str) or not studio_id:
+            raise StudioError(400, "Queue withdrawal needs a Studio package id.")
+        record: dict[str, Any] = {}
+        try:
+            if use_r2:
+                remote = (
+                    r2_queue_factory(queue_dir / ".r2-sync")
+                    if r2_queue_factory is not None
+                    else R2PreparedFeedQueue(queue_dir / ".r2-sync")
+                )
+                record["r2"] = remote.withdraw(studio_id)
+            record["local"] = PreparedFeedQueue(queue_dir).withdraw(studio_id)
+        except QueueWithdrawRefused as error:
+            raise StudioError(409, f"Queue withdrawal refused: {error}") from error
+        except (ValueError, RuntimeError, OSError, KeyError) as error:
+            raise StudioError(503, f"Queue withdrawal failed; the package stays approved: {error}") from error
+        return record
+
+    return _on_withdraw
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -1090,6 +1354,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Disable live museum image downloads and rely on local cached images only",
     )
     parser.add_argument(
+        "--selection-judge",
+        choices=("off", "cache", "live"),
+        default=None,
+        help="Model judge review flags for drafts: off, cache (cached verdicts only) or live (paid "
+        "Gemini calls under the monthly budget). Default: ARTFOLIO_SELECTION_JUDGE, else config "
+        "(off). --offline never allows live calls.",
+    )
+    parser.add_argument(
         "--queue-dir",
         type=Path,
         default=ROOT / "data" / "feed_queue",
@@ -1121,6 +1393,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=Path(os.environ.get("ARTFOLIO_EDITORIAL_MEMORY") or ROOT / "data" / "editorial_memory.json"),
         help="Editorial memory written once per approved package (env ARTFOLIO_EDITORIAL_MEMORY)",
+    )
+    parser.add_argument(
+        "--library-only",
+        action="store_true",
+        help="Select works only from the publish_ready library (no research tier, no local pool)",
     )
     parser.add_argument(
         "--no-review-memory",
@@ -1160,6 +1437,13 @@ def build_cover_designer(args: argparse.Namespace) -> StudioCoverDesigner | None
     return StudioCoverDesigner(use_design_library=not getattr(args, "no_design_library", False))
 
 
+def _selection_judge_config(args: argparse.Namespace) -> Any:
+    from src.selection_judge import judge_config_from_env
+
+    return judge_config_from_env(offline=bool(getattr(args, "offline", False)),
+                                 mode=getattr(args, "selection_judge", None))
+
+
 def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
     """Build the real CarouselStudioService wired to the SQLite archive with safe local-pool fallback."""
     cache_dirs = _resolve_cache_dirs(args.pool_dir, args.cache_dir)
@@ -1182,9 +1466,12 @@ def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
             library_db=args.library_db,
             cache_dir=args.cache_dir,
             allow_image_download=not args.offline,
+            selection_judge=_selection_judge_config(args),
+            library_only=bool(getattr(args, "library_only", False)),
         ),
         published_ids_provider=_published_provider,
         on_approve=build_studio_on_approve(args.queue_dir, use_r2=args.r2),
+        on_withdraw=build_studio_on_withdraw(args.queue_dir, use_r2=args.r2),
         replacement_provider=build_studio_replacement_provider(
             args.pool_dir,
             library_db=args.library_db,

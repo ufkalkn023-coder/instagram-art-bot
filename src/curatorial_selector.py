@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -381,11 +381,23 @@ def has_unresolved_artist_id(item: Mapping[str, Any]) -> bool:
 
 
 def matches_artist_criteria(candidate_artist: Any, required_artist: str) -> bool:
-    """Strict artist match supporting 'Last, First' and full-name checks while rejecting followers."""
+    """Strict artist match supporting 'Last, First' and full-name checks while rejecting followers.
+
+    Name forms come from the single alias table (src/artist_aliases.py): "Tiziano Vecellio"
+    matches "Titian". A generation suffix the requirement lacks ("Hokusai II") is a different artist.
+    """
+    from src.artist_aliases import GENERATION_TOKENS, artist_name_forms
+
     raw = str(candidate_artist or "").strip()
     if not raw or _FOLLOWER_PREFIX_RE.search(raw):
         return False
+    cand_tokens = set(normalize_artist_name(raw).split())
+    if (cand_tokens & GENERATION_TOKENS) - set(normalize_artist_name(required_artist).split()):
+        return False
+    return any(_matches_single_artist_name(raw, form) for form in artist_name_forms(required_artist))
 
+
+def _matches_single_artist_name(raw: str, required_artist: str) -> bool:
     cand_norm = normalize_artist_name(raw)
     req_norm = normalize_artist_name(required_artist)
     if cand_norm in {"unknown", "unknown artist", "anonymous", "unidentified"}:
@@ -413,6 +425,26 @@ def matches_artist_criteria(candidate_artist: Any, required_artist: str) -> bool
         return True
 
     return False
+
+
+_CREDIT_DATE_FIELDS = (
+    "year", "date", "creation_date", "date_text", "creation_date_display", "date_display", "year_created",
+)
+
+
+# Non-empty values that are not dates ("?-?" 121 and "n.d." 79 rows in the knowledge DB).
+_PLACEHOLDER_DATES = frozenset({"?-?", "?", "n.d.", "n.d", "nd", "undated", "not dated", "unknown",
+                                "unknown date", "date unknown"})
+
+
+def _is_real_date(value: Any) -> bool:
+    text = " ".join(str(value or "").split()).lower()
+    return bool(text) and text not in _PLACEHOLDER_DATES and not text.startswith("http")
+
+
+def has_credit_date(item: Mapping[str, Any]) -> bool:
+    """True when a field the credit line takes its year from holds a real date (not "n.d.")."""
+    return any(_is_real_date(item.get(key)) for key in _CREDIT_DATE_FIELDS)
 
 
 def matches_exact_year(item: Mapping[str, Any], target_year: int) -> bool:
@@ -1764,10 +1796,14 @@ def _qualify_candidates(
     allow_download: bool,
     rejected_log: list[dict[str, Any]] | None = None,
 ) -> tuple[list[tuple[float, dict[str, Any]]], Counter[str]]:
+    from src.topic_constraints import derive_topic_constraints
+
     criteria = topic.get("selection_criteria") or {}
     req_artist = criteria.get("artist")
     req_exact_year = criteria.get("exact_year")
-    req_year_range = criteria.get("year_range")
+    # Round 3: culture, technique/support and title period are hard constraints.
+    constraints = derive_topic_constraints(topic)
+    req_year_range = criteria.get("year_range") or constraints.year_range
     medium_hints = [normalize_text(m) for m in (criteria.get("medium_hints") or ()) if normalize_text(m)]
 
     rejected: Counter[str] = Counter()
@@ -1792,10 +1828,25 @@ def _qualify_candidates(
             rejected["unresolved_artist_id"] += 1
             continue
 
+        if not has_credit_date(item):
+            # Preflight requires a year in every credit (missing_credit_metadata:year); an
+            # undated work would block the whole package after paid copy (follow-up 2026-12-09).
+            rejected["missing_credit_date"] += 1
+            continue
+
         if req_artist and not matches_artist_criteria(
             item.get("artist_name") or item.get("artist"), str(req_artist)
         ):
             rejected["artist_mismatch"] += 1
+            continue
+
+        culture_verdict = constraints.culture_verdict(item)
+        if culture_verdict:
+            rejected[culture_verdict] += 1
+            continue
+
+        if not constraints.medium_ok(item):
+            rejected["technique_mismatch"] += 1
             continue
 
         if req_exact_year is not None and not matches_exact_year(item, int(req_exact_year)):
@@ -1888,6 +1939,43 @@ def _qualify_candidates(
 
     qualified.sort(key=lambda pair: (-pair[0], str(pair[1].get("canonical_id", ""))))
     return qualified, rejected
+
+
+_MULTIPLE_MEDIUM_RE = re.compile(
+    r"print|woodcut|woodblock|etching|engraving|lithograph|aquatint|mezzotint|drypoint|photograph|"
+    r"albumen|gelatin silver|\bcast\b|bronze", re.I)
+
+
+def _impression_key(item: Mapping[str, Any]) -> str | None:
+    """Same title + same artist + a multiple medium (prints, casts, photographs) = one work.
+
+    Unique objects (paintings, drawings, album leaves) keep same-title works: Rembrandt painted
+    many 'Self-Portrait's; an unknown artist's 'Bowl' is many bowls.
+    """
+    if not _MULTIPLE_MEDIUM_RE.search(str(item.get("medium") or "")):
+        return None
+    artist = normalize_artist_name(str(item.get("artist_name") or item.get("artist") or ""))
+    if not artist or artist in {"unknown", "unknown artist", "anonymous", "unidentified"}:
+        return None
+    title = re.sub(r"[^a-z0-9 ]", "", normalize_text(str(item.get("title") or "")))
+    return f"{title}|{artist}" if title else None
+
+
+def _collapse_print_impressions(
+    qualified: list[tuple[float, dict[str, Any]]], rejected: Counter[str]
+) -> list[tuple[float, dict[str, Any]]]:
+    """Keep the best-ranked impression of a print; later museum copies are dropped (round 3)."""
+    seen: set[str] = set()
+    kept: list[tuple[float, dict[str, Any]]] = []
+    for score, item in qualified:
+        key = _impression_key(item)
+        if key is not None and key in seen:
+            rejected["duplicate_impression"] += 1
+            continue
+        if key is not None:
+            seen.add(key)
+        kept.append((score, item))
+    return kept
 
 
 def _finalize_curatorial_selection(
@@ -1991,7 +2079,51 @@ def _finalize_curatorial_selection(
     return final, sufficient, notes, composition, shortfall
 
 
-def select_artworks_for_topic(
+def select_artworks_for_topic(topic: Mapping[str, Any], **kwargs: Any) -> SelectionResult:
+    """Select verified artworks strictly matching a topic (see ``_select_artworks_for_topic``).
+
+    K9 (PREF-025): an "across cultures" topic whose selection spans fewer than 3 cultural regions
+    is a shortfall, never a filled package.
+    """
+    from src.topic_constraints import cultural_region, derive_topic_constraints
+
+    result = _select_artworks_for_topic(topic, **kwargs)
+    min_regions = derive_topic_constraints(topic).min_regions
+    if not min_regions or kwargs.get("pinned_ids") is not None:
+        return result
+    regions = sorted({r for r in (cultural_region(item) for item in result.selected) if r})
+    if len(regions) >= min_regions:
+        return result
+    shortfall = dict(result.shortfall or {})
+    shortfall["cross_cultural_regions"] = {"required": min_regions, "found": regions}
+    return replace(result, sufficient=False, shortfall=shortfall,
+                   notes=(*result.notes, f"cross_cultural_regions:{len(regions)}<{min_regions}"))
+
+
+def _spread_regions(ordered: list[dict[str, Any]], target: int, min_regions: int) -> list[dict[str, Any]]:
+    """K9: bring the best work of a missing cultural region into the first ``target`` slots,
+    replacing the weakest work of the most represented (or unknown) region."""
+    from src.topic_constraints import cultural_region
+
+    ordered = list(ordered)
+    while True:
+        head = ordered[:target]
+        counts = Counter(cultural_region(item) for item in head)
+        present = {r for r in counts if r}
+        if len(present) >= min_regions:
+            return ordered
+        newcomer = next((i for i in range(target, len(ordered))
+                         if cultural_region(ordered[i]) and cultural_region(ordered[i]) not in present), None)
+        if newcomer is None:
+            return ordered
+        crowded = max(counts, key=lambda r: (r is None, counts[r]))
+        if crowded is not None and counts[crowded] < 2:
+            return ordered  # every slot already holds a distinct region
+        victim = max(i for i in range(len(head)) if cultural_region(head[i]) == crowded)
+        ordered[victim], ordered[newcomer] = ordered[newcomer], ordered[victim]
+
+
+def _select_artworks_for_topic(
     topic: Mapping[str, Any],
     *,
     candidates: Sequence[Mapping[str, Any] | NormalizedArtwork] | None = None,
@@ -2058,6 +2190,9 @@ def select_artworks_for_topic(
         # next candidate in this same order (pre-selected fallbacks below).
         ranked_with_cache.sort(key=lambda entry: (entry[0], entry[1], entry[2], entry[3]))
         qualified = [(-entry[1], entry[4]) for entry in ranked_with_cache]
+
+    if pinned_ids is None:
+        qualified = _collapse_print_impressions(qualified, rejected)
 
     # Explicitly pinned/manual selections are never silently replaced with fallbacks.
     if pinned_ids is not None:
@@ -2175,6 +2310,11 @@ def select_artworks_for_topic(
         ordered_candidates.extend(deferred)
 
     from src.curatorial_relevance import build_topic_profile
+    from src.topic_constraints import derive_topic_constraints
+
+    _min_regions = derive_topic_constraints(topic).min_regions
+    if _min_regions:
+        ordered_candidates = _spread_regions(ordered_candidates, effective_target, _min_regions)
 
     profile = build_topic_profile(topic)
     qualified_counts = Counter(item.get("curatorial_tier") for item in ordered_candidates)

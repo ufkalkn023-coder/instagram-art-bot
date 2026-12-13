@@ -35,6 +35,7 @@ from src.cover_lab.design_system import CoverDesignSystem
 from src.cover_lab.headline_visibility import (
     evaluate_headline_visibility,
     plan_headline_shift,
+    score_brand_marks,
     score_word_visibility,
     subject_alpha_on_canvas,
 )
@@ -42,8 +43,10 @@ from src.cover_lab.layouts_editorial import detail_box
 from src.cover_lab.layouts import PreparedAssets, render_cover_html
 from src.cover_lab.paths import CoverLabPaths, resolve_cover_lab_paths
 from src.cover_lab.quality import CoverQAReport, audit_cover_render
+from src.design_harvest.headline_fonts import locked_typography_keeps_headline
 
 VISIBILITY_CHECK = "headline_words_visible"
+WIDOW_CHECK = "headline_last_line_ok"
 CARVE_CONFIG = {"pad": 12, "feather": 7}
 CANVAS_SIZE = (1080, 1350)
 
@@ -193,6 +196,94 @@ def _prepare_assets_for_brief(
         strip_uris=strip_uris,
         gaze_slit_uri=gaze_slit_uri,
     )
+
+
+_BRAND_PROBE_CSS = """
+html.qa-hide-brand [data-role="brand"], html.qa-hide-brand [data-role="brand"] * { visibility: hidden !important; }
+html.qa-brand-ref, html.qa-brand-ref body { background: #ffffff !important; background-image: none !important; }
+html.qa-brand-ref body * { visibility: hidden !important; }
+html.qa-brand-ref [data-role="brand"], html.qa-brand-ref [data-role="brand"] * {
+  visibility: visible !important; color: #000000 !important; -webkit-text-fill-color: #000000 !important;
+  -webkit-text-stroke: 0 !important; text-shadow: none !important; background: transparent !important;
+  mix-blend-mode: normal !important; filter: none !important; opacity: 1 !important;
+}
+html.qa-brand-ref.qa-hide-brand [data-role="brand"], html.qa-brand-ref.qa-hide-brand [data-role="brand"] * {
+  visibility: hidden !important;
+}
+"""
+
+_BRAND_STATE_JS = """
+(classes) => {
+  const root = document.documentElement;
+  root.classList.remove('qa-hide-brand', 'qa-brand-ref');
+  for (const c of classes) root.classList.add(c);
+  return document.body.getBoundingClientRect().width;
+}
+"""
+
+_BRAND_MARKS_JS = """
+() => Array.from(document.querySelectorAll('[data-role="brand"]')).map((el) => {
+  const cs = getComputedStyle(el);
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const r = range.getBoundingClientRect();
+  return { text: (el.textContent || '').trim(), x: r.left, y: r.top, w: r.width, h: r.height,
+           shown: cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0 };
+}).filter((m) => m.text && m.w > 0 && m.h > 0 && m.shown)
+"""
+
+_FONT_VAR_PROBE_JS = r"""
+() => {
+  const rules = [];
+  const walk = (list) => {
+    for (const r of list) {
+      if (r instanceof CSSStyleRule) rules.push(r);
+      else if (r.cssRules) walk(r.cssRules);
+    }
+  };
+  for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch (e) {} }
+  const varRe = /var\(\s*(--[\w-]+)\s*(,)?/g;
+  const fontDecls = (style) => [style.getPropertyValue('font-family'), style.getPropertyValue('font')]
+    .filter((v) => v && v.includes('var('));
+  const targets = [];
+  for (const r of rules) {
+    const decls = fontDecls(r.style);
+    if (!decls.length) continue;
+    let els = [];
+    try { els = Array.from(document.querySelectorAll(r.selectorText)); } catch (e) {}
+    for (const el of els) targets.push([el, decls]);
+  }
+  for (const el of document.querySelectorAll('[style]')) {
+    const decls = fontDecls(el.style);
+    if (decls.length) targets.push([el, decls]);
+  }
+  const unresolved = new Set();
+  for (const [el, decls] of targets) {
+    const cs = getComputedStyle(el);
+    for (const d of decls) {
+      for (const m of d.matchAll(varRe)) {
+        if (!m[2] && !cs.getPropertyValue(m[1]).trim()) unresolved.add(m[1]);
+      }
+    }
+  }
+  const families = new Set();
+  const hlSel = '[data-role="headline"], [data-sync-mirror], .hl-front, .hl-back, .knockout-front, .knockout-back';
+  for (const el of document.querySelectorAll(hlSel)) families.add(getComputedStyle(el).fontFamily);
+  const italicAccents = [];
+  for (const el of document.querySelectorAll('[data-role="headline"] em, .hl-italic, .conn-italic, .front-title')) {
+    const cs = getComputedStyle(el);
+    if (!(el.textContent || '').trim()) continue;
+    italicAccents.push({ text: el.textContent.trim().slice(0, 40), family: cs.fontFamily, style: cs.fontStyle });
+  }
+  return {
+    status: 'measured',
+    italic_accents: italicAccents,
+    checked_declarations: targets.length,
+    unresolved_vars: Array.from(unresolved).sort(),
+    computed_families: Array.from(families),
+  };
+}
+"""
 
 
 def _inject_before_body_end(html_doc: str, snippet: str) -> str:
@@ -408,9 +499,9 @@ class CoverRenderEngine:
                     )
 
                     page_enrichment = enrichment
-                    if (comp.params or {}).get("typography_lock") and getattr(enrichment, "font_asset", None):
-                        # A locked composition keeps its own type voice; a harvested display
-                        # font would override it on every headline.
+                    if locked_typography_keeps_headline(comp, typo) and getattr(enrichment, "font_asset", None):
+                        # A locked composition keeps its own type voice when that voice is sans;
+                        # a serif or mono locked headline takes the pooled sans font (2026-12-10).
                         page_enrichment = replace(enrichment, font_asset=None)
                     html_doc = apply_design_library_enrichment_to_html(
                         html_doc,
@@ -465,57 +556,61 @@ class CoverRenderEngine:
                     repairs.append({"repair": "carve_occluder_from_content_words", "passed": visibility_ok(qa)})
                     last_dom, last_qa = dom, qa
 
-                # (iii) Try the family's other compositions before handing back a failing QA.
-                if not visibility_ok(last_qa) and allow_composition_swap:
-                    for alt in self.ds.compositions_for_family(comp.family_id):
-                        if alt.id == comp.id:
-                            continue
-                        alt_brief = replace(
-                            brief,
-                            composition_id=alt.id,
-                            crop_mode=alt.crop_mode,
-                            layering_mode=alt.layering_mode,
-                            generation_method=alt.generation_method,
-                        )
-                        alt_png = scratch / f"swap_{alt.id}.png"
-                        alt_result = self.render(
+            # (iii) Try the family's other compositions before handing back a failing QA: after
+            # failed occlusion repairs, or when the headline wraps to a single-word last line
+            # (that composition's line breaks cannot change; another layout often fits).
+            widowed = not last_qa.technical_checks.get(WIDOW_CHECK, True)
+            occluded = occlusion_repair and not visibility_ok(last_qa)
+            if allow_composition_swap and (occluded or widowed):
+                for alt in self.ds.compositions_for_family(comp.family_id):
+                    if alt.id == comp.id or not self.ds.is_selectable(alt.id):
+                        continue
+                    alt_brief = replace(
+                        brief,
+                        composition_id=alt.id,
+                        crop_mode=alt.crop_mode,
+                        layering_mode=alt.layering_mode,
+                        generation_method=alt.generation_method,
+                    )
+                    alt_png = scratch / f"swap_{alt.id}.png"
+                    alt_result = self.render(
+                        brief=alt_brief,
+                        artwork=artwork,
+                        output_png=alt_png,
+                        visual_profile=visual_profile,
+                        trimmed_image=trimmed_image,
+                        recent_covers=recent_covers,
+                        inner_slide_artwork_ids=inner_slide_artwork_ids,
+                        save_html=save_html,
+                        max_repairs=max_repairs,
+                        enrichment=enrichment,
+                        allow_composition_swap=False,
+                    )
+                    attempts += 1
+                    repairs.append(
+                        {
+                            "repair": "next_family_composition",
+                            "composition_id": alt.id,
+                            "passed": alt_result.qa_report.technical_passed,
+                        }
+                    )
+                    if alt_result.qa_report.technical_passed:
+                        shutil.copyfile(alt_png, output_png)
+                        if saved_html_path is not None and alt_result.html_path is not None:
+                            shutil.copyfile(alt_result.html_path, saved_html_path)
+                        dom = dict(alt_result.dom_metrics)
+                        dom["occlusion_repairs"] = repairs
+                        return RenderResult(
+                            png_path=output_png,
+                            html_path=saved_html_path,
                             brief=alt_brief,
-                            artwork=artwork,
-                            output_png=alt_png,
-                            visual_profile=visual_profile,
-                            trimmed_image=trimmed_image,
-                            recent_covers=recent_covers,
-                            inner_slide_artwork_ids=inner_slide_artwork_ids,
-                            save_html=save_html,
-                            max_repairs=max_repairs,
-                            enrichment=enrichment,
-                            allow_composition_swap=False,
+                            qa_report=alt_result.qa_report,
+                            dom_metrics=dom,
+                            render_ms=int(round((time.perf_counter() - t0) * 1000)),
+                            repair_attempts=attempts + alt_result.repair_attempts,
                         )
-                        attempts += 1
-                        repairs.append(
-                            {
-                                "repair": "next_family_composition",
-                                "composition_id": alt.id,
-                                "passed": alt_result.qa_report.technical_passed,
-                            }
-                        )
-                        if alt_result.qa_report.technical_passed:
-                            shutil.copyfile(alt_png, output_png)
-                            if saved_html_path is not None and alt_result.html_path is not None:
-                                shutil.copyfile(alt_result.html_path, saved_html_path)
-                            dom = dict(alt_result.dom_metrics)
-                            dom["occlusion_repairs"] = repairs
-                            return RenderResult(
-                                png_path=output_png,
-                                html_path=saved_html_path,
-                                brief=alt_brief,
-                                qa_report=alt_result.qa_report,
-                                dom_metrics=dom,
-                                render_ms=int(round((time.perf_counter() - t0) * 1000)),
-                                repair_attempts=attempts + alt_result.repair_attempts,
-                            )
-                    # Every swap failed: output_png still holds this composition's last
-                    # repaired attempt (swaps render into scratch), so QA stays failing.
+                # Every swap failed: output_png still holds this composition's last
+                # repaired attempt (swaps render into scratch), so QA stays failing.
 
             if repairs:
                 last_dom = dict(last_dom)
@@ -550,7 +645,9 @@ class CoverRenderEngine:
                 )
                 page.screenshot(path=str(output_png), type="png")
                 dom_metrics = dict(dom_metrics or {})
+                dom_metrics["font_probe"] = self._probe_font_vars(page)
                 dom_metrics["headline_visibility"] = self._probe_headline_visibility(page, output_png)
+                dom_metrics["brand_legibility"] = self._probe_brand_legibility(page, output_png)
                 return dom_metrics
             finally:
                 if ephemeral:
@@ -559,6 +656,64 @@ class CoverRenderEngine:
                     except Exception:
                         pass
                     self._release_shared(shared)
+
+    @staticmethod
+    def _probe_brand_legibility(page: Any, full_png: Path) -> dict[str, Any]:
+        """Measure how much of each ARTFOLIO brand mark survives in the final image.
+
+        Four captures per mark (see ``score_brand_marks``); the probe styles are injected here so
+        any page with ``data-role="brand"`` can be measured, and classes are always removed.
+        """
+        try:
+            marks = page.evaluate(_BRAND_MARKS_JS)
+        except Exception as exc:  # a failed probe must fail closed, not pass as "no brand"
+            return {"status": "probe_error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+        if not marks:
+            return {"status": "no_brand"}
+        cw, ch = CANVAS_SIZE
+        pad = 4
+        shots: list[dict[str, Any]] = []
+        try:
+            page.add_style_tag(content=_BRAND_PROBE_CSS)
+            with Image.open(full_png) as full_im:
+                full_rgb = full_im.convert("RGB")
+            for m in marks:
+                x0, y0 = max(0, int(m["x"]) - pad), max(0, int(m["y"]) - pad)
+                x1, y1 = min(cw, int(m["x"] + m["w"]) + pad + 1), min(ch, int(m["y"] + m["h"]) + pad + 1)
+                if x1 <= x0 or y1 <= y0:
+                    continue
+                clip = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+                shot: dict[str, Any] = {"text": m["text"], "clip": clip, "normal": full_rgb.crop((x0, y0, x1, y1))}
+                for key, classes in (
+                    ("no_brand", ["qa-hide-brand"]),
+                    ("reference", ["qa-brand-ref"]),
+                    ("reference_bare", ["qa-brand-ref", "qa-hide-brand"]),
+                ):
+                    page.evaluate(_BRAND_STATE_JS, classes)
+                    shot[key] = page.screenshot(clip=clip, type="png")
+                shots.append(shot)
+        except Exception as exc:  # pragma: no cover - defensive
+            return {"status": "probe_error", "error": f"{type(exc).__name__}: {exc}"[:200]}
+        finally:
+            try:
+                page.evaluate(_BRAND_STATE_JS, [])
+            except Exception:
+                pass
+        return score_brand_marks(shots)
+
+    @staticmethod
+    def _probe_font_vars(page: Any) -> dict[str, Any]:
+        """List custom properties used in font-family/font declarations that resolve to nothing.
+
+        A ``var(--x)`` without a fallback whose ``--x`` is undefined on the element makes the
+        whole declaration invalid at computed-value time: Chromium silently falls back to the
+        inherited family (Times by default). Computed styles cannot show this, so the probe
+        reads the matched stylesheet rules and inline styles.
+        """
+        try:
+            return page.evaluate(_FONT_VAR_PROBE_JS)
+        except Exception as exc:  # a probe failure must not pass silently as "resolved"
+            return {"status": "probe_error", "error": str(exc)[:200], "unresolved_vars": [], "computed_families": []}
 
     @staticmethod
     def _probe_headline_visibility(page: Any, full_png: Path) -> dict[str, Any]:

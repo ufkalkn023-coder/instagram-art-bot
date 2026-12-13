@@ -26,10 +26,14 @@ from src.instagram_image import inspect_instagram_image_publishability
 from src.models import CONFIRMED_RIGHTS_STATUSES, require_canonical_artwork_id
 from src.publication_state import canonical_bytes, payload_digest, seal
 
-MAX_MANIFEST_BYTES = 2_000_000
+MAX_MANIFEST_BYTES = 8_000_000
 MAX_QUEUE_PACKAGES = 5
-MAX_MANIFEST_PACKAGES = 14
-MAX_PACKAGE_AGE_HOURS = 14 * 24
+# Owner decision 2026-12-12: room for a month or more of approved stock plus history.
+MAX_MANIFEST_PACKAGES = 120
+# Owner decision 2026-12-12: prepared packages no longer go stale. The field stays in the
+# sealed manifest schema, so the cap is set far out (10 years) instead of removed. Freshness
+# of rights is still re-checked live when a package is claimed (src/feed_queue_rights.py).
+MAX_PACKAGE_AGE_HOURS = 3650 * 24
 ARTWORK_FIELDS = frozenset({
     "id", "title", "artist", "date", "year", "museum", "image_url", "artwork_url", "source",
     "is_public_domain", "rights_status", "license", "credit_line", "alt_text", "medium",
@@ -50,6 +54,12 @@ ALLOWED_SCHEDULED_APPROVAL_STATUSES = (
     APPROVED_APPROVAL_STATUS,
     SAFE_FALLBACK_APPROVAL_STATUS,
 )
+# Quarantine reason for a READY package the owner withdrew before publication.
+WITHDRAWN_REASON = "withdrawn"
+
+
+class QueueWithdrawRefused(RuntimeError):
+    """The package may already be published (claimed, consumed or uncertain); it cannot be withdrawn."""
 
 
 def package_approval_status(content: PreparedFeedContent) -> str:
@@ -58,6 +68,14 @@ def package_approval_status(content: PreparedFeedContent) -> str:
     if isinstance(raw, str) and raw.strip():
         return raw.strip().casefold()
     return DEFAULT_UNAPPROVED_STATUS
+
+
+def manifest_studio_package_id(package: Mapping[str, object]) -> str | None:
+    """Return the Studio package id recorded in a queue manifest entry, if any."""
+    content = package.get("content") if isinstance(package, Mapping) else None
+    meta = content.get("publication_metadata") if isinstance(content, Mapping) else None
+    raw = meta.get("studio_package_id") if isinstance(meta, Mapping) else None
+    return raw if isinstance(raw, str) and raw else None
 
 
 def manifest_approval_status(package: Mapping[str, object]) -> str:
@@ -247,7 +265,7 @@ class PreparedFeedQueue:
         """Append one validated READY package into the local queue without resetting existing entries."""
         timestamp = _now(now)
         if isinstance(ttl_hours, bool) or not isinstance(ttl_hours, int) or not 1 <= ttl_hours <= MAX_PACKAGE_AGE_HOURS:
-            raise ValueError("Prepared content expiry must be within 14 days")
+            raise ValueError("Prepared content expiry is outside the allowed package age")
         with self._lock():
             document = self._load()
             packages = list(document.get("packages", []))
@@ -310,7 +328,7 @@ class PreparedFeedQueue:
         if first_format not in {"single", "carousel"}:
             raise ValueError("Unsupported starting Feed format")
         if isinstance(ttl_hours, bool) or not isinstance(ttl_hours, int) or not 1 <= ttl_hours <= MAX_PACKAGE_AGE_HOURS:
-            raise ValueError("Prepared content expiry must be within 14 days")
+            raise ValueError("Prepared content expiry is outside the allowed package age")
         with self._lock():
             if self.manifest.exists():
                 raise FileExistsError("Use a new directory; existing queue evidence is preserved")
@@ -446,3 +464,40 @@ class PreparedFeedQueue:
             package.update(state="CONSUMED" if successful else "QUARANTINED",
                            reason="confirmed_publication" if successful else "unverified_outcome")
             self._write(document)
+
+    def withdraw(self, package_id: str, *, now: datetime | None = None) -> dict:
+        """Withdraw a READY package so it is never claimed or published.
+
+        ``package_id`` matches either the queue entry id or the Studio package id recorded in
+        its publication metadata. Matching READY entries become QUARANTINED with reason
+        ``withdrawn`` (kept as evidence; the manifest may never be empty). The call refuses,
+        without writing, when any match is CLAIMED, CONSUMED or has an unverified publication
+        outcome, because that copy may already be on Instagram. An id that is not queued, or
+        is already withdrawn, is a no-op. Writes go through the queue's own lock (local flock,
+        R2 etag CAS), so a concurrent claim either wins first (refused here) or sees the
+        withdrawal.
+        """
+        if not isinstance(package_id, str) or not package_id.strip():
+            raise ValueError("Queue withdraw requires a package id")
+        timestamp = _now(now)
+        with self._lock():
+            document = self._load()
+            matches = [item for item in document["packages"]
+                       if item.get("id") == package_id or manifest_studio_package_id(item) == package_id]
+            published = [item for item in matches
+                         if item.get("state") in {"CLAIMED", "CONSUMED"}
+                         or (item.get("state") == "QUARANTINED" and item.get("reason") == "unverified_outcome")]
+            if published:
+                states = ", ".join(sorted({f"{item['state']}:{item.get('reason') or '-'}" for item in published}))
+                raise QueueWithdrawRefused(
+                    f"Queue package {package_id} is already claimed or published ({states}); it cannot be withdrawn"
+                )
+            ready = [item for item in matches if item.get("state") == "READY"]
+            already = [item["id"] for item in matches
+                       if item.get("state") == "QUARANTINED" and item.get("reason") == WITHDRAWN_REASON]
+            if ready:
+                for item in ready:
+                    item.update(state="QUARANTINED", reason=WITHDRAWN_REASON, owner=None,
+                                withdrawn_at=utc_timestamp(timestamp))
+                self._write(document)
+            return {"withdrawn": [item["id"] for item in ready], "already_withdrawn": already}

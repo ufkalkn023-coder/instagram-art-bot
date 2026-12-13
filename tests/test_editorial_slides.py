@@ -110,10 +110,34 @@ def test_clean_removes_em_and_en_dashes():
         ("Caravaggio", "Caravaggio"),
         ("Verg\u00f3s Workshop", "Verg\u00f3s"),
         ("Peter Paul Rubens Studio", "Rubens"),
+        ("Jan van Kessel the Elder", "van Kessel"),
+        ("Pieter Brueghel the Younger", "Brueghel"),
+        ("Willem van de Velde II", "van de Velde"),
+        ("Hans Holbein the Younger", "Holbein"),
+        ("Charles Willson Peale Jr.", "Peale"),
     ],
 )
 def test_surname(artist, expected):
     assert surname(artist) == expected
+
+
+def test_credit_line_never_leaves_a_dangling_separator():
+    full = credits_for({"artist_name": "Francesco Fontebasso", "creation_date": "1750", "title": "t"})
+    no_date = credits_for({"artist_name": "Francesco Fontebasso", "creation_date": "", "title": "t"})
+    assert full.line(", ") == "Francesco Fontebasso, 1750"
+    assert no_date.line(", ") == "Francesco Fontebasso"
+    assert no_date.line(" / ") == "Francesco Fontebasso"
+    assert full.paren() == "Francesco Fontebasso (1750)" and no_date.paren() == "Francesco Fontebasso"
+
+
+def test_slides_with_an_undated_work_have_no_dangling_comma(tmp_path):
+    from src.editorial_slides.render import build_html
+
+    work = SlideWork.from_record(_record(_rich_image(tmp_path / "undated.jpg"), creation_date=""))
+    for design_id in ("A01", "A03", "A05", "A06", "A08", "A10", "B01", "B04", "N2-08"):
+        doc = build_html(design_id, work, SlideContext(), enforce_rules=False)
+        assert "Frans Hals, <" not in doc and "Frans Hals,  <" not in doc, design_id
+        assert "Frans Hals / <" not in doc and "Frans Hals  ·  <" not in doc and "Frans Hals ()" not in doc, design_id
 
 
 def test_unidentified_maker_uses_culture_and_is_flagged():

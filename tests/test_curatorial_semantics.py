@@ -8,8 +8,6 @@ Gate cases: weak or unverified carousels need human review instead of a flat pas
 
 from __future__ import annotations
 
-import pytest
-
 from src.carousel_copy import build_curatorial_caption_bundle
 from src.curatorial_relevance import (
     PRIMARY,

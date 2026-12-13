@@ -283,6 +283,19 @@ class PublicationRecord(BaseModel):
 
     @model_validator(mode="after")
     def require_type_appropriate_artwork_count(self):
+        if self.story_delivery is not None:
+            # Read-only legacy shape: the story defines its own source membership,
+            # including one-source v1 carousels (cover, artwork, details, closing).
+            from src.legacy_story_delivery import validate_legacy_story
+
+            if self.controlled_experiment is not None or self.controlled_cover_experiment is not None:
+                raise ValueError("Legacy story cannot carry a presentation experiment")
+            validate_legacy_story(
+                self.story_delivery, publication_type=self.type, artwork_ids=self.artwork_ids
+            )
+            if self.type == "single" and len(self.artwork_ids) != 1:
+                raise ValueError("single publications require exactly one artwork")
+            return self
         if self.type == "single" and len(self.artwork_ids) != 1:
             raise ValueError("single publications require exactly one artwork")
         if self.type == "carousel" and len(self.artwork_ids) < 2:
@@ -468,7 +481,7 @@ class FeedScheduleReview(_StrictStateModel):
 class FeedContinuousApproval(_StrictStateModel):
     approval_id: str
     approved_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
-    cadence: Literal["daily_utc1717", "hourly_utc17", "six_hourly_utc17"] = "daily_utc1717"
+    cadence: Literal["daily_utc1717", "daily_once_utc1717", "hourly_utc17", "six_hourly_utc17"] = "daily_utc1717"
     created_at: str
     approval_ref: str = Field(min_length=1)
     revoked_at: str | None = None
@@ -515,7 +528,7 @@ class FeedSchedulePermit(_StrictStateModel):
     outcome: FeedScheduleOutcome | None = None
     acknowledgement: FeedScheduleReview | None = None
     continuous_approval_id: str | None = None
-    cadence: Literal["daily_utc1717", "hourly_utc17", "six_hourly_utc17"] = "daily_utc1717"
+    cadence: Literal["daily_utc1717", "daily_once_utc1717", "hourly_utc17", "six_hourly_utc17"] = "daily_utc1717"
 
     @model_validator(mode="after")
     def consistent_permit(self):
@@ -533,12 +546,12 @@ class FeedSchedulePermit(_StrictStateModel):
         slot = parse_receipt_occurrence(self.slot_at)
         expiry = parse_receipt_occurrence(self.expires_at)
         created = parse_receipt_occurrence(self.created_at)
-        window_hours = 6 if self.cadence == "six_hourly_utc17" else 1
+        window_hours = 6 if self.cadence in ("six_hourly_utc17", "daily_once_utc1717") else 1
         if (
             slot.minute != 17
             or slot.second != 0
             or slot.microsecond != 0
-            or (self.cadence == "daily_utc1717" and slot.hour != 17)
+            or (self.cadence in ("daily_utc1717", "daily_once_utc1717") and slot.hour != 17)
             or (self.cadence == "six_hourly_utc17" and slot.hour % 6 != 0)
             or not slot < expiry <= slot + timedelta(hours=window_hours)
         ):
@@ -641,11 +654,13 @@ class FeedScheduleControl(_StrictStateModel):
     def consistent_control(self):
         FeedScheduleOutcome.utc_timestamp(self.latest_successful_feed_at)
         FeedScheduleOutcome.utc_timestamp(self.next_eligible_at)
-        from src.feed_cadence import SIX_HOURLY, eligibility_deadline
+        from src.feed_cadence import SIX_HOURLY, eligibility_deadline, legacy_daily_once_eligibility
         six_hour_history = any(a.cadence == SIX_HOURLY for a in self.continuous_approvals)
         if self.schema_version == 1 and six_hour_history or self.schema_version == 2 and not six_hour_history:
             raise ValueError("Six-hour scheduling requires an explicit version-2 approval history")
-        if parse_receipt_occurrence(self.next_eligible_at) != eligibility_deadline(self.model_dump(mode='json')):
+        stored = parse_receipt_occurrence(self.next_eligible_at)
+        dumped = self.model_dump(mode='json')
+        if stored != eligibility_deadline(dumped) and not legacy_daily_once_eligibility(dumped, stored):
             raise ValueError("Next eligibility must match the proven schedule policy")
         if len({p.permit_id for p in self.permits}) != len(self.permits):
             raise ValueError("duplicate permit ID")
@@ -836,6 +851,16 @@ class PublicationReceipt(_StrictStateModel):
             raise ValueError("duplicate artwork within one receipt")
         if self.publication_type in {"single", "reel"} and len(ids) != 1:
             raise ValueError("single/reel receipts require one artwork")
+        if self.story_delivery is not None:
+            # Read-only legacy shape; see PublicationRecord.require_type_appropriate_artwork_count.
+            from src.legacy_story_delivery import validate_legacy_story
+
+            if self.record_origin != "NEW":
+                raise ValueError("Legacy story receipt must describe a new publication")
+            validate_legacy_story(
+                self.story_delivery, publication_type=self.publication_type, artwork_ids=ids
+            )
+            return self
         if self.publication_type == "carousel" and len(ids) < 2:
             raise ValueError("carousel receipts require multiple positions")
         return self

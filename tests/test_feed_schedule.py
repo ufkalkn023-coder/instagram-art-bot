@@ -604,6 +604,7 @@ def test_cas_conflict_does_not_claim_duplicate_permit(monkeypatch):
     "field,value",
     [
         ("event", "workflow_dispatch"),
+        ("event", "push"),
         ("head_branch", "other"),
         ("head_sha", "b" * 40),
         ("path", ".github/workflows/instagram_reels.yml"),
@@ -755,3 +756,12 @@ def test_false_success_without_finalized_publication_is_rejected(monkeypatch):
     }
     with pytest.raises(publication_state.StateValidationError):
         store.update_safety(publication_state.seal(raw), etag)
+
+
+def test_feed_tick_run_is_reviewed_like_a_schedule_run():
+    from tests.test_manage_feed_schedule import GitHub
+
+    run = GitHub().audit_runs(None)[0] | {"event": "repository_dispatch"}
+    permit = type("P", (), {"slot_at": "2026-10-04T17:17:00Z", "expires_at": "2026-10-04T23:17:00Z",
+                            "approved_sha": run["head_sha"], "owner_run_id": None})()
+    assert feed_schedule.reviewed_runs(permit, [run]) == ([run["id"]], [run["conclusion"]])

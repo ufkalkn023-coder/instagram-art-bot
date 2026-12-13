@@ -39,7 +39,7 @@ def a01_plate(work: SlideWork, ctx: SlideContext):
     body = f"""<div class="abs rh" style="left:72px">ARTFOLIO</div><div class="abs rh2">{ctx.head('Collection')}</div><div class="abs hr"></div>
     {art(work.path, x, y, w, h)}
     <div class="abs cap"><div class="pl">Plate {ctx.number}</div><div class="ti bal" data-fit data-min="30">{esc(c.title)}</div>
-    <div class="cr">{esc(c.artist)}, {esc(c.date)}</div></div><div class="abs fo">{ctx.number}</div>"""
+    <div class="cr">{esc(c.line(", "))}</div></div><div class="abs fo">{ctx.number}</div>"""
     return css, body, t["ground"]
 
 
@@ -82,7 +82,7 @@ def a03_masthead(work: SlideWork, ctx: SlideContext):
     .ti{{font:italic 400 36px/1.15 'InstrumentSerifItalic';max-width:620px;margin-left:auto}}
     .cr{{font:400 26px 'Hanken';color:{t['muted']};margin-top:6px}}
     """
-    body = f"""{art(work.path, x, y, w, h)}<div class="abs meta"><div class="ti bal">{esc(c.title)}</div><div class="cr">{esc(c.artist)}, {esc(c.date)}</div></div>
+    body = f"""{art(work.path, x, y, w, h)}<div class="abs meta"><div class="ti bal">{esc(c.title)}</div><div class="cr">{esc(c.line(", "))}</div></div>
     <div class="abs sn" data-deco><span data-fitw data-max="330" data-min="120">{esc(c.surname.upper())}</span></div>"""
     return css, body, t["ground"]
 
@@ -141,7 +141,7 @@ def a05_bleed_tab(work: SlideWork, ctx: SlideContext):
     .cr{{font:400 26px/1.35 'InstrumentSans';color:{t['muted']};margin-top:12px}}
     .nb{{font:500 24px 'PlexMono';color:{t['accent']};margin-bottom:14px}}
     """
-    body = f"""{art(work.path, x, y, w, h)}<div class="abs tab"><div class="nb">{ctx.number}</div><div class="ti bal" data-fit data-min="28">{esc(c.title)}</div><div class="cr">{esc(c.artist)}, {esc(c.date)}</div></div>"""
+    body = f"""{art(work.path, x, y, w, h)}<div class="abs tab"><div class="nb">{ctx.number}</div><div class="ti bal" data-fit data-min="28">{esc(c.title)}</div><div class="cr">{esc(c.line(", "))}</div></div>"""
     return css, body, ground
 
 
@@ -166,7 +166,7 @@ def a06_loupe(work: SlideWork, ctx: SlideContext):
     """
     body = f"""{art(det, 0, 0, W, dh, 'det')}
     {art(work.path, tx, ty, tw, th)}<div class="abs loc"></div>
-    <div class="abs tx"><div class="lb">DETAIL</div><div class="ti bal" data-fit data-min="30">{esc(c.title)}</div><div class="cr">{esc(c.artist)}, {esc(c.date)}</div></div>"""
+    <div class="abs tx"><div class="lb">DETAIL</div><div class="ti bal" data-fit data-min="30">{esc(c.title)}</div><div class="cr">{esc(c.line(", "))}</div></div>"""
     return css, body, t["ground"]
 
 
@@ -213,7 +213,7 @@ def a08_cinema(work: SlideWork, ctx: SlideContext):
     .ti{{font:500 38px/1.25 'Cormorant';letter-spacing:.2em;text-transform:uppercase;max-height:150px;overflow:hidden}}
     .cr{{font:400 26px 'Hanken';letter-spacing:.08em;color:{t['muted']};margin-top:18px}}
     """
-    body = f"""<div class="abs hd">{ctx.head('Artfolio')}</div>{art(work.path, x, y, w, h)}<div class="abs ft"><div class="ti bal" data-fit data-min="28">{esc(c.title)}</div><div class="cr">{esc(c.artist)}  ·  {esc(c.date)}</div></div>"""
+    body = f"""<div class="abs hd">{ctx.head('Artfolio')}</div>{art(work.path, x, y, w, h)}<div class="abs ft"><div class="ti bal" data-fit data-min="28">{esc(c.title)}</div><div class="cr">{esc(c.line("  ·  "))}</div></div>"""
     return css, body, t["ground"]
 
 
@@ -230,7 +230,7 @@ def a10_marginalia(work: SlideWork, ctx: SlideContext):
         .mg i{{font-family:'CormorantItalic';font-style:italic;font-size:1em;line-height:1.1;margin-top:6px}}
         .mg span{{font:400 26px 'Hanken';color:{t['muted']};margin-top:8px}}
         """
-        body = f"""{art(work.path, x, y, w, h)}<div class="abs mg" data-fit data-min="28"><b>{ctx.number}</b><i class="bal">{esc(c.title)}</i><span>{esc(c.artist)}, {esc(c.date)}</span></div>"""
+        body = f"""{art(work.path, x, y, w, h)}<div class="abs mg" data-fit data-min="28"><b>{ctx.number}</b><i class="bal">{esc(c.title)}</i><span>{esc(c.line(", "))}</span></div>"""
     else:
         w, h = fit_box(an["aspect"], W - 140, 900)
         x, y = 70, (H - h - 220) / 2
@@ -240,7 +240,7 @@ def a10_marginalia(work: SlideWork, ctx: SlideContext):
         .mg i{{display:block;font:italic 400 38px/1.15 'CormorantItalic';margin-top:8px}}
         .mg span{{display:block;font:400 26px 'Hanken';color:{t['muted']};margin-top:8px}}
         """
-        body = f"""{art(work.path, x, y, w, h)}<div class="abs mg"><b>{ctx.number}</b><i class="bal">{esc(c.title)}</i><span>{esc(c.artist)}, {esc(c.date)}</span></div>"""
+        body = f"""{art(work.path, x, y, w, h)}<div class="abs mg"><b>{ctx.number}</b><i class="bal">{esc(c.title)}</i><span>{esc(c.line(", "))}</span></div>"""
     return css, body, t["ground"]
 
 

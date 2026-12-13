@@ -186,22 +186,38 @@ def qa_issues(probe: dict) -> list[str]:
 
 
 class Renderer:
-    """One headless Chromium page reused for a batch of slides."""
+    """One headless Chromium page reused for a batch of slides.
 
-    def __init__(self, cache_dir: Path = DEFAULT_CACHE):
+    With ``browser`` the renderer borrows an already running Chromium (for example the
+    per-thread browser Cover Lab shares in Studio) and only opens and closes its own
+    context, so a host never runs two Chromium processes at once.
+    """
+
+    def __init__(self, cache_dir: Path = DEFAULT_CACHE, browser: Any = None):
         self.cache_dir = Path(cache_dir)
+        self._borrowed = browser
+        self._pw = None
+        self._context = None
 
     def __enter__(self) -> "Renderer":
-        from playwright.sync_api import sync_playwright
+        if self._borrowed is not None:
+            self.browser = self._borrowed
+            self._context = self.browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=1)
+            self.page = self._context.new_page()
+        else:
+            from playwright.sync_api import sync_playwright
 
-        self._pw = sync_playwright().start()
-        self.browser = self._pw.chromium.launch(args=["--allow-file-access-from-files"])
-        self.page = self.browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
+            self._pw = sync_playwright().start()
+            self.browser = self._pw.chromium.launch(args=["--allow-file-access-from-files"])
+            self.page = self.browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
         # local files only: refuse anything that would leave the machine
         self.page.route("**/*", lambda route: route.continue_() if route.request.url.startswith("file://") else route.abort())
         return self
 
     def __exit__(self, *exc) -> None:
+        if self._context is not None:
+            self._context.close()
+            return
         self.browser.close()
         self._pw.stop()
 

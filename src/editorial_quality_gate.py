@@ -34,6 +34,9 @@ from src.carousel_preflight import (
 from src.curatorial_relevance import (
     PRIMARY,
     build_topic_profile,
+    headline_alignment_terms,
+    cover_credit_text,
+    cover_names_topic,
     required_primary_count,
 )
 from src.curatorial_selector import (
@@ -309,6 +312,7 @@ def evaluate_editorial_quality(
     cover_family: str,
     palette: str,
     cover_headline: str | None = None,
+    cover_subtitle: str | None = None,
     cover_artwork: Mapping[str, Any] | None = None,
     memory_entries: Sequence[Mapping[str, Any]] = (),
     slide_paths: Sequence[Path] = (),
@@ -460,23 +464,19 @@ def evaluate_editorial_quality(
             f"(minimum {need_primary}) / Carousel'in en az yarisi konunun birincil eserlerinden olusmali."
         )
 
-    # 3d. title_content_alignment: the headline names what the works show.
-    headline_norm = rendered_headline.lower()
-    alignment_terms = [profile.display(t).lower() for t in (*profile.anchor_terms, *profile.related_terms)]
-    if profile.artist:
-        alignment_terms.append(profile.artist.split()[-1].lower())
-    if profile.exact_year is not None:
-        alignment_terms.append(str(profile.exact_year))
-    title_content_alignment = (not alignment_terms and profile.structural) or any(
-        re.search(rf"\b{re.escape(term[:-1] if len(term) > 5 else term)}", headline_norm)
-        for term in alignment_terms
-        if term
+    # 3d. title_content_alignment (owner decision K4, PREF-020): the cover headline, subtitle
+    # OR credit line names what the works show; blocked only when none of them does.
+    alignment_terms = headline_alignment_terms(profile)
+    cover_credit = cover_credit_text(cover_source)
+    title_content_alignment = cover_names_topic(
+        rendered_headline, profile, subtitle=str(cover_subtitle or ""), credit_line=cover_credit
     )
     if not title_content_alignment:
         blocking_reasons.append(
-            f"title_content_alignment: Headline '{rendered_headline}' names none of the topic subjects "
+            f"title_content_alignment: Cover headline '{rendered_headline}', subtitle "
+            f"'{str(cover_subtitle or '')}' and credit '{cover_credit}' name none of the topic subjects "
             f"({', '.join(alignment_terms[:4]) or 'none derivable'}) / "
-            "Baslik, eserlerin tasvir ettigi konuyu adlandirmiyor."
+            "Kapak basligi, alt basligi ve kunyesi konuyu adlandirmiyor."
         )
 
     # 4. curatorial_cohesion

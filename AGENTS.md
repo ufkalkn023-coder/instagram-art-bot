@@ -17,26 +17,27 @@ Applies to both **Antigravity** and **Codex** sessions operating in this reposit
 - **Warning (verified 2026-12-07):** `artfolio-reels-v3` is an orphaned worktree. Its parent repo `/Users/ufuk/Developer/artfolio-reels` is missing, so git commands there fail. Do not edit it until git history is re-established.
 - Python runtime is **3.10** (`.venv` and CI). Full, verified topology lives in `.agents/skills/artfolio-continuous-learning/knowledge/project-map.json`; operating steps live in `docs/ARTFOLIO_1_0_GUIDE.md`.
 
-## 3. Mandatory Continuous Learning Gate
+## 3. Continuous Learning
 
-Use the `artfolio-continuous-learning` skill before and after meaningful dev, render, or debugging work:
+The `artfolio-continuous-learning` skill keeps verified lessons so agents do not repeat solved failures. Claude Code sessions already get the KB summary from the SessionStart hook; other agents do not.
 
-- **Pre-Task (Preflight & Selective Recall):**
+- **Preflight & selective recall:** run it when the task touches render, publishing, data pipelines or an area with past failures, and at the start of any non-Claude session:
   ```bash
   python3 .agents/skills/artfolio-continuous-learning/scripts/cl_cli.py preflight --cwd "$PWD" --task "<short task>"
   ```
   (From Codex or outside the root, resolve via `~/.codex/skills/artfolio-continuous-learning/scripts/cl_cli.py` or `~/.gemini/config/skills/artfolio-continuous-learning/scripts/cl_cli.py`.)
   Review active preferences and only relevant `VERIFIED` / `PREFERRED` recalls. Never load the entire `experiences.jsonl` archive.
-- **During Task:** Do not retry identical failing commands; diagnose root cause first. Save checkpoints (`cl_cli.py checkpoint save`) on long tasks.
-- **Post-Task (Verify -> Reflect -> Record):**
-  Only after running actual verification commands/tests, record reusable fixes via `cl_cli.py record` (single-agent/Orchestrator) or `cl_cli.py propose --agent-id <id>` (parallel subagents). Never record unverified claims or `OBSOLETE` rules.
+- **During the task:** do not retry an identical failing command; find the root cause first. Save checkpoints (`cl_cli.py checkpoint save`) on long tasks.
+- **Recording:** when a task produced a reusable, verified fix, record it with `cl_cli.py record` (single agent) or `cl_cli.py propose --agent-id <id>` (parallel subagents). Record only claims backed by a verification command you ran, never `OBSOLETE` rules.
 
-## 4. Non-Negotiable User Preferences
+## 4. User Preferences
 
-- **Viewer copy:** Natural English only; zero em-dashes (`—`).
+These are the owner's standing decisions; change one only when the owner says so.
+
 - **Audio & music:** No AFM (Apple Foundation Models) audio; silent-first video output; music is added manually by the user unless explicitly instructed otherwise.
 - **Reels quality bar:** No 13–15s superficial reels; no unverified or fabricated Visual Critic scores; run deterministic QA before claiming pass.
 - **Creative stability:** Never wire unapproved live creative changes (new formats, fonts, music, or publishing flows) without explicit user approval.
+- **Autonomous Feed (owner decision 2026-12-11, replaces the 2026-12-07 manual-only rule and PREF-011):** topic, artwork, copy, cover, approval and publishing run without manual steps; the owner gets only the daily report (issue "Daily Feed report"). A package is approved only through `src/autonomous_gate.py` plus the Studio publish gate; the brake stops everything after 2 days without a publication or 3 failed packages in a row. Works come only from the publish_ready library (`archive_tier = 'publish_ready'`); the YouTube archive is a source of topics, angles and facts, never of works (owner rule 2026-12-11). Operating and stop steps: `docs/AUTOPILOT.md`. Diversity (owner decision 2026-12-11): the 35% museum / 40% art type limits apply to publishing (`src/publish_diversity.py`), not to library promotion; Japan Search rows enter the library only when the item record states PD, PDM or CC0. Changing these rules, the gate or the brake still needs owner approval.
 - **Carousel editorial standard:** For Artfolio (`@artfolio.db`) Instagram carousel ideation, research, copywriting, slide sequencing, and cover/profile art direction, activate the `artfolio-carousel-editorial` skill (never auto-start production without a brief/request; code/repo/publish actions require separate authorization).
 
 ## 5. UfukOS Boundary & Security Gate

@@ -1,0 +1,21 @@
+# Artfolio Feed tick Worker. Deploy steps: docs/AUTOPILOT.md ("Feed tick from Cloudflare").
+name = "artfolio-feed-tick"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# No HTTP route: the Worker only runs from its cron triggers.
+workers_dev = false
+preview_urls = false
+
+[triggers]
+# UTC. Feed: 17:35 ... 22:35 (daily_once window 17:17-23:17). Report: 05:35.
+# The Mac tick runs at :25, GitHub cron at :17/:47 and 05:00, so the attempts are spread out.
+crons = ["35 17-22 * * *", "35 5 * * *"]
+
+[vars]
+GITHUB_REPOSITORY = "ufkalkn023-coder/instagram-art-bot"
+
+[observability]
+enabled = true
+
+# Secret (never in this file): npx wrangler secret put GITHUB_TOKEN

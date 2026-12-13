@@ -30,12 +30,23 @@ REQUEST_TIMEOUT_SECONDS = 20
 USER_AGENT = "InstagramArtBot/1.0 (+https://github.com/ufkalkn023-coder/instagram-art-bot)"
 
 
+# V&A Explore the Collections images are licensed for non-commercial use only
+# (https://www.vam.ac.uk/info/va-websites-terms-conditions). Artfolio uses only
+# commercially safe sources (CC0 / PDM), so this adapter is disabled by default.
+# Set to True only if V&A adopts an open licence such as CC0.
+VAM_ENABLED = False
+VAM_DISABLED_REASON = "non_commercial_license"
+
+
 class VAMAdapter(MuseumAdapter):
-    """Keyless public-domain adapter for Victoria and Albert Museum (London)."""
+    """Victoria and Albert Museum (London) adapter. Disabled: non-commercial image licence."""
 
     @property
     def source_id(self) -> str:
         return "vam"
+
+    def unavailable_reason(self) -> str | None:
+        return None if VAM_ENABLED else VAM_DISABLED_REASON
 
     def fetch_candidates(
         self,
@@ -45,6 +56,8 @@ class VAMAdapter(MuseumAdapter):
         *,
         verification_id: str | None = None,
     ) -> list[NormalizedArtwork]:
+        if not VAM_ENABLED:
+            return []
         self._clear_source_failure()
         candidates: list[NormalizedArtwork] = []
         page_size = max(1, min(int(limit or 20), 100))

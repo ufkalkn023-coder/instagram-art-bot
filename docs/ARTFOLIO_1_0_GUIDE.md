@@ -128,7 +128,10 @@ edited text and both pass.
 - Limits in automatic production: 2 calls per package, a monthly estimated cap of 5 USD
   (code default in `src/model_usage.py`), plus the optional per-run caps
   `--max-model-calls` and `--run-cost-cap-usd`. A call is sent only if its worst case still
-  fits. There are no automatic retries.
+  fits. The only automatic retry: a caption the validator rejects gets one corrective
+  `caption_retry` call that names the violated rules (its own allowance of 1 per package,
+  still inside the run and monthly caps; added 2026-12-09). Transport errors and
+  unparseable output are never retried.
 - Measured in Phase 10: about 0.036 USD per carousel (headline about 0.034, caption about
   0.002) at paid-tier prices.
 - Every other model call (Studio **Gemini metni kullan**, **Gemini ile incele**, caption

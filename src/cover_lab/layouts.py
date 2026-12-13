@@ -164,6 +164,15 @@ def _size_for_multiline(headline: str, base_px: int, min_px: int = 62) -> int:
     return max(min_px, int(base_px * 0.58))
 
 
+# Italic correction (TeX's "\\/"): design-library fonts load one upright face, so Chromium
+# synthesizes italic by slanting glyphs about 14 degrees. The slant pushes the top of the last
+# glyph into the following word space while the advance width stays the same, which reads as
+# "toGraveyard" in condensed faces. Measured loss is 0.14-0.16 em; the margin gives it back.
+HEADLINE_TYPESETTING_CSS = """
+    [data-role="headline"] em, [data-role="headline"] .hl-italic { margin-right: 0.12em; }
+"""
+
+
 def _autofit_script() -> str:
     """Deterministic Chromium DOM auto-fit & measurement hook run before screenshotting.
 
@@ -209,8 +218,130 @@ def _autofit_script() -> str:
         return Math.max(ovX, ovY, edgeRight, edgeBottom, edgeLeft, edgeTop);
       }
 
-      const fitNodes = document.querySelectorAll('[data-autofit="true"]');
-      fitNodes.forEach((el) => {
+      function textNodes(el) {
+        const out = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = walker.nextNode())) out.push(n);
+        return out;
+      }
+
+      // Words of one headline node with their DOM positions and boxes (Range rects, layout
+      // untouched). Text that continues on the same line with no visible gap across an inline
+      // element ("<em>Tables</em>.") is one word; a <br> or block boundary is a break.
+      function headlineWords(el) {
+        const fs = parseFloat(window.getComputedStyle(el).fontSize) || 16;
+        const words = [];
+        let prevEndsGlued = false;
+        textNodes(el).forEach((n) => {
+          const v = n.nodeValue;
+          const italic = window.getComputedStyle(n.parentElement).fontStyle !== 'normal';
+          const re = /[^\s\u00A0]+/g;
+          let m;
+          while ((m = re.exec(v))) {
+            const r = document.createRange();
+            r.setStart(n, m.index);
+            r.setEnd(n, m.index + m[0].length);
+            const rects = Array.from(r.getClientRects()).filter((b) => b.width > 0);
+            if (!rects.length) continue;
+            const b = rects[0];
+            const last = words.length ? words[words.length - 1] : null;
+            const glued = m.index === 0 && prevEndsGlued && last
+              && Math.abs((b.top + b.bottom) / 2 - (last.y0 + last.y1) / 2) < fs * 0.5
+              && b.left - last.x1 < fs * 0.15;
+            if (glued) {
+              last.text += m[0];
+              last.x1 = Math.max(last.x1, b.right);
+              last.endNode = n;
+              last.endOffset = m.index + m[0].length;
+            } else {
+              words.push({text: m[0], x0: b.left, x1: b.right, y0: b.top, y1: b.bottom, italic: italic,
+                          startNode: n, startOffset: m.index, endNode: n, endOffset: m.index + m[0].length});
+            }
+          }
+          if (v.length) prevEndsGlued = !/[\s\u00A0]$/.test(v);
+        });
+        return {fs: fs, words: words};
+      }
+
+      function nodeLines(el) {
+        const hw = headlineWords(el);
+        const lines = [];
+        const r1 = (x) => Math.round(x * 10) / 10;
+        const box = (w) => ({text: w.text, x0: r1(w.x0), x1: r1(w.x1), y0: r1(w.y0), y1: r1(w.y1), italic: w.italic});
+        if ((window.getComputedStyle(el).writingMode || '').indexOf('vertical') !== -1) {
+          // Vertical lines are columns, and a rotated spine reverses screen order, so a column
+          // ends where the next word (in DOM order) leaves its x band; reading order is kept.
+          hw.words.forEach((w) => {
+            const cx = (w.x0 + w.x1) / 2;
+            const line = lines.length ? lines[lines.length - 1] : null;
+            if (line && Math.abs(line.cx - cx) < hw.fs * 0.5) line.words.push(w); else lines.push({cx: cx, words: [w]});
+          });
+          return {words: hw.words.length, lines: lines.map((l) => l.words.map(box))};
+        }
+        hw.words.forEach((w) => {
+          const cy = (w.y0 + w.y1) / 2;
+          const line = lines.find((l) => Math.abs(l.cy - cy) < hw.fs * 0.5);
+          if (line) line.words.push(w); else lines.push({cy: cy, words: [w]});
+        });
+        lines.sort((a, b) => a.cy - b.cy);
+        return {
+          words: hw.words.length,
+          lines: lines.map((l) => l.words.sort((a, b) => a.x0 - b.x0).map(box)),
+        };
+      }
+
+      function headlineLines() {
+        const nodes = [];
+        document.querySelectorAll('[data-role="headline"]').forEach((el) => {
+          const cs = window.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return;
+          nodes.push(nodeLines(el));
+        });
+        return {status: 'measured', nodes: nodes};
+      }
+
+      // No single word on the last line of a wrapped headline. Only when a node actually ends on
+      // a lone word, its last two words (with anything inline between them, such as a rebus
+      // picture) move into one no-wrap span. A no-break space is not enough: Chromium still
+      // breaks next to an inline-block. Designed one-word stacks are left alone, matching the
+      // QA rule in quality.py; sync mirrors get the same span so knockouts stay aligned.
+      function hasWidow(el) {
+        const lines = nodeLines(el).lines;
+        const total = lines.reduce((n, ln) => n + ln.length, 0);
+        return lines.length >= 2 && total >= 3 && lines[lines.length - 1].length === 1 && total > lines.length;
+      }
+
+      function keepLastTwoTogether(el) {
+        const ws = window.getComputedStyle(el).whiteSpace || '';
+        if (ws.indexOf('nowrap') !== -1 || ws.indexOf('pre') !== -1) return false;
+        if (el.querySelector('.hl-keep')) return false;
+        const words = headlineWords(el).words;
+        if (words.length < 2) return false;
+        const a = words[words.length - 2];
+        const b = words[words.length - 1];
+        const r = document.createRange();
+        r.setStart(a.startNode, a.startOffset);
+        r.setEnd(b.endNode, b.endOffset);
+        const span = document.createElement('span');
+        span.className = 'hl-keep';
+        span.style.whiteSpace = 'nowrap';
+        span.appendChild(r.extractContents());
+        r.insertNode(span);
+        return true;
+      }
+
+      function bindLastWords(el) {
+        if (!keepLastTwoTogether(el)) return false;
+        const group = el.getAttribute('data-sync-group');
+        if (group) document.querySelectorAll('[data-sync-mirror="' + group + '"]').forEach(keepLastTwoTogether);
+        return true;
+      }
+
+      const headlineNodes = Array.from(document.querySelectorAll('[data-role="headline"]'));
+      headlineNodes.forEach((el) => { if (hasWidow(el)) bindLastWords(el); });
+
+      function fitNode(el) {
         const minPx = parseFloat(el.getAttribute('data-min-px') || '54');
         const maxLines = parseInt(el.getAttribute('data-max-lines') || '4', 10);
         const style = window.getComputedStyle(el);
@@ -235,6 +366,13 @@ def _autofit_script() -> str:
             });
           }
         }
+      }
+
+      const fitNodes = document.querySelectorAll('[data-autofit="true"]');
+      fitNodes.forEach(fitNode);
+      // Auto-fit can rewrap a node into a new widow; bind once more and refit that node.
+      headlineNodes.forEach((el) => {
+        if (hasWidow(el) && bindLastWords(el) && el.getAttribute('data-autofit') === 'true') fitNode(el);
       });
 
       let maxOverflow = 0;
@@ -271,7 +409,8 @@ def _autofit_script() -> str:
         clipped_nodes: clipped,
         headline_font_px: Math.round(headlinePx || 80),
         meta_font_px: Math.round(metaPx === 999 ? 18 : metaPx),
-        headline_within_1x1_crop: hlIn1x1
+        headline_within_1x1_crop: hlIn1x1,
+        headline_lines: headlineLines()
       };
     };
     </script>
@@ -448,6 +587,9 @@ def render_cover_html(
 
     disp_fam = f'"{typo.display_family}", sans-serif'
     acc_fam = f'"{typo.accent_family}", serif'
+    # Italic headline accents (connectors, the lower layer of split headlines) use the headline
+    # font's own italic, never the serif accent face (owner decision 2026-12-10).
+    hl_italic_fam = disp_fam
     meta_fam = f'"{typo.meta_family}", sans-serif'
     disp_transform = "uppercase" if typo.display_uppercase else "none"
     disp_track = f"{typo.display_tracking_em}em"
@@ -514,7 +656,7 @@ def render_cover_html(
         .type-back {{ position:absolute; top:146px; left:48px; width:984px; font-family:"Barlow Condensed", {disp_fam}; font-weight:700; font-size:{shared_sz}px; line-height:0.84; letter-spacing:-0.015em; text-transform:uppercase; color:{palette.ink}; z-index:10; white-space:nowrap; }}
         .art-plane {{ position:absolute; left:{art_left}px; top:{art_top}px; width:{art_w}px; height:{art_h}px; overflow:hidden; z-index:20; background:{palette.surface}; }}
         .art-plane img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
-        .conn-italic {{ position:absolute; left:48px; top:585px; width:190px; font-family:{acc_fam}; font-style:italic; font-weight:400; font-size:94px; line-height:0.92; color:{palette.accent}; z-index:25; }}
+        .conn-italic {{ position:absolute; left:48px; top:585px; width:190px; font-family:{hl_italic_fam}; font-style:italic; font-weight:400; font-size:94px; line-height:0.92; color:{palette.accent}; z-index:25; }}
         .bot-base {{ position:absolute; left:48px; top:{bot_top}px; width:984px; font-family:"Barlow Condensed", {disp_fam}; font-weight:700; font-size:{shared_sz}px; line-height:0.84; letter-spacing:-0.015em; text-transform:uppercase; color:{palette.ink}; z-index:26; white-space:nowrap; }}
         .bot-clip {{ position:absolute; left:{art_left}px; top:{art_top}px; width:{art_w}px; height:{art_h}px; overflow:hidden; z-index:28; pointer-events:none; }}
         .bot-inner {{ position:absolute; left:{48 - art_left}px; top:{bot_top - art_top}px; width:984px; font-family:"Barlow Condensed", {disp_fam}; font-weight:700; font-size:{shared_sz}px; line-height:0.84; letter-spacing:-0.015em; text-transform:uppercase; color:{palette.knockout_ink}; white-space:nowrap; }}
@@ -549,7 +691,7 @@ def render_cover_html(
         .type-behind {{ position:absolute; top:184px; left:48px; right:48px; font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.86; letter-spacing:{disp_track}; text-transform:uppercase; color:{palette.ink}; z-index:12; text-align:center; }}
         .fg-cutout {{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; z-index:20; pointer-events:none; }}
         .front-band {{ position:absolute; left:56px; right:56px; bottom:56px; background:{palette.ground}; padding:28px 34px; z-index:30; border-top:4px solid {palette.accent}; display:flex; justify-content:space-between; align-items:flex-end; gap:24px; }}
-        .front-title {{ font-family:{acc_fam}; font-style:italic; font-size:{int(_size_for_multiline(bot_word or hl, 78, 56) * font_scale)}px; line-height:0.96; color:{palette.ink}; max-width:680px; }}
+        .front-title {{ font-family:{hl_italic_fam}; font-style:italic; font-size:{int(_size_for_multiline(bot_word or hl, 78, 56) * font_scale)}px; line-height:0.96; color:{palette.ink}; max-width:680px; }}
         .front-meta {{ font-family:{meta_fam}; font-size:18px; line-height:1.45; color:{palette.muted_ink}; text-align:right; max-width:260px; }}
         .brand {{ position:absolute; top:48px; left:56px; font-family:{meta_fam}; font-size:19px; font-weight:700; letter-spacing:0.28em; color:{palette.ink}; z-index:40; }}
         .badge {{ position:absolute; top:48px; right:56px; font-family:{meta_fam}; font-size:18px; letter-spacing:0.12em; text-transform:uppercase; color:{palette.muted_ink}; z-index:40; }}
@@ -653,7 +795,7 @@ def render_cover_html(
         .ratio-tag {{ position:absolute; right:64px; top:672px; font-family:"Space Mono", {meta_fam}; font-size:17px; letter-spacing:0.14em; color:{palette.muted_ink}; }}
         .hl-wrap {{ position:absolute; left:64px; right:64px; top:746px; text-align:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.98; letter-spacing:{disp_track}; text-transform:{disp_transform}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .billing {{ position:absolute; left:64px; right:64px; bottom:62px; border-top:1px solid {palette.muted_ink}; padding-top:22px; display:flex; justify-content:space-between; font-family:{meta_fam}; font-size:18px; letter-spacing:0.06em; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -672,7 +814,7 @@ def render_cover_html(
         .top-date {{ position:absolute; top:56px; right:64px; font-family:"Space Mono", {meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         .hl-top {{ position:absolute; left:64px; right:64px; top:128px; height:286px; display:flex; align-items:flex-end; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.94; letter-spacing:{disp_track}; text-transform:{disp_transform}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; color:{palette.accent}; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; color:{palette.accent}; }}
         .tall-still {{ position:absolute; left:64px; right:64px; top:454px; height:768px; overflow:hidden; background:{palette.surface}; }}
         .tall-still img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
         .credit {{ position:absolute; left:64px; right:64px; bottom:50px; display:flex; justify-content:space-between; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
@@ -699,7 +841,7 @@ def render_cover_html(
         .plaque {{ position:absolute; {card_pos} {card_align} width:760px; background:{palette.ground}EB; padding:42px 46px; z-index:30; border-left:5px solid {palette.accent}; }}
         .kicker {{ font-family:"Space Mono", {meta_fam}; font-size:17px; letter-spacing:0.2em; text-transform:uppercase; color:{palette.muted_ink}; margin-bottom:16px; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; text-transform:{disp_transform}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .credit {{ margin-top:24px; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -720,7 +862,7 @@ def render_cover_html(
         .upper-frame img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
         .billing-zone {{ position:absolute; left:52px; right:52px; top:926px; bottom:52px; border-top:2px solid {palette.ink}; padding-top:26px; display:flex; flex-direction:column; justify-content:space-between; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.95; letter-spacing:{disp_track}; text-transform:{disp_transform}; color:{palette.ink}; max-width:940px; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .meta-row {{ display:flex; justify-content:space-between; align-items:flex-end; border-top:1px solid {palette.muted_ink}; padding-top:16px; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         .brand {{ font-family:{meta_fam}; font-size:19px; font-weight:700; letter-spacing:0.28em; color:{palette.ink}; }}
         """
@@ -748,7 +890,7 @@ def render_cover_html(
         .art-window img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
         .hl-block {{ position:absolute; left:70px; right:70px; bottom:188px; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.93; letter-spacing:{disp_track}; text-transform:{disp_transform}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .credit {{ position:absolute; left:74px; right:74px; bottom:70px; display:flex; justify-content:space-between; font-family:{meta_fam}; font-size:19px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -768,7 +910,7 @@ def render_cover_html(
         .curtain {{ position:absolute; left:0; top:574px; width:1080px; height:776px; background:{palette.ground}; padding:56px 72px 62px 72px; display:flex; flex-direction:column; justify-content:space-between; }}
         .kicker-row {{ display:flex; justify-content:space-between; align-items:center; font-family:"Space Mono", {meta_fam}; font-size:18px; letter-spacing:0.16em; text-transform:uppercase; color:{palette.muted_ink}; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.94; letter-spacing:{disp_track}; text-transform:{disp_transform}; color:{palette.ink}; margin:24px 0; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .foot-row {{ display:flex; justify-content:space-between; align-items:flex-end; border-top:1px solid {palette.muted_ink}; padding-top:22px; }}
         .brand {{ font-family:{meta_fam}; font-size:20px; font-weight:700; letter-spacing:0.28em; color:{palette.ink}; }}
         .credit {{ font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; text-align:right; }}
@@ -860,7 +1002,7 @@ def render_cover_html(
         .plate-wrap img {{ max-width:100%; max-height:100%; width:auto; height:auto; display:block; box-shadow:0 16px 40px rgba(0,0,0,0.08); }}
         .hl-zone {{ position:absolute; left:96px; right:96px; top:912px; text-align:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:1.0; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .credit {{ position:absolute; left:96px; right:96px; bottom:66px; text-align:center; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; letter-spacing:0.04em; }}
         """
         body_html = f"""
@@ -878,7 +1020,7 @@ def render_cover_html(
         .brand {{ font-family:{meta_fam}; font-size:19px; font-weight:700; letter-spacing:0.3em; color:{palette.ink}; }}
         .kicker {{ font-family:"IBM Plex Mono", {meta_fam}; font-size:17px; letter-spacing:0.16em; text-transform:uppercase; color:{palette.accent}; margin-top:16px; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .credit {{ border-top:1px solid {palette.muted_ink}; padding-top:18px; font-family:{meta_fam}; font-size:18px; line-height:1.45; color:{palette.muted_ink}; }}
         .right-plate {{ position:absolute; left:468px; top:128px; right:64px; bottom:128px; overflow:hidden; background:{palette.surface}; }}
         .right-plate img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
@@ -930,7 +1072,7 @@ def render_cover_html(
         .issue {{ font-family:"IBM Plex Mono", {meta_fam}; font-size:18px; letter-spacing:0.12em; color:{palette.muted_ink}; text-transform:uppercase; }}
         .hl-wrap {{ position:absolute; left:68px; right:68px; top:166px; height:320px; display:flex; align-items:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; color:{palette.accent}; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; color:{palette.accent}; }}
         .plate {{ position:absolute; left:68px; right:68px; top:522px; height:676px; overflow:hidden; background:{palette.surface}; }}
         .plate img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
         .foot {{ position:absolute; left:68px; right:68px; bottom:52px; display:flex; justify-content:space-between; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
@@ -960,7 +1102,7 @@ def render_cover_html(
         .tick-r {{ position:absolute; right:52px; top:456px; width:14px; height:242px; border-right:2px solid {palette.accent}; }}
         .hl-top {{ position:absolute; left:72px; right:72px; top:166px; height:236px; display:flex; align-items:flex-end; justify-content:center; text-align:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .sub-note {{ position:absolute; left:120px; right:120px; top:766px; text-align:center; font-family:"Space Mono", {meta_fam}; font-size:18px; letter-spacing:0.14em; text-transform:uppercase; color:{palette.muted_ink}; }}
         .credit {{ position:absolute; left:72px; right:72px; bottom:68px; text-align:center; font-family:{meta_fam}; font-size:19px; color:{palette.muted_ink}; }}
         """
@@ -984,7 +1126,7 @@ def render_cover_html(
         .f2 {{ left:464px; top:154px; width:548px; height:254px; }}
         .hl-pocket {{ position:absolute; left:464px; top:456px; width:552px; height:296px; display:flex; align-items:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.94; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .f3 {{ left:148px; top:742px; width:268px; height:406px; }}
         .f4 {{ left:464px; top:794px; width:548px; height:412px; }}
         .credit {{ position:absolute; left:68px; bottom:54px; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
@@ -1011,7 +1153,7 @@ def render_cover_html(
         .strip-idx {{ flex:0 0 auto; font-family:"Space Mono", {meta_fam}; font-size:17px; letter-spacing:0.14em; color:{palette.muted_ink}; text-align:center; }}
         .hl-wrap {{ position:absolute; left:86px; right:86px; top:872px; height:290px; text-align:center; display:flex; align-items:center; justify-content:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .credit {{ position:absolute; left:86px; right:86px; bottom:60px; text-align:center; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -1036,7 +1178,7 @@ def render_cover_html(
         .center-card {{ position:absolute; left:112px; right:112px; bottom:96px; background:{palette.ground}F0; padding:42px 48px; text-align:center; z-index:25; }}
         .kicker {{ font-family:"Space Mono", {meta_fam}; font-size:17px; letter-spacing:0.18em; text-transform:uppercase; color:{palette.muted_ink}; margin-bottom:14px; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .credit {{ margin-top:20px; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -1183,7 +1325,7 @@ def render_cover_html(
         .arch-wrap img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
         .hl-zone {{ position:absolute; left:72px; right:72px; top:958px; text-align:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .credit {{ position:absolute; left:72px; right:72px; bottom:56px; text-align:center; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -1208,7 +1350,7 @@ def render_cover_html(
         .axis-line {{ position:absolute; left:540px; top:120px; width:2px; height:792px; background:{palette.accent}; z-index:20; }}
         .hl-zone {{ position:absolute; left:64px; right:64px; top:944px; height:268px; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.95; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; color:{palette.accent}; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; color:{palette.accent}; }}
         .foot {{ position:absolute; left:64px; right:64px; bottom:52px; display:flex; justify-content:space-between; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -1237,7 +1379,7 @@ def render_cover_html(
         .callout-svg {{ position:absolute; inset:0; width:1080px; height:1350px; z-index:24; pointer-events:none; }}
         .hl-zone {{ position:absolute; left:64px; right:64px; top:820px; height:360px; z-index:28; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.95; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .foot {{ position:absolute; left:64px; right:64px; bottom:54px; border-top:1px solid {palette.muted_ink}; padding-top:16px; display:flex; justify-content:space-between; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -1459,7 +1601,7 @@ def render_cover_html(
         .panel-cap {{ flex:0 0 auto; background:{palette.accent}; color:{accent_ink}; padding:16px 20px; text-align:center; font-family:"Space Mono", {meta_fam}; font-size:17px; letter-spacing:0.14em; text-transform:uppercase; }}
         .hl-zone {{ position:absolute; left:64px; right:64px; top:848px; height:360px; text-align:center; display:flex; align-items:center; justify-content:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
-        .hl-italic {{ font-family:{acc_fam}; font-style:italic; }}
+        .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .foot {{ position:absolute; left:64px; right:64px; bottom:52px; text-align:center; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
@@ -1498,6 +1640,7 @@ def render_cover_html(
     }}
     {tex_css}
     {body_css}
+    {HEADLINE_TYPESETTING_CSS}
   </style>
 </head>
 <body>

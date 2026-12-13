@@ -307,3 +307,18 @@ def test_unknown_github_conclusion_cannot_acknowledge():
             now=NOW + timedelta(hours=2),
         )
     assert client.puts == before
+
+
+def test_audit_reads_cron_and_feed_tick_runs():
+    calls = []
+
+    class Evidence(manage_feed_schedule.GitHubEvidence):
+        def _get(self, path, params=None):
+            calls.append(params["event"])
+            run = {"id": 7 if params["event"] == "schedule" else 8, "created_at": "2026-10-04T17:20:00Z"}
+            return {"total_count": 1, "workflow_runs": [run]}
+
+    permit = type("P", (), {"slot_at": "2026-10-04T17:17:00Z", "expires_at": "2026-10-04T23:17:00Z"})()
+    rows = Evidence(token="t").audit_runs(permit)
+    assert sorted(calls) == ["repository_dispatch", "schedule"]
+    assert sorted(r["id"] for r in rows) == [7, 8]

@@ -19,7 +19,7 @@ Araştırma, kaynak ve hak kontrolü, ham eser veya medya edinme, senaryo, dosya
 4. **Müziği uygulama içinden seç ve kurgula.** Parçayı kendin seç. Hesap, bölge, yayın hedefi ve dışa aktarma için erişim ile kullanım koşullarını doğrulayabildiğin ölçüde kontrol et. Erişilebilir bir uygulama içi alternatif ara. Uygun parça veya kullanılabilir ses çıkışı bulunamazsa dışarıdan müzik indirme. Düzenlenebilir projeyi koru ve müzik durumunu eksik olarak bildir. Sessizlik anlatının bilinçli bir parçası olabilir.
 5. **Önizle, iyileştir ve teslim et.** Edits projesini kaydet ve mümkünse baştan sona görüntüyü izle, sesi dinle. Anlamlı kusurları Edits içinde düzelt. Ardından uygulamadan dışa aktar, dosyayı ve varsa ses izini doğrula. [Kalite ve teslim rehberini](references/qa.md) kullan. Örnek kare, uygulama yanıtı ve tam oynatma farklı kanıtlar sağlar. Uygulanamayan kontrolleri açık bırak.
 
-Varsayılanlar Türkçe ekran metni, seslendirmesiz anlatım, Instagram Reels için dikey 9:16, yaklaşık 60 saniye ve 1080 × 1920 veya desteklenen uygun daha yüksek çözünürlüktür. Süreyi anlatının gerektirdiği ölçüde kullan. Kullanıcı farklı bir biçim istediğinde ilgili varsayılanı güncelle.
+Varsayılanlar doğal İngilizce ekran metni (AGENTS.md §1), seslendirmesiz anlatım, Instagram Reels için dikey 9:16, yaklaşık 60 saniye ve 1080 × 1920 veya desteklenen uygun daha yüksek çözünürlüktür. Süreyi anlatının gerektirdiği ölçüde kullan. Kullanıcı farklı bir biçim istediğinde ilgili varsayılanı güncelle.
 
 ## Proje hafızası
 

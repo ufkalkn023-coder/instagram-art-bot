@@ -308,10 +308,15 @@ def test_cross_cultural_topic_does_not_let_one_region_fill_the_carousel() -> Non
                    quality_score=99.0) for i in range(6)]
     asian = [_work(f"jp_{i}", f"Flowers of the Four Seasons {i}", artist=f"Japanese Painter {i}",
                    context_region="east_asia", quality_score=80.0) for i in range(3)]
-    result = select_artworks_for_topic(topic, candidates=[*dutch, *asian], min_works=6, target_works=6)
+    indian = [_work("in_0", "Flowers in a Mughal Garden", artist="Mughal Painter", context_region="south_asia",
+                    quality_score=70.0)]
+    result = select_artworks_for_topic(topic, candidates=[*dutch, *asian, *indian], min_works=6, target_works=6)
     assert result.sufficient is True
     regions = [item["context_region"] for item in result.selected]
-    assert regions.count("europe") == 3 and regions.count("east_asia") == 3
+    assert regions.count("europe") <= 3 and len(set(regions)) >= 3  # K9: at least 3 regions
+    # K9 (PREF-025): two regions are a shortfall for an "across cultures" title, never a filled package.
+    two = select_artworks_for_topic(topic, candidates=[*dutch, *asian], min_works=6, target_works=6)
+    assert two.sufficient is False
 
 
 def test_still_life_genre_label_is_one_cue_not_two() -> None:

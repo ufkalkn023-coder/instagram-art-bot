@@ -80,6 +80,17 @@ _EMOTION_KEYWORDS: dict[str, tuple[str, list[str], str]] = {
 _ITALIC_CONNECTORS: frozenset[str] = frozenset(
     {"as", "a", "an", "of", "in", "the", "to", "for", "with", "without", "behind", "beyond", "under", "on", "at", "by", "from", "into"}
 )
+# Words that open a new phrase: a layer split right before one never cuts a noun phrase.
+_PHRASE_OPENERS: frozenset[str] = _ITALIC_CONNECTORS | frozenset(
+    {"and", "or", "but", "nor", "vs", "versus", "across", "after", "before", "between", "beneath", "over",
+     "through", "toward", "towards", "against", "among", "around", "during", "like", "than", "where",
+     "when", "while", "near", "inside", "outside", "above", "below", "along", "within", "until"}
+)
+# First words of two-word prepositions ("out of", "because of", "instead of"): no phrase starts
+# between them.
+_COMPOUND_PREPOSITION_HEADS: frozenset[str] = frozenset(
+    {"out", "because", "instead", "ahead", "apart", "away", "up", "off", "next", "close"}
+)
 
 
 @dataclass
@@ -175,13 +186,12 @@ def sanitize_editorial_headline(raw: str) -> str:
 def cover_credit_line(artist: str, date_display: str) -> str:
     """Cover footer credit: viewer artist name and a date range without dashes as punctuation.
 
-    The headline sanitizer turned "1633\u201334" into "1633, 34" and kept catalogue notes
-    such as "Monogrammist JDC(?)"; a credit needs neither.
+    The headline sanitizer turned "1633\u201334" into "1633, 34". The museum's uncertainty
+    mark ("Monogrammist JDC(?)") stays verbatim (owner decision K1, 2026-12-09).
     """
     from src.artwork_metadata import display_artist_name
 
-    name = display_artist_name(artist)
-    name = re.sub(r"\s*\(\?\)", "", name).strip()
+    name = display_artist_name(artist).strip()
     date = re.sub(r"\s*[\u2013\u2014-]\s*", "-", " ".join(str(date_display or "").split()))
     return ", ".join(part for part in (name, date) if part)
 
@@ -229,6 +239,13 @@ def split_headline_for_layers(headline: str) -> tuple[list[str], str]:
             cost -= 12  # a line opening on "and ..." keeps both noun phrases whole
         if words[idx - 1].endswith((":", ";")):
             cost -= 20  # break after a title colon, never inside the subtitle
+        # Between two content words the break may cut a noun phrase in half ("PEARLS FROM
+        # QUIET / Rooms to Theater Boxes", round 4b). The same penalty on every such break
+        # keeps the balanced choice when the headline has no phrase boundary at all.
+        opens_phrase = (words[idx].lower() in _PHRASE_OPENERS
+                        and words[idx - 1].lower() not in _COMPOUND_PREPOSITION_HEADS)  # "Out / of Frame"
+        if not (words[idx - 1].endswith((",", ":", ";")) or opens_phrase):
+            cost += 30
         if cost < best_cost:
             best_idx, best_cost = idx, cost
     return ([" ".join(words[:best_idx]), " ".join(words[best_idx:])], "")
@@ -432,10 +449,15 @@ class CreativeDirector:
         seed_key = f"{topic_id or topic_title}|{artwork.canonical_id}|{variation_index}"
 
         # 1. Rank all candidate compositions (honoring forced overrides if specified)
-        comp_candidates = list(self.ds.compositions.values())
-        if forced_composition_id and forced_composition_id in self.ds.compositions:
+        # Disabled families (owner decision K2) are never candidates, even when forced.
+        comp_candidates = self.ds.selectable_compositions()
+        if (
+            forced_composition_id
+            and forced_composition_id in self.ds.compositions
+            and self.ds.is_selectable(forced_composition_id)
+        ):
             comp_candidates = [self.ds.compositions[forced_composition_id]]
-        elif forced_family_id and forced_family_id in self.ds.families:
+        elif forced_family_id and forced_family_id in self.ds.families and self.ds.is_selectable(forced_family_id):
             comp_candidates = self.ds.compositions_for_family(forced_family_id)
         else:
             if exclude_families:

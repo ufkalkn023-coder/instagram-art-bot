@@ -109,6 +109,13 @@ relevance, design choice, rendering, QA) is deterministic.
 Note (2026-12-07): `gemini-2.5-flash` (caption model) was shut down on 2026-12-01 and its
 requests route to `gemini-3.5-flash-lite`. Changing the configured model needs owner approval.
 
+Note (2026-12-09): `gemini-2.5-flash-lite` returns 404 NOT_FOUND ("no longer available to new
+users"). `model_usage.MODEL_AVAILABILITY` records observed availability separately from
+prices: `resolve_model` maps an unavailable model to its defined fallback
+(`gemini-3.5-flash-lite`) or raises `ModelUnavailableError`, and `cheapest_available_model`
+never returns an unavailable, routed or unconfirmed-price model. The 2.5-flash-lite price row
+stays only to price historical ledger rows; it was not re-checked after the 404.
+
 ### Resources
 
 After every slot the producer closes the Cover Lab browser

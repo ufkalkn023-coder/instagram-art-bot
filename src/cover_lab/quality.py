@@ -25,6 +25,7 @@ from src.cover_lab.headline_visibility import (
     MIN_CONTENT_LETTER_VISIBLE_RATIO,
     MIN_CONTENT_WORD_VISIBLE_RATIO,
     MIN_HEADLINE_VISIBLE_RATIO,
+    evaluate_brand_legibility,
     evaluate_headline_visibility,
 )
 
@@ -55,6 +56,20 @@ class CoverQAReport:
             "aesthetic_review": dict(self.aesthetic_review),
             "rendered_dhash": self.rendered_dhash,
         }
+
+
+def headline_single_word_last_lines(probe: Any) -> list[str]:
+    """Last words that sit alone on the last line of a headline node of three or more words.
+
+    A node where every line holds one word is a designed column stack, not a widow.
+    """
+    out: list[str] = []
+    for node in (probe or {}).get("nodes") or []:
+        lines = [ln for ln in node.get("lines") or [] if ln]
+        total = sum(len(ln) for ln in lines)
+        if len(lines) >= 2 and total >= 3 and len(lines[-1]) == 1 and total > len(lines):
+            out.append(str(lines[-1][0].get("text", "")))
+    return out
 
 
 def audit_cover_render(
@@ -199,6 +214,43 @@ def audit_cover_render(
         ]
     if not vis_ok:
         failures.append("headline_words_occluded:" + ",".join(occluded_words))
+
+    # 7b'. Brand mark legibility: every ARTFOLIO letter must stay >= 60% visible against what
+    # is actually behind it (occluders and glare both count). Owner decision 2026-12-10.
+    brand = dom.get("brand_legibility")
+    brand_ok, brand_failures = evaluate_brand_legibility(brand)
+    checks["brand_mark_legible"] = brand_ok
+    metrics["brand_legibility_status"] = (brand or {}).get("status", "not_measured")
+    if brand and brand.get("marks"):
+        metrics["brand_marks"] = [
+            {"text": m.get("text"), "visible_ratio": m.get("visible_ratio"), "min_letter_ratio": m.get("min_letter_ratio")}
+            for m in brand["marks"]
+        ]
+    if not brand_ok:
+        failures.append("brand_mark_illegible:" + ",".join(brand_failures))
+
+    # 7c. Every CSS custom property used in a font declaration must resolve. An undefined
+    # ``var()`` without fallback silently drops the declaration and the headline falls back
+    # to the browser default serif; no box, contrast or pixel check can see that.
+    font_probe = dom.get("font_probe") or {}
+    unresolved_font_vars = list(font_probe.get("unresolved_vars") or [])
+    font_vars_ok = not unresolved_font_vars and font_probe.get("status") != "probe_error"
+    checks["font_vars_resolved"] = font_vars_ok
+    metrics["font_probe_status"] = font_probe.get("status", "not_measured")
+    metrics["unresolved_font_vars"] = unresolved_font_vars
+    if font_probe.get("computed_families"):
+        metrics["headline_computed_font_families"] = list(font_probe["computed_families"])
+    if not font_vars_ok:
+        failures.append(
+            "font_var_unresolved:" + (",".join(unresolved_font_vars) or str(font_probe.get("error", "")))
+        )
+
+    # 7d. A wrapped headline never ends on a single word (owner rule 2026-12-10). Layouts bind
+    # the last two words; this catches explicit breaks and layouts outside the shared script.
+    widows = headline_single_word_last_lines(dom.get("headline_lines"))
+    checks["headline_last_line_ok"] = not widows
+    if widows:
+        failures.append("headline_single_word_last_line:" + ",".join(widows))
 
     # 8. Rights & provenance verification
     rights_ok = artwork.rights_verified
