@@ -22,9 +22,13 @@ the owner's claude.ai subscription, not by the Gemini API.
    check. The draft appears in "Taslaklar" at once; Claude's copy replaces the template
    copy about half a minute later.
 3. **"Şimdi büyüt" button on the Büyüme tab:** runs the library promote step
-   (research_only to publish_ready with the existing rules) with a short runtime limit
-   (default 20 minutes) and shows the result. Disabled while the nightly job or another
-   library job holds the lock.
+   (research_only to publish_ready with the existing rules) for a duration the owner picks
+   (20, 45 or 90 minutes), with a "Durdur" button, and shows the result. Disabled while the
+   nightly job or another library job holds the lock.
+0. **Faster promote (first step, owner decision 2026-12-13):** the 2026-12-13 nightly
+   promote spent 10,759 s on 1,925 image requests (5.6 s each) although the per-host gap is
+   0.5 s and the probe reads only a ranged header; 467 requests ended as transient failures
+   with a 20 s timeout. Make promote spend its time on checks, not on waiting.
 
 ## Non-goals
 
@@ -71,6 +75,22 @@ the owner's claude.ai subscription, not by the Gemini API.
 - Gemini (status quo) was rejected by the owner for this flow.
 
 ## Design
+
+### 0. Faster promote (own PR, before the rest)
+
+- Measure first: add per-host counters to promote stats (requests, transient failures by
+  kind, mean latency) and run a short promote on a DB copy (`collect_artwork_library.py
+  copy`) to see which hosts fail and how long each failure costs. Record the baseline
+  (checked per minute).
+- Then, as the measurement supports: a shorter probe timeout; a per-run circuit breaker
+  that skips a host after N consecutive transient failures (like the existing refused-host
+  skip); and checking different hosts concurrently, each keeping its own politeness gap
+  (`VERIFY_HOST_INTERVAL` / `DEFAULT_HOST_INTERVAL`), with SQLite writes kept on one thread.
+- Unchanged: the selection query, the judge rules, allowlists, refused-host handling and
+  what gets promoted. Same rows checked the same way give the same verdicts.
+- Done when: tests cover the breaker and the concurrent path (fake probe, fake clock); a
+  before/after run on a DB copy shows checked-per-minute and identical verdicts for rows
+  checked in both runs. The nightly job uses the same code, so it speeds up too.
 
 ### 1. Studio server (PR on `feat/studio-artwork-picker`)
 
@@ -129,14 +149,18 @@ the owner's claude.ai subscription, not by the Gemini API.
 
 ### 4. App: "Şimdi büyüt"
 
-- Button on the Büyüme tab runs
-  `.venv/bin/python scripts/collect_artwork_library.py promote --limit 400 --max-runtime 1200 --backup`
-  from the repo root (spawned, output streamed to a small log box).
+- Button on the Büyüme tab with a 20 / 45 / 90 minute choice runs
+  `.venv/bin/python scripts/collect_artwork_library.py promote --limit <high> --max-runtime <seconds> --backup`
+  from the repo root (spawned, output streamed to a small log box). Time, not the row count,
+  is the limit, so `--limit` is set high enough never to bind first.
+- "Durdur" runs `collect_artwork_library.py stop` (the job finishes the current work and
+  exits cleanly). A run that would cross 01:30 local time gets its runtime cut to end
+  before it.
 - Disabled when the library lock file exists (same control dir the CLI uses) or between
   01:30 and 08:00 local time (nightly window); the CLI's own lock is still the real guard.
 - On exit: show promoted / checked / reject reasons from the command's output, then reload
   the Büyüme data. Non-zero exit shows the stderr tail.
-- Confirm once before starting ("~20 dakika sürer, veritabanını yedekler").
+- Confirm once before starting (chosen duration, "veritabanını yedekler").
 
 ## Left to the builder
 
