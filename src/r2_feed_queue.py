@@ -22,6 +22,7 @@ from src.feed_queue import (
     MAX_MANIFEST_PACKAGES,
     MAX_PACKAGE_AGE_HOURS,
     SAFE_FALLBACK_APPROVAL_STATUS,
+    WITHDRAWN_REASON,
     PreparedFeedQueue,
     _now,
     manifest_approval_status,
@@ -225,7 +226,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
         if any(p['state'] == 'CLAIMED' for p in packages):
             return {**replacement, 'queue_etag': etag}
         safe_rejections = {'expired', 'invalid_age', 'protected_artwork',
-                           'fresh_rights_unconfirmed', 'invalid_content'}
+                           'fresh_rights_unconfirmed', 'invalid_content', WITHDRAWN_REASON}
         if any(p['state'] == 'QUARANTINED' and p.get('reason') not in safe_rejections for p in packages):
             return {'refill_needed': False, 'reason': 'QUARANTINED_PRESENT', 'queue_etag': etag}
         ready = [p for p in packages if p['state'] == 'READY'

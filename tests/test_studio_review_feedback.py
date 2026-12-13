@@ -25,6 +25,7 @@ def _setup(tmp_path: Path) -> tuple[CarouselStudioService, CoverLabSecondBrain, 
     service = CarouselStudioService(
         tmp_path / "studio",
         draft_generator=generator,
+        on_withdraw=lambda manifest: {"local": {"withdrawn": [], "already_withdrawn": []}},
         review_feedback=StudioReviewFeedback(
             brain_factory=lambda: CoverLabSecondBrain(state_path=tmp_path / "brain.json"),
             editorial_memory_path=memory_path,
