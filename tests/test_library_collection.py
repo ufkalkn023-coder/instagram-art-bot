@@ -756,3 +756,28 @@ def test_cleveland_bulk_stream_is_registered() -> None:
 
     assert FETCHERS["cleveland"] is fetch_cleveland_any
     assert any(s.source == "cleveland" and s.segment == "bulk" for s in lc.STREAMS)
+
+
+def test_verification_takes_paintings_first_and_medals_last(db: Path) -> None:
+    conn = lc.open_library(db)
+    cands = [
+        _cand("81", title="Plate from a Suite", type_hint="Print | etching", classification="Print"),
+        _cand("82", title="Portrait Medal", type_hint="Sculpture | bronze", classification="Sculpture / Medal/Medallion"),
+        _cand("83", title="Study of Hands", type_hint="Drawing | red chalk", classification="Drawing"),
+        _cand("84", title="Harbor at Dusk", type_hint="Painting | oil on canvas", classification="Painting"),
+    ]
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: cands})}, streams=STREAM)
+    order = [r["canonical_id"] for r in lc.select_for_verification(conn, 10)]
+    assert order == ["cleveland_84", "cleveland_83", "cleveland_81", "cleveland_82"]
+
+
+def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [
+        _cand("91", title="River View", type_hint="Painting | oil on canvas"),
+        _cand("92", title="Mill Pond", type_hint="Painting | oil on canvas"),
+    ]}), "met": _pages({0: [
+        _cand("93", museum="met", title="Orchard", type_hint="Painting | oil on canvas"),
+    ]})}, streams=(*STREAM, lc.Stream("met", "11", 10, "painting")))
+    order = [r["canonical_id"] for r in lc.select_for_verification(conn, 2)]
+    assert sorted(order) == ["cleveland_91", "met_93"]
