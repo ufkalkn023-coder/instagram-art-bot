@@ -25,9 +25,12 @@ retried in a later run. Dead images (404/410) also move to ``archive_tier='broke
 from __future__ import annotations
 
 import json
+import queue
 import sqlite3
+import threading
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping
 from urllib.parse import urlparse
@@ -262,6 +265,80 @@ def _apply(conn: sqlite3.Connection, row: Mapping[str, Any], phase: str, j: Judg
         _log(conn, cid, phase, j)
 
 
+class _Budget:
+    """Rows a run may still check, shared with the host workers (a probe takes one, a retry gives it back)."""
+
+    def __init__(self, n: int) -> None:
+        self._n = n
+        self._closed = False
+        self._cv = threading.Condition()
+
+    def take(self, halt: Callable[[], bool]) -> bool:
+        with self._cv:
+            while self._n <= 0 and not self._closed and not halt():
+                self._cv.wait(0.05)
+            if self._n <= 0 or self._closed or halt():
+                return False
+            self._n -= 1
+            return True
+
+    def give(self) -> None:
+        with self._cv:
+            self._n += 1
+            self._cv.notify()
+
+    def close(self) -> None:
+        with self._cv:
+            self._closed = True
+            self._cv.notify_all()
+
+
+def _host_worker(host: str, rows: list[dict[str, Any]], *, phase: str,
+                 probe: Callable[[str], dict[str, Any]] | None, probe_timeout: float | tuple[float, float],
+                 sleep: Callable[[float], None], max_host_failures: int, budget: _Budget,
+                 halt: Callable[[], bool], events: queue.Queue) -> None:
+    """Probe one host's rows in order, one request at a time; results go to the writer thread."""
+    session = requests.Session() if probe is None else None
+    interval = lc.VERIFY_HOST_INTERVAL.get(host, lc.DEFAULT_HOST_INTERVAL)
+    last: float | None = None
+    streak = 0
+    try:
+        for i, row in enumerate(rows):
+            if halt() or not budget.take(halt):
+                break
+            if last is not None and (gap := interval - (time.monotonic() - last)) > 0:
+                sleep(gap)
+            last = time.monotonic()
+            url = row["image_url"]
+            t = time.perf_counter()
+            try:
+                if probe is not None:
+                    result = probe(url)
+                else:
+                    result = _probe_with_hosts(url, allowed_hosts(phase, str(row["museum_code"] or "unknown")),
+                                               session, probe_timeout)
+            except Exception as error:  # a probe bug must not hang the run
+                result = {"ok": False, "reason": f"error_{type(error).__name__}", "transient": True, "bytes": 0}
+            events.put({"kind": "result", "host": host, "row": row, "result": result,
+                        "ms": int((time.perf_counter() - t) * 1000)})
+            left = len(rows) - i - 1
+            if not result.get("ok") and result.get("status") in (403, 429):
+                if left:
+                    events.put({"kind": "skip", "host": host, "reason": "refused", "count": left})
+                break
+            if not result.get("ok") and result.get("transient"):
+                streak += 1
+                if streak >= max_host_failures:
+                    events.put({"kind": "skip", "host": host, "reason": "paused", "count": left})
+                    break
+            else:
+                streak = 0
+    finally:
+        if session is not None:
+            session.close()
+        events.put({"kind": "done", "host": host})
+
+
 def promote(
     conn: sqlite3.Connection,
     *,
@@ -274,8 +351,12 @@ def promote(
     max_runtime_s: float | None = None,
     probe_timeout: float | tuple[float, float] = (5.0, 10.0),
     max_host_failures: int = 5,
+    concurrency: int = 4,
 ) -> dict[str, Any]:
-    """Check up to ``limit`` rows across ``phases`` in order; returns counts and reject reasons.
+    """Check up to ``limit`` rows across ``phases``; returns counts and reject reasons.
+
+    Rows are grouped by image host. Up to ``concurrency`` hosts are probed at once, each host
+    one request at a time with its own politeness gap; only this thread touches SQLite.
 
     A host with ``max_host_failures`` transient failures in a row is skipped for the rest of the
     run (its rows stay unlogged, so a later run checks them); one success resets its count.
@@ -283,80 +364,93 @@ def promote(
     ensure_promotion_schema(conn)
     run_id = lc.start_run(conn, "promote", {"phases": list(phases), "limit": limit})
     t0 = time.perf_counter()
-    session = requests.Session()
     stats: Counter = Counter()
     reasons: Counter = Counter()
     promoted_by: Counter = Counter()
     dedup = _publish_dedup_index(conn)
-    last_hit: dict[str, float] = {}
     refused: set[str] = set()
     paused: set[str] = set()
-    fail_streak: Counter = Counter()
     remaining = limit
     status = "completed"
+    stop = threading.Event()
+
+    def halt() -> bool:
+        if not stop.is_set() and (should_stop() or (max_runtime_s and time.perf_counter() - t0 > max_runtime_s)):
+            stop.set()
+        return stop.is_set()
+
     for phase in phases:
         # Over-select: rows on a refused or non-allowlisted host are skipped without using the budget.
         rows = select_candidates(conn, phase, remaining * 4, min_score=min_score)
         stats[f"{phase}:selected"] += len(rows)
+        groups: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
-            if remaining <= 0:
-                break
-            if should_stop() or (max_runtime_s and time.perf_counter() - t0 > max_runtime_s):
-                status = "stopped"
-                break
-            url, cid = row["image_url"], row["canonical_id"]
-            museum = str(row["museum_code"] or "unknown")
-            hosts = allowed_hosts(phase, museum)  # Japan Search provider hosts only for jpsearch rows
-            host = host_of(url)
-            if not _domain_match(host, hosts):
+            host = host_of(row["image_url"])
+            if not _domain_match(host, allowed_hosts(phase, str(row["museum_code"] or "unknown"))):
                 stats["skipped_host_not_allowlisted"] += 1
-                continue
-            if host in refused:
+            elif host in refused:
                 stats["skipped_refused_host"] += 1
-                continue
-            if host in paused:
+            elif host in paused:
                 stats["skipped_paused_host"] += 1
-                continue
-            gap = lc.VERIFY_HOST_INTERVAL.get(host, lc.DEFAULT_HOST_INTERVAL) - (time.monotonic() - last_hit.get(host, 0.0))
-            if gap > 0:
-                sleep(gap)
-            last_hit[host] = time.monotonic()
-            t_probe = time.perf_counter()
-            result = probe(url) if probe is not None else _probe_with_hosts(url, hosts, session, probe_timeout)
-            stats["image_requests"] += 1
-            stats[f"host:{host}:requests"] += 1
-            stats[f"host:{host}:ms"] += int((time.perf_counter() - t_probe) * 1000)
-            if not result.get("ok") and result.get("transient"):
-                stats[f"host:{host}:transient"] += 1
-                stats[f"transient:{result.get('reason')}"] += 1
-                fail_streak[host] += 1
-                if fail_streak[host] >= max_host_failures:
-                    paused.add(host)
-                    stats[f"host_paused:{host}"] += 1
             else:
-                fail_streak[host] = 0
-            dup = dedup.get(row.get("dedup_key") or "")
-            j = judge(row, result, phase=phase, duplicate_of=dup if dup and dup != cid else None)
-            if j.verdict == "host_refused":
-                refused.add(host)
-                lc.record_failure(conn, f"promote:{museum}", cid, "promote", j.reasons[0])
-                stats[f"host_refused:{host}"] += 1
-                continue
-            if j.verdict == "retry":
-                lc.record_failure(conn, f"promote:{museum}", cid, "promote", j.reasons[0])
-                stats["transient_failures"] += 1
-                continue
-            _apply(conn, row, phase, j)
-            remaining -= 1
-            stats["checked"] += 1
-            stats[f"{phase}:{j.verdict}"] += 1
-            if j.verdict == "promoted":
-                promoted_by[museum] += 1
-                if row.get("dedup_key"):
-                    dedup[row["dedup_key"]] = cid
-            for r in j.reasons:
-                reasons[r.split(":", 1)[0]] += 1
-        if status == "stopped" or remaining <= 0:
+                groups.setdefault(host, []).append(row)
+        budget = _Budget(remaining)
+        events: queue.Queue = queue.Queue()
+        with ThreadPoolExecutor(max_workers=max(1, int(concurrency))) as pool:
+            for host, host_rows in groups.items():
+                pool.submit(_host_worker, host, host_rows, phase=phase, probe=probe, probe_timeout=probe_timeout,
+                            sleep=sleep, max_host_failures=max_host_failures, budget=budget, halt=halt, events=events)
+            open_hosts = len(groups)
+            while open_hosts:
+                halt()
+                try:
+                    ev = events.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                kind, host = ev["kind"], ev["host"]
+                if kind == "done":
+                    open_hosts -= 1
+                    continue
+                if kind == "skip":
+                    if ev["reason"] == "paused":
+                        paused.add(host)
+                        stats[f"host_paused:{host}"] += 1
+                    stats[f"skipped_{ev['reason']}_host"] += ev["count"]
+                    continue
+                row, result = ev["row"], ev["result"]
+                cid, museum = row["canonical_id"], str(row["museum_code"] or "unknown")
+                stats["image_requests"] += 1
+                stats[f"host:{host}:requests"] += 1
+                stats[f"host:{host}:ms"] += ev["ms"]
+                if not result.get("ok") and result.get("transient"):
+                    stats[f"host:{host}:transient"] += 1
+                    stats[f"transient:{result.get('reason')}"] += 1
+                dup = dedup.get(row.get("dedup_key") or "")
+                j = judge(row, result, phase=phase, duplicate_of=dup if dup and dup != cid else None)
+                if j.verdict in ("host_refused", "retry"):
+                    budget.give()
+                    lc.record_failure(conn, f"promote:{museum}", cid, "promote", j.reasons[0])
+                    if j.verdict == "host_refused":
+                        refused.add(host)
+                        stats[f"host_refused:{host}"] += 1
+                    else:
+                        stats["transient_failures"] += 1
+                    continue
+                _apply(conn, row, phase, j)
+                remaining -= 1
+                stats["checked"] += 1
+                stats[f"{phase}:{j.verdict}"] += 1
+                if j.verdict == "promoted":
+                    promoted_by[museum] += 1
+                    if row.get("dedup_key"):
+                        dedup[row["dedup_key"]] = cid
+                for r in j.reasons:
+                    reasons[r.split(":", 1)[0]] += 1
+            budget.close()
+        if stop.is_set():
+            status = "stopped"
+            break
+        if remaining <= 0:
             break
     out = {
         "run_id": run_id, "status": status, "checked": stats.get("checked", 0),

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 
@@ -332,3 +333,71 @@ def test_probe_timeout_reaches_probe_image(monkeypatch):
     monkeypatch.setattr(lc, "probe_image", lambda url, **kw: seen.update(kw) or {"ok": True})
     lp._probe_with_hosts("https://api.nga.gov/x.jpg", ("api.nga.gov",), None, timeout=(5.0, 10.0))
     assert seen["timeout"] == (5.0, 10.0)
+
+
+_HOSTS = {"nga": "https://api.nga.gov/iiif/{}/full/full/0/default.jpg",
+          "cleveland": "https://openaccess-cdn.clevelandart.org/{}/full.jpg",
+          "walters": "https://art.thewalters.org/images/art/{}.jpg"}
+
+
+def _seed_three_hosts(conn, n):
+    for museum, url in _HOSTS.items():
+        for i in range(n):
+            cid = f"{museum}_{i}"
+            _add(conn, cid, museum=museum, url=url.format(cid), title=f"{museum} work {i}")
+
+
+def test_concurrency_overlaps_hosts(conn):
+    _seed_three_hosts(conn, 4)
+
+    def probe(u):
+        time.sleep(0.05)
+        return _ok()(u)
+
+    t = time.perf_counter()
+    out = lp.promote(conn, phases=("museums",), limit=50, sleep=lambda s: None, probe=probe, concurrency=3)
+    assert out["checked"] == 12
+    assert time.perf_counter() - t < 12 * 0.05 * 0.6
+
+
+def _deterministic_probe(u):
+    h = sum(map(ord, u)) % 4
+    return [_ok(), _ok(900, 1200), _ok(5000, 1100), _ok(1500, 1800)][h](u)
+
+
+def test_concurrent_and_serial_give_same_verdicts(tmp_path):
+    verdicts = []
+    for c in (1, 4):
+        conn = lc.open_library(tmp_path / f"lib{c}.sqlite3")
+        lp.ensure_promotion_schema(conn)
+        _seed_three_hosts(conn, 5)
+        lp.promote(conn, phases=("museums",), limit=50, sleep=lambda s: None, probe=_deterministic_probe,
+                   concurrency=c)
+        verdicts.append(dict(conn.execute("SELECT canonical_id, verdict FROM library_promotion_log")))
+        conn.close()
+    assert verdicts[0] == verdicts[1] and len(verdicts[0]) == 15
+
+
+def test_concurrent_duplicates_promote_once(conn):
+    _add(conn, "nga_d", url=_HOSTS["nga"].format("d"), title="Same Work")
+    _add(conn, "cleveland_d", museum="cleveland", url=_HOSTS["cleveland"].format("d"), title="Same Work")
+    out = lp.promote(conn, phases=("museums",), limit=10, sleep=lambda s: None, probe=_ok(), concurrency=2)
+    assert out["promoted"] == 1
+    assert sorted(_tier(conn, c) for c in ("nga_d", "cleveland_d")) == ["publish_ready", "research_only"]
+
+
+def test_stop_mid_run_leaves_unprobed_rows_for_later(conn):
+    for i in range(10):
+        _add(conn, f"nga_x{i}", url=_HOSTS["nga"].format(f"x{i}"))
+    calls = []
+
+    def probe(u):
+        calls.append(u)
+        time.sleep(0.02)
+        return _ok()(u)
+
+    out = lp.promote(conn, phases=("museums",), limit=20, sleep=lambda s: None, probe=probe, concurrency=2,
+                     should_stop=lambda: len(calls) >= 3)
+    logged = conn.execute("SELECT COUNT(*) FROM library_promotion_log").fetchone()[0]
+    assert out["status"] == "stopped"
+    assert logged == out["checked"] == len(calls) < 10
