@@ -1,0 +1,23 @@
+{
+ "key": "goya-04",
+ "order": 2,
+ "topic_id": "series_goya_04",
+ "verified": "2026-12-13: six Met records (title, date, medium, publication date) and the rendered slides checked; prose uses only record data and what the prints show",
+ "pinned_ids": [
+  "met_333834",
+  "met_333833",
+  "met_333835",
+  "met_333844",
+  "met_333803",
+  "met_333805"
+ ],
+ "copy": {
+  "headline": "Goya's plates printed only after his death",
+  "cover_kicker": "Six etchings made around 1815, printed decades later",
+  "caption": "Goya etched these six plates around 1815 to 1819 and never published them. Each impression here comes from a later printing, the earliest around 1848, twenty years after he died.\n\nFour belong to the Disparates, the Follies. A shrouded figure, far taller than any soldier, stands over men who fall and scatter. A grinning giant crouches and dances. A crowd bends in close around a figure on a bench. Four turbaned men hold out an open book and a harness to an elephant.\n\nThe last two are smaller and plainer. One prisoner sits chained to a wall with an iron bar between his ankles. Another folds over his shackled feet. Their titles read like sentences passed in court: The custody is as barbarous as the crime. If he is guilty, let him die quickly.\n\nGoya, 'Folly of Fear' from the 'Disparates', ca. 1815 to 19. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/333834\nGoya, 'Dancing Giant' from the 'Disparates', ca. 1815 to 19. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/333833\nGoya, 'Loyalty' from the 'Disparates', ca. 1815 to 19. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/333835\nGoya, 'Animal Folly' from the 'Disparates', ca. 1815 to 19. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/333844\nGoya, 'The custody is as barbarous as the crime', ca. 1815. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/333803\nGoya, 'If he is guilty, let him die quickly', ca. 1815. The Metropolitan Museum of Art, metmuseum.org/art/collection/search/333805\n\nImages: public domain, museum open access.\n\n#goya #printmaking #etching #arthistory #disparates"
+ },
+ "copy_record": {
+  "origin": "curated_owner_verified",
+  "source": "Met collection records, checked 2026-12-13"
+ }
+}

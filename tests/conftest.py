@@ -130,6 +130,7 @@ _NEEDS_CHROMIUM = {
     ("cover_lab/test_headline_typesetting.py", "test_punctuation_after_an_italic_word_stays_part_of_it"),
     ("cover_lab/test_headline_typesetting.py", "test_last_two_words_bind_across_an_inline_picture"),
     ("cover_lab/test_headline_typesetting.py", "test_designed_one_word_column_is_not_rebound"),
+    ("cover_lab/test_headline_typesetting.py", "test_vertical_headline_lines_are_columns_in_reading_order"),
     ("cover_lab/test_headline_visibility.py", "test_cutout_over_type_block_is_flagged_then_repaired_in_family"),
     ("cover_lab/test_headline_visibility.py", "test_layered_cover_without_occlusion_passes_unchanged"),
     ("cover_lab/test_headline_visibility.py", "test_bridge_art_plane_tuck_is_allowed_and_swap_respects_pinning"),

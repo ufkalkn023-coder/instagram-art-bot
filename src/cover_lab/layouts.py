@@ -267,18 +267,27 @@ def _autofit_script() -> str:
       function nodeLines(el) {
         const hw = headlineWords(el);
         const lines = [];
+        const r1 = (x) => Math.round(x * 10) / 10;
+        const box = (w) => ({text: w.text, x0: r1(w.x0), x1: r1(w.x1), y0: r1(w.y0), y1: r1(w.y1), italic: w.italic});
+        if ((window.getComputedStyle(el).writingMode || '').indexOf('vertical') !== -1) {
+          // Vertical lines are columns, and a rotated spine reverses screen order, so a column
+          // ends where the next word (in DOM order) leaves its x band; reading order is kept.
+          hw.words.forEach((w) => {
+            const cx = (w.x0 + w.x1) / 2;
+            const line = lines.length ? lines[lines.length - 1] : null;
+            if (line && Math.abs(line.cx - cx) < hw.fs * 0.5) line.words.push(w); else lines.push({cx: cx, words: [w]});
+          });
+          return {words: hw.words.length, lines: lines.map((l) => l.words.map(box))};
+        }
         hw.words.forEach((w) => {
           const cy = (w.y0 + w.y1) / 2;
           const line = lines.find((l) => Math.abs(l.cy - cy) < hw.fs * 0.5);
           if (line) line.words.push(w); else lines.push({cy: cy, words: [w]});
         });
         lines.sort((a, b) => a.cy - b.cy);
-        const r1 = (x) => Math.round(x * 10) / 10;
         return {
           words: hw.words.length,
-          lines: lines.map((l) => l.words.sort((a, b) => a.x0 - b.x0).map((w) => (
-            {text: w.text, x0: r1(w.x0), x1: r1(w.x1), y0: r1(w.y0), y1: r1(w.y1), italic: w.italic}
-          ))),
+          lines: lines.map((l) => l.words.sort((a, b) => a.x0 - b.x0).map(box)),
         };
       }
 
