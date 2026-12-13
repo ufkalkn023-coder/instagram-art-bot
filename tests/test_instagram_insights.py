@@ -92,7 +92,7 @@ def test_unsupported_optional_metric_is_isolated_without_losing_core_metrics():
 
 
 def test_multiple_unsupported_metrics_are_retained_while_other_metrics_succeed():
-    unsupported = {"saved", "clips_replays_count"}
+    unsupported = {"saved", "ig_reels_video_view_total_time"}
 
     class Session:
         def get(self, *args, **kwargs):
