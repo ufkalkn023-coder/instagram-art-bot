@@ -438,6 +438,8 @@ def promote(
                     continue
                 _apply(conn, row, phase, j)
                 remaining -= 1
+                if remaining <= 0:
+                    budget.close()  # workers still holding rows stop instead of waiting for a token
                 stats["checked"] += 1
                 stats[f"{phase}:{j.verdict}"] += 1
                 if j.verdict == "promoted":

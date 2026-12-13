@@ -412,3 +412,16 @@ def test_cli_promote_passes_concurrency(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(lp, "promote", lambda conn, **kw: seen.update(kw) or {"checked": 0})
     assert cli.main(["--control-dir", str(tmp_path), "promote", "--db", str(db), "--concurrency", "2"]) == 0
     assert seen["concurrency"] == 2
+
+
+def test_limit_reached_with_rows_left_does_not_hang(conn):
+    import faulthandler
+
+    for i in range(6):
+        _add(conn, f"nga_l{i}", url=_HOSTS["nga"].format(f"l{i}"))
+    faulthandler.dump_traceback_later(10, exit=True)  # a hang kills the test run instead of blocking it
+    try:
+        out = lp.promote(conn, phases=("museums",), limit=2, probe=_ok(), sleep=lambda s: None, concurrency=2)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+    assert out["checked"] == 2
