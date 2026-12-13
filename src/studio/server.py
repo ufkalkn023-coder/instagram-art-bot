@@ -205,6 +205,11 @@ def create_studio_server(
                     raw_palette = payload.get("palette")
                     palette = str(raw_palette) if raw_palette else None
                     slide_style = str(payload.get("slide_style") or "auto")
+                    raw_pinned = payload.get("pinned_ids")
+                    if raw_pinned is not None and not (
+                        isinstance(raw_pinned, list) and all(isinstance(x, str) for x in raw_pinned)
+                    ):
+                        raise StudioError(400, "pinned_ids must be a list of artwork ids.")
                     generated = service.generate_drafts(
                         count=count,
                         use_gemini=use_gemini,
@@ -213,6 +218,7 @@ def create_studio_server(
                         cover_template=cover_template,  # type: ignore[arg-type]
                         palette=palette,  # type: ignore[arg-type]
                         slide_style=slide_style,  # type: ignore[arg-type]
+                        pinned_ids=raw_pinned,
                     )
                     self._json(201, {"generated": generated, "count": len(generated)})
                     return

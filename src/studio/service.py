@@ -201,6 +201,10 @@ def _record_model_copy(manifest: dict[str, Any], *, used_model: bool, requested:
     audit["model"] = model
     audit["copy_origin"] = "existing_gemini" if used_model else "offline_template"
 
+# A hand-picked draft (Artfolio Studio app): cover plus inner works.
+PINNED_MIN = 4
+PINNED_MAX = 7
+
 class CarouselStudioService:
     """File-backed state and atomic operations for the local Carousel Studio."""
 
@@ -1025,8 +1029,14 @@ class CarouselStudioService:
             raise StudioError(400, "use_gemini must be a boolean.")
         if type(count) is not int or not (1 <= count <= MAX_GENERATE_COUNT):
             raise StudioError(400, f"count must be an integer between 1 and {MAX_GENERATE_COUNT}.")
-        if pinned_ids is not None and (count != 1 or not topic_id):
-            raise StudioError(400, "pinned_ids needs count=1 and a topic_id.")
+        if pinned_ids is not None:
+            if count != 1 or not topic_id:
+                raise StudioError(400, "pinned_ids needs count=1 and a topic_id.")
+            if not PINNED_MIN <= len(pinned_ids) <= PINNED_MAX:
+                raise StudioError(400, f"pinned_ids must name {PINNED_MIN} to {PINNED_MAX} works.")
+            dupes = sorted({aid for aid in pinned_ids if pinned_ids.count(aid) > 1})
+            if dupes:
+                raise StudioError(400, f"pinned_ids repeats a work: {', '.join(dupes)}")
         with self._lock:
             seen_ids: set[str] = set()
             for pkg in self.list_packages():

@@ -876,7 +876,14 @@ def build_studio_draft_generator(
         pinned = [str(aid).strip() for aid in pinned_ids if str(aid).strip()]
         archive_pool: list[dict[str, Any]] = []
         if library_db is not None:
-            archive_rows, _ = _load_archive_candidates(library_db, cache_dirs=cache_dirs)
+            archive_rows, archive_error = _load_archive_candidates(library_db, cache_dirs=cache_dirs)
+            if not archive_rows:
+                raise StudioError(503, f"Kütüphane okunamadı: {archive_error or 'boş'}")
+            # Owner rule 2026-12-11: works come only from the publish_ready library.
+            ready = {str(c.get("canonical_id") or c.get("id")) for c in archive_rows}
+            not_ready = [aid for aid in pinned if aid not in ready]
+            if not_ready:
+                raise StudioError(400, f"Yayına hazır kütüphanede olmayan eser: {', '.join(not_ready)}")
             archive_pool = [c for c in archive_rows if c.get("id") and c["id"] not in blocked_ids]
         local_rows = _load_local_pool_candidates(pool_dir)
         discovered = discover_topics(archive_pool or local_rows, limit=80)
