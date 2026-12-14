@@ -239,3 +239,13 @@ def test_launchd_template_enables_the_model_without_a_key_in_the_file():
     assert "GOOGLE_GEMINI_API_KEY</key>" not in text
     # stdout and stderr in one file overwrite each other under launchd
     assert "autopilot.log</string>" in text and "autopilot.err.log</string>" in text
+
+
+def test_missing_stock_days_are_filled_at_the_feed_rate(tmp_path):
+    # Two missing days (6 of 8): eight packages at four posts a day, two at one a day.
+    for posts_per_day, expected in ((4, 8), (1, 2)):
+        config = AutopilotConfig(rotation=ROTATION, max_packages_per_run=12, posts_per_day=posts_per_day,
+                                 target_stock_days=8)
+        studio = SimulatedStudio(fault_every=0)
+        pilot, _, _ = _pilot(tmp_path / str(posts_per_day), studio, stock_days=6, config=config)
+        assert pilot.run()["needed"] == expected

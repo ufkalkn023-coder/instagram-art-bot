@@ -9,11 +9,11 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 
 | Where | What | Code |
 |---|---|---|
-| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days, also produce up to 4 model packages (target 10 days); run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
+| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days (counted at `FEED_POSTS_PER_DAY`, four posts a day), also produce up to 4 model packages toward 10 days; run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
 | Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
-| GitHub Actions (existing) | Daily publication in the daily_once window and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
-| Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" from 17:25 to 22:25 UTC, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
-| Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" from 17:35 to 22:35 UTC and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
+| GitHub Actions (existing) | Publication, four a day: one per six_hourly_utc17 window (00:17, 06:17, 12:17, 18:17 UTC), and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
+| Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" every hour, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
+| Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
 | GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
@@ -158,7 +158,7 @@ python scripts/autopilot.py status
 python scripts/autopilot.py release-brake --apply --reason "<what was fixed>"
 # only if the report paused publishing:
 python scripts/manage_feed_schedule.py enable-continuous --apply --expected-generation <N> \
-  --approved-sha <main SHA> --cadence daily_once_utc1717 --evidence-ref <green CI run URL>
+  --approved-sha <main SHA> --cadence six_hourly_utc17 --evidence-ref <green CI run URL>
 ```
 
 ## Install on the production Mac
@@ -222,12 +222,13 @@ If the key is missing, the run continues without the model and only curated pack
 
 GitHub drops most `schedule` runs and the Mac tick needs the Mac to be on, so a Cloudflare
 Worker (`workers/feed-tick/`, cron triggers) sends the same `repository_dispatch` events
-from Cloudflare: "feed-tick" at 17:35 ... 22:35 UTC and "daily-report-tick" at 05:35 UTC. It
-is on the same Cloudflare account as the R2 queue and runs on the free Workers plan (8 cron
-runs a day).
+from Cloudflare: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC (one cron
+trigger; `src/index.js` picks the events by hour). It is on the same Cloudflare account as the
+R2 queue and runs on the free Workers plan (24 cron runs a day).
 
 Duplicates are harmless. The Feed workflow checks a tick like a schedule run (flag, permit,
-cadence window, run identity), so at most one carousel is published per day whether the
+cadence window, six-hour spacing, run identity), so at most one carousel is published per
+six-hour window (four a day) whether the
 tick comes from the Worker (:35), the Mac (:25) or GitHub cron (:17, :47). The report runs
 one at a time (concurrency group) and skips a day already posted. Keep the Mac tick loaded
 as a fallback.
@@ -307,3 +308,21 @@ python scripts/autopilot.py simulate --days 7 --start 2026-12-11                
 python scripts/autopilot.py simulate --days 7 --start 2026-12-11 --empty-queue
 python scripts/report_feed_daily.py --sample --output /tmp/daily.md
 ```
+
+## Posts per day
+
+Owner decision 2026-12-14: four Feed posts a day, one per `six_hourly_utc17` window. The rate
+lives in one constant, `FEED_POSTS_PER_DAY` in `src/feed_cadence.py`; stock days and autopilot
+refill divide by it. Switching from `daily_once_utc1717` needs a new continuous approval with
+the new cadence (owner runs it with a GitHub token, after the change is on `origin/main`):
+
+```bash
+python scripts/manage_feed_schedule.py status
+python scripts/manage_feed_schedule.py enable-continuous --apply --expected-generation <N> \
+  --approved-sha <origin/main SHA> --cadence six_hourly_utc17 --evidence-ref <green CI run URL>
+```
+
+To post three a day: set `FEED_POSTS_PER_DAY = 3` and remove one six-hour window from the
+feed tick hours (`scripts/feed_tick.py`, `workers/feed-tick/src/index.js`,
+`workers/feed-tick/wrangler.toml`) and the Feed workflow crons. Back to one a day: re-approve
+with `daily_once_utc1717`, set the constant to 1 and restore the 17-22 UTC tick hours.

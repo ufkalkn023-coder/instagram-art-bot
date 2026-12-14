@@ -237,7 +237,8 @@ def initial_queue_from_snapshot(path: Path) -> list[dict[str, Any]]:
 def simulate(*, days: int, start: datetime, initial: Sequence[Mapping[str, Any]], pool: Sequence[Mapping[str, Any]],
              curated: Sequence[Mapping[str, Any]], rotation: Sequence[str], workdir: Path,
              fault_every: int = 3, config: AutopilotConfig | None = None) -> dict[str, Any]:
-    config = config or AutopilotConfig(rotation=tuple(rotation))
+    # The simulation claims one package a day, so its stock days count one post a day.
+    config = config or AutopilotConfig(rotation=tuple(rotation), posts_per_day=1)
     studio = SimulatedStudio(fault_every=fault_every, records=curated_records(curated))
     feed = SimulatedFeed(initial, studio)
     store = LocalStateStore(workdir / "r2")
