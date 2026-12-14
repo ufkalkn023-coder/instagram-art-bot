@@ -47,6 +47,7 @@ STATE_PREFIX = "feed-queue/v1/autopilot"
 PRODUCTION_KEY = f"{STATE_PREFIX}/production.json"
 LIBRARY_KEY = f"{STATE_PREFIX}/library.json"  # nightly library job summary (scripts/library_nightly.py)
 BRAKE_KEY = f"{STATE_PREFIX}/brake.json"
+SPEC_WRITER_KEY = f"{STATE_PREFIX}/spec_writer.json"  # nightly Claude spec writer runs (scripts/spec_writer.py)
 MAX_STATE_BYTES = 256_000
 EVENT_RETENTION_DAYS = 14
 GEMINI_ENABLED_ENV = "ARTFOLIO_GEMINI_ENABLED"

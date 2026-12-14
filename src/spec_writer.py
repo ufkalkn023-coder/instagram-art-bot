@@ -10,9 +10,13 @@ a draft spec must pass before the Opus review and before the autopilot sees it.
 
 from __future__ import annotations
 
+import json
+import math
 import re
+import shutil
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from src.autonomous_gate import (
@@ -165,3 +169,74 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     if "#" not in manifest["caption"]:
         failures.append("hashtags_missing")
     return failures
+
+
+# ------------------------------------------------------------------ nightly run (pure parts)
+# Measured 2026-12-14: 8 of 14 random artist topics approved after the Opus review.
+EXPECTED_APPROVAL_RATE = 0.5
+MAX_TOPICS_PER_NIGHT = 8
+TARGET_STOCK_DAYS = 10
+WRITER_BATCH = 7
+RUNS_KEPT = 30
+OWNER_ACTION_STATES = frozenset({"not_logged_in", "usage_limit"})
+
+
+def topics_needed(stock_days: int, pending_specs: int, *, posts_per_day: int,
+                  target_days: int = TARGET_STOCK_DAYS, approval_rate: float = EXPECTED_APPROVAL_RATE,
+                  max_topics: int = MAX_TOPICS_PER_NIGHT) -> int:
+    """Topics to try tonight: enough that the expected approvals cover the missing packages."""
+    missing = (target_days - stock_days) * posts_per_day - pending_specs
+    if missing <= 0:
+        return 0
+    return min(max_topics, math.ceil(missing / approval_rate))
+
+
+def pending_spec_count(specs: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> int:
+    done = set((state or {}).get("done") or {})
+    return sum(1 for s in specs if s.get("key") not in done and str(s.get("topic_id")) not in done)
+
+
+def classify_claude_run(returncode: int | None, result: Mapping[str, Any] | None, stderr: str,
+                        timed_out: bool = False) -> str:
+    """ok, timeout, not_logged_in, usage_limit or claude_error (owner action for the middle two)."""
+    if timed_out:
+        return "timeout"
+    text = f"{stderr} {(result or {}).get('result') or ''}".casefold()
+    if any(k in text for k in ("not logged in", "please run /login", "invalid api key", "oauth token has expired")):
+        return "not_logged_in"
+    if any(k in text for k in ("usage limit", "limit reached", "rate limit", "out of extra usage")):
+        return "usage_limit"
+    if returncode != 0 or result is None or result.get("is_error"):
+        return "claude_error"
+    return "ok"
+
+
+def promote_reviewed(passed_dir: Path, verdicts_dir: Path, auto_dir: Path) -> dict[str, list]:
+    """Move drafts the review promoted into ``auto_dir``; everything else stays with its reason."""
+    out: dict[str, list] = {"promoted": [], "rejected": [], "no_verdict": []}
+    for path in sorted(Path(passed_dir).glob("*.json")):
+        key = path.stem
+        verdict_path = Path(verdicts_dir) / f"{key}.json"
+        try:
+            verdict = json.loads(verdict_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            out["no_verdict"].append(key)
+            continue
+        if verdict.get("verdict") == "promote":
+            auto_dir.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(path), auto_dir / path.name)
+            out["promoted"].append(key)
+        else:
+            out["rejected"].append({"key": key, "reasons": list(verdict.get("reasons") or [])[:3]})
+    return out
+
+
+def record_run(document: Mapping[str, Any] | None, run: Mapping[str, Any]) -> dict[str, Any]:
+    runs = [*((document or {}).get("runs") or []), dict(run)][-RUNS_KEPT:]
+    return {"runs": runs, "last_run_at": run.get("finished_at") or run.get("started_at")}
+
+
+def fill_prompt(template: str, **values: str) -> str:
+    for name, value in values.items():
+        template = template.replace("{" + name + "}", value)
+    return template

@@ -194,3 +194,33 @@ def test_worker_ticks_are_counted_from_the_run_titles():
     def broken(path, params=None):
         raise OSError("api down")
     assert rfd.worker_ticks_since(since, get=broken, **kw) is None
+
+
+# ------------------------------------------------------------------ Claude spec writer (2026-12-14)
+def _writer(state="ok", at="2026-12-18T01:30:00+00:00", **run):
+    return {"last_run_at": at, "runs": [{"started_at": at, "finished_at": at, "state": state, "topics_planned": 8,
+                                         "promoted": ["a-01", "b-01", "c-01"],
+                                         "review_rejected": [{"key": "d-01", "reasons": ["x"]}],
+                                         "code_floor_rejected": [{"file": "e-01.json", "failures": ["y"]}], **run}]}
+
+
+def test_spec_writer_line_counts_the_night():
+    text = render_daily_markdown(_report(spec_writer=_writer()))
+    assert "- Spec yazarı: 8 konu denendi, 3 spec onaylandı, 1 inceleme reddi, 1 kod kontrolü reddi." in text
+    assert "Bugün sorun yok." in text
+
+
+def test_spec_writer_owner_actions_and_silence_are_problems():
+    login = _report(spec_writer=_writer(state="not_logged_in"))
+    assert any("claude" in p and "oturum" in p for p in login["problems"])
+    limit = _report(spec_writer=_writer(state="usage_limit"))
+    assert any("limit" in p for p in limit["problems"])
+    stale = _report(spec_writer=_writer(at="2026-12-15T01:30:00+00:00"))
+    assert any("Spec yazarı 48 saattir" in p for p in stale["problems"])
+
+
+def test_spec_writer_skip_and_absence():
+    skipped = _writer(state="skipped_stock_ok", promoted=[], review_rejected=[], code_floor_rejected=[])
+    assert "- Spec yazarı: stok yeterli, bu gece yazılmadı." in render_daily_markdown(_report(spec_writer=skipped))
+    report = _report()  # never installed: no line, no problem
+    assert "Spec yazarı" not in render_daily_markdown(report) and report["problems"] == []

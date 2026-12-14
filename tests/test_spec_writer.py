@@ -64,3 +64,56 @@ def test_sources_must_have_claim_and_http_url():
 
 def test_spec_without_sources_still_passes():
     assert _check(_spec()) == []
+
+
+# ------------------------------------------------------------------ nightly run helpers
+import json as _json
+
+from src.spec_writer import (
+    classify_claude_run,
+    pending_spec_count,
+    promote_reviewed,
+    record_run,
+    topics_needed,
+)
+
+
+def test_topics_needed_covers_missing_packages_at_the_approval_rate():
+    assert topics_needed(10, 0, posts_per_day=4) == 0  # at target
+    assert topics_needed(9, 4, posts_per_day=4) == 0  # pending specs fill the gap
+    assert topics_needed(9, 1, posts_per_day=4) == 6  # 3 missing / 0.5
+    assert topics_needed(2, 0, posts_per_day=4) == 8  # capped per night
+
+
+def test_pending_specs_skip_done_keys_and_topics():
+    specs = [{"key": "a-01", "topic_id": "t1"}, {"key": "b-01", "topic_id": "t2"}, {"key": "c-01", "topic_id": "t3"}]
+    assert pending_spec_count(specs, {"done": {"a-01": "p", "t2": "p"}}) == 1
+
+
+def test_classify_claude_run():
+    ok = {"is_error": False, "result": "done"}
+    assert classify_claude_run(0, ok, "") == "ok"
+    assert classify_claude_run(None, None, "", timed_out=True) == "timeout"
+    assert classify_claude_run(1, None, "Not logged in. Please run /login") == "not_logged_in"
+    assert classify_claude_run(0, {"is_error": True, "result": "Claude usage limit reached"}, "") == "usage_limit"
+    assert classify_claude_run(2, None, "boom") == "claude_error"
+
+
+def test_promote_reviewed_moves_only_promoted(tmp_path):
+    passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
+    passed.mkdir(); verdicts.mkdir()
+    for key in ("good-01", "bad-01", "lost-01"):
+        (passed / f"{key}.json").write_text("{}")
+    (verdicts / "good-01.json").write_text(_json.dumps({"verdict": "promote"}))
+    (verdicts / "bad-01.json").write_text(_json.dumps({"verdict": "reject", "reasons": ["wrong date"]}))
+    out = promote_reviewed(passed, verdicts, auto)
+    assert out == {"promoted": ["good-01"], "rejected": [{"key": "bad-01", "reasons": ["wrong date"]}],
+                   "no_verdict": ["lost-01"]}
+    assert [p.name for p in auto.iterdir()] == ["good-01.json"]
+
+
+def test_record_run_keeps_the_last_thirty():
+    doc = None
+    for i in range(35):
+        doc = record_run(doc, {"started_at": f"t{i}", "state": "ok"})
+    assert len(doc["runs"]) == 30 and doc["runs"][-1]["started_at"] == "t34" and doc["last_run_at"] == "t34"
