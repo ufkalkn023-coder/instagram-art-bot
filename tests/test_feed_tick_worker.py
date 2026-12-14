@@ -11,6 +11,8 @@ WORKER = Path(__file__).resolve().parents[1] / "workers" / "feed-tick"
 
 def _hours(field: str) -> set[int]:
     hours: set[int] = set()
+    if field == "*":
+        return set(range(24))
     for part in field.split(","):
         lo, _, hi = part.partition("-")
         hours.update(range(int(lo), int(hi or lo) + 1))
@@ -23,7 +25,7 @@ def test_worker_crons_fire_only_in_the_tick_hours():
     fired = set()
     for cron in crons:
         minute, hour = cron.split()[:2]
-        # 17:17-23:17 is the daily_once window; :35 stays inside it and apart from the Mac (:25).
+        # :35 stays apart from the Mac (:25) and the GitHub crons (:17, :47).
         assert int(minute) not in (17, 25, 47) and 17 < int(minute) < 60
         fired |= _hours(hour)
     expected = set().union(*(set(h) for h in feed_tick.TICK_HOURS_UTC.values()))

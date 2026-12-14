@@ -302,3 +302,12 @@ def test_curated_specs_load_from_the_auto_folder(tmp_path):
     (tmp_path / "a.json").write_text('{"key": "a-01", "order": 2, "topic_id": "t1"}')
     (tmp_path / "auto" / "b.json").write_text('{"key": "b-01", "order": 900, "topic_id": "t2"}')
     assert [s["key"] for s in load_curated_specs(tmp_path)] == ["a-01", "b-01"]
+
+def test_missing_stock_days_are_filled_at_the_feed_rate(tmp_path):
+    # Two missing days (6 of 8): eight packages at four posts a day, two at one a day.
+    for posts_per_day, expected in ((4, 8), (1, 2)):
+        config = AutopilotConfig(rotation=ROTATION, max_packages_per_run=12, posts_per_day=posts_per_day,
+                                 target_stock_days=8)
+        studio = SimulatedStudio(fault_every=0)
+        pilot, _, _ = _pilot(tmp_path / str(posts_per_day), studio, stock_days=6, config=config)
+        assert pilot.run()["needed"] == expected

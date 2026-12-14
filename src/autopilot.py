@@ -35,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
+from src.feed_cadence import FEED_POSTS_PER_DAY
 from src.autonomous_gate import GateContext, evaluate_autonomous_gate, failure_category
 from src.library_coverage import rotation_eligible
 from src.publish_diversity import WINDOW_DAYS, DiversityWindow, Profile, package_ids
@@ -67,6 +68,8 @@ def model_enabled(environ: Mapping[str, str] | None = None) -> bool:
 class AutopilotConfig:
     min_stock_days: int = 7
     target_stock_days: int = 10
+    # Stock days count posts at this rate, so a missing day needs this many packages.
+    posts_per_day: int = FEED_POSTS_PER_DAY
     max_packages_per_run: int = 4
     # Owner decision 2026-12-14: copy comes from Claude-written curated specs, not a model.
     # With this on the autopilot packages curated specs only and never a library topic
@@ -447,7 +450,8 @@ class Autopilot:
         if self.config.curated_only and not curated_pending:
             report.action = "waiting_for_specs"  # not a failure; the spec writer refills
             return self._finish(report, now)
-        model_needed = (min(self.config.target_stock_days - days, self.config.max_packages_per_run)
+        model_needed = (min((self.config.target_stock_days - days) * self.config.posts_per_day,
+                            self.config.max_packages_per_run)
                         if days < self.config.min_stock_days and not self.config.curated_only else 0)
         report.needed = max(model_needed, curated_pending)
         report.action = "produced"

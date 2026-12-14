@@ -28,6 +28,7 @@ from src.feed_queue import (
     manifest_approval_status,
     package_approval_status,
 )
+from src.feed_cadence import FEED_POSTS_PER_DAY
 from src.models import require_canonical_artwork_id
 from src.time_utils import parse_aware_timestamp
 from src import publication_state
@@ -187,14 +188,16 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
         return {'refill_needed': True,
                 'reason': 'EXPIRED' if expired else 'EXHAUSTED' if packages else 'EMPTY'}
 
-    def stock_status(self, *, now: datetime | None = None, min_stock_days: int | None = None) -> dict:
+    def stock_status(self, *, now: datetime | None = None, min_stock_days: int | None = None,
+                     posts_per_day: int = FEED_POSTS_PER_DAY) -> dict:
         """Plan early additions without mutating active packages or downloading assets."""
         document, etag = self._read_manifest()
-        return self._stock_status(document, etag, _now(now), min_stock_days=min_stock_days)
+        return self._stock_status(document, etag, _now(now), min_stock_days=min_stock_days,
+                                  posts_per_day=posts_per_day)
 
     @staticmethod
     def stock_days(ready: list[dict], timestamp: datetime, *, posts_per_day: int = 1) -> int:
-        """Days of publishable stock at the daily cadence, in claim (manifest) order.
+        """Days of publishable stock at ``posts_per_day``, in claim (manifest) order.
 
         Only scheduled-approved packages count (drafts are never claimed). A package counts
         only when it is still fresh on the day it would be published, so stock that will
@@ -214,7 +217,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
 
     @staticmethod
     def _stock_status(document: dict, etag: str | None, timestamp: datetime, *,
-                      min_stock_days: int | None = None) -> dict:
+                      min_stock_days: int | None = None, posts_per_day: int = 1) -> dict:
         """Read-only stock decision.
 
         ``min_stock_days=None`` keeps the legacy single/carousel refill rule (two or fewer
@@ -243,7 +246,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
                            for p in packages
                            if not (p['state'] == 'QUARANTINED' and p.get('reason') == WITHDRAWN_REASON)
                            for art in p['content']['artworks']})
-        days = R2PreparedFeedQueue.stock_days(ready, timestamp)
+        days = R2PreparedFeedQueue.stock_days(ready, timestamp, posts_per_day=posts_per_day)
         if min_stock_days is None:
             needed = len(ready) <= 2
             reason = ('LOW_STOCK' if ready else replacement['reason']) if needed else 'READY_PRESENT'
@@ -260,6 +263,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
                 'reason': reason,
                 'queue_etag': etag, 'ready_count': len(ready),
                 'stock_days': days,
+                'posts_per_day': posts_per_day,
                 'min_stock_days': min_stock_days,
                 'excluded_artwork_ids': excluded,
                 'first_retained_format': formats[0] if formats else None,

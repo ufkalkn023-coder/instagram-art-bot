@@ -3,7 +3,7 @@
 // GitHub drops most scheduled runs of the Feed and daily-report workflows, so this Worker
 // sends the same repository_dispatch events as scripts/feed_tick.py on the Mac:
 //
-// - "feed-tick" every hour from 17:35 to 22:35 UTC (inside the daily_once window 17:17-23:17).
+// - "feed-tick" every hour (four six_hourly_utc17 windows a day, owner decision 2026-12-14).
 // - "daily-report-tick" at 05:35 UTC.
 //
 // Each workflow checks a tick exactly like its schedule run (schedule flag, permit, cadence
@@ -24,7 +24,7 @@ export const SOURCE = "cloudflare-worker";
 // UTC hours, same as TICK_HOURS_UTC in scripts/feed_tick.py (tests/test_feed_tick_worker.py
 // checks that both and the wrangler.toml crons agree).
 export const TICK_HOURS_UTC = {
-  [FEED_EVENT]: [17, 18, 19, 20, 21, 22],
+  [FEED_EVENT]: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
   [REPORT_EVENT]: [5],
 };
 

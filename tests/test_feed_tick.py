@@ -17,15 +17,13 @@ def _run(calls, code=0, err=""):
     return run
 
 
-def test_tick_only_inside_the_daily_once_window(capsys):
+def test_feed_tick_every_hour_and_report_tick_at_five(capsys):
     calls = []
-    assert feed_tick.main([], now=datetime(2026, 12, 12, 16, 25, tzinfo=timezone.utc), run=_run(calls)) == 0
-    assert calls == [] and json.loads(capsys.readouterr().out)["skipped"] == "outside_window"
-    assert feed_tick.main([], now=datetime(2026, 12, 12, 23, 25, tzinfo=timezone.utc), run=_run(calls)) == 0
-    assert calls == []
-    for hour in (17, 22):
+    for hour in range(24):
         assert feed_tick.main([], now=datetime(2026, 12, 12, hour, 25, tzinfo=timezone.utc), run=_run(calls)) == 0
-    assert len(calls) == 2
+    events = [cmd[-1] for cmd in calls]
+    assert events.count("event_type=feed-tick") == 24
+    assert events.count("event_type=daily-report-tick") == 1
     assert calls[0][1:] == ["api", "-X", "POST", f"repos/{FEED_REPOSITORY}/dispatches", "-f", "event_type=feed-tick"]
 
 
@@ -44,14 +42,12 @@ def test_launchd_template_runs_hourly():
     assert "/opt/homebrew/bin" in plist["EnvironmentVariables"]["PATH"]
 
 
-def test_report_tick_only_at_0525_utc_and_never_with_the_feed_tick(capsys):
-    calls = []
-    for hour in (4, 6, 16):
-        assert feed_tick.main([], now=datetime(2026, 12, 12, hour, 25, tzinfo=timezone.utc), run=_run(calls)) == 0
-    assert calls == []
-    assert feed_tick.main([], now=datetime(2026, 12, 12, 5, 25, tzinfo=timezone.utc), run=_run(calls)) == 0
-    assert [c[-1] for c in calls] == ["event_type=daily-report-tick"]
-    assert all(len(feed_tick.due_events(datetime(2026, 12, 12, h, 25, tzinfo=timezone.utc))) <= 1 for h in range(24))
+def test_report_tick_only_at_0525_utc(capsys):
+    def events(hour):
+        return feed_tick.due_events(datetime(2026, 12, 12, hour, 25, tzinfo=timezone.utc))
+    assert [h for h in range(24) if feed_tick.REPORT_EVENT in events(h)] == [5]
+    # The report and Feed workflows are separate; at 05:25 both ticks go out, Feed first.
+    assert events(5) == [feed_tick.FEED_EVENT, feed_tick.REPORT_EVENT]
 
 
 def test_force_can_send_the_report_tick(capsys):
