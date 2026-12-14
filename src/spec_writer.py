@@ -48,13 +48,15 @@ ARTWORK_FIELDS = (
 def pick_topics(state: Mapping[str, Any], pool: Sequence[Mapping[str, Any]], *, count: int,
                 curated: Sequence[Mapping[str, Any]], rotation: Sequence[str],
                 lane_topics: Mapping[str, Sequence[str]] | None, now: datetime,
-                exclude: set[str] = frozenset()) -> list[Mapping[str, Any]]:
+                exclude: set[str] = frozenset(), artist_only: bool = False) -> list[Mapping[str, Any]]:
     """The next ``count`` topics the autopilot rotation would take, skipping pending specs.
 
     Each pick advances a copy of the rotation state (lane and artist), so the batch keeps the
     same lane alternation the autopilot keeps one package at a time.
     """
     taken = set(exclude) | {str(s.get("topic_id")) for s in curated}
+    if artist_only:  # owner decision 2026-12-14: artist topics first; thematic matching is a later task
+        pool = [t for t in pool if (t.get("selection_criteria") or {}).get("artist")]
     sim = {**state, "done": dict(state.get("done") or {})}
     picked: list[Mapping[str, Any]] = []
     while len(picked) < count:
@@ -270,3 +272,25 @@ def web_allowlist(record_urls: Sequence[str]) -> list[str]:
     hosts = {urlparse(u).hostname for u in record_urls if str(u).startswith(("http://", "https://"))}
     hosts |= set(SOURCE_HOSTS)
     return [*(f"WebFetch(domain:{h})" for h in sorted(h for h in hosts if h)), "WebSearch"]
+
+
+# A topic that gave no approved spec waits this long before the writer tries it again.
+SKIP_DAYS = 30
+
+
+def skip_list_update(skips: Mapping[str, str], topic_ids: Sequence[str], now: datetime) -> dict[str, str]:
+    return {**dict(skips or {}), **{str(t): now.isoformat(timespec="seconds") for t in topic_ids}}
+
+
+def skipped_topics(skips: Mapping[str, str], now: datetime, days: int = SKIP_DAYS) -> set[str]:
+    from datetime import timedelta
+
+    out = set()
+    for topic_id, at in (skips or {}).items():
+        try:
+            when = datetime.fromisoformat(str(at))
+        except ValueError:
+            continue
+        if when > now - timedelta(days=days):
+            out.add(topic_id)
+    return out

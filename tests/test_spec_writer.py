@@ -151,3 +151,22 @@ def test_web_allowlist_names_only_source_hosts():
     assert "WebFetch(domain:www.nga.gov)" in rules and "WebFetch(domain:clevelandart.org)" in rules
     assert "WebFetch(domain:en.wikipedia.org)" in rules and "WebSearch" in rules
     assert "WebFetch" not in rules  # never the bare, any-host rule
+
+
+def test_pick_topics_artist_only_and_skips():
+    from datetime import datetime, timezone
+
+    from src.spec_writer import pick_topics, skip_list_update, skipped_topics
+
+    def topic(tid, artist=None):
+        return {"topic_id": tid, "title_en": tid, "verification_status": "verified_ready", "library_coverage": 9,
+                "library_coverage_total": 9, "selection_criteria": {"artist": artist} if artist else {}}
+
+    pool = [topic("series_renk_05"), topic("library_artist_a", "Ada A"), topic("library_artist_b", "Bo B")]
+    now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    picked = pick_topics({}, pool, count=5, curated=(), rotation=(), lane_topics=None, now=now, artist_only=True)
+    assert {t["topic_id"] for t in picked} == {"library_artist_a", "library_artist_b"}
+    skips = skip_list_update({}, ["library_artist_a"], now)
+    assert skipped_topics(skips, now) == {"library_artist_a"}
+    later = datetime(2027, 1, 20, tzinfo=timezone.utc)
+    assert skipped_topics(skips, later) == set()

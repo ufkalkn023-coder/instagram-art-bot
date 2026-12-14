@@ -36,6 +36,8 @@ from src.spec_writer import (  # noqa: E402
     pick_topics,
     promote_reviewed,
     record_run,
+    skip_list_update,
+    skipped_topics,
     topics_needed,
     web_allowlist,
 )
@@ -52,6 +54,7 @@ def _paths(data_root: Path, args=None) -> dict[str, Path]:
         "curated": data / "autopilot" / "curated",
         "briefs_root": data / "research_briefs",
         "runs": data / "autopilot" / "spec_runs",
+        "skips": data / "autopilot" / "state" / "spec_writer_skips.json",
         "skill": data_root / ".agents" / "skills" / "artfolio-carousel-editorial" / "SKILL.md",
         "pool": (getattr(args, "pool", None) or ROOT / "data" / "curatorial_topic_pool.json"),
         **({"overlay": args.overlay} if getattr(args, "overlay", None) else {}),
@@ -129,7 +132,9 @@ def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[l
     pool = _pool(paths["overlay"], paths["pool"])
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
     metadata = load_metadata()
+    skips = json.loads(paths["skips"].read_text(encoding="utf-8")) if paths["skips"].is_file() else {}
     topics = pick_topics(state, pool, count=count, curated=_all_curated(paths["curated"]),
+                         exclude=skipped_topics(skips, datetime.now(timezone.utc)), artist_only=True,
                          rotation=tuple(metadata["rotation"]),
                          lane_topics={k: tuple(v) for k, v in (metadata.get("lane_topics") or {}).items()},
                          now=datetime.now(timezone.utc))
@@ -325,6 +330,15 @@ def cmd_run(args) -> int:
             run["state"] = result["state"]
     outcome = promote_reviewed(passed, verdicts, paths["curated"] / "auto")
     run.update(promoted=outcome["promoted"], review_rejected=outcome["rejected"], no_verdict=outcome["no_verdict"])
+    # Topics with no approved spec wait SKIP_DAYS (a writer that could not run skips nothing).
+    if run["state"] not in OWNER_ACTION_STATES:
+        promoted_topics = {json.loads((paths["curated"] / "auto" / f"{k}.json").read_text(encoding="utf-8"))
+                           .get("topic_id") for k in outcome["promoted"]}
+        failed = [t for t in topics if t not in promoted_topics]
+        old = json.loads(paths["skips"].read_text(encoding="utf-8")) if paths["skips"].is_file() else {}
+        paths["skips"].write_text(json.dumps(skip_list_update(old, failed, datetime.now(timezone.utc)), indent=1),
+                                  encoding="utf-8")
+        run["skipped_for_30_days"] = failed
     return finish(0 if run["state"] == "ok" else 1)
 
 
