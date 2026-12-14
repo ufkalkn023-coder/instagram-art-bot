@@ -203,6 +203,8 @@ def classify_claude_run(returncode: int | None, result: Mapping[str, Any] | None
     """ok, timeout, not_logged_in, usage_limit or claude_error (owner action for the middle two)."""
     if timed_out:
         return "timeout"
+    if returncode == 0 and result is not None and not result.get("is_error"):
+        return "ok"  # a finished run may still quote a site's "rate limit" in its summary
     text = f"{stderr} {(result or {}).get('result') or ''}".casefold()
     if any(k in text for k in ("not logged in", "please run /login", "invalid api key", "oauth token has expired")):
         return "not_logged_in"

@@ -170,3 +170,9 @@ def test_pick_topics_artist_only_and_skips():
     assert skipped_topics(skips, now) == {"library_artist_a"}
     later = datetime(2027, 1, 20, tzinfo=timezone.utc)
     assert skipped_topics(skips, later) == set()
+
+
+def test_successful_run_mentioning_a_rate_limit_is_ok():
+    # The review quoted a museum site's "rate limit" (HTTP 429) in its summary; the run itself succeeded.
+    result = {"is_error": False, "result": "The Met page returned a rate limit, so I used the brief."}
+    assert classify_claude_run(0, result, "") == "ok"
