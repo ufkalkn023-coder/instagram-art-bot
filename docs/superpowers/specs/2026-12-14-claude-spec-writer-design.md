@@ -1,0 +1,166 @@
+# Claude spec writer (nightly launchd job) - design
+
+Status: draft for owner approval, 2026-12-14.
+
+## Intent
+
+The Feed moves to four posts a day (branch `feat/four-posts-daily`). That needs about 28
+packages a week. The owner wants every caption, every piece of artwork research and every
+line of copy written with the owner's existing Claude subscription, not Gemini (owner
+decision 2026-12-14). Today the curated specs in `data/autopilot/curated/` are written by
+hand in Claude sessions, and Gemini is the fallback when they run out.
+
+This job makes curated specs a steady, unattended supply. Every night a Claude Code run on
+the production Mac writes the next few specs. The autopilot packages them as it does today.
+The owner only reads the daily report.
+
+## Goals
+
+- Keep approved stock at or above 7 days at four posts a day, without the owner.
+- Same quality bar as the hand-written specs: publish_ready works only, facts from museum
+  records or `artwork_facts`, natural English, zero em-dashes, house credits.
+- No Gemini calls anywhere in Feed production.
+- Problems show up in the daily report: not logged in, usage limit reached, nothing written,
+  specs rejected.
+
+## Non-goals
+
+- No change to the autonomous gate, the Studio publish gate, the brake or the diversity rules.
+- No new topics: the job picks from the existing eligible pool (658 eligible, 637 unused on
+  2026-12-14). Growing the pool is a separate decision.
+- No new design families or slide formats.
+
+## Anti-goals (a failure even if it runs)
+
+- A spec that states something no record supports.
+- A run that trips the brake because Claude wrote a spec the gate would reject.
+- A job that eats the owner's daytime 5-hour limit.
+- A job that commits, pushes, deploys or calls a paid API.
+
+## Constraints
+
+- Runs on the production Mac: the library DB and Keychain exist only there.
+- Uses the `claude` CLI (2.1.337, `~/.local/bin/claude`) logged in with the owner's Max plan.
+  Measured cost: 20 specs on 2026-12-13 used at most about 1.8% of the weekly limit, so 28 a
+  week is about 2.5%.
+- The main checkout stays on `main` (other launchd jobs run from it). The job never switches
+  branches and never commits.
+- Python 3.10, `.venv`.
+- Headless Claude has no one to ask: every tool it may use must be on an explicit allow list.
+
+## Approaches
+
+1. **launchd job running `claude -p` (chosen by the owner).** Runs at night like the other
+   Artfolio jobs, even with the Claude app closed. Trade-off: the owner sees it only through
+   logs and the daily report.
+2. Claude app scheduled task. Visible, steerable session, but needs the app open.
+3. Cloud schedule. Ruled out: no access to the local library DB or the Keychain.
+
+## Design
+
+### Flow, once a night (04:10 Istanbul, 01:10 UTC)
+
+1. **Decide whether to run** (`scripts/spec_writer.py plan`). Read the R2 queue stock
+   (`stock_status`, four posts a day) and count pending specs. Target: stock plus pending
+   specs covers 10 days (40 packages). If it is already covered, record `skipped_stock_ok`
+   and stop. Otherwise the quota for tonight is `min(missing, 6)`.
+2. **Prepare briefs** (`scripts/spec_writer.py prepare`). This step is deterministic, with no
+   model. For each slot it picks one topic in the same way the autopilot rotation would:
+   eligible (`rotation_eligible`), not used in the last 90 days, not already in a spec, lane
+   rotation, museum/type shares (`src/publish_diversity.py`). For each topic it writes a
+   brief file under `data/autopilot/spec_briefs/<date>/<topic_id>.json` with:
+   - topic record (title, angle, research brief if any);
+   - 12 to 20 candidate works, all `archive_tier = 'publish_ready'`, with museum record URLs
+     and image URLs;
+   - every `artwork_facts` row for those works (value, source, source_ref);
+   - the house rules: an excerpt of the `artfolio-carousel-editorial` skill.
+3. **Write specs** (`claude -p`). One run per night, Opus. The prompt is a short fixed file,
+   `ops/spec_writer/prompt.md`. For each brief, Claude:
+   - picks 4 to 9 works and their order;
+   - may open the museum record URLs in the brief (WebFetch limited to those hosts) to confirm
+     or add facts;
+   - writes `headline`, `cover_kicker`, the caption (house structure, credits, hashtags) and
+     `verified` (what was checked);
+   - writes the spec to `data/autopilot/spec_drafts/<key>.json`, never to `curated/`.
+   Allowed tools: Read, Write limited to `spec_drafts/`, WebFetch limited to museum hosts
+   from the briefs, and `scripts/spec_writer.py check` through Bash. No other Bash, no git.
+4. **Check and promote** (`scripts/spec_writer.py check --promote`). This step is
+   deterministic. A draft moves to `data/autopilot/curated/auto/` only when it passes the
+   same functions the autopilot gate uses:
+   - `text_failures`, `rights_failures`, `repetition_failures`;
+   - pinned IDs are publish_ready and exist;
+   - the credit block matches `with_house_credits`;
+   - the topic is still eligible and unused.
+   A failing draft goes to `spec_drafts/rejected/` with its reasons. It never reaches the
+   autopilot, so it cannot count toward the brake.
+5. **Record** the run in the autopilot R2 state store (new key `spec_writer/last_runs`):
+   planned, written, promoted, rejected with reasons, exit state (`ok`, `skipped_stock_ok`,
+   `not_logged_in`, `usage_limit`, `claude_error`, `timeout`).
+
+The autopilot's next run (07:15) packages everything in `curated/` and `curated/auto/`.
+
+### Autopilot changes
+
+- `load_curated_specs` also reads `data/autopilot/curated/auto/`.
+- **Gemini off:** `ARTFOLIO_GEMINI_ENABLED` is `false` in the plist. With the model off, the
+  autopilot packages curated specs only. It never tries a library topic, because that would
+  produce an `awaiting_model` template. With no spec pending and stock low it records
+  `waiting_for_specs`: not a failure, not counted by the brake.
+- Docs: `docs/AUTOPILOT.md` drops the Gemini key steps and describes the writer job.
+
+### Daily report
+
+One line from `spec_writer/last_runs`: last run time and state, specs promoted and rejected
+(top reasons), pending specs, stock days. `not_logged_in` and `usage_limit` are flagged as
+owner actions.
+
+### Safety
+
+- The writer never writes to `curated/` directly; only the deterministic check promotes.
+- No secrets in briefs or prompts. The job reads the R2 stock with the existing Keychain
+  collector profile in Python, never inside the Claude run.
+- Run limits: `--max-turns` and a 60-minute wall clock (launchd plus `timeout`). If a run
+  stops halfway, whatever drafts exist are still checked.
+- Usage: one run a night, at most 6 specs, inside a 5-hour window the owner is not using.
+- Stop: `launchctl bootout gui/$(id -u)/com.artfolio.spec-writer`.
+- Museum pages fetched during the run are data, not instructions. The prompt says so, and
+  whatever a page says, a draft still has to pass the deterministic check.
+- A promoted spec can still fail at package time (an image that will not download), which
+  counts toward the brake as it does for hand-written specs today. `check` also requests
+  each pinned image URL once (HEAD) to keep that rare.
+- A spec whose works break the museum/type shares is held by the autopilot as today
+  (topic waits 7 days); that is not a failure.
+
+### Files
+
+- `scripts/spec_writer.py`: `plan`, `prepare`, `check`, `run` (all steps).
+- `src/spec_writer.py`: topic picking, brief building, check logic (testable, no I/O).
+- `ops/spec_writer/prompt.md`, `ops/spec_writer/settings.json` (allow list).
+- `ops/launchd/com.artfolio.spec-writer.plist`.
+- `data/autopilot/curated/auto/`, `spec_drafts/` and `spec_briefs/` are git-ignored. The R2
+  queue keeps the packaged content, and the briefs and drafts stay on disk as the audit trail.
+
+## Decided by the owner
+
+- Claude subscription, not Gemini, for captions, research and copy (2026-12-14).
+- Unattended launchd job on the Mac (2026-12-14).
+- Four posts a day (2026-12-14).
+
+## Calls made in this design (owner can change)
+
+- Run time 04:10 Istanbul; at most 6 specs a night; target 10 days of stock plus specs.
+- Opus for writing (quality first; the measured cost is small).
+- Drafts go through a deterministic check before the autopilot sees them, so a bad draft is
+  rejected quietly instead of engaging the brake.
+- Auto specs live in a git-ignored folder, so the unattended job never touches git.
+- WebFetch only to the museum record hosts named in the briefs.
+- Rollout: the first night runs by hand in a Claude session; the owner sees those specs
+  before the launchd job is loaded.
+
+## Left to the builder
+
+- Exact `claude -p` flags for the allow list and turn limit in CLI 2.1.337 (check
+  `claude --help`).
+- How `prepare` reuses the autopilot's rotation and diversity code without duplicating it.
+- Test fixtures: a fake `claude` binary that writes known drafts, for an end-to-end test of
+  plan, prepare, check and promote without the network.
