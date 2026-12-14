@@ -235,9 +235,13 @@ def cmd_simulate(args) -> int:
               f"  approved={day['approved']}  gate_failures={day['gate_failures']} {day['failure_reasons']}"
               f"  published={day['published']!r}")
     print(f"\npublished on {result['published_days']}/{result['days']} days; approved {result['approved']}, "
-          f"rejected {result['rejected']}; rejected packages never queued: {result['rejected_ids_never_queued']}\n")
+          f"rejected {result['rejected']} (deliberate faults {result['faults']}); "
+          f"rejected packages never queued: {result['rejected_ids_never_queued']}; "
+          f"only fault packages rejected: {result['rejected_only_faults']}\n")
     print(result["timeline"][-1]["report"])
-    return 0 if result["published_days"] == result["days"] and result["rejected_ids_never_queued"] else 1
+    passed = (result["published_days"] == result["days"] and result["rejected_ids_never_queued"]
+              and result["rejected_only_faults"])
+    return 0 if passed else 1
 
 
 def main(argv: list[str] | None = None) -> int:
