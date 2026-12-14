@@ -911,3 +911,29 @@ def test_wikidata_wdqs_probe_sends_nothing_and_qlever_still_dispatches() -> None
     assert probe.candidates == [] and not probe.exhausted and client.calls == []
     qlever = fetch_wikidata_any(client, {}, segment="qlever", page_size=0)
     assert qlever.candidates == [] and client.calls == []
+
+
+def test_wikidata_wdqs_retries_a_passing_server_error() -> None:
+    from src.library_collectors import SourceBlocked, fetch_wikidata_wdqs
+
+    class Flaky(_WdqsClient):
+        def __init__(self, failures):
+            super().__init__(["Q190804"], {"Q190804": [1]})
+            self.failures, self.slept = failures, []
+
+        def _sleep(self, seconds):
+            self.slept.append(seconds)
+
+        def get_json(self, url, **kw):
+            if "HAVING" not in kw["params"]["query"] and self.failures:
+                self.failures.pop(0)
+                self.calls.append((url, kw["params"]["query"]))
+                raise SourceBlocked("API_ERROR", 502)
+            return super().get_json(url, **kw)
+
+    client = Flaky([502, 502])
+    page = fetch_wikidata_wdqs(client, {}, segment="wdqs", page_size=2)
+    assert len(page.candidates) == 1 and client.slept == [60.0, 60.0]
+    import pytest
+    with pytest.raises(SourceBlocked):
+        fetch_wikidata_wdqs(Flaky([502, 502, 502]), {}, segment="wdqs", page_size=2)
