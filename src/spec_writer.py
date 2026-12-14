@@ -140,6 +140,10 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     for field in ("headline", "cover_kicker", "caption"):
         if not str(copy.get(field) or "").strip():
             failures.append(f"missing_copy:{field}")
+    for index, source in enumerate(spec.get("sources") or []):
+        if not (isinstance(source, Mapping) and str(source.get("claim") or "").strip()
+                and str(source.get("url") or "").startswith(("http://", "https://"))):
+            failures.append(f"sources_malformed:{index}")
     topic = pool_by_id.get(str(spec.get("topic_id")))
     if topic is None or not rotation_eligible(topic):
         failures.append("topic_not_eligible")

@@ -28,7 +28,7 @@ from src.spec_writer import build_brief, check_spec, pick_topics  # noqa: E402
 REPEAT_DAYS = 90
 
 
-def _paths(data_root: Path) -> dict[str, Path]:
+def _paths(data_root: Path, args=None) -> dict[str, Path]:
     data = data_root / "data"
     return {
         "db": data / "knowledge_engine_v1_4_1" / "artfolio_knowledge_v1_4_1.sqlite3",
@@ -36,18 +36,22 @@ def _paths(data_root: Path) -> dict[str, Path]:
         "state": data / "autopilot" / "state" / "rotation.json",
         "curated": data / "autopilot" / "curated",
         "briefs_root": data / "research_briefs",
+        "pool": (getattr(args, "pool", None) or ROOT / "data" / "curatorial_topic_pool.json"),
+        **({"overlay": args.overlay} if getattr(args, "overlay", None) else {}),
     }
 
 
-def _pool(overlay: Path) -> list[dict]:
+def _pool(overlay: Path, pool_path: Path) -> list[dict]:
     """Rotation pool with the nightly coverage overlay; a missing overlay is an error here,
     because without it almost no topic is eligible and every draft would fail silently."""
-    from scripts.autopilot import load_rotation_pool
     from scripts.refresh_library_coverage import load_overlay
+    from src.curatorial_topics import load_topic_pool
+    from src.library_coverage import apply_coverage_overlay
 
-    if not load_overlay(overlay):
+    overlay_topics = load_overlay(overlay)
+    if not overlay_topics:
         raise SystemExit(f"coverage overlay unreadable or empty: {overlay}")
-    return load_rotation_pool(overlay)
+    return apply_coverage_overlay(load_topic_pool(pool_path), overlay_topics)
 
 
 def _library(db: Path):
@@ -105,8 +109,8 @@ def cmd_prepare(args) -> int:
     from src.research_briefs import load_brief
     from src.series_catalog import load_metadata
 
-    paths = _paths(args.data_root)
-    pool = _pool(paths["overlay"])
+    paths = _paths(args.data_root, args)
+    pool = _pool(paths["overlay"], paths["pool"])
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
     metadata = load_metadata()
     topics = pick_topics(state, pool, count=args.count, curated=_all_curated(paths["curated"]),
@@ -138,8 +142,8 @@ def cmd_prepare(args) -> int:
 def cmd_check(args) -> int:
     from src.research_briefs import brief_text_for_gate
 
-    paths = _paths(args.data_root)
-    pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"])}
+    paths = _paths(args.data_root, args)
+    pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
     _, records = _library(paths["db"])
     recent, queued, repetition = _blocked_ids(args.offline)
     taken = {str(s.get("topic_id")) for s in _all_curated(paths["curated"])}
@@ -169,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-root", type=Path, default=ROOT, help="Checkout whose data/ holds the library and state.")
     parser.add_argument("--offline", action="store_true", help="Skip the R2 repetition lookup (tests).")
+    parser.add_argument("--pool", type=Path, help="Topic pool file (default: this checkout's).")
+    parser.add_argument("--overlay", type=Path, help="Coverage overlay (default: under --data-root).")
     sub = parser.add_subparsers(dest="command", required=True)
     prepare = sub.add_parser("prepare")
     prepare.add_argument("--count", type=int, default=6)

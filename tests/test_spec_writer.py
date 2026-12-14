@@ -53,3 +53,14 @@ def test_compact_facts_keeps_chosen_fields_and_caps_them():
     rows = [{"field": "keyword", "value": "x"}] + [{"field": "depicts", "value": "v" * 900, "source": "s"}] * 6
     facts = compact_facts(rows)
     assert len(facts) == FACTS_PER_FIELD and all(len(f["value"]) == 600 for f in facts)
+
+
+def test_sources_must_have_claim_and_http_url():
+    spec = _spec()
+    spec["sources"] = [{"claim": "Born in Mora", "url": "https://www.wikidata.org/wiki/Q312616"},
+                       {"claim": "x", "url": ""}, {"claim": "", "url": "ftp://a"}]
+    assert _check(spec) == ["sources_malformed:1", "sources_malformed:2"]
+
+
+def test_spec_without_sources_still_passes():
+    assert _check(_spec()) == []
