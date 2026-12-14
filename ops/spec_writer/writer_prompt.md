@@ -11,10 +11,10 @@ between, so every sentence you write will be read by the public as written.
   research brief, and 6 to 16 candidate works from Artfolio's publish_ready library. Each
   candidate has its museum record URL, image URL and facts from museum records
   (`facts`, with `source` and `source_ref`).
-- House standard: `{REPO}/.agents/skills/artfolio-carousel-editorial/SKILL.md` (it is in
+- House standard: `{REF}/editorial_standard.md` (it is in
   Turkish; the copy you write is English).
-- Two approved specs as models of form and tone: `{REPO}/data/autopilot/curated/vermeer-01.json`
-  and `{REPO}/data/autopilot/curated/barok-01.json`. Do not reuse their sentences or angles.
+- Two approved specs as models of form and tone: `{REF}/example-vermeer-01.json`
+  and `{REF}/example-barok-01.json`. Do not reuse their sentences or angles.
 
 ## What to produce
 
@@ -33,7 +33,8 @@ For each topic, one file `{DRAFTS}/<key>.json`:
 }
 ```
 
-- `key` must not match any file name in `{REPO}/data/autopilot/curated/` or in `{DRAFTS}`.
+- `key` must not be listed in `{REF}/existing_keys.txt` or match a file in `{DRAFTS}`; the
+  file name is the key (`<key>.json`).
 - `pinned_ids`: 6 to 9 works from the brief's candidates only. The first is the cover.
 - `headline`: short; it must contain one of the brief's `cover_terms`.
 - `caption`: prose paragraphs, then one credit line per pinned work in pinned order

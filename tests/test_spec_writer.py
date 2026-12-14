@@ -103,7 +103,7 @@ def test_promote_reviewed_moves_only_promoted(tmp_path):
     passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
     passed.mkdir(); verdicts.mkdir()
     for key in ("good-01", "bad-01", "lost-01"):
-        (passed / f"{key}.json").write_text("{}")
+        (passed / f"{key}.json").write_text(_json.dumps({"key": key}))
     (verdicts / "good-01.json").write_text(_json.dumps({"verdict": "promote"}))
     (verdicts / "bad-01.json").write_text(_json.dumps({"verdict": "reject", "reasons": ["wrong date"]}))
     out = promote_reviewed(passed, verdicts, auto)
@@ -128,3 +128,26 @@ def test_launchd_template_runs_nightly_with_the_claude_path():
     assert plist["StartCalendarInterval"] == {"Hour": 4, "Minute": 10}
     assert plist["EnvironmentVariables"]["PATH"].startswith("__HOME__/.local/bin")
     assert "ANTHROPIC_API_KEY" not in plist["EnvironmentVariables"]
+
+
+def test_promote_refuses_to_overwrite_and_mismatched_names(tmp_path):
+    passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
+    passed.mkdir(); verdicts.mkdir(); auto.mkdir()
+    (passed / "dup-01.json").write_text(_json.dumps({"key": "dup-01"}))
+    (auto / "dup-01.json").write_text("{}")
+    (passed / "odd-01.json").write_text(_json.dumps({"key": "other-01"}))
+    for key in ("dup-01", "odd-01"):
+        (verdicts / f"{key}.json").write_text(_json.dumps({"verdict": "promote"}))
+    out = promote_reviewed(passed, verdicts, auto)
+    assert out["promoted"] == []
+    assert {r["key"] for r in out["rejected"]} == {"dup-01", "odd-01"}
+    assert (auto / "dup-01.json").read_text() == "{}"
+
+
+def test_web_allowlist_names_only_source_hosts():
+    from src.spec_writer import web_allowlist
+
+    rules = web_allowlist(["https://www.nga.gov/collection/x", "https://clevelandart.org/art/1", "bad"])
+    assert "WebFetch(domain:www.nga.gov)" in rules and "WebFetch(domain:clevelandart.org)" in rules
+    assert "WebFetch(domain:en.wikipedia.org)" in rules and "WebSearch" in rules
+    assert "WebFetch" not in rules  # never the bare, any-host rule

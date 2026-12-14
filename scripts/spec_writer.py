@@ -37,6 +37,7 @@ from src.spec_writer import (  # noqa: E402
     promote_reviewed,
     record_run,
     topics_needed,
+    web_allowlist,
 )
 
 REPEAT_DAYS = 90
@@ -51,6 +52,7 @@ def _paths(data_root: Path, args=None) -> dict[str, Path]:
         "curated": data / "autopilot" / "curated",
         "briefs_root": data / "research_briefs",
         "runs": data / "autopilot" / "spec_runs",
+        "skill": data_root / ".agents" / "skills" / "artfolio-carousel-editorial" / "SKILL.md",
         "pool": (getattr(args, "pool", None) or ROOT / "data" / "curatorial_topic_pool.json"),
         **({"overlay": args.overlay} if getattr(args, "overlay", None) else {}),
     }
@@ -176,6 +178,10 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
         ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
                           research_brief_text=brief_text_for_gate(topic, paths["briefs_root"]) if topic else "")
         failures = check_spec(spec, records=records, pool_by_id=pool_by_id, ctx=ctx, taken_topics=taken)
+        if spec.get("key") != path.stem:
+            failures.append("file_name_not_key")
+        elif any((d / path.name).exists() for d in (paths["curated"], paths["curated"] / "auto")):
+            failures.append("key_already_exists")
         results.append({"file": path.name, "failures": failures})
         if promote_to and not failures:
             promote_to.mkdir(parents=True, exist_ok=True)
@@ -202,8 +208,7 @@ def claude_path() -> str | None:
     return shutil.which("claude") or next((str(p) for p in CLAUDE_FALLBACKS if p.exists()), None)
 
 
-def run_claude(prompt: str, *, allowed: list[str], cwd: Path, add_dirs: list[Path],
-               timeout: int = CLAUDE_TIMEOUT_SECONDS) -> dict:
+def run_claude(prompt: str, *, allowed: list[str], cwd: Path, timeout: int = CLAUDE_TIMEOUT_SECONDS) -> dict:
     """One headless Opus medium run on the owner's subscription (never --bare: that needs an API key)."""
     import os
     import subprocess
@@ -214,8 +219,7 @@ def run_claude(prompt: str, *, allowed: list[str], cwd: Path, add_dirs: list[Pat
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}  # subscription auth only
     cmd = [binary, "-p", prompt, "--model", "opus", "--effort", "medium", "--output-format", "json",
            "--permission-mode", "dontAsk", "--strict-mcp-config", "--disable-slash-commands",
-           "--setting-sources", "project", "--tools", WRITER_TOOLS,
-           "--add-dir", *map(str, add_dirs), "--allowedTools", *allowed]
+           "--setting-sources", "project", "--tools", WRITER_TOOLS, "--allowedTools", *allowed]
     try:
         proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -231,11 +235,25 @@ def run_claude(prompt: str, *, allowed: list[str], cwd: Path, add_dirs: list[Pat
             "summary": str((result or {}).get("result") or proc.stderr)[-1500:]}
 
 
-def _allow(run_dir: Path, repo: Path, write_to: Path) -> list[str]:
-    reads = [f"Read(/{p}/**)" for p in (run_dir, repo / ".agents" / "skills" / "artfolio-carousel-editorial",
-                                        repo / "data" / "autopilot" / "curated")]
-    return [*reads, *(r.replace("Read(", "Glob(") for r in reads),
-            f"Write(/{write_to}/**)", f"Edit(/{write_to}/**)", "WebFetch", "WebSearch"]
+def _allow(run_dir: Path, write_to: Path, briefs: Path) -> list[str]:
+    """Reads and globs inside the run folder only (no repo directory is added, so no secret
+    file is in reach), writes to one folder, web reads only on source hosts."""
+    urls = [c.get("museum_record_url", "") for f in sorted(briefs.glob("*.json"))
+            for c in json.loads(f.read_text(encoding="utf-8")).get("candidates", [])]
+    return [f"Read(/{run_dir}/**)", f"Glob(/{run_dir}/**)", f"Write(/{write_to}/**)", f"Edit(/{write_to}/**)",
+            *web_allowlist(urls)]
+
+
+def stage_reference(paths: dict, ref: Path) -> None:
+    """Copies of what the prompts cite, so the run never needs the repository itself."""
+    ref.mkdir(parents=True, exist_ok=True)
+    shutil.copy(paths["skill"], ref / "editorial_standard.md")
+    for name in ("vermeer-01", "barok-01"):
+        source = paths["curated"] / f"{name}.json"
+        if source.is_file():
+            shutil.copy(source, ref / f"example-{name}.json")
+    keys = sorted(p.stem for d in (paths["curated"], paths["curated"] / "auto") for p in d.glob("*.json"))
+    (ref / "existing_keys.txt").write_text("\n".join(keys) + "\n", encoding="utf-8")
 
 
 def cmd_run(args) -> int:
@@ -276,17 +294,18 @@ def cmd_run(args) -> int:
     for folder in (drafts, verdicts):
         folder.mkdir(parents=True, exist_ok=True)
     written, _ = prepare_briefs(paths, count, briefs, offline=False)
+    ref = run_dir / "ref"
+    stage_reference(paths, ref)
     topics = [w["topic_id"] for w in written]
     run["topics"] = topics
-    repo = args.data_root
     prompts = ROOT / "ops" / "spec_writer"
     writer = (prompts / "writer_prompt.md").read_text(encoding="utf-8")
     run["writer"] = []
     for start in range(0, len(topics), WRITER_BATCH):
         batch = topics[start:start + WRITER_BATCH]
-        result = run_claude(fill_prompt(writer, BRIEFS=str(briefs), DRAFTS=str(drafts), REPO=str(repo),
+        result = run_claude(fill_prompt(writer, BRIEFS=str(briefs), DRAFTS=str(drafts), REF=str(ref),
                                         TOPICS=", ".join(batch)),
-                            allowed=_allow(run_dir, repo, drafts), cwd=run_dir, add_dirs=[repo, ROOT])
+                            allowed=_allow(run_dir, drafts, briefs), cwd=run_dir)
         run["writer"].append({k: v for k, v in result.items() if k != "summary"})
         if result["state"] != "ok":
             run["state"] = result["state"]
@@ -298,9 +317,9 @@ def cmd_run(args) -> int:
     run["code_floor_rejected"] = [{"file": r["file"], "failures": r["failures"][:3]} for r in results if r["failures"]]
     if passed.is_dir() and any(passed.glob("*.json")) and run["state"] not in OWNER_ACTION_STATES:
         review = (prompts / "review_prompt.md").read_text(encoding="utf-8")
-        result = run_claude(fill_prompt(review, BRIEFS=str(briefs), DRAFTS=str(passed), REPO=str(repo),
+        result = run_claude(fill_prompt(review, BRIEFS=str(briefs), DRAFTS=str(passed), REF=str(ref),
                                         VERDICTS=str(verdicts)),
-                            allowed=_allow(run_dir, repo, verdicts), cwd=run_dir, add_dirs=[repo, ROOT])
+                            allowed=_allow(run_dir, verdicts, briefs), cwd=run_dir)
         run["review"] = {k: v for k, v in result.items() if k != "summary"}
         if result["state"] != "ok" and run["state"] == "ok":
             run["state"] = result["state"]

@@ -6,7 +6,7 @@ would embarrass the account. You do not rewrite drafts.
 
 Drafts: every `*.json` in `{DRAFTS}`. The brief each draft was written from is
 `{BRIEFS}/<topic_id>.json` (candidate works, their museum record URLs and museum facts).
-House standard: `{REPO}/.agents/skills/artfolio-carousel-editorial/SKILL.md`.
+House standard: `{REF}/editorial_standard.md`.
 
 For each draft decide `promote` or `reject`:
 

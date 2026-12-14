@@ -222,7 +222,15 @@ def promote_reviewed(passed_dir: Path, verdicts_dir: Path, auto_dir: Path) -> di
         except (OSError, ValueError):
             out["no_verdict"].append(key)
             continue
-        if verdict.get("verdict") == "promote":
+        try:
+            spec_key = json.loads(path.read_text(encoding="utf-8")).get("key")
+        except ValueError:
+            spec_key = None
+        if verdict.get("verdict") == "promote" and spec_key != key:
+            out["rejected"].append({"key": key, "reasons": ["file name does not match the spec key"]})
+        elif verdict.get("verdict") == "promote" and (auto_dir / path.name).exists():
+            out["rejected"].append({"key": key, "reasons": ["a promoted spec with this key already exists"]})
+        elif verdict.get("verdict") == "promote":
             auto_dir.mkdir(parents=True, exist_ok=True)
             shutil.move(str(path), auto_dir / path.name)
             out["promoted"].append(key)
@@ -240,3 +248,25 @@ def fill_prompt(template: str, **values: str) -> str:
     for name, value in values.items():
         template = template.replace("{" + name + "}", value)
     return template
+
+
+# Hosts the writer and the review may read: the source kinds the writer prompt accepts.
+# Museum hosts come from the briefs; never the bare WebFetch rule, so a page cannot steer a
+# fetch to an arbitrary host.
+SOURCE_HOSTS = (
+    "en.wikipedia.org", "www.wikidata.org", "www.getty.edu", "vocab.getty.edu", "smarthistory.org",
+    "www.britannica.com", "www.nationalgallery.org.uk", "sammlung.staedelmuseum.de", "www.rijksmuseum.nl",
+    "collections.louvre.fr", "www.museodelprado.es", "www.metmuseum.org", "www.nga.gov", "www.artic.edu",
+    "clevelandart.org", "art.thewalters.org", "www.khm.at", "www.belvedere.at", "open.smk.dk",
+    "www.nationalmuseum.se", "collections.vam.ac.uk", "www.britishmuseum.org", "collections.mfa.org",
+    "philamuseum.org", "www.tate.org.uk", "www.vangoghmuseum.nl", "www.mauritshuis.nl", "www.musee-orsay.fr",
+    "collections.artsmia.org", "www.nationalgalleries.org", "www.royalacademy.org.uk",
+)
+
+
+def web_allowlist(record_urls: Sequence[str]) -> list[str]:
+    from urllib.parse import urlparse
+
+    hosts = {urlparse(u).hostname for u in record_urls if str(u).startswith(("http://", "https://"))}
+    hosts |= set(SOURCE_HOSTS)
+    return [*(f"WebFetch(domain:{h})" for h in sorted(h for h in hosts if h)), "WebSearch"]

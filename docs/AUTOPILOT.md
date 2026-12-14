@@ -9,8 +9,9 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 
 | Where | What | Code |
 |---|---|---|
-| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days (counted at `FEED_POSTS_PER_DAY`, four posts a day), also produce up to 4 model packages toward 10 days; run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
+| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days (counted at `FEED_POSTS_PER_DAY`, four posts a day), with the model off (owner decision 2026-12-14) nothing else, otherwise up to 4 model packages toward 10 days; run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
 | Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
+| Production Mac (launchd, 04:10) | Claude spec writer: Opus medium writes and reviews curated specs into `data/autopilot/curated/auto/` (see "Claude spec writer") | `scripts/spec_writer.py run --apply` |
 | GitHub Actions (existing) | Publication, four a day: one per six_hourly_utc17 window (00:17, 06:17, 12:17, 18:17 UTC), and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
 | Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" every hour, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
 | Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
@@ -148,6 +149,7 @@ python scripts/manage_feed_schedule.py status                         # shows th
 python scripts/manage_feed_schedule.py pause --apply --expected-generation <N> --reason OWNER_STOP
 launchctl bootout gui/$(id -u)/com.artfolio.autopilot                # production
 launchctl bootout gui/$(id -u)/com.artfolio.feed-tick                # stop the Mac ticks
+launchctl bootout gui/$(id -u)/com.artfolio.spec-writer              # stop the Claude spec writer
 # Cloudflare Worker ticks: see "Feed tick from Cloudflare", "Stop or change"
 ```
 
@@ -203,20 +205,44 @@ launchctl kickstart -k gui/$(id -u)/com.artfolio.studio   # restart after a merg
 launchctl bootout gui/$(id -u)/com.artfolio.studio        # stop it
 ```
 
-The model writes copy because the plist sets `ARTFOLIO_GEMINI_ENABLED=true`. The key is never
-in the plist or the repository. A run uses `GOOGLE_GEMINI_API_KEY` from its environment when
-launchd provides one (`launchctl setenv`, the owner's choice on the production Mac since
-2026-12-11); otherwise it reads the Keychain item
-`com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY` (account: your macOS user) into its own
-process. The run summary shows `"model": "enabled" | "key_missing" | "disabled"`. The 5 USD
-monthly guard (`src/model_usage.py`) applies to every call. To use the Keychain instead, add
-the key once with:
+Owner decision 2026-12-14: no Gemini. The plist sets `ARTFOLIO_GEMINI_ENABLED=false`, so the
+autopilot packages curated specs only (hand-written in `data/autopilot/curated/` and the
+spec writer's `curated/auto/`). With no spec pending it records `waiting_for_specs`, which is
+not a failure and never counts toward the brake. The model code and the 5 USD guard stay
+in place but are not called.
+
+## Claude spec writer
+
+Every night at 04:10 (launchd `com.artfolio.spec-writer`) `scripts/spec_writer.py run --apply`
+refills the curated specs with the owner's Claude subscription (`claude` CLI login on this
+Mac; never an API key, never `--bare`). Design:
+`docs/superpowers/specs/2026-12-14-claude-spec-writer-design.md`.
+
+1. Plan: stock days (four posts a day) plus pending specs against 10 days; topics to try =
+   missing packages / 0.5 expected approval rate, at most 8. Enough stock: `skipped_stock_ok`.
+2. Prepare: the autopilot rotation picks the topics; one brief per topic with publish_ready
+   candidates (no repeat, queue or licence failures) and their `artwork_facts`.
+3. Write: Opus medium (`--model opus --effort medium`), batches of 7 topics. It may do a
+   small research step and lists every outside claim in `sources`. It writes only to the
+   run's `drafts/` folder.
+4. Code floor: the autopilot gate's text, rights and repetition checks.
+5. Review: a separate Opus medium run opens each source and promotes or rejects each draft.
+6. Promote: approved specs move to `data/autopilot/curated/auto/`; the 07:15 autopilot run
+   packages them. Run folders stay in `data/autopilot/spec_runs/<time>/` (git-ignored).
+7. Record: R2 `autopilot/spec_writer.json`. The daily report shows the night's counts and
+   flags a closed `claude` login, a usage limit or 48 hours without a run.
+
+Measured 2026-12-14: 14 random artist topics gave 8 approved specs for about 0.5% of the
+weekly Max limit.
 
 ```bash
-security add-generic-password -a "$USER" -s com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY -w
+python scripts/spec_writer.py run                 # plan only: what tonight would do
+python scripts/spec_writer.py run --apply         # the nightly job by hand
+sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" ops/launchd/com.artfolio.spec-writer.plist \
+  > ~/Library/LaunchAgents/com.artfolio.spec-writer.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.spec-writer.plist
+launchctl bootout gui/$(id -u)/com.artfolio.spec-writer   # stop it
 ```
-
-If the key is missing, the run continues without the model and only curated packages pass.
 
 ## Feed tick from Cloudflare
 
