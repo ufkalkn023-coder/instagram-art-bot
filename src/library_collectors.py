@@ -435,10 +435,21 @@ _WDQS_COLLECTION_PAINTINGS = _WIKIDATA_PAINTINGS.replace(
     "WHERE {\n", "WHERE {\n  ?item wdt:P195 wd:{museum} .\n", 1)
 
 
+WDQS_SERVER_ERROR_RETRIES = 2   # a 502 on a page that answered in 4 s a minute later: wait and ask again
+WDQS_RETRY_WAIT = 60.0
+
+
 def _wdqs(client: PoliteClient, query: str) -> list[dict[str, Any]]:
-    payload = client.get_json(WDQS_SPARQL, params={"query": query},
-                              headers={"Accept": "application/sparql-results+json"}, timeout=90.0)
-    return ((payload or {}).get("results") or {}).get("bindings") or []
+    for attempt in range(WDQS_SERVER_ERROR_RETRIES + 1):
+        try:
+            payload = client.get_json(WDQS_SPARQL, params={"query": query},
+                                      headers={"Accept": "application/sparql-results+json"}, timeout=90.0)
+            return ((payload or {}).get("results") or {}).get("bindings") or []
+        except SourceBlocked as error:
+            if error.status not in (500, 502, 503, 504) or attempt == WDQS_SERVER_ERROR_RETRIES:
+                raise
+            getattr(client, "_sleep", time.sleep)(WDQS_RETRY_WAIT)
+    return []
 
 
 def fetch_wikidata_wdqs(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str,
