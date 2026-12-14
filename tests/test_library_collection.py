@@ -786,11 +786,26 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
 # ----------------------------------------------------------------------------- Wikidata paintings via QLever
 
 def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",
-                museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z"):
+                museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z",
+                countries=None):
     lit = lambda v: {"type": "literal", "value": v}
-    return {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
-            "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
-            "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
+    out = {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
+           "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
+           "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
+    if countries is not None:
+        out["countries"] = lit(countries)
+    return out
+
+
+def test_wikidata_painter_citizenship_gives_the_region() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    row = normalize_wikidata_painting(_wd_binding(countries="Ireland|United Kingdom of Great Britain and Ireland")).row
+    assert row["origin_place"] == "Ireland; United Kingdom of Great Britain and Ireland"
+    values = lc.row_values(normalize_wikidata_painting(_wd_binding(countries="Ming dynasty")),
+                           lc.Decision(True, "research_ready", "painting", [], 70.0))
+    assert values["region"] == "east_asia"
+    assert normalize_wikidata_painting(_wd_binding()).row.get("origin_place", "") == ""
 
 
 def test_wikidata_painting_row_matches_the_existing_wikidata_rows() -> None:
@@ -814,6 +829,8 @@ def test_provenance_only_collections_are_never_the_museum_name() -> None:
     both = normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Bavarian State Painting Collections"))
     assert both.row["museum_name"] == "Bavarian State Painting Collections"
     assert normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Munich Central Collecting Point")) is None
+    # Mauerbach: heirless looted art held by Austria and auctioned in 1996, not a museum today.
+    assert normalize_wikidata_painting(_wd_binding(museums="Mauerbach collection")) is None
 
 
 def test_unlabelled_wikidata_items_are_skipped() -> None:

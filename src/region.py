@@ -30,6 +30,7 @@ REGION_VOCABULARY = frozenset({
 _REGION_SIGNALS = (
     ("east_asia", (
         "east asian", "japan", "japanese", "china", "chinese", "korea", "korean", "edo period",
+        "song dynasty", "yuan dynasty", "ming dynasty", "qing dynasty", "joseon", "goryeo",
     )),
     ("south_southeast_asia", (
         "south asian", "south asia", "southeast asia", "south east asia", "india", "indian", "pakistan",
@@ -57,6 +58,7 @@ _REGION_SIGNALS = (
         "russian", "ukraine", "ukrainian", "greece", "greek", "norway", "norwegian", "sweden", "swedish",
         "denmark", "danish", "finland", "finnish", "iceland", "hungary", "hungarian", "czech", "romania",
         "romanian", "balkan", "croatia", "croatian", "serbia", "serbian",
+        "united kingdom", "great britain", "scotland", "wales", "welsh", "ireland",
     )),
     ("north_america", (
         "north america", "united states", "american", "canada", "canadian",

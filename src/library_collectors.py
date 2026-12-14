@@ -357,17 +357,20 @@ _WIKIDATA_PAINTINGS = """PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?item (SAMPLE(?title) AS ?itemLabel) (SAMPLE(?cname) AS ?creatorLabel) (SAMPLE(?image) AS ?img)
-       (MIN(?inception) AS ?date) (GROUP_CONCAT(DISTINCT ?mname; SEPARATOR="|") AS ?museums) WHERE {
+       (MIN(?inception) AS ?date) (GROUP_CONCAT(DISTINCT ?mname; SEPARATOR="|") AS ?museums)
+       (GROUP_CONCAT(DISTINCT ?country; SEPARATOR="|") AS ?countries) WHERE {
   ?item wdt:P31 wd:Q3305213 ; wdt:P18 ?image ; wdt:P170 ?creator ; wdt:P195 ?museum ; wdt:P571 ?inception .
   ?creator wdt:P570 ?death . FILTER(YEAR(?death) <= 1950)
   ?item rdfs:label ?title . FILTER(LANG(?title) = "en")
   ?creator rdfs:label ?cname . FILTER(LANG(?cname) = "en")
   OPTIONAL { ?museum rdfs:label ?mname . FILTER(LANG(?mname) = "en") }
+  OPTIONAL { ?creator wdt:P27 ?citizenship . ?citizenship rdfs:label ?country . FILTER(LANG(?country) = "en") }
 }
 GROUP BY ?item ORDER BY ?item LIMIT {limit} OFFSET {offset}"""
 # Collections that only record where a painting passed through (wartime collecting points, the planned
-# Linz museum). They are never shown as the museum; a painting with only such collections is skipped.
-_PROVENANCE_ONLY_COLLECTIONS = ("führermuseum", "collecting point", "sonderauftrag linz")
+# Linz museum, the Mauerbach looted-art holding auctioned in 1996). They are never shown as the museum;
+# a painting with only such collections is skipped.
+_PROVENANCE_ONLY_COLLECTIONS = ("führermuseum", "collecting point", "sonderauftrag linz", "mauerbach")
 _MUSEUM_WORDS = ("museum", "gallery", "galerie", "museo", "musée", "musee", "collection", "louvre", "hermitage")
 _QID = re.compile(r"^Q\d+$")
 
@@ -391,11 +394,13 @@ def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
         return None
     filename = unquote(image.split("Special:FilePath/", 1)[1])
     year = value("date")[:4] if value("date")[:4].isdigit() else ""
+    # The painter's citizenship (P27) is the only place hint Wikidata gives; collect uses it for the region.
+    countries = "; ".join(c.strip() for c in value("countries").split("|") if c.strip() and not _QID.match(c.strip()))
     row = _row(
         **open_rights("PDM-1.0"),  # the creator died in or before 1950 (query filter)
         canonical_id=f"wikidata_{qid}", museum_code="wikidata", source_object_id=qid, museum_name=museum,
         museum_record_url=f"https://www.wikidata.org/wiki/{qid}", title=title, artist_name=artist,
-        creation_date=year, artistic_technique_json=json.dumps(["Painting"]),
+        creation_date=year, origin_place=countries, artistic_technique_json=json.dumps(["Painting"]),
         subjects_json=json.dumps([museum], ensure_ascii=False), classification="Painting",
         image_url=f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(filename)}?width=1600",
     )
