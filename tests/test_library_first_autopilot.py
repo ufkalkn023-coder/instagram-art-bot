@@ -367,3 +367,24 @@ def test_pool_has_no_rotation_topic_without_coverage():
     assert all(t["verification_status"] == "verified_ready" and t["library_coverage"] >= 3 for t in eligible)
     series = [t for t in pool if t.get("series_id") and t.get("episode_ref")]
     assert all("library_coverage" in t for t in series)  # every archive topic measured
+
+
+# ------------------------------------------------------------------ artist pool (2026-12-14)
+def test_clusters_without_archive_videos_are_proposed():
+    clusters = [{"key": "zorn", "artist": "Anders Zorn", "works": 12}]
+    new, _, _ = propose_topics(clusters, lambda a, k: {"videos": 0, "sources": []}, [])
+    assert [t["topic_id"] for t in new] == ["library_artist_anders_zorn"]
+    assert "archive" not in new[0]["description_en"].lower()
+
+
+def test_no_limit_by_default_and_no_duplicate_ids():
+    clusters = [{"key": f"a{i}", "artist": f"Painter A{i}", "works": 9} for i in range(20)]
+    pool = [{"topic_id": "library_artist_painter_a3"}]
+    new, _, _ = propose_topics(clusters, lambda a, k: {"videos": 0, "sources": []}, pool)
+    assert len(new) == 19
+    assert "library_artist_painter_a3" not in {t["topic_id"] for t in new}
+
+
+def test_workshop_and_unknown_names_make_no_topic():
+    rows = [{"artist": n} for n in ["Workshop of Rubens"] * 9 + ["Unknown"] * 9 + ["Japan"] * 9]
+    assert artist_clusters(rows) == []

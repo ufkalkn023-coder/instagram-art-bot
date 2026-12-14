@@ -1,9 +1,9 @@
 """Library-first topic ideas (owner rule 2026-12-11, the reverse direction).
 
 Instead of starting from a YouTube episode and hoping the library has works for it, start
-from what the publish_ready library holds in depth (artist clusters) and keep only the
-clusters the YouTube research archive covers in depth too. The archive stays a source of
-angles and facts; the works come from the library.
+from what the publish_ready library holds in depth (artist clusters). Since 2026-12-14 a
+cluster needs no archive videos (owner decision); when the YouTube research archive covers
+the artist, its sources are noted as angles and facts. The works come from the library.
 
 Pure helpers; ``scripts/propose_library_topics.py`` wires the library DB and the archive
 index (``~/Developer/youtube-archive/index.sqlite``, FTS5 tables ``video_text`` and
@@ -20,7 +20,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 MIN_CLUSTER_WORKS = 8
-MIN_ARCHIVE_VIDEOS = 2
+# Owner decision 2026-12-14: no archive video requirement. Claude writes from museum records
+# and artwork_facts; archive sources are still noted on the topic when they exist.
+MIN_ARCHIVE_VIDEOS = 0
 MIN_CHUNK_HITS_PER_VIDEO = 3
 _NOT_AN_ARTIST = re.compile(r"\b(unknown|unidentified|anonymous|various|after|workshop|circle|follower|school)\b", re.I)
 _PREFIX = re.compile(r"^(attributed to|copy after|style of|manner of)\s+", re.I)
@@ -138,8 +140,8 @@ def build_cluster_topic(cluster: Mapping[str, Any], depth: Mapping[str, Any]) ->
         "title_tr": f"{artist} odağında",
         "category": "artist_focus",
         "format_type": "B",
-        "description_en": f"Public-domain works by {artist} from the Artfolio library, read with the research archive.",
-        "description_tr": f"Artfolio kütüphanesindeki {artist} eserleri, araştırma arşiviyle birlikte.",
+        "description_en": f"Public-domain works by {artist} from the Artfolio library.",
+        "description_tr": f"Artfolio kütüphanesindeki {artist} eserleri.",
         "selection_criteria": {"search_queries": [artist, surname], "min_works": 4, "target_works": 6,
                                "artist": artist},
         "potential_sources": ["met", "nga", "cleveland", "aic", "rijksmuseum"],
@@ -160,7 +162,7 @@ def build_cluster_topic(cluster: Mapping[str, Any], depth: Mapping[str, Any]) ->
 
 def propose_topics(clusters: Sequence[Mapping[str, Any]], depth_fn: Callable[[str, str], Mapping[str, Any]],
                    pool: Sequence[Mapping[str, Any]], *, min_videos: int = MIN_ARCHIVE_VIDEOS,
-                   limit: int = 12) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], list[dict[str, Any]]]:
+                   limit: int | None = None) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], list[dict[str, Any]]]:
     """(new topics, notes for existing topics by id, review rows).
 
     A deep cluster the pool already has a non-series topic for is not duplicated: that
@@ -189,7 +191,7 @@ def propose_topics(clusters: Sequence[Mapping[str, Any]], depth_fn: Callable[[st
                          "topic_ids": by_key.get(cluster["key"], [])})
             continue
         topic = build_cluster_topic(cluster, depth)
-        if topic["topic_id"] in existing_ids or len(topics) >= limit:
+        if topic["topic_id"] in existing_ids or (limit is not None and len(topics) >= limit):
             rows.append({**row, "decision": "skipped_duplicate_or_limit"})
             continue
         topics.append(topic)
