@@ -579,3 +579,32 @@ def test_cli_promote_requeue_flag(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(lp, "promote", lambda conn, **kw: {"checked": 0})
     assert cli.main(["--control-dir", str(tmp_path), "promote", "--db", str(db), "--requeue-landscape"]) == 0
     assert calls == [1] and json.loads(capsys.readouterr().out)["requeued_landscape"] == 7
+
+
+def _collected(conn, cid, quality="research_ready"):
+    conn.execute("INSERT INTO collection_items (canonical_id, museum_code, stream, run_id, art_type, quality_class, collected_at) "
+                 "VALUES (?, 'wikidata', 'wikidata:wdqs', 'r0', 'painting', ?, '2026-12-14')", (cid, quality))
+    conn.commit()
+
+
+def test_collected_wikidata_paintings_go_to_the_wikidata_phase_not_verify(conn):
+    _add_wd(conn, "wikidata_C1", "Collected Portrait.jpg")
+    _collected(conn, "wikidata_C1")
+    _add_wd(conn, "wikidata_C2", "Unsure Portrait.jpg")
+    _collected(conn, "wikidata_C2", quality="needs_verification")
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "wikidata", 10)] == ["wikidata_C1"]
+    assert [r["canonical_id"] for r in lc.select_for_verification(conn, 10)] == ["wikidata_C2"]
+    _promote_wd(conn, {"File:Collected Portrait.jpg": (3000, 4000, "image/jpeg")})
+    assert _tier(conn, "wikidata_C1") == "publish_ready"
+    status, reasons, short = conn.execute("SELECT verify_status, verify_reasons_json, verified_short_edge "
+                                          "FROM collection_items WHERE canonical_id='wikidata_C1'").fetchone()
+    assert (status, json.loads(reasons), short) == ("publish_ready", [], 1600)
+
+
+def test_collected_wikidata_reject_is_recorded_on_the_collection_item(conn):
+    _add_wd(conn, "wikidata_C3", "Tiny.jpg")
+    _collected(conn, "wikidata_C3")
+    _promote_wd(conn, {"File:Tiny.jpg": (800, 600, "image/jpeg")})
+    status, reasons = conn.execute("SELECT verify_status, verify_reasons_json FROM collection_items "
+                                   "WHERE canonical_id='wikidata_C3'").fetchone()
+    assert status == "research_only" and json.loads(reasons) == ["below_1080px"]

@@ -867,7 +867,7 @@ def test_wikidata_stream_runs_only_when_asked() -> None:
     assert [s.segment for s in lc.STREAMS if s.source == "wikidata"] == ["wdqs"]
     assert "wikidata" not in lc.DEFAULT_BUDGETS   # needs an explicit --budgets entry
     assert HOST_INTERVALS["qlever.dev"] >= 20.0   # QLever answered 429 at one request per second
-    assert HOST_INTERVALS["query.wikidata.org"] >= 10.0   # WDQS allows 60 s of query time a minute
+    assert HOST_INTERVALS["query.wikidata.org"] >= 30.0   # 429 after 9 collection pages at 10 s
 
 
 class _WdqsClient:

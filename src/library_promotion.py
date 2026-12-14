@@ -132,8 +132,10 @@ _BASE_WHERE = (
     # Japan Search rows only with a licence the item record states (src/jpsearch_licence.py).
     "AND (n.museum_code != 'jpsearch' OR EXISTS (SELECT 1 FROM jpsearch_licence_check j "
     "WHERE j.canonical_id = n.canonical_id AND j.verdict = 'open')) "
-    # Rows collected by collect() await library_collection.verify; that line owns them.
-    "AND NOT EXISTS (SELECT 1 FROM collection_items c WHERE c.canonical_id = n.canonical_id AND c.verify_status IS NULL)"
+    # Rows collected by collect() await library_collection.verify; that line owns them, except the collected
+    # Wikidata paintings it hands to the wikidata phase (lc.PROMOTION_OWNED_ITEMS_SQL).
+    "AND NOT EXISTS (SELECT 1 FROM collection_items c WHERE c.canonical_id = n.canonical_id AND c.verify_status IS NULL "
+    f"AND NOT ({lc.PROMOTION_OWNED_ITEMS_SQL}))"
 )
 _COLS = ("canonical_id, museum_code, image_url, image_width, image_height, image_license, rights_state, "
          "curator_score, classification, artistic_technique_json, title, artist_name, creation_date, dedup_key")
@@ -268,6 +270,13 @@ def _apply(conn: sqlite3.Connection, row: Mapping[str, Any], phase: str, j: Judg
         # (a) let build_artwork_library promote any official 'verified_ok' row on rebuild and (b) make
         # its <600 px prune delete the row.
         _log(conn, cid, phase, j)
+        if j.verdict in ("promoted", "rejected", "broken_image"):
+            # A collected row judged here is done for the verify line too.
+            status = {"promoted": "publish_ready", "rejected": "research_only"}.get(j.verdict, j.verdict)
+            short = min(j.width, j.height) if j.width and j.height else None
+            conn.execute("UPDATE collection_items SET verify_status=?, verify_reasons_json=?, verified_at=?, "
+                         "verified_short_edge=? WHERE canonical_id=? AND verify_status IS NULL",
+                         (status, json.dumps(list(j.reasons)), lc.utc_now(), short, cid))
 
 
 # ----------------------------------------------------------------------------- Wikidata: Commons API sizes

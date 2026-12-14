@@ -1313,6 +1313,11 @@ _VERIFY_TIER_SQL = """
     END"""
 
 
+# Collected Wikidata paintings with clean metadata are judged by the promotion wikidata phase (Commons API
+# sizes in batches, the 2560 landscape request), not by verify's one-by-one image downloads.
+PROMOTION_OWNED_ITEMS_SQL = "c.museum_code = 'wikidata' AND c.quality_class = 'research_ready'"
+
+
 def select_for_verification(conn: sqlite3.Connection, limit: int) -> list[dict[str, Any]]:
     """Highest value tier first (see _VERIFY_TIER_SQL); within a tier, round-robin across museums so one
     source never fills the verification budget."""
@@ -1328,6 +1333,7 @@ def select_for_verification(conn: sqlite3.Connection, limit: int) -> list[dict[s
                                       ORDER BY c.collected_at, c.canonical_id) AS rn
             FROM collection_items c JOIN normalized_artworks n ON n.canonical_id = c.canonical_id
             WHERE c.verify_status IS NULL AND c.quality_class NOT LIKE 'rejected:%'
+              AND NOT ({PROMOTION_OWNED_ITEMS_SQL})
         ) ORDER BY tier, rn, museum_code LIMIT ?
         """,
         (limit,),
