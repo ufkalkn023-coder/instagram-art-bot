@@ -4,9 +4,12 @@
 1. ``collect_artwork_library.py nightly``: backup, collect, verify, promote research_only rows
    with the existing publish rules, re-measure size-only exclusions. Total runtime is capped
    (default 4 h) so the backlog drains over several nights without tiring the laptop.
-2. ``refresh_library_coverage.py --overlay``: re-measure pool topics against the grown
-   library; a needs_research topic that now reaches its min_works becomes verified_ready.
-   Results go to a git-ignored overlay, never to the tracked pool file.
+2. ``refresh_library_coverage.py --all --overlay``: re-measure every pool topic against the
+   grown library; a needs_research topic that now reaches its min_works becomes
+   verified_ready. Results go to a git-ignored overlay, never to the tracked pool file.
+   The overlay is rewritten whole, so the scope must stay ``--all``: a narrower run would
+   drop every topic it did not measure out of the rotation (owner decision 2026-12-14,
+   measure the whole pool; ``--coverage-series-only`` restores the old series scope).
 3. The summary goes to R2 (``feed-queue/v1/autopilot/library.json``) for the daily report,
    and to ``data/autopilot/state/library_nightly.json`` locally.
 
@@ -104,6 +107,8 @@ def run(args: argparse.Namespace, *, write_r2: Callable[[dict[str, Any]], None] 
         traceback.print_exc()
     if not args.skip_coverage:
         coverage_argv = ["--overlay", str(args.overlay), "--apply"]
+        if not getattr(args, "coverage_series_only", False):
+            coverage_argv.append("--all")
         if args.db:
             coverage_argv += ["--library-db", str(args.db)]
         try:
@@ -148,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--overlay", type=Path, default=OVERLAY_PATH)
     parser.add_argument("--summary", type=Path, default=SUMMARY_PATH)
     parser.add_argument("--skip-coverage", action="store_true")
+    parser.add_argument("--coverage-series-only", action="store_true",
+                        help="Measure only series and library-cluster topics (the pre-2026-12-14 scope).")
     parser.add_argument("--no-r2", action="store_true", help="Do not publish the summary for the daily report.")
     args = parser.parse_args(argv)
     document, code = run(args, write_r2=None if args.no_r2 else _r2_writer())
