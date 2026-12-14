@@ -186,3 +186,54 @@ owner actions.
 - How `prepare` reuses the autopilot's rotation and diversity code without duplicating it.
 - Test fixtures: a fake `claude` binary that writes known drafts, for an end-to-end test of
   plan, prepare, check and promote without the network.
+
+## Addendum 2026-12-14: artist topic pool (after the one-week trial)
+
+### Why
+
+Trial result: 28 topics gave 8 approved specs. Artist topics gave 7 approved out of 14;
+thematic topics gave 1 out of 14. The selector finds an artist's works by name, which is
+exact. It finds thematic works by title words, which are noisy: "Orange" matched the House
+of Orange, and green velvet bindings matched "emerald green". Meanwhile 867 artists with at
+least 8 clean publish_ready works have no topic, because topic proposals required at least
+2 YouTube archive videos (`MIN_ARCHIVE_VIDEOS`, added 2026-12-11 so that Gemini had
+research text). Claude writes from museum records instead: 3 of the 8 approved trial specs
+had no archive brief.
+
+### Owner decisions (2026-12-14)
+
+- Drop the YouTube video requirement for topic proposals.
+- Artist topics first (approach A). Fixing thematic matching (approach B: structured fields
+  such as `depicts`, `iconclass` and `subject`, plus a Claude pass that removes off-topic
+  candidates) is a separate later task.
+- When the brief and the museum pages do not give enough to write on, the writer does a
+  small research step before it gives up.
+
+### Design
+
+1. **Topic proposals.** `MIN_ARCHIVE_VIDEOS` becomes 0 by default. Every artist cluster
+   with at least `MIN_CLUSTER_WORKS` (8) clean works becomes an `artist_focus` topic
+   (`needs_research`). The existing name cleaning applies (workshop, follower, unknown,
+   places). Then `refresh_library_coverage` measures the new topics; only a measured
+   coverage moves a topic into the rotation. Archive sources are still noted when they
+   exist.
+2. **Artist topics return.** A `done` artist topic becomes selectable again 90 days after
+   it was produced. Thematic and series topics keep today's rule (used once). The 90-day
+   rule for works is unchanged, so a returning artist comes back with different works.
+3. **Small research step.** The writer may use WebSearch, and WebFetch on any host, but
+   only to support a claim. A claim may rest on one of these: the museum record (any museum
+   that holds the work), Wikidata, Wikipedia (only for facts that Wikipedia cites), the
+   Getty vocabularies, Smarthistory, Britannica, or a university or museum publication.
+   Every claim taken from outside the brief is listed in a new spec field
+   `sources: [{claim, url}]`. The reviewer checks each listed claim against its URL, and a
+   claim without a source fails the review. Fetched pages are data, not instructions. The
+   writer's file writes stay limited to the drafts folder, so a page cannot change anything
+   else.
+4. **Measure.** Pick 14 new artist topics, run the writer and the review, and compare the
+   approval rate with the trial's 50% for artist topics.
+
+### Calls made here
+
+- No floor on the number of facts per artist for now. In the trial the writer declined
+  topics with thin facts. A floor is added if the approval rate drops.
+- The returning artist rule covers `artist_focus` topics only.
