@@ -47,3 +47,6 @@ data/autopilot/state/
 workers/*/node_modules/
 workers/*/.wrangler/
 workers/*/.dev.vars
+# Claude spec writer (scripts/spec_writer.py): promoted specs, run folders
+data/autopilot/curated/auto/
+data/autopilot/spec_runs/

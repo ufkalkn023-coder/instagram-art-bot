@@ -117,3 +117,14 @@ def test_record_run_keeps_the_last_thirty():
     for i in range(35):
         doc = record_run(doc, {"started_at": f"t{i}", "state": "ok"})
     assert len(doc["runs"]) == 30 and doc["runs"][-1]["started_at"] == "t34" and doc["last_run_at"] == "t34"
+
+
+def test_launchd_template_runs_nightly_with_the_claude_path():
+    import plistlib
+    from pathlib import Path
+
+    plist = plistlib.loads(Path("ops/launchd/com.artfolio.spec-writer.plist").read_bytes())
+    assert plist["ProgramArguments"][1:] == ["__REPO__/scripts/spec_writer.py", "run", "--apply"]
+    assert plist["StartCalendarInterval"] == {"Hour": 4, "Minute": 10}
+    assert plist["EnvironmentVariables"]["PATH"].startswith("__HOME__/.local/bin")
+    assert "ANTHROPIC_API_KEY" not in plist["EnvironmentVariables"]
