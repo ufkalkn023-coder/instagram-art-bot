@@ -68,6 +68,10 @@ class AutopilotConfig:
     min_stock_days: int = 7
     target_stock_days: int = 10
     max_packages_per_run: int = 4
+    # Owner decision 2026-12-14: copy comes from Claude-written curated specs, not a model.
+    # With this on the autopilot packages curated specs only and never a library topic
+    # (that would be a template caption the publish gate rejects as awaiting_model).
+    curated_only: bool = False
     max_attempts_per_package: int = 3
     max_failures_per_topic: int = 2
     brake_after_gate_failures: int = 3
@@ -169,8 +173,9 @@ def release_brake(store: StateStore, *, reason: str, now: datetime) -> dict[str,
 
 # ------------------------------------------------------------------ curated packages
 def load_curated_specs(directory: Path = DEFAULT_CURATED_DIR) -> list[dict[str, Any]]:
+    """Hand-written specs, then the nightly Claude spec writer's in ``auto/`` (git-ignored)."""
     specs = []
-    for path in sorted(Path(directory).glob("*.json")):
+    for path in [*sorted(Path(directory).glob("*.json")), *sorted((Path(directory) / "auto").glob("*.json"))]:
         spec = json.loads(path.read_text(encoding="utf-8"))
         spec.setdefault("key", path.stem)
         specs.append(spec)
@@ -439,8 +444,11 @@ class Autopilot:
         if days >= self.config.min_stock_days and not curated_pending:
             report.action = "stock_ok"
             return self._finish(report, now)
+        if self.config.curated_only and not curated_pending:
+            report.action = "waiting_for_specs"  # not a failure; the spec writer refills
+            return self._finish(report, now)
         model_needed = (min(self.config.target_stock_days - days, self.config.max_packages_per_run)
-                        if days < self.config.min_stock_days else 0)
+                        if days < self.config.min_stock_days and not self.config.curated_only else 0)
         report.needed = max(model_needed, curated_pending)
         report.action = "produced"
         queued = set(stock.get("excluded_artwork_ids") or [])
@@ -543,6 +551,9 @@ class Autopilot:
                                      diversity_days=self.config.diversity_skip_days)
             if topic is None:
                 report.notes.append("no eligible topic left")
+                return self._settle_held(state, queued, report, held)
+            if spec is None and self.config.curated_only:
+                report.notes.append("curated specs used up; waiting for the spec writer")
                 return self._settle_held(state, queued, report, held)
             topic_id = str(topic["topic_id"])
             attempt: dict[str, Any] = {"at": iso(self.now_fn()), "topic_id": topic_id,

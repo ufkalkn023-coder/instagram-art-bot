@@ -272,3 +272,32 @@ def test_accept_records_artist_done_time(tmp_path):
     series = {**held, "topic": _topic("series_barok_01", "barok", 1)}
     pilot._accept(state, set(), RunReport(started_at=NOW.isoformat()), series)
     assert set(state["artist_done_at"]) == {"artist_focus_test"}
+
+
+# ------------------------------------------------------------------ curated only (2026-12-14)
+def test_curated_only_waits_for_specs_instead_of_library_topics(tmp_path):
+    studio = SimulatedStudio(fault_every=0)
+    config = AutopilotConfig(rotation=ROTATION, curated_only=True)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=3, config=config)
+    summary = pilot.run()
+    assert summary["action"] == "waiting_for_specs"
+    assert studio.manifests == {}
+
+
+def test_curated_only_packages_specs_and_stops_there(tmp_path):
+    specs = [_good_spec("spec-1", "series_barok_01", 1), _good_spec("spec-2", "series_renk_01", 2)]
+    studio = SimulatedStudio(fault_every=0)
+    config = AutopilotConfig(rotation=ROTATION, curated_only=True)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=3, curated=specs, config=config)
+    summary = pilot.run()
+    assert [a["topic_id"] for a in summary["approved"]] == ["series_barok_01", "series_renk_01"]
+    assert len(studio.manifests) == 2
+
+
+def test_curated_specs_load_from_the_auto_folder(tmp_path):
+    from src.autopilot import load_curated_specs
+
+    (tmp_path / "auto").mkdir()
+    (tmp_path / "a.json").write_text('{"key": "a-01", "order": 2, "topic_id": "t1"}')
+    (tmp_path / "auto" / "b.json").write_text('{"key": "b-01", "order": 900, "topic_id": "t2"}')
+    assert [s["key"] for s in load_curated_specs(tmp_path)] == ["a-01", "b-01"]
