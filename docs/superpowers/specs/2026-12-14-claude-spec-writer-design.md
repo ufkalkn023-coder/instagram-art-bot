@@ -74,7 +74,8 @@ The owner only reads the daily report.
      and image URLs;
    - every `artwork_facts` row for those works (value, source, source_ref);
    - the house rules: an excerpt of the `artfolio-carousel-editorial` skill.
-3. **Write specs** (`claude -p`). One run per night, Opus. The prompt is a short fixed file,
+3. **Write specs** (`claude -p --model opus --effort medium`, owner decision 2026-12-14).
+   One run per night. The prompt is a short fixed file,
    `ops/spec_writer/prompt.md`. For each brief, Claude:
    - picks 4 to 9 works and their order;
    - may open the museum record URLs in the brief (WebFetch limited to those hosts) to confirm
@@ -83,16 +84,30 @@ The owner only reads the daily report.
      `verified` (what was checked);
    - writes the spec to `data/autopilot/spec_drafts/<key>.json`, never to `curated/`.
    Allowed tools: Read, Write limited to `spec_drafts/`, WebFetch limited to museum hosts
-   from the briefs, and `scripts/spec_writer.py check` through Bash. No other Bash, no git.
-4. **Check and promote** (`scripts/spec_writer.py check --promote`). This step is
-   deterministic. A draft moves to `data/autopilot/curated/auto/` only when it passes the
-   same functions the autopilot gate uses:
-   - `text_failures`, `rights_failures`, `repetition_failures`;
-   - pinned IDs are publish_ready and exist;
-   - the credit block matches `with_house_credits`;
-   - the topic is still eligible and unused.
-   A failing draft goes to `spec_drafts/rejected/` with its reasons. It never reaches the
-   autopilot, so it cannot count toward the brake.
+   from the briefs, and `scripts/spec_writer.py check` through Bash, so the writer can test its own drafts
+   against the code floor before it finishes. No other Bash, no git.
+4. **Check** in two layers. A draft reaches the autopilot only when both pass.
+   - **4a. Code floor** (`scripts/spec_writer.py check`, no model). This runs the same
+     functions the autopilot gate uses: `text_failures`, `rights_failures`,
+     `repetition_failures`. It also confirms that the pinned IDs exist and are
+     publish_ready, that the credit block matches `with_house_credits`, that the topic is
+     still eligible and unused, and that each pinned image URL answers one HEAD request. It
+     stays because the autopilot gate is code: a draft that fails it would fail there and
+     count toward the brake.
+   - **4b. Opus review** (`claude -p --model opus --effort medium`, a separate run that does
+     not see the writer's session; owner decision 2026-12-14). It runs only on drafts that
+     passed 4a. For each draft the reviewer reads the brief and the draft and checks:
+     - every factual statement in the caption and headline is supported by an
+       `artwork_facts` row or a museum record page from the brief (it may fetch those
+       pages);
+     - the works fit the topic, and the order tells the story the caption tells;
+     - the copy meets the `artfolio-carousel-editorial` standard (natural English, no
+       clichés, a concrete opening that names the topic).
+     It does not rewrite. It writes a verdict file per draft: `promote`, or `reject` with
+     the claim or line at fault.
+   Promoted drafts move to `data/autopilot/curated/auto/`. Rejected ones go to
+   `spec_drafts/rejected/` with the reasons from 4a or 4b, and their topic goes back to the
+   pool for a later night.
 5. **Record** the run in the autopilot R2 state store (new key `spec_writer/last_runs`):
    planned, written, promoted, rejected with reasons, exit state (`ok`, `skipped_stock_ok`,
    `not_logged_in`, `usage_limit`, `claude_error`, `timeout`).
@@ -135,7 +150,9 @@ owner actions.
 
 - `scripts/spec_writer.py`: `plan`, `prepare`, `check`, `run` (all steps).
 - `src/spec_writer.py`: topic picking, brief building, check logic (testable, no I/O).
-- `ops/spec_writer/prompt.md`, `ops/spec_writer/settings.json` (allow list).
+- `ops/spec_writer/prompt.md`, `ops/spec_writer/review_prompt.md`,
+  `ops/spec_writer/settings.json` (writer allow list), `ops/spec_writer/review_settings.json`
+  (reviewer: Read, WebFetch to museum hosts, Write limited to verdict files).
 - `ops/launchd/com.artfolio.spec-writer.plist`.
 - `data/autopilot/curated/auto/`, `spec_drafts/` and `spec_briefs/` are git-ignored. The R2
   queue keeps the packaged content, and the briefs and drafts stay on disk as the audit trail.
@@ -145,11 +162,16 @@ owner actions.
 - Claude subscription, not Gemini, for captions, research and copy (2026-12-14).
 - Unattended launchd job on the Mac (2026-12-14).
 - Four posts a day (2026-12-14).
+- Opus at medium effort writes the specs, and Opus at medium effort reviews them (2026-12-14).
 
 ## Calls made in this design (owner can change)
 
 - Run time 04:10 Istanbul; at most 6 specs a night; target 10 days of stock plus specs.
-- Opus for writing (quality first; the measured cost is small).
+- The review never rewrites a draft, only promotes or rejects it, so the writer stays the
+  single author and the review stays independent.
+- The code floor stays under the Opus review, because the autopilot gate is code.
+- Expected usage with the review: about 4% of the weekly limit for 28 specs (estimate:
+  writing measured at about 2.5%, the review adds roughly half again).
 - Drafts go through a deterministic check before the autopilot sees them, so a bad draft is
   rejected quietly instead of engaging the brake.
 - Auto specs live in a git-ignored folder, so the unattended job never touches git.
