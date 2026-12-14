@@ -7,8 +7,9 @@ run-name: ${{ github.event.client_payload.source && format('Instagram Art Bot Sc
   schedule:
     # Hourly checks tolerate delayed triggers; durable policy allows four slots daily.
     - cron: "17 * * * *"
-    # Extra attempts inside the daily_once window (17:17-23:17 UTC); GitHub drops many scheduled runs.
-    - cron: "47 17-22 * * *"
+    # Second hourly attempt: the six_hourly_utc17 windows cover the whole day and GitHub drops
+    # many scheduled runs.
+    - cron: "47 * * * *"
   # The production Mac sends this hourly (scripts/feed_tick.py, launchd) because GitHub drops
   # most cron runs. It is checked exactly like a schedule run: flag, permit, cadence window.
   repository_dispatch:

@@ -1,0 +1,153 @@
+"""Code floor and brief helpers of the Claude spec writer (src/spec_writer.py)."""
+from src.autonomous_gate import GateContext
+from src.spec_writer import FACTS_PER_FIELD, check_spec, compact_facts
+
+TOPIC = {"topic_id": "artist_focus_test", "title_en": "Test Painter Light", "verification_status": "verified_ready",
+         "library_coverage": 8, "library_coverage_total": 8, "selection_criteria": {"artist": "Ada Painter"}}
+
+
+def _record(i):
+    return {"canonical_id": f"nga_{i}", "id": f"nga_{i}", "title": f"Study {i}", "artist": "Ada Painter",
+            "date": f"16{i}0", "medium": "oil on canvas", "museum": "National Gallery of Art",
+            "rights_state": "verified_open_usable", "is_public_domain": True, "license": "CC0-1.0"}
+
+
+RECORDS = {f"nga_{i}": _record(i) for i in range(1, 8)}
+
+
+def _spec(**copy):
+    credits = "\n".join(f"Ada Painter, Study {i}, 16{i}0. National Gallery of Art" for i in range(1, 7))
+    base = {"headline": "Painter and the window", "cover_kicker": "Where the light starts",
+            "caption": f"Ada Painter keeps the window on the left.\n\n{credits}\n\nImages: public domain.\n\n#arthistory"}
+    return {"key": "painter-01", "topic_id": "artist_focus_test", "pinned_ids": [f"nga_{i}" for i in range(1, 7)],
+            "verified": "2026-12-14: records", "copy": {**base, **copy}, "copy_record": {"origin": "claude_spec_writer"}}
+
+
+def _check(spec, **kwargs):
+    return check_spec(spec, records=RECORDS, pool_by_id={"artist_focus_test": TOPIC},
+                      ctx=kwargs.pop("ctx", GateContext()), **kwargs)
+
+
+def test_clean_spec_passes():
+    assert _check(_spec()) == []
+
+
+def test_em_dash_and_missing_cover_term_fail():
+    failures = _check(_spec(headline="Light — and shade", cover_kicker="Window"))
+    assert "em_dash:headline" in failures and "topic_term_not_on_cover" in failures
+
+
+def test_unknown_work_and_used_topic_fail():
+    spec = _spec()
+    spec["pinned_ids"] = [*spec["pinned_ids"][:5], "met_999"]
+    assert _check(spec) == ["pinned_not_publish_ready:met_999"]
+    assert _check(_spec(), taken_topics={"artist_focus_test"}) == ["topic_already_used"]
+
+
+def test_queued_work_fails_repetition():
+    failures = _check(_spec(), ctx=GateContext(queued_ids=frozenset({"nga_3"})))
+    assert failures == ["already_in_queue:nga_3"]
+
+
+def test_compact_facts_keeps_chosen_fields_and_caps_them():
+    rows = [{"field": "keyword", "value": "x"}] + [{"field": "depicts", "value": "v" * 900, "source": "s"}] * 6
+    facts = compact_facts(rows)
+    assert len(facts) == FACTS_PER_FIELD and all(len(f["value"]) == 600 for f in facts)
+
+
+def test_sources_must_have_claim_and_http_url():
+    spec = _spec()
+    spec["sources"] = [{"claim": "Born in Mora", "url": "https://www.wikidata.org/wiki/Q312616"},
+                       {"claim": "x", "url": ""}, {"claim": "", "url": "ftp://a"}]
+    assert _check(spec) == ["sources_malformed:1", "sources_malformed:2"]
+
+
+def test_spec_without_sources_still_passes():
+    assert _check(_spec()) == []
+
+
+# ------------------------------------------------------------------ nightly run helpers
+import json as _json
+
+from src.spec_writer import (
+    classify_claude_run,
+    pending_spec_count,
+    promote_reviewed,
+    record_run,
+    topics_needed,
+)
+
+
+def test_topics_needed_covers_missing_packages_at_the_approval_rate():
+    assert topics_needed(10, 0, posts_per_day=4) == 0  # at target
+    assert topics_needed(9, 4, posts_per_day=4) == 0  # pending specs fill the gap
+    assert topics_needed(9, 1, posts_per_day=4) == 6  # 3 missing / 0.5
+    assert topics_needed(2, 0, posts_per_day=4) == 8  # capped per night
+
+
+def test_pending_specs_skip_done_keys_and_topics():
+    specs = [{"key": "a-01", "topic_id": "t1"}, {"key": "b-01", "topic_id": "t2"}, {"key": "c-01", "topic_id": "t3"}]
+    assert pending_spec_count(specs, {"done": {"a-01": "p", "t2": "p"}}) == 1
+
+
+def test_classify_claude_run():
+    ok = {"is_error": False, "result": "done"}
+    assert classify_claude_run(0, ok, "") == "ok"
+    assert classify_claude_run(None, None, "", timed_out=True) == "timeout"
+    assert classify_claude_run(1, None, "Not logged in. Please run /login") == "not_logged_in"
+    assert classify_claude_run(0, {"is_error": True, "result": "Claude usage limit reached"}, "") == "usage_limit"
+    assert classify_claude_run(2, None, "boom") == "claude_error"
+
+
+def test_promote_reviewed_moves_only_promoted(tmp_path):
+    passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
+    passed.mkdir(); verdicts.mkdir()
+    for key in ("good-01", "bad-01", "lost-01"):
+        (passed / f"{key}.json").write_text(_json.dumps({"key": key}))
+    (verdicts / "good-01.json").write_text(_json.dumps({"verdict": "promote"}))
+    (verdicts / "bad-01.json").write_text(_json.dumps({"verdict": "reject", "reasons": ["wrong date"]}))
+    out = promote_reviewed(passed, verdicts, auto)
+    assert out == {"promoted": ["good-01"], "rejected": [{"key": "bad-01", "reasons": ["wrong date"]}],
+                   "no_verdict": ["lost-01"]}
+    assert [p.name for p in auto.iterdir()] == ["good-01.json"]
+
+
+def test_record_run_keeps_the_last_thirty():
+    doc = None
+    for i in range(35):
+        doc = record_run(doc, {"started_at": f"t{i}", "state": "ok"})
+    assert len(doc["runs"]) == 30 and doc["runs"][-1]["started_at"] == "t34" and doc["last_run_at"] == "t34"
+
+
+def test_launchd_template_runs_nightly_with_the_claude_path():
+    import plistlib
+    from pathlib import Path
+
+    plist = plistlib.loads(Path("ops/launchd/com.artfolio.spec-writer.plist").read_bytes())
+    assert plist["ProgramArguments"][1:] == ["__REPO__/scripts/spec_writer.py", "run", "--apply"]
+    assert plist["StartCalendarInterval"] == {"Hour": 4, "Minute": 10}
+    assert plist["EnvironmentVariables"]["PATH"].startswith("__HOME__/.local/bin")
+    assert "ANTHROPIC_API_KEY" not in plist["EnvironmentVariables"]
+
+
+def test_promote_refuses_to_overwrite_and_mismatched_names(tmp_path):
+    passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
+    passed.mkdir(); verdicts.mkdir(); auto.mkdir()
+    (passed / "dup-01.json").write_text(_json.dumps({"key": "dup-01"}))
+    (auto / "dup-01.json").write_text("{}")
+    (passed / "odd-01.json").write_text(_json.dumps({"key": "other-01"}))
+    for key in ("dup-01", "odd-01"):
+        (verdicts / f"{key}.json").write_text(_json.dumps({"verdict": "promote"}))
+    out = promote_reviewed(passed, verdicts, auto)
+    assert out["promoted"] == []
+    assert {r["key"] for r in out["rejected"]} == {"dup-01", "odd-01"}
+    assert (auto / "dup-01.json").read_text() == "{}"
+
+
+def test_web_allowlist_names_only_source_hosts():
+    from src.spec_writer import web_allowlist
+
+    rules = web_allowlist(["https://www.nga.gov/collection/x", "https://clevelandart.org/art/1", "bad"])
+    assert "WebFetch(domain:www.nga.gov)" in rules and "WebFetch(domain:clevelandart.org)" in rules
+    assert "WebFetch(domain:en.wikipedia.org)" in rules and "WebSearch" in rules
+    assert "WebFetch" not in rules  # never the bare, any-host rule

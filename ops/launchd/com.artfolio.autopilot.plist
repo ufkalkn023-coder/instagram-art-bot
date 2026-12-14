@@ -3,9 +3,9 @@
 <!--
   Artfolio autopilot (owner decision 2026-12-11). Template: replace __REPO__ and __HOME__,
   then load it; see docs/AUTOPILOT.md ("Install on the production Mac").
-  Runs twice a day; a run with enough stock exits at once. The model key is never in this
-  file: the autopilot reads it from the Keychain (service
-  com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY); the 5 USD monthly model guard applies.
+  Runs twice a day; a run with enough stock exits at once. Owner decision 2026-12-14: no
+  Gemini (ARTFOLIO_GEMINI_ENABLED false). Copy comes from Claude-written curated specs
+  (com.artfolio.spec-writer), and with the model off the autopilot packages only those.
 -->
 <plist version="1.0">
 <dict>
@@ -25,7 +25,7 @@
     <key>ARTFOLIO_CONTAIN_ONLY</key>
     <string>1</string>
     <key>ARTFOLIO_GEMINI_ENABLED</key>
-    <string>true</string>
+    <string>false</string>
   </dict>
   <key>StartCalendarInterval</key>
   <array>

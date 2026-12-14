@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Artfolio Claude spec writer (owner decision 2026-12-14). Template: replace __REPO__ and
+  __HOME__, then load it; see docs/AUTOPILOT.md ("Claude spec writer").
+  Nightly at 04:10 local time: plans from queue stock and pending specs, then Opus medium
+  writes and reviews curated specs on the owner's Claude subscription (claude CLI login;
+  never an API key). Promoted specs land in data/autopilot/curated/auto for the 07:15
+  autopilot run. A night with enough stock exits at once.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.artfolio.spec-writer</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO__/.venv/bin/python</string>
+    <string>__REPO__/scripts/spec_writer.py</string>
+    <string>run</string>
+    <string>--apply</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>10</integer></dict>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/spec-writer.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/spec-writer.err.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

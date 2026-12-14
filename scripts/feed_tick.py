@@ -5,9 +5,11 @@ GitHub drops most scheduled runs (2026-12-11/12: two of about forty hourly Feed 
 none in the publication window; the 05:00 UTC daily report ran 16 hours late or not at all),
 so this job sends a ``repository_dispatch`` for each workflow whose hour has come:
 
-- "feed-tick" from 17:25 to 22:25 UTC (the daily_once window). The Feed workflow treats it
-  exactly like a schedule run: schedule flag, permit, cadence window and run identity are
-  checked there, so a tick outside the window or with nothing ready publishes nothing.
+- "feed-tick" every hour (four six_hourly_utc17 windows a day, owner decision 2026-12-14).
+  The Feed workflow treats it exactly like a schedule run: schedule flag, permit, cadence
+  window, spacing and run identity are checked there, so a tick that is not due or has
+  nothing ready publishes nothing. Hourly ticks also retry a window whose first run failed
+  and catch a window whose spacing moved after a late post.
 - "daily-report-tick" at 05:25 UTC. The report workflow skips the run when the day's report
   is already posted, and the brake counts one report per calendar day, so a cron run and a
   tick on the same day cannot double-count.
@@ -36,9 +38,9 @@ from src.feed_schedule import FEED_REPOSITORY  # noqa: E402
 
 FEED_EVENT = "feed-tick"
 REPORT_EVENT = "daily-report-tick"
-# launchd fires at :25. Feed: daily_once window 17:17-23:17 UTC, so 17:25 ... 22:25 UTC.
+# launchd fires at :25. Feed: every hour, since the six-hour windows cover the whole day.
 # Report: its cron is 05:00 UTC; 05:25 lets a cron run that did fire post first.
-TICK_HOURS_UTC = {FEED_EVENT: range(17, 23), REPORT_EVENT: range(5, 6)}
+TICK_HOURS_UTC = {FEED_EVENT: range(0, 24), REPORT_EVENT: range(5, 6)}
 GH_FALLBACKS = ("/opt/homebrew/bin/gh", "/usr/local/bin/gh")
 
 

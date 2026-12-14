@@ -1,0 +1,272 @@
+"""Claude spec writer: briefs for Claude-written curated specs, and the code floor they must pass.
+
+Design: docs/superpowers/specs/2026-12-14-claude-spec-writer-design.md (owner decisions
+2026-12-14: captions, research and copy come from the owner's Claude subscription, not Gemini).
+
+Pure helpers only (no network, no model): topic picking with the autopilot's own rotation,
+brief building from publish_ready candidates and ``artwork_facts``, and the deterministic check
+a draft spec must pass before the Opus review and before the autopilot sees it.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import shutil
+from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from src.autonomous_gate import (
+    GateContext,
+    rights_failures,
+    repetition_failures,
+    text_failures,
+    topic_terms,
+)
+from src.autopilot import next_topic, topic_artist, topic_lane, with_house_credits
+from src.library_coverage import PACKAGE_WORKS, rotation_eligible
+
+# Facts worth giving the writer; the rest (keywords, bibliography) is noise for a caption.
+FACT_FIELDS = (
+    "description", "depicts", "subject", "theme", "genre", "style", "school", "cultural_attribution",
+    "provenance", "exhibition_history", "artist_display_original", "producer:painter", "iconclass",
+)
+FACT_VALUE_CHARS = 600
+FACTS_PER_FIELD = 4
+CANDIDATES_PER_BRIEF = 16
+MIN_WORKS = PACKAGE_WORKS  # cover + 5 inner works, as the Studio carousel
+MAX_WORKS = 9
+ARTWORK_FIELDS = (
+    "canonical_id", "title", "artist", "date", "medium", "museum", "museum_record_url", "image_url",
+    "classification", "culture", "style_or_period", "curatorial_tier", "inclusion_reason_en",
+)
+
+
+def pick_topics(state: Mapping[str, Any], pool: Sequence[Mapping[str, Any]], *, count: int,
+                curated: Sequence[Mapping[str, Any]], rotation: Sequence[str],
+                lane_topics: Mapping[str, Sequence[str]] | None, now: datetime,
+                exclude: set[str] = frozenset()) -> list[Mapping[str, Any]]:
+    """The next ``count`` topics the autopilot rotation would take, skipping pending specs.
+
+    Each pick advances a copy of the rotation state (lane and artist), so the batch keeps the
+    same lane alternation the autopilot keeps one package at a time.
+    """
+    taken = set(exclude) | {str(s.get("topic_id")) for s in curated}
+    sim = {**state, "done": dict(state.get("done") or {})}
+    picked: list[Mapping[str, Any]] = []
+    while len(picked) < count:
+        remaining = [t for t in pool if str(t.get("topic_id")) not in taken]
+        topic, _ = next_topic(sim, remaining, curated=(), rotation=rotation, lane_topics=lane_topics, now=now)
+        if topic is None:
+            break
+        picked.append(topic)
+        taken.add(str(topic["topic_id"]))
+        sim["last_series"] = topic_lane(topic, lane_topics)
+        sim["last_artist"] = topic_artist(topic)
+    return picked
+
+
+def compact_facts(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
+    """Fact rows for one work: chosen fields, a few values each, long values cut."""
+    out: list[dict[str, str]] = []
+    per_field: dict[str, int] = {}
+    for row in rows:
+        field = str(row.get("field"))
+        if field not in FACT_FIELDS or per_field.get(field, 0) >= FACTS_PER_FIELD:
+            continue
+        per_field[field] = per_field.get(field, 0) + 1
+        value = str(row.get("value") or "").strip()
+        out.append({"field": field, "value": value[:FACT_VALUE_CHARS],
+                    "source": str(row.get("source") or ""), "source_ref": str(row.get("source_ref") or "")})
+    return out
+
+
+def artwork_card(art: Mapping[str, Any], facts: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    card = {k: str(art.get(k) or "") for k in ARTWORK_FIELDS}
+    card["canonical_id"] = str(art.get("canonical_id") or art.get("id"))
+    card["museum_record_url"] = str(art.get("museum_record_url") or art.get("artwork_url") or art.get("source_url") or "")
+    card["facts"] = compact_facts(facts)
+    return card
+
+
+def build_brief(topic: Mapping[str, Any], candidates: Sequence[Mapping[str, Any]],
+                facts_for: Callable[[str], Sequence[Mapping[str, Any]]], *, research_brief: str = "",
+                blocked_ids: set[str] = frozenset()) -> dict[str, Any]:
+    # Works the gate would reject (repeat, queue, licence) never reach the writer.
+    usable = [a for a in candidates if str(a.get("canonical_id") or a.get("id")) not in blocked_ids
+              and not rights_failures([a])]
+    cards = [artwork_card(a, facts_for(str(a.get("canonical_id") or a.get("id"))))
+             for a in usable[:CANDIDATES_PER_BRIEF]]
+    return {
+        "topic": {k: topic.get(k) for k in ("topic_id", "title_en", "category", "series_id", "description_en",
+                                             "selection_criteria")},
+        "cover_terms": topic_terms(topic),
+        "research_brief": research_brief,
+        "works_to_pick": [MIN_WORKS, MAX_WORKS],
+        "candidates": cards,
+    }
+
+
+def spec_manifest(spec: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]],
+                  topic: Mapping[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+    """The package fields the gate reads, built from a draft spec and library records."""
+    ids = [str(i) for i in spec.get("pinned_ids") or []]
+    missing = [i for i in ids if i not in records]
+    failures = [f"pinned_not_publish_ready:{i}" for i in missing]
+    if not MIN_WORKS <= len(ids) <= MAX_WORKS:
+        failures.append(f"work_count:{len(ids)}")
+    if len(set(ids)) != len(ids):
+        failures.append("pinned_duplicate")
+    if failures:
+        return None, failures
+    cover, *inner = [records[i] for i in ids]
+    copy = spec.get("copy") or {}
+    caption = with_house_credits(str(copy.get("caption") or ""), cover, inner)
+    return {"cover_artwork": cover, "artworks": inner, "caption": caption, "topic": dict(topic),
+            "cover_design": {"headline": str(copy.get("headline") or ""), "kicker": str(copy.get("cover_kicker") or "")},
+            "theme_title": str(copy.get("headline") or "")}, []
+
+
+REQUIRED_KEYS = ("key", "topic_id", "pinned_ids", "copy", "verified", "copy_record")
+
+
+def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, Any]],
+               pool_by_id: Mapping[str, Mapping[str, Any]], ctx: GateContext,
+               taken_topics: set[str] = frozenset()) -> list[str]:
+    """Code floor for a draft spec: the autopilot gate's text, rights and repetition checks."""
+    failures = [f"missing_field:{k}" for k in REQUIRED_KEYS if not spec.get(k)]
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*-\d\d", str(spec.get("key") or "")):
+        failures.append("key_format")
+    copy = spec.get("copy") or {}
+    for field in ("headline", "cover_kicker", "caption"):
+        if not str(copy.get(field) or "").strip():
+            failures.append(f"missing_copy:{field}")
+    for index, source in enumerate(spec.get("sources") or []):
+        if not (isinstance(source, Mapping) and str(source.get("claim") or "").strip()
+                and str(source.get("url") or "").startswith(("http://", "https://"))):
+            failures.append(f"sources_malformed:{index}")
+    topic = pool_by_id.get(str(spec.get("topic_id")))
+    if topic is None or not rotation_eligible(topic):
+        failures.append("topic_not_eligible")
+    elif str(spec.get("topic_id")) in taken_topics:
+        failures.append("topic_already_used")
+    if failures:
+        return failures
+    manifest, failures = spec_manifest(spec, records, topic)
+    if manifest is None:
+        return failures
+    artworks = [manifest["cover_artwork"], *manifest["artworks"]]
+    failures += text_failures(manifest, ctx)
+    failures += rights_failures(artworks)
+    failures += repetition_failures(manifest, ctx)
+    terms = topic_terms(topic)
+    cover_text = f"{manifest['cover_design']['headline']} {manifest['cover_design']['kicker']}".casefold()
+    if terms and not any(t.casefold() in cover_text for t in terms):
+        failures.append("topic_term_not_on_cover")
+    if "#" not in manifest["caption"]:
+        failures.append("hashtags_missing")
+    return failures
+
+
+# ------------------------------------------------------------------ nightly run (pure parts)
+# Measured 2026-12-14: 8 of 14 random artist topics approved after the Opus review.
+EXPECTED_APPROVAL_RATE = 0.5
+MAX_TOPICS_PER_NIGHT = 8
+TARGET_STOCK_DAYS = 10
+WRITER_BATCH = 7
+RUNS_KEPT = 30
+OWNER_ACTION_STATES = frozenset({"not_logged_in", "usage_limit"})
+
+
+def topics_needed(stock_days: int, pending_specs: int, *, posts_per_day: int,
+                  target_days: int = TARGET_STOCK_DAYS, approval_rate: float = EXPECTED_APPROVAL_RATE,
+                  max_topics: int = MAX_TOPICS_PER_NIGHT) -> int:
+    """Topics to try tonight: enough that the expected approvals cover the missing packages."""
+    missing = (target_days - stock_days) * posts_per_day - pending_specs
+    if missing <= 0:
+        return 0
+    return min(max_topics, math.ceil(missing / approval_rate))
+
+
+def pending_spec_count(specs: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> int:
+    done = set((state or {}).get("done") or {})
+    return sum(1 for s in specs if s.get("key") not in done and str(s.get("topic_id")) not in done)
+
+
+def classify_claude_run(returncode: int | None, result: Mapping[str, Any] | None, stderr: str,
+                        timed_out: bool = False) -> str:
+    """ok, timeout, not_logged_in, usage_limit or claude_error (owner action for the middle two)."""
+    if timed_out:
+        return "timeout"
+    text = f"{stderr} {(result or {}).get('result') or ''}".casefold()
+    if any(k in text for k in ("not logged in", "please run /login", "invalid api key", "oauth token has expired")):
+        return "not_logged_in"
+    if any(k in text for k in ("usage limit", "limit reached", "rate limit", "out of extra usage")):
+        return "usage_limit"
+    if returncode != 0 or result is None or result.get("is_error"):
+        return "claude_error"
+    return "ok"
+
+
+def promote_reviewed(passed_dir: Path, verdicts_dir: Path, auto_dir: Path) -> dict[str, list]:
+    """Move drafts the review promoted into ``auto_dir``; everything else stays with its reason."""
+    out: dict[str, list] = {"promoted": [], "rejected": [], "no_verdict": []}
+    for path in sorted(Path(passed_dir).glob("*.json")):
+        key = path.stem
+        verdict_path = Path(verdicts_dir) / f"{key}.json"
+        try:
+            verdict = json.loads(verdict_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            out["no_verdict"].append(key)
+            continue
+        try:
+            spec_key = json.loads(path.read_text(encoding="utf-8")).get("key")
+        except ValueError:
+            spec_key = None
+        if verdict.get("verdict") == "promote" and spec_key != key:
+            out["rejected"].append({"key": key, "reasons": ["file name does not match the spec key"]})
+        elif verdict.get("verdict") == "promote" and (auto_dir / path.name).exists():
+            out["rejected"].append({"key": key, "reasons": ["a promoted spec with this key already exists"]})
+        elif verdict.get("verdict") == "promote":
+            auto_dir.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(path), auto_dir / path.name)
+            out["promoted"].append(key)
+        else:
+            out["rejected"].append({"key": key, "reasons": list(verdict.get("reasons") or [])[:3]})
+    return out
+
+
+def record_run(document: Mapping[str, Any] | None, run: Mapping[str, Any]) -> dict[str, Any]:
+    runs = [*((document or {}).get("runs") or []), dict(run)][-RUNS_KEPT:]
+    return {"runs": runs, "last_run_at": run.get("finished_at") or run.get("started_at")}
+
+
+def fill_prompt(template: str, **values: str) -> str:
+    for name, value in values.items():
+        template = template.replace("{" + name + "}", value)
+    return template
+
+
+# Hosts the writer and the review may read: the source kinds the writer prompt accepts.
+# Museum hosts come from the briefs; never the bare WebFetch rule, so a page cannot steer a
+# fetch to an arbitrary host.
+SOURCE_HOSTS = (
+    "en.wikipedia.org", "www.wikidata.org", "www.getty.edu", "vocab.getty.edu", "smarthistory.org",
+    "www.britannica.com", "www.nationalgallery.org.uk", "sammlung.staedelmuseum.de", "www.rijksmuseum.nl",
+    "collections.louvre.fr", "www.museodelprado.es", "www.metmuseum.org", "www.nga.gov", "www.artic.edu",
+    "clevelandart.org", "art.thewalters.org", "www.khm.at", "www.belvedere.at", "open.smk.dk",
+    "www.nationalmuseum.se", "collections.vam.ac.uk", "www.britishmuseum.org", "collections.mfa.org",
+    "philamuseum.org", "www.tate.org.uk", "www.vangoghmuseum.nl", "www.mauritshuis.nl", "www.musee-orsay.fr",
+    "collections.artsmia.org", "www.nationalgalleries.org", "www.royalacademy.org.uk",
+)
+
+
+def web_allowlist(record_urls: Sequence[str]) -> list[str]:
+    from urllib.parse import urlparse
+
+    hosts = {urlparse(u).hostname for u in record_urls if str(u).startswith(("http://", "https://"))}
+    hosts |= set(SOURCE_HOSTS)
+    return [*(f"WebFetch(domain:{h})" for h in sorted(h for h in hosts if h)), "WebSearch"]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Propose topics from strong publish_ready library clusters with deep archive sources.
+"""Propose topics from strong publish_ready library clusters (archive sources noted when present).
 
 Dry run prints the review table; --apply adds the proposed topics to the pool as
 ``needs_research`` and notes the archive sources on existing non-series topics of the same
@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--archive-index", type=Path, default=DEFAULT_ARCHIVE_INDEX)
     parser.add_argument("--min-works", type=int, default=MIN_CLUSTER_WORKS)
     parser.add_argument("--min-videos", type=int, default=MIN_ARCHIVE_VIDEOS)
-    parser.add_argument("--limit", type=int, default=12)
+    parser.add_argument("--limit", type=int, default=None, help="Cap on new topics (default: no cap).")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
     if not args.archive_index.is_file():

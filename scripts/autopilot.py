@@ -145,6 +145,8 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
     metadata = load_metadata()
     config = AutopilotConfig(min_stock_days=args.min_stock_days, target_stock_days=args.target_stock_days,
                              max_packages_per_run=args.max_packages, rotation=tuple(metadata["rotation"]),
+                             # No model: curated specs only (Claude spec writer), never a template caption.
+                             curated_only=not model_enabled(),
                              lane_topics={lane: tuple(ids) for lane, ids in
                                           (metadata.get("lane_topics") or {}).items()})
     return Autopilot(config, studio=studio, stock=stock, history=history, pool=load_rotation_pool(), store=store,

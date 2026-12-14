@@ -35,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
+from src.feed_cadence import FEED_POSTS_PER_DAY
 from src.autonomous_gate import GateContext, evaluate_autonomous_gate, failure_category
 from src.library_coverage import rotation_eligible
 from src.publish_diversity import WINDOW_DAYS, DiversityWindow, Profile, package_ids
@@ -46,6 +47,7 @@ STATE_PREFIX = "feed-queue/v1/autopilot"
 PRODUCTION_KEY = f"{STATE_PREFIX}/production.json"
 LIBRARY_KEY = f"{STATE_PREFIX}/library.json"  # nightly library job summary (scripts/library_nightly.py)
 BRAKE_KEY = f"{STATE_PREFIX}/brake.json"
+SPEC_WRITER_KEY = f"{STATE_PREFIX}/spec_writer.json"  # nightly Claude spec writer runs (scripts/spec_writer.py)
 MAX_STATE_BYTES = 256_000
 EVENT_RETENTION_DAYS = 14
 GEMINI_ENABLED_ENV = "ARTFOLIO_GEMINI_ENABLED"
@@ -67,7 +69,13 @@ def model_enabled(environ: Mapping[str, str] | None = None) -> bool:
 class AutopilotConfig:
     min_stock_days: int = 7
     target_stock_days: int = 10
+    # Stock days count posts at this rate, so a missing day needs this many packages.
+    posts_per_day: int = FEED_POSTS_PER_DAY
     max_packages_per_run: int = 4
+    # Owner decision 2026-12-14: copy comes from Claude-written curated specs, not a model.
+    # With this on the autopilot packages curated specs only and never a library topic
+    # (that would be a template caption the publish gate rejects as awaiting_model).
+    curated_only: bool = False
     max_attempts_per_package: int = 3
     max_failures_per_topic: int = 2
     brake_after_gate_failures: int = 3
@@ -169,8 +177,9 @@ def release_brake(store: StateStore, *, reason: str, now: datetime) -> dict[str,
 
 # ------------------------------------------------------------------ curated packages
 def load_curated_specs(directory: Path = DEFAULT_CURATED_DIR) -> list[dict[str, Any]]:
+    """Hand-written specs, then the nightly Claude spec writer's in ``auto/`` (git-ignored)."""
     specs = []
-    for path in sorted(Path(directory).glob("*.json")):
+    for path in [*sorted(Path(directory).glob("*.json")), *sorted((Path(directory) / "auto").glob("*.json"))]:
         spec = json.loads(path.read_text(encoding="utf-8"))
         spec.setdefault("key", path.stem)
         specs.append(spec)
@@ -236,12 +245,20 @@ def _coverage(topic: Mapping[str, Any]) -> int:
     return value if isinstance(value, int) else 0
 
 
+# Owner decision 2026-12-14: an artist topic may be produced again this many days after it
+# was produced; the 90-day rule for works still keeps the returning post's works new.
+ARTIST_RETURN_DAYS = 90
+
+
 def used_topics(state: Mapping[str, Any], now: datetime | None = None, skip_days: int = 14,
-                diversity_days: int = 7) -> set[str]:
+                diversity_days: int = 7, artist_return_days: int = ARTIST_RETURN_DAYS) -> set[str]:
     """Topics done, skipped for gate failures, for coverage within ``skip_days``, or held for
-    diversity within ``diversity_days``."""
-    used = set(state.get("done", {})) | set(state.get("skipped", {}))
+    diversity within ``diversity_days``. A done artist topic (``artist_done_at``) is free again
+    after ``artist_return_days``; a done entry without that time stays used."""
     now = now or utc_now()
+    returned = {topic_id for topic_id, at in (state.get("artist_done_at") or {}).items()
+                if (when := _parse_time(at)) is not None and when < now - timedelta(days=artist_return_days)}
+    used = (set(state.get("done", {})) - returned) | set(state.get("skipped", {}))
     for key, days in (("coverage_skipped", skip_days), ("diversity_deferred", diversity_days)):
         for topic_id, at in (state.get(key) or {}).items():
             when = _parse_time(at)
@@ -431,8 +448,12 @@ class Autopilot:
         if days >= self.config.min_stock_days and not curated_pending:
             report.action = "stock_ok"
             return self._finish(report, now)
-        model_needed = (min(self.config.target_stock_days - days, self.config.max_packages_per_run)
-                        if days < self.config.min_stock_days else 0)
+        if self.config.curated_only and not curated_pending:
+            report.action = "waiting_for_specs"  # not a failure; the spec writer refills
+            return self._finish(report, now)
+        model_needed = (min((self.config.target_stock_days - days) * self.config.posts_per_day,
+                            self.config.max_packages_per_run)
+                        if days < self.config.min_stock_days and not self.config.curated_only else 0)
         report.needed = max(model_needed, curated_pending)
         report.action = "produced"
         queued = set(stock.get("excluded_artwork_ids") or [])
@@ -482,6 +503,8 @@ class Autopilot:
         state["done"][spec["key"] if spec else topic_id] = attempt["package_id"]
         if spec:
             state["done"][topic_id] = attempt["package_id"]
+        if topic.get("category") == "artist_focus":
+            state.setdefault("artist_done_at", {})[topic_id] = iso(self.now_fn())
         state["last_series"] = topic_lane(topic, self.config.lane_topics)
         state["last_artist"] = topic_artist(topic) or None
         state["consecutive_gate_failures"] = 0
@@ -533,6 +556,9 @@ class Autopilot:
                                      diversity_days=self.config.diversity_skip_days)
             if topic is None:
                 report.notes.append("no eligible topic left")
+                return self._settle_held(state, queued, report, held)
+            if spec is None and self.config.curated_only:
+                report.notes.append("curated specs used up; waiting for the spec writer")
                 return self._settle_held(state, queued, report, held)
             topic_id = str(topic["topic_id"])
             attempt: dict[str, Any] = {"at": iso(self.now_fn()), "topic_id": topic_id,

@@ -22,7 +22,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.autopilot import BRAKE_KEY, LIBRARY_KEY, PRODUCTION_KEY, STATE_PREFIX, R2StateStore, engage_brake  # noqa: E402
+from src.autopilot import (  # noqa: E402
+    BRAKE_KEY,
+    LIBRARY_KEY,
+    PRODUCTION_KEY,
+    SPEC_WRITER_KEY,
+    STATE_PREFIX,
+    R2StateStore,
+    engage_brake,
+)
 from src.feed_daily_report import (  # noqa: E402
     build_daily_report,
     publication_brake_needed,
@@ -120,6 +128,9 @@ def sample_inputs(now: datetime) -> dict:
             "failure_reasons": {"text": 1}, "approved": [{"title": "Ultramarine: A Blue Dearer than Gold"}] * 4}]},
         "brake": {"engaged": False},
         "schedule": {"status": "WAITING_WINDOW"},
+        "spec_writer": {"runs": [{"finished_at": (now - timedelta(hours=21)).isoformat(), "state": "ok",
+                                  "topics_planned": 8, "promoted": ["a-01", "b-01", "c-01", "d-01"],
+                                  "review_rejected": [{"key": "e-01"}], "code_floor_rejected": []}]},
         "library": {"finished_at": (now - timedelta(hours=20)).isoformat(),
                     "promote": {"checked": 11800, "promoted": 2350},
                     "library": {"publish_ready": 7650, "remaining": 24900},
@@ -144,6 +155,7 @@ def r2_inputs(expected_sha: str | None, now: datetime) -> tuple[dict, object, ob
         "production": store.read(PRODUCTION_KEY)[0],
         "brake": store.read(BRAKE_KEY)[0],
         "library": store.read(LIBRARY_KEY)[0],
+        "spec_writer": store.read(SPEC_WRITER_KEY)[0],
         "schedule": schedule,
     }, store, manager
 
@@ -166,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
             inputs, store, manager = r2_inputs(args.expected_sha, now)
         except Exception as error:  # the report must still arrive and name the failure
             inputs = {"history": [], "stock": {}, "production": None, "brake": None, "schedule": {"status": "UNKNOWN"},
-                      "library": None}
+                      "library": None, "spec_writer": None}
             errors.append(f"Durum okunamadı ({type(error).__name__}); Actions kaydına bakın.")
     else:
         parser.error("choose --r2 or --sample")

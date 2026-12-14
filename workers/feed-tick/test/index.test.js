@@ -15,13 +15,11 @@ function fakeFetch(status = 204, body = "") {
   return { calls, impl };
 }
 
-test("feed tick only from 17 to 22 UTC, report tick only at 05 UTC, never both", () => {
+test("feed tick every hour, report tick only at 05 UTC", () => {
   for (let h = 0; h < 24; h++) {
     const events = dueEvents(at(h));
-    assert.ok(events.length <= 1);
-    if (h >= 17 && h <= 22) assert.deepEqual(events, ["feed-tick"]);
-    else if (h === 5) assert.deepEqual(events, ["daily-report-tick"]);
-    else assert.deepEqual(events, []);
+    if (h === 5) assert.deepEqual(events, ["feed-tick", "daily-report-tick"]);
+    else assert.deepEqual(events, ["feed-tick"]);
   }
 });
 
@@ -56,16 +54,19 @@ test("HTTP and network failures are reported without the token", async () => {
   assert.ok(!bad.error.includes("test-token") && !net.error.includes("test-token"));
 });
 
-test("tick outside the window sends nothing", async () => {
+test("tick at an ordinary hour sends only the feed tick", async () => {
   const { calls, impl } = fakeFetch();
-  assert.deepEqual(await tick(at(12), ENV, impl), [{ at: "2026-12-12T12:35:00Z", sent: false, skipped: "outside_window" }]);
-  assert.equal(calls.length, 0);
+  assert.deepEqual(await tick(at(12), ENV, impl), [{ at: "2026-12-12T12:35:00Z", event_type: "feed-tick", sent: true }]);
+  assert.equal(calls.length, 1);
 });
 
 test("tick in the window returns one record per event", async () => {
   const { calls, impl } = fakeFetch();
-  assert.deepEqual(await tick(at(5), ENV, impl), [{ at: "2026-12-12T05:35:00Z", event_type: "daily-report-tick", sent: true }]);
-  assert.equal(calls.length, 1);
+  assert.deepEqual(await tick(at(5), ENV, impl), [
+    { at: "2026-12-12T05:35:00Z", event_type: "feed-tick", sent: true },
+    { at: "2026-12-12T05:35:00Z", event_type: "daily-report-tick", sent: true },
+  ]);
+  assert.equal(calls.length, 2);
 });
 
 test("scheduled handler throws on failure so Cloudflare marks the run failed", async () => {
