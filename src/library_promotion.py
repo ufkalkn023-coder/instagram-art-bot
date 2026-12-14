@@ -246,7 +246,9 @@ def _log(conn: sqlite3.Connection, cid: str, phase: str, j: Judgement) -> None:
     )
 
 
-def _apply(conn: sqlite3.Connection, row: Mapping[str, Any], phase: str, j: Judgement) -> None:
+def _apply(conn: sqlite3.Connection, row: Mapping[str, Any], phase: str, j: Judgement,
+           image_url: str | None = None) -> None:
+    """``image_url``: the URL the measured size belongs to, stored with a promotion (wider landscape request)."""
     cid = row["canonical_id"]
     with conn:
         if j.verdict == "broken_image":
@@ -260,6 +262,8 @@ def _apply(conn: sqlite3.Connection, row: Mapping[str, Any], phase: str, j: Judg
                 "WHERE canonical_id=? AND archive_tier='research_only'",
                 (j.width, j.height, round(j.width / j.height, 3), cid),
             )
+            if image_url:
+                conn.execute("UPDATE normalized_artworks SET image_url=? WHERE canonical_id=?", (image_url, cid))
         # Rejected rows are left as they are; the measurement lives only in the log. Writing it back would
         # (a) let build_artwork_library promote any official 'verified_ok' row on rebuild and (b) make
         # its <600 px prune delete the row.
@@ -349,6 +353,25 @@ def _requested_size(url: str, width: int, height: int) -> tuple[int, int]:
         return want, round(height * want / width)
     return width, height
 
+
+
+LANDSCAPE_WIDTH = 2560  # a Commons standard thumbnail width (owner decision 2026-12-14)
+
+
+def _with_width(url: str, width: int) -> str:
+    parsed = urlparse(url)
+    query = "&".join(p for p in parsed.query.split("&") if p and not p.startswith("width="))
+    return parsed._replace(query=f"{query}&width={width}" if query else f"width={width}").geturl()
+
+
+def requeue_landscape_commons_rejects(conn: sqlite3.Connection) -> int:
+    """Forget wikidata-phase rejects that failed only on size while landscape at the requested width, so the
+    next wikidata run checks them again with the wider landscape request. Returns how many were forgotten."""
+    with conn:
+        cur = conn.execute(
+            "DELETE FROM library_promotion_log WHERE phase='wikidata' AND verdict='rejected' "
+            "AND reasons_json='[\"below_1080px\"]' AND measured_width > measured_height")
+    return cur.rowcount
 
 class _Budget:
     """Rows a run may still check, shared with the host workers (a probe takes one, a retry gives it back)."""
@@ -492,7 +515,13 @@ def promote(
             def phase_probe(url: str, _sizes: dict[str, dict[str, Any]] = sizes) -> dict[str, Any]:
                 res = dict(_sizes.get(commons_title(url) or "") or commons_result(None, None, None))
                 if res.get("ok"):
-                    res["width"], res["height"] = _requested_size(url, res["width"], res["height"])
+                    w0, h0 = res["width"], res["height"]
+                    res["width"], res["height"] = _requested_size(url, w0, h0)
+                    if w0 > h0 and res["height"] < lc.PUBLISH_MIN_SHORT_EDGE:
+                        wide = _with_width(url, LANDSCAPE_WIDTH)
+                        ww, wh = _requested_size(wide, w0, h0)
+                        if wh >= lc.PUBLISH_MIN_SHORT_EDGE:
+                            res["width"], res["height"], res["image_url"] = ww, wh, wide
                 return res
 
             phase_interval = 0.0  # a dictionary lookup, not a request
@@ -539,7 +568,7 @@ def promote(
                     else:
                         stats["transient_failures"] += 1
                     continue
-                _apply(conn, row, phase, j)
+                _apply(conn, row, phase, j, image_url=result.get("image_url"))
                 remaining -= 1
                 if remaining <= 0:
                     budget.close()  # workers still holding rows stop instead of waiting for a token
