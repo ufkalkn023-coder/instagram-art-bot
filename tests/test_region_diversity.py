@@ -132,3 +132,13 @@ def test_aic_adapter_preserves_structured_geography_and_style(monkeypatch):
     assert artwork.artist_nationality == "Japanese, active 1800"
     assert artwork.style_or_period == "Edo period"
     assert artwork.region == "east_asia"
+
+
+def test_wikidata_country_names_map_to_regions() -> None:
+    from src.region import infer_region
+
+    # Wikidata gives a painter's citizenship as state names, not adjectives.
+    assert infer_region(geography="United Kingdom of Great Britain and Ireland") == "europe"
+    assert infer_region(geography="Kingdom of Great Britain") == "europe"
+    assert infer_region(geography="Ming dynasty") == "east_asia"
+    assert infer_region(geography="Joseon") == "east_asia"

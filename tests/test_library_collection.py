@@ -786,11 +786,26 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
 # ----------------------------------------------------------------------------- Wikidata paintings via QLever
 
 def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",
-                museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z"):
+                museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z",
+                countries=None):
     lit = lambda v: {"type": "literal", "value": v}
-    return {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
-            "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
-            "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
+    out = {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
+           "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
+           "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
+    if countries is not None:
+        out["countries"] = lit(countries)
+    return out
+
+
+def test_wikidata_painter_citizenship_gives_the_region() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    row = normalize_wikidata_painting(_wd_binding(countries="Ireland|United Kingdom of Great Britain and Ireland")).row
+    assert row["origin_place"] == "Ireland; United Kingdom of Great Britain and Ireland"
+    values = lc.row_values(normalize_wikidata_painting(_wd_binding(countries="Ming dynasty")),
+                           lc.Decision(True, "research_ready", "painting", [], 70.0))
+    assert values["region"] == "east_asia"
+    assert normalize_wikidata_painting(_wd_binding()).row.get("origin_place", "") == ""
 
 
 def test_wikidata_painting_row_matches_the_existing_wikidata_rows() -> None:
@@ -814,6 +829,8 @@ def test_provenance_only_collections_are_never_the_museum_name() -> None:
     both = normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Bavarian State Painting Collections"))
     assert both.row["museum_name"] == "Bavarian State Painting Collections"
     assert normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Munich Central Collecting Point")) is None
+    # Mauerbach: heirless looted art held by Austria and auctioned in 1996, not a museum today.
+    assert normalize_wikidata_painting(_wd_binding(museums="Mauerbach collection")) is None
 
 
 def test_unlabelled_wikidata_items_are_skipped() -> None:
@@ -844,10 +861,53 @@ def test_wikidata_qlever_pages_by_offset() -> None:
 
 
 def test_wikidata_stream_runs_only_when_asked() -> None:
-    from src.library_collectors import FETCHERS, fetch_wikidata_qlever
+    from src.library_collectors import FETCHERS, HOST_INTERVALS, fetch_wikidata_any
 
-    assert FETCHERS["wikidata"] is fetch_wikidata_qlever
-    assert any(s.source == "wikidata" and s.segment == "qlever" for s in lc.STREAMS)
+    assert FETCHERS["wikidata"] is fetch_wikidata_any
+    assert [s.segment for s in lc.STREAMS if s.source == "wikidata"] == ["wdqs"]
     assert "wikidata" not in lc.DEFAULT_BUDGETS   # needs an explicit --budgets entry
-    from src.library_collectors import HOST_INTERVALS
     assert HOST_INTERVALS["qlever.dev"] >= 20.0   # QLever answered 429 at one request per second
+    assert HOST_INTERVALS["query.wikidata.org"] >= 10.0   # WDQS allows 60 s of query time a minute
+
+
+class _WdqsClient:
+    """Answers the collection list query, then per-collection pages from ``pages``."""
+
+    def __init__(self, collections, pages):
+        self.collections, self.pages, self.calls = collections, pages, []
+
+    def get_json(self, url, *, params=None, headers=None, timeout=45.0):
+        query = params["query"]
+        self.calls.append((url, query))
+        if "HAVING" in query:
+            return {"results": {"bindings": [
+                {"museum": {"type": "uri", "value": f"http://www.wikidata.org/entity/{q}"}} for q in self.collections]}}
+        qid = next(q for q in self.pages if f"wd:{q} " in query)
+        n = self.pages[qid].pop(0)
+        return {"results": {"bindings": [_wd_binding(qid=f"Q{len(self.calls)}{i}") for i in range(n)]}}
+
+
+def test_wikidata_wdqs_walks_collection_by_collection() -> None:
+    from src.library_collectors import WDQS_SPARQL, fetch_wikidata_wdqs
+
+    client = _WdqsClient(["Q190804", "Q160236"], {"Q190804": [2, 1], "Q160236": [0]})
+    first = fetch_wikidata_wdqs(client, {}, segment="wdqs", page_size=2)
+    assert [url for url, _ in client.calls] == [WDQS_SPARQL, WDQS_SPARQL]   # list, then the first page
+    assert len(first.candidates) == 2 and not first.exhausted
+    assert first.next_cursor == {"collections": ["Q190804", "Q160236"], "index": 0, "offset": 2}
+    second = fetch_wikidata_wdqs(client, first.next_cursor, segment="wdqs", page_size=2)
+    assert "LIMIT 2" in client.calls[-1][1] and "OFFSET 2" in client.calls[-1][1]
+    assert second.next_cursor == {"collections": ["Q190804", "Q160236"], "index": 1, "offset": 0}
+    assert not second.exhausted   # the next collection is still to come
+    third = fetch_wikidata_wdqs(client, second.next_cursor, segment="wdqs", page_size=2)
+    assert third.exhausted and third.candidates == [] and len(client.calls) == 4
+
+
+def test_wikidata_wdqs_probe_sends_nothing_and_qlever_still_dispatches() -> None:
+    from src.library_collectors import fetch_wikidata_any
+
+    client = _WdqsClient([], {})
+    probe = fetch_wikidata_any(client, {}, segment="wdqs", page_size=0)
+    assert probe.candidates == [] and not probe.exhausted and client.calls == []
+    qlever = fetch_wikidata_any(client, {}, segment="qlever", page_size=0)
+    assert qlever.candidates == [] and client.calls == []
