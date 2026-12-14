@@ -24,7 +24,9 @@ MIN_CLUSTER_WORKS = 8
 # and artwork_facts; archive sources are still noted on the topic when they exist.
 MIN_ARCHIVE_VIDEOS = 0
 MIN_CHUNK_HITS_PER_VIDEO = 3
-_NOT_AN_ARTIST = re.compile(r"\b(unknown|unidentified|anonymous|various|after|workshop|circle|follower|school)\b", re.I)
+_NOT_AN_ARTIST = re.compile(r"\b(unknown|unidentified|anonymous|various|after|workshop|circle|follower|school|co|company|studio)\b", re.I)
+# Trailing honours (", R.A., O.M") would otherwise become the surname key.
+_HONOURS = re.compile(r"(,\s*(R\.?A|A\.?R\.?A|P\.?R\.?A|O\.?M|K\.?B\.?E|C\.?B\.?E)\.?)+$", re.I)
 _PREFIX = re.compile(r"^(attributed to|copy after|style of|manner of)\s+", re.I)
 # Labels that name a place, a period or a workshop, not one artist.
 _LABEL = re.compile(r"\d|\bmaster of\b|\bcentury\b|\bnorth\b|\bsouth\b|\bstyle\b|\bperiod\b", re.I)
@@ -43,6 +45,7 @@ def clean_artist(name: str) -> str:
     """'Attributed to Hokusai (Japanese, 1760-1849)' -> 'Hokusai'; '' when not one artist."""
     text = _PREFIX.sub("", str(name or "").strip())
     text = re.split(r"[(;|\n]", text)[0].strip(" ,.")
+    text = _HONOURS.sub("", text).strip(" ,.")
     if not text or _NOT_AN_ARTIST.search(text) or _LABEL.search(text) or len(text) < 3:
         return ""
     if text.lower() in _PLACES or text.split(",")[0].strip().lower() in _PLACES:

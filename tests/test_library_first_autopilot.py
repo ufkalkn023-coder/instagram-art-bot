@@ -388,3 +388,13 @@ def test_no_limit_by_default_and_no_duplicate_ids():
 def test_workshop_and_unknown_names_make_no_topic():
     rows = [{"artist": n} for n in ["Workshop of Rubens"] * 9 + ["Unknown"] * 9 + ["Japan"] * 9]
     assert artist_clusters(rows) == []
+
+
+def test_companies_and_honorifics_are_cleaned():
+    from src.library_clusters import clean_artist
+
+    assert clean_artist("Photoglob Co") == ""
+    assert clean_artist("William Henry Jackson, Detroit Photographic Company") == ""
+    assert clean_artist("A. W. A. Plâté Studio") == ""
+    assert clean_artist("Sir Lawrence Alma-Tadema, R.A., O.M") == "Sir Lawrence Alma-Tadema"
+    assert clean_artist("Richard Cosway, R.A") == "Richard Cosway"
