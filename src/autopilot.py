@@ -236,12 +236,20 @@ def _coverage(topic: Mapping[str, Any]) -> int:
     return value if isinstance(value, int) else 0
 
 
+# Owner decision 2026-12-14: an artist topic may be produced again this many days after it
+# was produced; the 90-day rule for works still keeps the returning post's works new.
+ARTIST_RETURN_DAYS = 90
+
+
 def used_topics(state: Mapping[str, Any], now: datetime | None = None, skip_days: int = 14,
-                diversity_days: int = 7) -> set[str]:
+                diversity_days: int = 7, artist_return_days: int = ARTIST_RETURN_DAYS) -> set[str]:
     """Topics done, skipped for gate failures, for coverage within ``skip_days``, or held for
-    diversity within ``diversity_days``."""
-    used = set(state.get("done", {})) | set(state.get("skipped", {}))
+    diversity within ``diversity_days``. A done artist topic (``artist_done_at``) is free again
+    after ``artist_return_days``; a done entry without that time stays used."""
     now = now or utc_now()
+    returned = {topic_id for topic_id, at in (state.get("artist_done_at") or {}).items()
+                if (when := _parse_time(at)) is not None and when < now - timedelta(days=artist_return_days)}
+    used = (set(state.get("done", {})) - returned) | set(state.get("skipped", {}))
     for key, days in (("coverage_skipped", skip_days), ("diversity_deferred", diversity_days)):
         for topic_id, at in (state.get(key) or {}).items():
             when = _parse_time(at)
@@ -482,6 +490,8 @@ class Autopilot:
         state["done"][spec["key"] if spec else topic_id] = attempt["package_id"]
         if spec:
             state["done"][topic_id] = attempt["package_id"]
+        if topic.get("category") == "artist_focus":
+            state.setdefault("artist_done_at", {})[topic_id] = iso(self.now_fn())
         state["last_series"] = topic_lane(topic, self.config.lane_topics)
         state["last_artist"] = topic_artist(topic) or None
         state["consecutive_gate_failures"] = 0

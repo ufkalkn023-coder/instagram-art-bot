@@ -13,6 +13,7 @@ from src.autopilot import (
     model_enabled,
     next_topic,
     release_brake,
+    used_topics,
 )
 from src.autopilot_simulation import SimulatedFeed, SimulatedStudio, simulate
 
@@ -239,3 +240,35 @@ def test_launchd_template_enables_the_model_without_a_key_in_the_file():
     assert "GOOGLE_GEMINI_API_KEY</key>" not in text
     # stdout and stderr in one file overwrite each other under launchd
     assert "autopilot.log</string>" in text and "autopilot.err.log</string>" in text
+
+
+# ------------------------------------------------------------------ artist return (2026-12-14)
+def test_artist_topic_returns_after_ninety_days():
+    state = {"done": {"artist_focus_x": "pkg-1", "series_y_01": "pkg-2"},
+             "artist_done_at": {"artist_focus_x": (NOW - timedelta(days=91)).isoformat()}}
+    assert used_topics(state, NOW) == {"series_y_01"}
+
+
+def test_artist_topic_inside_ninety_days_stays_used():
+    state = {"done": {"artist_focus_x": "pkg-1"},
+             "artist_done_at": {"artist_focus_x": (NOW - timedelta(days=30)).isoformat()}}
+    assert used_topics(state, NOW) == {"artist_focus_x"}
+
+
+def test_legacy_done_without_timestamp_stays_used():
+    assert used_topics({"done": {"artist_focus_x": "pkg-1"}}, NOW) == {"artist_focus_x"}
+
+
+def test_accept_records_artist_done_time(tmp_path):
+    from src.autopilot import RunReport
+
+    pilot, _, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0))
+    state = {"done": {}, "skipped": {}}
+    held = {"topic": _topic("artist_focus_test", category="artist_focus"), "spec": None,
+            "attempt": {"package_id": "pkg-9"}, "manifest": {}}
+    pilot.window = None
+    pilot._accept(state, set(), RunReport(started_at=NOW.isoformat()), held)
+    assert state["artist_done_at"] == {"artist_focus_test": NOW.isoformat()}
+    series = {**held, "topic": _topic("series_barok_01", "barok", 1)}
+    pilot._accept(state, set(), RunReport(started_at=NOW.isoformat()), series)
+    assert set(state["artist_done_at"]) == {"artist_focus_test"}
