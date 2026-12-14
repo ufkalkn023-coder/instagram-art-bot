@@ -2,6 +2,7 @@
 """Run the isolated, read-only Instagram Insights collector once."""
 
 import argparse
+from datetime import datetime, timezone
 import logging
 import os
 import re
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src import follower_activity  # noqa: E402
 from src.insights_collector import InsightsCollector, format_summary, manual_association  # noqa: E402
 from src.insights_health import freshness_state, inspect_collector_log  # noqa: E402
 from src.insights_storage import InsightsStorage, InsightsStorageError  # noqa: E402
@@ -155,6 +157,19 @@ def _run_health_check(
     return 0 if overall == "HEALTHY" else 1
 
 
+def _collect_follower_activity(storage: InsightsStorage, client: InstagramInsightsClient | None) -> str:
+    """Account follower activity once a day; a failure here never fails the media collection."""
+    if client is None:
+        return "[insights] online_followers=skipped"
+    try:
+        result = follower_activity.collect(storage, client, datetime.now(timezone.utc))
+    except (InsightsStorageError, InstagramInsightsError) as exc:
+        logging.getLogger(__name__).warning("[insights] online_followers=unavailable reason=%s", exc)
+        return "[insights] online_followers=unavailable"
+    return (f"[insights] online_followers={result['status']} days={result['days']} "
+            f"new_days={result.get('new_days', 0)} api_calls={result['api_calls']}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Collect due Instagram media Insights snapshots")
     parser.add_argument("--reels-root", type=Path, default=_default_reels_root(), help="Path to the Artfolio Reels repository")
@@ -207,6 +222,8 @@ def main() -> int:
         return 1
 
     rendered_summary = format_summary(summary)
+    if not args.dry_run:
+        rendered_summary += "\n" + _collect_follower_activity(storage, client)
     print(rendered_summary)
     if args.log_file is not None:
         logging.getLogger(__name__).info("\n%s", rendered_summary)

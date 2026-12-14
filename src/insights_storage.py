@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 HISTORY_OBJECT_KEY = "posted_history.json"
 ASSOCIATION_OBJECT_KEY = "insights/media-associations.json"
+# Account-level follower activity (src/follower_activity.py); outside the snapshot partitions.
+FOLLOWER_ACTIVITY_OBJECT_KEY = "insights/account/online-followers.json"
 SNAPSHOT_SCHEMA_VERSION = 1
 ASSOCIATION_SCHEMA_VERSION = 1
 SNAPSHOT_SLOTS = {1, 6, 24, 72, 168}
@@ -400,6 +402,45 @@ class InsightsStorage:
         except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise InsightsStorageError("Media associations are unreadable or malformed") from exc
         return data, response.get("ETag", "").strip('"')
+
+    def load_follower_activity(self) -> tuple[dict[str, Any], str | None]:
+        from src.follower_activity import empty_archive, validate_archive
+
+        try:
+            response = self._s3.get_object(Bucket=self._bucket, Key=FOLLOWER_ACTIVITY_OBJECT_KEY)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in {"NoSuchKey", "404"}:
+                return empty_archive(), None
+            raise InsightsStorageError("Unable to read follower activity from R2") from exc
+        try:
+            data = validate_archive(json.loads(response["Body"].read().decode("utf-8")))
+        except (KeyError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            raise InsightsStorageError("Follower activity is unreadable or malformed") from exc
+        return data, response.get("ETag", "").strip('"')
+
+    def write_follower_activity(self, data: dict[str, Any], etag: str | None) -> None:
+        from src.follower_activity import validate_archive
+
+        try:
+            validated = validate_archive(data)
+        except ValueError as exc:
+            raise InsightsStorageError(str(exc)) from exc
+        kwargs: dict[str, Any] = {
+            "Bucket": self._bucket,
+            "Key": FOLLOWER_ACTIVITY_OBJECT_KEY,
+            "Body": (json.dumps(validated, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8"),
+            "ContentType": "application/json",
+        }
+        if etag:
+            kwargs["IfMatch"] = etag
+        else:
+            kwargs["IfNoneMatch"] = "*"
+        try:
+            self._s3.put_object(**kwargs)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in {"PreconditionFailed", "412"}:
+                raise InsightsConcurrencyError("Follower activity conditional write conflict") from exc
+            raise InsightsStorageError("Unable to write follower activity to R2") from exc
 
     def write_associations(self, data: dict[str, Any], etag: str | None) -> None:
         validated = _validated_associations_object(data)

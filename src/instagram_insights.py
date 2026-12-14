@@ -448,3 +448,28 @@ class InstagramInsightsClient:
                 result.permanent_failures[metric] for metric in permanently_failed
             ),
         )
+
+    def fetch_online_followers(self, account_id: str | None = None) -> "OnlineFollowersResponse":
+        """Account-level ``online_followers`` (about the last 30 days, hourly). Read-only GET.
+
+        Meta answers with empty hourly values below 100 followers; that is not an error, the
+        result simply has no days. Authentication and permission errors are raised as for
+        media reads.
+        """
+        from src.follower_activity import parse_online_followers
+
+        account = _validated_identifier(
+            account_id if account_id is not None else os.environ.get("INSTAGRAM_ACCOUNT_ID"),
+            "INSTAGRAM_ACCOUNT_ID",
+        )
+        endpoint = f"{config.GRAPH_API_BASE_URL}/{account}/insights"
+        response, payload, usage = self._get(endpoint, {"metric": "online_followers", "period": "lifetime"})
+        self._raise_for_error(response, payload, "account Insights metric=online_followers", endpoint)
+        return OnlineFollowersResponse(days=tuple(parse_online_followers(payload)), api_calls=1, rate_limit_usage=usage)
+
+
+@dataclass(frozen=True)
+class OnlineFollowersResponse:
+    days: tuple[dict[str, Any], ...]
+    api_calls: int
+    rate_limit_usage: dict[str, int | float] = field(default_factory=dict)
