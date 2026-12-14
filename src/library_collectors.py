@@ -78,7 +78,7 @@ NGA_EXCLUDED_CLASSIFICATIONS = frozenset({"index of american design"})
 # Minimum seconds between requests per host (stricter than or equal to the enrichment pacer).
 HOST_INTERVALS = {
     "qlever.dev": 20.0,  # shared public endpoint; answered 429 at one request per second
-    "query.wikidata.org": 10.0,  # WDQS allows 60 s of query time per minute; collection pages take up to ~20 s
+    "query.wikidata.org": 30.0,  # WDQS allows 60 s of query time a minute; 429 after 9 pages at 10 s
     "openaccess-api.clevelandart.org": 0.5,
     "api.smk.dk": 0.5,
     "api.artic.edu": 1.1,
