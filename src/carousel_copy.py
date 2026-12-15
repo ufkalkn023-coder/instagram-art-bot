@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
+
 import logging
 
 import json
@@ -288,14 +291,34 @@ def find_slop_violations(text: str) -> list[str]:
     return _dedupe_preserving_order(violations)
 
 
+# Owner decision 2026-12-15: for curated copy that an Opus review promoted (or is about to
+# review, in the spec writer's isolated build), word choice is the reviewer's judgement, not
+# a phrase list. Em dashes, watermarks and URLs stay hard rules either way.
+_STYLE_JUDGED_BY_REVIEW: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "artfolio_style_judged_by_review", default=False)
+
+
+@contextlib.contextmanager
+def style_judged_by_review(enabled: bool = True):
+    token = _STYLE_JUDGED_BY_REVIEW.set(bool(enabled) or _STYLE_JUDGED_BY_REVIEW.get())
+    try:
+        yield
+    finally:
+        _STYLE_JUDGED_BY_REVIEW.reset(token)
+
+
+def style_is_judged_by_review() -> bool:
+    return _STYLE_JUDGED_BY_REVIEW.get()
+
+
 def find_em_dash_or_slop_violations(text: str) -> list[str]:
     """Return violation codes for em-dashes, invisible watermarks, URLs, and AI slop.
 
-    Designed for reuse by both copy validation and carousel preflight checks.
+    Designed for reuse by both copy validation and carousel preflight checks. Under
+    ``style_judged_by_review`` the AI-slop phrase list is left to the reviewer.
     """
-    return _dedupe_preserving_order(
-        [*find_surface_safety_violations(text), *find_slop_violations(text)]
-    )
+    slop = [] if _STYLE_JUDGED_BY_REVIEW.get() else find_slop_violations(text)
+    return _dedupe_preserving_order([*find_surface_safety_violations(text), *slop])
 
 
 def _has_unsupported_language(text: str) -> bool:

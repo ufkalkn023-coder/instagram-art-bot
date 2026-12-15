@@ -277,8 +277,28 @@ def repetition_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[s
     return failures
 
 
-def evaluate_autonomous_gate(manifest: Mapping[str, Any], ctx: GateContext | None = None) -> GateResult:
+# Owner decision 2026-12-15: for curated copy an Opus review judges (or, in the spec writer's
+# isolated build, is about to judge), these become notes for the reviewer instead of hard
+# failures. Platform, rights, truth-of-record (credit dates, attribution marks), em dashes,
+# repetition and copying from research briefs stay hard for everyone.
+REVIEW_JUDGED_PREFIXES = ("sentence_dash", "numeric_date_range_in_prose", "banned_cliche",
+                          "topic_term_not_on_cover", "caption_fact_errors")
+
+
+def copy_review_promoted(manifest: Mapping[str, Any]) -> bool:
+    """True when the package's curated copy carries an Opus review verdict of promote."""
+    record = manifest.get("autopilot_curated_copy")
+    review = record.get("review") if isinstance(record, Mapping) else None
+    return isinstance(review, Mapping) and review.get("verdict") == "promote"
+
+
+def evaluate_autonomous_gate(manifest: Mapping[str, Any], ctx: GateContext | None = None, *,
+                             review_judged: bool | None = None) -> GateResult:
+    from src.carousel_copy import style_is_judged_by_review
+
     ctx = ctx or GateContext()
+    if review_judged is None:
+        review_judged = copy_review_promoted(manifest) or style_is_judged_by_review()
     groups = {
         "existing_gates": existing_gate_failures(manifest),
         "rights": rights_failures(package_artworks(manifest)),
@@ -286,10 +306,16 @@ def evaluate_autonomous_gate(manifest: Mapping[str, Any], ctx: GateContext | Non
         "image": image_failures(manifest, ctx),
         "repetition": repetition_failures(manifest, ctx),
     }
+    advisories = search_advisories(manifest)
+    if review_judged:
+        for name, codes in groups.items():
+            judged = [c for c in codes if c.startswith(REVIEW_JUDGED_PREFIXES)]
+            groups[name] = [c for c in codes if c not in judged]
+            advisories += [f"review_judged:{c}" for c in judged]
     failures = [code for codes in groups.values() for code in codes]
     return GateResult(passed=not failures, failures=failures,
                       checks={name: not codes for name, codes in groups.items()},
-                      advisories=search_advisories(manifest))
+                      advisories=advisories)
 
 
 def failure_category(code: str) -> str:

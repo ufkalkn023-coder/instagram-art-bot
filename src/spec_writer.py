@@ -15,11 +15,12 @@ import math
 import re
 import shutil
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from src.autonomous_gate import (
+    REVIEW_JUDGED_PREFIXES,
     GateContext,
     rights_failures,
     repetition_failures,
@@ -137,8 +138,9 @@ def spec_manifest(spec: Mapping[str, Any], records: Mapping[str, Mapping[str, An
             "theme_title": str(copy.get("headline") or "")}, []
 
 
-# The cover renderer refuses other headline lengths (src/carousel_design.py).
-HEADLINE_WORDS = (4, 8)
+# Cover headline length: the renderer needs 2+ words and a three-line fit; the editorial
+# gate allows up to 10 words (MAX_HEADLINE_WORDS).
+HEADLINE_WORDS = (2, 10)  # cover fit decides beyond these (owner 2026-12-15)
 REQUIRED_KEYS = ("key", "topic_id", "pinned_ids", "copy", "verified", "copy_record")
 
 
@@ -168,13 +170,11 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     if manifest is None:
         return failures
     artworks = [manifest["cover_artwork"], *manifest["artworks"]]
-    failures += text_failures(manifest, ctx)
+    # Style codes are the review's call (owner decision 2026-12-15); the full gate passes
+    # them to the reviewer as notes, so the floor keeps only the hard ones.
+    failures += [f for f in text_failures(manifest, ctx) if not f.startswith(REVIEW_JUDGED_PREFIXES)]
     failures += rights_failures(artworks)
     failures += repetition_failures(manifest, ctx)
-    terms = topic_terms(topic)
-    cover_text = f"{manifest['cover_design']['headline']} {manifest['cover_design']['kicker']}".casefold()
-    if terms and not any(t.casefold() in cover_text for t in terms):
-        failures.append("topic_term_not_on_cover")
     words = len(str(copy.get("headline") or "").split())
     if not HEADLINE_WORDS[0] <= words <= HEADLINE_WORDS[1]:
         failures.append(f"headline_words:{words}")
@@ -247,8 +247,16 @@ def promote_reviewed(passed_dir: Path, verdicts_dir: Path, auto_dir: Path) -> di
         elif verdict.get("verdict") == "promote" and (auto_dir / path.name).exists():
             out["rejected"].append({"key": key, "reasons": ["a promoted spec with this key already exists"]})
         elif verdict.get("verdict") == "promote":
+            # The review verdict travels with the copy record: the autopilot gate leaves style
+            # to this review for promoted copy (owner decision 2026-12-15).
+            spec = json.loads(path.read_text(encoding="utf-8"))
+            spec.setdefault("copy_record", {})["review"] = {
+                "verdict": "promote", "by": "claude opus medium",
+                "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "checked": str(verdict.get("checked") or "")[:500]}
             auto_dir.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(path), auto_dir / path.name)
+            (auto_dir / path.name).write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+            path.unlink()
             out["promoted"].append(key)
         else:
             out["rejected"].append({"key": key, "reasons": list(verdict.get("reasons") or [])[:3]})
