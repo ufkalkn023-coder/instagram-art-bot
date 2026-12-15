@@ -423,20 +423,13 @@ def test_preflight_blocks_out_of_range_slide_counts(tmp_path):
     assert res_few.passed is False
     assert any("count" in err for err in res_few.errors)
 
-    # Too many: 8 artworks (9 slides)
-    eight_artworks = _sample_artworks(7) + [
-        {
-            "artwork_id": "extra_8",
-            "artist": "Paul Cezanne",
-            "title": "Mont Sainte-Victoire",
-            "year": "1902",
-            "medium": "Oil on canvas",
-            "museum": "Philadelphia Museum of Art",
-        }
-    ]
-    nine_slides = [_make_slide_image(tmp_path / f"many_{i}.jpg") for i in range(9)]
+    # Too many: 10 artworks (11 slides), above the Instagram API's 10 carousel items
+    extra = [{"artwork_id": f"extra_{i}", "artist": "Paul Cezanne", "title": f"Mont Sainte-Victoire {i}",
+              "year": "1902", "medium": "Oil on canvas", "museum": "Philadelphia Museum of Art"} for i in range(3)]
+    ten_artworks = _sample_artworks(7) + extra
+    eleven_slides = [_make_slide_image(tmp_path / f"many_{i}.jpg") for i in range(11)]
     res_many = run_carousel_preflight(
-        nine_slides, _valid_caption(eight_artworks), eight_artworks, published_ids=set()
+        eleven_slides, _valid_caption(ten_artworks), ten_artworks, published_ids=set()
     )
     assert res_many.passed is False
     assert any("count" in err for err in res_many.errors)

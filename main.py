@@ -52,7 +52,7 @@ from src.carousel_editorial import (
 )
 from src.carousel_plan import CarouselPlan, CoverAsset
 from src.carousel_set_optimizer import CarouselSetOptimizationResult
-from src.carousel_policy import MAX_FEATURED_WORKS
+from src.carousel_policy import ADAPTIVE_MAX_FEATURED_WORKS
 from src.carousel_sequence import sequence_carousel_artworks
 from src.feed_content import PreparedFeedContent
 from src.carousel_themes import (
@@ -642,7 +642,7 @@ def _select_carousel_artworks(
             selection = art_fetcher.fetch_themed_artworks(
                 posted_ids,
                 search_query,
-                count=MAX_FEATURED_WORKS,
+                count=ADAPTIVE_MAX_FEATURED_WORKS,
                 color_tone=color_tone,
                 selection_run_seed=selection_run_seed,
                 theme_definition=candidate_theme,
@@ -753,7 +753,7 @@ def _select_carousel_artworks(
             selection = art_fetcher.fetch_themed_artworks(
                 posted_ids,
                 generic_query,
-                count=MAX_FEATURED_WORKS,
+                count=ADAPTIVE_MAX_FEATURED_WORKS,
                 color_tone=color_tone,
                 selection_run_seed=selection_run_seed,
                 theme_definition=generic_theme,

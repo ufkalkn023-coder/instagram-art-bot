@@ -184,5 +184,5 @@ def test_work_range_matches_the_studio():
 
     assert PINNED_MIN <= MIN_WORKS <= MAX_WORKS == PINNED_MAX
     spec = _spec()
-    spec["pinned_ids"] = [f"nga_{i}" for i in range(1, 8)] + ["nga_1"]
-    assert "work_count:8" in _check(spec)
+    spec["pinned_ids"] = [f"nga_{i}" for i in range(1, 8)] + ["x1", "x2", "x3", "x4"]
+    assert "work_count:11" in _check(spec)

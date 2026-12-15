@@ -34,6 +34,7 @@ from src.carousel_design import (
     SlideStyle,
     render_cover_slide,
 )
+from src.carousel_policy import MAX_TOTAL_SLIDES
 from src.carousel_preflight import MIN_CAROUSEL_ARTWORKS, run_carousel_preflight
 from src.cover_headline_editor import (
     CoverAlignmentError,
@@ -203,7 +204,7 @@ def _record_model_copy(manifest: dict[str, Any], *, used_model: bool, requested:
 
 # A hand-picked draft (Artfolio Studio app): cover plus inner works.
 PINNED_MIN = 4
-PINNED_MAX = 7
+PINNED_MAX = MAX_TOTAL_SLIDES  # cover + featured works, the Instagram API carousel ceiling
 
 class CarouselStudioService:
     """File-backed state and atomic operations for the local Carousel Studio."""
