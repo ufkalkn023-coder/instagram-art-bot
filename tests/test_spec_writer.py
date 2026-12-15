@@ -216,3 +216,12 @@ def test_caption_over_instagram_limit_fails_the_floor():
 
 def test_cover_headline_needs_four_to_eight_words():
     assert "headline_words:2" in _check(_spec(headline="Painter's dogs"))
+
+
+def test_all_curated_counts_auto_specs_once(tmp_path):
+    from scripts.spec_writer import _all_curated
+
+    (tmp_path / "auto").mkdir()
+    (tmp_path / "a-01.json").write_text('{"key": "a-01", "topic_id": "t1"}')
+    (tmp_path / "auto" / "b-01.json").write_text('{"key": "b-01", "topic_id": "t2"}')
+    assert [s["key"] for s in _all_curated(tmp_path)] == ["a-01", "b-01"]

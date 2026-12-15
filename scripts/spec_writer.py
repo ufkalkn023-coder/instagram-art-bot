@@ -88,11 +88,10 @@ def _library(db: Path):
 
 
 def _all_curated(curated_dir: Path) -> list[dict]:
+    """Hand-written and auto specs (load_curated_specs already reads curated/auto)."""
     from src.autopilot import load_curated_specs
 
-    specs = load_curated_specs(curated_dir)
-    auto = curated_dir / "auto"
-    return specs + (load_curated_specs(auto) if auto.is_dir() else [])
+    return load_curated_specs(curated_dir)
 
 
 def _blocked_ids(offline: bool) -> tuple[set[str], set[str], str]:
