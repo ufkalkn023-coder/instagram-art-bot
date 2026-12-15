@@ -137,6 +137,8 @@ def spec_manifest(spec: Mapping[str, Any], records: Mapping[str, Mapping[str, An
             "theme_title": str(copy.get("headline") or "")}, []
 
 
+# The cover renderer refuses other headline lengths (src/carousel_design.py).
+HEADLINE_WORDS = (4, 8)
 REQUIRED_KEYS = ("key", "topic_id", "pinned_ids", "copy", "verified", "copy_record")
 
 
@@ -173,6 +175,9 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     cover_text = f"{manifest['cover_design']['headline']} {manifest['cover_design']['kicker']}".casefold()
     if terms and not any(t.casefold() in cover_text for t in terms):
         failures.append("topic_term_not_on_cover")
+    words = len(str(copy.get("headline") or "").split())
+    if not HEADLINE_WORDS[0] <= words <= HEADLINE_WORDS[1]:
+        failures.append(f"headline_words:{words}")
     if "#" not in manifest["caption"]:
         failures.append("hashtags_missing")
     if len(manifest["caption"]) > MAX_CAPTION_CHARS:  # Instagram's limit, after the house credits

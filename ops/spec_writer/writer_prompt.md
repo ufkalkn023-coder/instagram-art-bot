@@ -37,7 +37,8 @@ For each topic, one file `{DRAFTS}/<key>.json`:
   file name is the key (`<key>.json`).
 - `pinned_ids`: 5 to 10 works from the brief's candidates only (10 is Instagram's carousel
   limit). Use as many as the story needs. The first is the cover.
-- `headline`: short; it must contain one of the brief's `cover_terms`.
+- `headline`: 4 to 8 words (the cover cannot render others); it must contain one of the
+  brief's `cover_terms`.
 - `caption`: prose paragraphs, then one credit line per pinned work in pinned order
   (`Artist, Title, Date. Museum, record URL`), then `Images: public domain, museum open access.`,
   then a line of 4 to 6 hashtags. The credit lines are replaced from the museum records at

@@ -212,3 +212,7 @@ def test_caption_over_instagram_limit_fails_the_floor():
                  "\n".join(f"Ada Painter, Study {i}, 16{i}0. National Gallery of Art" for i in range(1, 7)) +
                  "\n\n#arthistory")
     assert any(f.startswith("caption_too_long:") for f in _check(long))
+
+
+def test_cover_headline_needs_four_to_eight_words():
+    assert "headline_words:2" in _check(_spec(headline="Painter's dogs"))
