@@ -23,6 +23,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import quote, unquote
 from typing import Any, Callable, Mapping
 
 import requests
@@ -76,6 +77,8 @@ NGA_EXCLUDED_CLASSIFICATIONS = frozenset({"index of american design"})
 
 # Minimum seconds between requests per host (stricter than or equal to the enrichment pacer).
 HOST_INTERVALS = {
+    "qlever.dev": 20.0,  # shared public endpoint; answered 429 at one request per second
+    "query.wikidata.org": 30.0,  # WDQS allows 60 s of query time a minute; 429 after 9 pages at 10 s
     "openaccess-api.clevelandart.org": 0.5,
     "api.smk.dk": 0.5,
     "api.artic.edu": 1.1,
@@ -340,6 +343,147 @@ def fetch_cleveland_any(client: PoliteClient, cursor: Mapping[str, Any], *, segm
         return fetch_cleveland_bulk(client, cursor, segment=segment, page_size=page_size)
     return fetch_cleveland(client, cursor, segment=segment, page_size=page_size)
 
+
+
+# ----------------------------------------------------------------------------- Wikidata paintings (QLever)
+# The public Wikidata Query Service stops a query after 60 s, which the full painting list exceeds.
+# QLever (University of Freiburg) serves the same Wikidata data and answers it in seconds, so the
+# paintings are read from it page by page. Images are Commons files; the promote wikidata phase checks
+# their size through the Commons API. Same rules as the earlier Wikidata rows: a painting with an image,
+# a holding collection, and a creator who died in or before 1950.
+
+QLEVER_WIKIDATA = "https://qlever.dev/api/wikidata"
+_WIKIDATA_PAINTINGS = """PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?item (SAMPLE(?title) AS ?itemLabel) (SAMPLE(?cname) AS ?creatorLabel) (SAMPLE(?image) AS ?img)
+       (MIN(?inception) AS ?date) (GROUP_CONCAT(DISTINCT ?mname; SEPARATOR="|") AS ?museums)
+       (GROUP_CONCAT(DISTINCT ?country; SEPARATOR="|") AS ?countries) WHERE {
+  ?item wdt:P31 wd:Q3305213 ; wdt:P18 ?image ; wdt:P170 ?creator ; wdt:P195 ?museum ; wdt:P571 ?inception .
+  ?creator wdt:P570 ?death . FILTER(YEAR(?death) <= 1950)
+  ?item rdfs:label ?title . FILTER(LANG(?title) = "en")
+  ?creator rdfs:label ?cname . FILTER(LANG(?cname) = "en")
+  OPTIONAL { ?museum rdfs:label ?mname . FILTER(LANG(?mname) = "en") }
+  OPTIONAL { ?creator wdt:P27 ?citizenship . ?citizenship rdfs:label ?country . FILTER(LANG(?country) = "en") }
+}
+GROUP BY ?item ORDER BY ?item LIMIT {limit} OFFSET {offset}"""
+# Collections that only record where a painting passed through (wartime collecting points, the planned
+# Linz museum, the Mauerbach looted-art holding auctioned in 1996). They are never shown as the museum;
+# a painting with only such collections is skipped.
+_PROVENANCE_ONLY_COLLECTIONS = ("führermuseum", "collecting point", "sonderauftrag linz", "mauerbach")
+_MUSEUM_WORDS = ("museum", "gallery", "galerie", "museo", "musée", "musee", "collection", "louvre", "hermitage")
+_QID = re.compile(r"^Q\d+$")
+
+
+def _wikidata_museum(names: str) -> str:
+    """The collection to show as the museum: a real holder, preferring names that say museum or gallery."""
+    opts = [n.strip() for n in str(names or "").split("|") if n.strip() and not _QID.match(n.strip())]
+    good = [n for n in opts if not any(k in n.lower() for k in _PROVENANCE_ONLY_COLLECTIONS)]
+    good.sort(key=lambda n: (not any(w in n.lower() for w in _MUSEUM_WORDS), n))
+    return good[0] if good else ""
+
+
+def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
+    def value(key: str) -> str:
+        return str((binding.get(key) or {}).get("value") or "").strip()
+
+    qid = value("item").rsplit("/", 1)[-1]
+    title, artist, museum = value("itemLabel"), value("creatorLabel"), _wikidata_museum(value("museums"))
+    image = value("img")
+    if not _QID.match(qid) or not title or _QID.match(title) or not artist or _QID.match(artist) or not museum:
+        return None
+    if "Special:FilePath/" not in image:
+        return None
+    filename = unquote(image.split("Special:FilePath/", 1)[1])
+    year = value("date")[:4] if value("date")[:4].isdigit() else ""
+    # The painter's citizenship (P27) is the only place hint Wikidata gives; collect uses it for the region.
+    countries = "; ".join(c.strip() for c in value("countries").split("|") if c.strip() and not _QID.match(c.strip()))
+    row = _row(
+        **open_rights("PDM-1.0"),  # the creator died in or before 1950 (query filter)
+        canonical_id=f"wikidata_{qid}", museum_code="wikidata", source_object_id=qid, museum_name=museum,
+        museum_record_url=f"https://www.wikidata.org/wiki/{qid}", title=title, artist_name=artist,
+        creation_date=year, origin_place=countries, artistic_technique_json=json.dumps(["Painting"]),
+        subjects_json=json.dumps([museum], ensure_ascii=False), classification="Painting",
+        image_url=f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(filename)}?width=1600",
+    )
+    return Candidate(row=row, raw={k: value(k) for k in binding}, raw_ref=f"https://www.wikidata.org/wiki/{qid}",
+                     type_hint="Painting | painting")
+
+
+def fetch_wikidata_qlever(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str,
+                          page_size: int) -> PageResult:
+    """One page of Wikidata paintings from QLever (``offset`` cursor). ``page_size=0`` is a no-op probe."""
+    offset = int(cursor.get("offset") or 0)
+    if page_size <= 0:
+        return PageResult([], dict(cursor), exhausted=False, scanned=0)
+    payload = client.get_json(QLEVER_WIKIDATA, params={"query": _WIKIDATA_PAINTINGS.replace("{limit}", str(page_size))
+                                                       .replace("{offset}", str(offset))},
+                              headers={"Accept": "application/sparql-results+json"}, timeout=120.0)
+    bindings = ((payload or {}).get("results") or {}).get("bindings") or []
+    cands = [c for c in (normalize_wikidata_painting(b) for b in bindings) if c]
+    return PageResult(cands, {"offset": offset + len(bindings)}, exhausted=len(bindings) < page_size,
+                      scanned=len(bindings))
+
+
+# Wikidata's own query service (WDQS) stops a query after 60 s, so the whole painting set cannot be paged
+# there. It answers fast per collection: one list query (collections holding at least 20 paintings, largest
+# first, ~45 s), then each collection is paged with the same row rules as the QLever query. A painting held by
+# several collections comes back once per collection; the collect duplicate check keeps the first copy.
+WDQS_SPARQL = "https://query.wikidata.org/sparql"
+_WDQS_COLLECTIONS = """SELECT ?museum (COUNT(?item) AS ?n) WHERE {
+  ?item wdt:P31 wd:Q3305213 ; wdt:P195 ?museum .
+} GROUP BY ?museum HAVING (COUNT(?item) >= 20) ORDER BY DESC(?n)"""
+_WDQS_COLLECTION_PAINTINGS = _WIKIDATA_PAINTINGS.replace(
+    "WHERE {\n", "WHERE {\n  ?item wdt:P195 wd:{museum} .\n", 1)
+
+
+WDQS_SERVER_ERROR_RETRIES = 2   # a 502 on a page that answered in 4 s a minute later: wait and ask again
+WDQS_RETRY_WAIT = 60.0
+
+
+def _wdqs(client: PoliteClient, query: str) -> list[dict[str, Any]]:
+    for attempt in range(WDQS_SERVER_ERROR_RETRIES + 1):
+        try:
+            payload = client.get_json(WDQS_SPARQL, params={"query": query},
+                                      headers={"Accept": "application/sparql-results+json"}, timeout=90.0)
+            return ((payload or {}).get("results") or {}).get("bindings") or []
+        except SourceBlocked as error:
+            if error.status not in (500, 502, 503, 504) or attempt == WDQS_SERVER_ERROR_RETRIES:
+                raise
+            getattr(client, "_sleep", time.sleep)(WDQS_RETRY_WAIT)
+    return []
+
+
+def fetch_wikidata_wdqs(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str,
+                        page_size: int) -> PageResult:
+    """One page of one collection's paintings from WDQS. Cursor: collection list, its index, offset in it."""
+    if page_size <= 0:
+        return PageResult([], dict(cursor), exhausted=False, scanned=0)
+    collections = list(cursor.get("collections") or [])
+    if not collections:
+        collections = [str((b.get("museum") or {}).get("value") or "").rsplit("/", 1)[-1]
+                       for b in _wdqs(client, _WDQS_COLLECTIONS)]
+        collections = [q for q in collections if _QID.match(q)]
+    index, offset = int(cursor.get("index") or 0), int(cursor.get("offset") or 0)
+    if index >= len(collections):
+        return PageResult([], {"collections": collections, "index": index, "offset": 0}, exhausted=True, scanned=0)
+    bindings = _wdqs(client, _WDQS_COLLECTION_PAINTINGS.replace("{museum}", collections[index])
+                     .replace("{limit}", str(page_size)).replace("{offset}", str(offset)))
+    cands = [c for c in (normalize_wikidata_painting(b) for b in bindings) if c]
+    if len(bindings) < page_size:
+        index, offset = index + 1, 0
+    else:
+        offset += len(bindings)
+    return PageResult(cands, {"collections": collections, "index": index, "offset": offset},
+                      exhausted=index >= len(collections), scanned=len(bindings))
+
+
+def fetch_wikidata_any(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str,
+                       page_size: int) -> PageResult:
+    """``wikidata:wdqs`` walks WDQS collection by collection; ``qlever`` keeps the QLever walk."""
+    if segment == "qlever":
+        return fetch_wikidata_qlever(client, cursor, segment=segment, page_size=page_size)
+    return fetch_wikidata_wdqs(client, cursor, segment=segment, page_size=page_size)
 
 # ----------------------------------------------------------------------------- SMK
 
@@ -1095,6 +1239,7 @@ FETCHERS: dict[str, Callable[..., PageResult]] = {
     "rijksmuseum": fetch_rijksmuseum,
     "walters": fetch_walters,
     "nga": fetch_nga,
+    "wikidata": fetch_wikidata_any,
     "smithsonian": unavailable_keyed("SMITHSONIAN_API_KEY"),
     "europeana": unavailable_keyed("EUROPEANA_API_KEY"),
 }

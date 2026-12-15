@@ -145,13 +145,44 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
     metadata = load_metadata()
     config = AutopilotConfig(min_stock_days=args.min_stock_days, target_stock_days=args.target_stock_days,
                              max_packages_per_run=args.max_packages, rotation=tuple(metadata["rotation"]),
+                             # No model: curated specs only (Claude spec writer), never a template caption.
+                             curated_only=not model_enabled(),
                              lane_topics={lane: tuple(ids) for lane, ids in
                                           (metadata.get("lane_topics") or {}).items()})
-    return Autopilot(config, studio=studio, stock=stock, history=history, pool=load_rotation_pool(), store=store,
+    pool = load_rotation_pool()
+    return Autopilot(config, studio=studio, stock=stock, history=history, pool=pool, store=store,
                      state_dir=args.state_dir, curated=load_curated_specs(args.curated_dir),
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
                      brief_text=brief_text_for_gate, use_model=model_enabled(),
-                     profile=_diversity_profile())
+                     profile=_diversity_profile(), learning=_learning_planner(pool, state_dir=args.state_dir))
+
+
+def _learning_planner(pool, environ=None, *, load_model=None, state_dir=None):
+    """Learning selection planner, or None (flag off, the default, or the archive unreadable).
+
+    Off: nothing is read and the autopilot keeps today's order. A failed archive read keeps
+    today's order too and is reported on stderr; it never stops production.
+    """
+    from src.autopilot import utc_now
+    from src.learning_selection import learning_selection_enabled, library_works, load_archive_model, spec_planner
+
+    if not learning_selection_enabled(environ):
+        return None
+    model, status = (load_model or load_archive_model)(utc_now())
+    if model is None:
+        print(f"learning selection skipped: {status}", file=sys.stderr)
+        return None
+    from scripts.build_artwork_library import DEFAULT_DB_PATH
+
+    from src.autopilot import DEFAULT_STATE_DIR
+    from src.learning_selection import active_slots, load_log
+
+    planner = spec_planner(model, topics_by_id={str(t.get("topic_id")): t for t in pool},
+                           works=library_works(DEFAULT_DB_PATH), context="autopilot")
+    # The autopilot logs to its state dir; continue the slot count so 25% holds across runs.
+    planner.slot = active_slots(load_log(Path(state_dir or DEFAULT_STATE_DIR) / "learning_selection.jsonl"),
+                                "autopilot")
+    return planner
 
 
 def enable_model_from_keychain(environ=None, *, reader=None) -> str:
@@ -228,16 +259,22 @@ def cmd_simulate(args) -> int:
     initial = [] if args.empty_queue else initial_queue_from_snapshot(args.queue_snapshot)
     with tempfile.TemporaryDirectory() as workdir:
         result = simulate(days=args.days, start=start, initial=initial, pool=load_rotation_pool(),
-                          curated=load_curated_specs(args.curated_dir), rotation=load_metadata()["rotation"],
-                          workdir=Path(workdir))
+                          # Tracked specs only: the simulation's fault plan assumes them, and
+                          # curated/auto is local data that differs per machine.
+                          curated=load_curated_specs(args.curated_dir, include_auto=False),
+                          rotation=load_metadata()["rotation"], workdir=Path(workdir))
     for day in result["timeline"]:
         print(f"{day['date']}  autopilot={day['autopilot']:<14} stock {day['stock_days_before']}->{day['stock_days_after']}"
               f"  approved={day['approved']}  gate_failures={day['gate_failures']} {day['failure_reasons']}"
               f"  published={day['published']!r}")
     print(f"\npublished on {result['published_days']}/{result['days']} days; approved {result['approved']}, "
-          f"rejected {result['rejected']}; rejected packages never queued: {result['rejected_ids_never_queued']}\n")
+          f"rejected {result['rejected']} (deliberate faults {result['faults']}); "
+          f"rejected packages never queued: {result['rejected_ids_never_queued']}; "
+          f"only fault packages rejected: {result['rejected_only_faults']}\n")
     print(result["timeline"][-1]["report"])
-    return 0 if result["published_days"] == result["days"] and result["rejected_ids_never_queued"] else 1
+    passed = (result["published_days"] == result["days"] and result["rejected_ids_never_queued"]
+              and result["rejected_only_faults"])
+    return 0 if passed else 1
 
 
 def main(argv: list[str] | None = None) -> int:

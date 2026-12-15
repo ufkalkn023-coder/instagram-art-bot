@@ -34,6 +34,7 @@ from src.carousel_design import (
     SlideStyle,
     render_cover_slide,
 )
+from src.carousel_policy import MAX_TOTAL_SLIDES
 from src.carousel_preflight import MIN_CAROUSEL_ARTWORKS, run_carousel_preflight
 from src.cover_headline_editor import (
     CoverAlignmentError,
@@ -203,7 +204,7 @@ def _record_model_copy(manifest: dict[str, Any], *, used_model: bool, requested:
 
 # A hand-picked draft (Artfolio Studio app): cover plus inner works.
 PINNED_MIN = 4
-PINNED_MAX = 7
+PINNED_MAX = MAX_TOTAL_SLIDES  # cover + featured works, the Instagram API carousel ceiling
 
 class CarouselStudioService:
     """File-backed state and atomic operations for the local Carousel Studio."""
@@ -1559,7 +1560,10 @@ class CarouselStudioService:
 
         One click from Studio for a stale result. No model call, no copy change, no approval.
         """
-        with self._lock:
+        from src.autonomous_gate import copy_review_promoted
+        from src.carousel_copy import style_judged_by_review
+
+        with self._lock, style_judged_by_review(copy_review_promoted(self._load_manifest(package_id))):
             manifest = self._load_manifest(package_id)
             slides_dir = self.package_slides_dir(package_id)
             slide_paths = [slides_dir / name for name in manifest.get("slides", [])]
@@ -1589,7 +1593,10 @@ class CarouselStudioService:
         """
         if origin not in DECISION_ORIGINS:
             raise StudioError(400, "Unsupported decision origin.")
-        with self._lock:
+        from src.autonomous_gate import copy_review_promoted
+        from src.carousel_copy import style_judged_by_review
+
+        with self._lock, style_judged_by_review(copy_review_promoted(self._load_manifest(package_id))):
             manifest = self._load_manifest(package_id)
             # Round 4: a replaced draft, or a result computed with other rules (stale, fixed
             # by recheck), is refused before anything is recomputed.

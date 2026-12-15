@@ -137,7 +137,10 @@ def _fake_nightly(argv):
 def test_wrapper_publishes_counts_and_ready_topics(tmp_path, monkeypatch):
     monkeypatch.setattr(library_cli, "main", _fake_nightly)
 
+    seen = []
+
     def fake_coverage(argv):
+        seen.append(argv)
         print("note from studio")
         print(json.dumps({"measured": 3, "verified_ready": 2, "needs_research": 1,
                           "promoted_to_verified_ready": ["goya"]}, indent=1))
@@ -147,6 +150,8 @@ def test_wrapper_publishes_counts_and_ready_topics(tmp_path, monkeypatch):
     sent = []
     document, code = library_nightly.run(_args(tmp_path), write_r2=sent.append)
     assert code == 0 and sent == [document]
+    # the overlay is rewritten whole, so the nightly run must measure the whole pool
+    assert "--all" in seen[0] and "--apply" in seen[0]
     assert document["promote"]["checked"] == 40 and document["promote"]["promoted"] == 9
     assert document["library"] == {"publish_ready": 5310, "remaining": 38000}
     assert document["topics_now_ready"] == ["goya"] and document["errors"] == []

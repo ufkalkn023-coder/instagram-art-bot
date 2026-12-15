@@ -485,6 +485,18 @@ def _clean_alt_text(alt_text: Optional[str]) -> Optional[str]:
     return cleaned
 
 
+def _is_location_refusal(error: InstagramAPIError) -> bool:
+    """A definitive refusal of the tagged parent (a 4xx request error, or the parent container
+    ending in ERROR), not a transient, auth, rate-limit or ambiguous failure: only then is the
+    parent rebuilt without location_id."""
+    if isinstance(error, (InstagramTransientError, InstagramAuthError, InstagramPublishAmbiguousError,
+                          InstagramPrePublishBoundaryError)):
+        return False
+    if isinstance(error, InstagramMediaProcessingError):
+        return "ERROR" in str(error)
+    return error.status_code == 400
+
+
 def post_carousel_to_instagram_graph_api(
     media_urls: list[str],
     caption: str,
@@ -492,11 +504,15 @@ def post_carousel_to_instagram_graph_api(
     access_token: str,
     before_publish: BeforePublishCallback | None = None,
     alt_texts: Sequence[Optional[str]] | None = None,
+    location_id: Optional[str] = None,
 ) -> str:
     """Publish a carousel only after every child and parent container is FINISHED.
 
     ``alt_texts`` is optional and aligned with ``media_urls``; Meta accepts ``alt_text``
     on image carousel children only, so each slide carries its own description.
+    ``location_id`` (museum tagging, off by default) goes on the CAROUSEL parent only, where
+    Graph API v27.0 documents it. If Meta refuses the parent with it, the parent is created
+    again without it: a location tag never stops a publication.
     """
     account_id, access_token = validate_instagram_credentials(
         account_id, access_token
@@ -522,17 +538,27 @@ def post_carousel_to_instagram_graph_api(
         _wait_until_finished(child_id, access_token)
         child_container_ids.append(child_id)
 
-    carousel_id = _create_container(
-        account_id,
-        access_token,
-        {"media_type": "CAROUSEL", "children": ",".join(child_container_ids), "caption": caption},
-        "carousel container creation",
-    )
-    logger.info(
-        "instagram_container_created media_type=CAROUSEL container_id=%s",
-        carousel_id,
-    )
-    _wait_until_finished(carousel_id, access_token)
+    parent_payload = {"media_type": "CAROUSEL", "children": ",".join(child_container_ids), "caption": caption}
+
+    def create_parent(payload: dict[str, str]) -> str:
+        container_id = _create_container(account_id, access_token, payload, "carousel container creation")
+        logger.info("instagram_container_created media_type=CAROUSEL container_id=%s", container_id)
+        _wait_until_finished(container_id, access_token)
+        return container_id
+
+    if location_id:
+        try:
+            carousel_id = create_parent({**parent_payload, "location_id": str(location_id)})
+        except InstagramAPIError as error:
+            if not _is_location_refusal(error):
+                raise
+            logger.warning(
+                "carousel_location_refused status=%s code=%s; creating the container without location_id",
+                error.status_code, error.error_code,
+            )
+            carousel_id = create_parent(parent_payload)
+    else:
+        carousel_id = create_parent(parent_payload)
     if before_publish is not None:
         try:
             before_publish(carousel_id, tuple(child_container_ids))

@@ -425,3 +425,186 @@ def test_limit_reached_with_rows_left_does_not_hang(conn):
     finally:
         faulthandler.cancel_dump_traceback_later()
     assert out["checked"] == 2
+
+
+# ----------------------------------------------------------------------------- Wikidata: Commons API sizes
+
+def _wd_url(name, width=1600):
+    from urllib.parse import quote
+    return f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(name)}?width={width}"
+
+
+def _add_wd(conn, cid, name):
+    _add(conn, cid, museum="wikidata", url=_wd_url(name), licence="PDM-1.0", artist="Francisco de Zurbarán",
+         title=f"Still Life {cid}", date="1633")
+
+
+def test_commons_title_from_filepath_url():
+    assert lp.commons_title(_wd_url("Retrato de niña, by José Claudio Antolinez.jpg")) == \
+        "File:Retrato de niña, by José Claudio Antolinez.jpg"
+    assert lp.commons_title("https://api.nga.gov/iiif/x/full/full/0/default.jpg") is None
+
+
+def test_wikidata_phase_judges_commons_sizes_without_downloading_images(conn, monkeypatch):
+    monkeypatch.setattr(lc, "probe_image", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no image request")))
+    _add_wd(conn, "wikidata_Q1", "Big Portrait.jpg")      # 2415 x 3048 -> thumb 1600 x 2019: promoted
+    _add_wd(conn, "wikidata_Q2", "Wide Panorama.jpg")     # 2200 x 1000: too small even at its full size
+    _add_wd(conn, "wikidata_Q3", "Gone.jpg")              # missing on Commons
+    sizes = {"File:Big Portrait.jpg": (2415, 3048, "image/jpeg"), "File:Wide Panorama.jpg": (2200, 1000, "image/jpeg")}
+    asked = []
+
+    def lookup(titles):
+        asked.append(list(titles))
+        return {t: lp.commons_result(*sizes[t]) if t in sizes else lp.commons_result(None, None, None)
+                for t in titles}
+
+    out = lp.promote(conn, phases=("wikidata",), limit=10, sleep=lambda s: None, commons_lookup=lookup)
+    assert len(asked) == 1 and sorted(asked[0]) == ["File:Big Portrait.jpg", "File:Gone.jpg", "File:Wide Panorama.jpg"]
+    assert _tier(conn, "wikidata_Q1") == "publish_ready"
+    assert _log(conn, "wikidata_Q2")[1] == ["below_1080px"]
+    assert _tier(conn, "wikidata_Q3") == "broken_image"
+    assert out["stats"].get("image_requests", 0) == 3 and out["stats"]["commons_api_titles"] == 3
+
+
+def test_commons_sizes_stop_on_429_and_leave_rows_for_later():
+    class Resp:
+        status_code = 429
+        def json(self): return {}
+
+    class Session:
+        calls = 0
+        def get(self, *a, **k):
+            Session.calls += 1
+            return Resp()
+
+    res = lp.commons_image_sizes([f"File:{i}.jpg" for i in range(120)], session=Session(), sleep=lambda s: None)
+    assert Session.calls == 1
+    assert all(r["status"] == 429 and not r["ok"] for r in res.values()) and len(res) == 120
+
+
+def test_commons_sizes_batches_of_50_and_follows_normalized_titles():
+    class Resp:
+        status_code = 200
+        def __init__(self, titles): self.titles = titles
+        def json(self):
+            pages = [{"title": t.replace("_", " "), "imageinfo": [{"width": 3000, "height": 2000, "mime": "image/jpeg"}]}
+                     for t in self.titles]
+            norm = [{"from": t, "to": t.replace("_", " ")} for t in self.titles if "_" in t]
+            return {"query": {"pages": pages, "normalized": norm}}
+
+    class Session:
+        batches = []
+        def get(self, url, params=None, **k):
+            titles = params["titles"].split("|")
+            Session.batches.append(len(titles))
+            return Resp(titles)
+
+    titles = [f"File:Work_{i}.jpg" for i in range(120)]
+    res = lp.commons_image_sizes(titles, session=Session(), sleep=lambda s: None)
+    assert Session.batches == [50, 50, 20]
+    assert res["File:Work_7.jpg"]["ok"] and res["File:Work_7.jpg"]["width"] == 3000
+
+
+def test_wikidata_phase_asks_commons_only_for_the_rows_it_can_check(conn):
+    for i in range(10):
+        _add_wd(conn, f"wikidata_Q9{i}", f"Painting {i}.jpg")
+    asked = []
+
+    def lookup(titles):
+        asked.extend(titles)
+        return {t: lp.commons_result(3000, 4000, "image/jpeg") for t in titles}
+
+    out = lp.promote(conn, phases=("wikidata",), limit=3, sleep=lambda s: None, commons_lookup=lookup)
+    assert out["checked"] == 3 and len(asked) == 3
+
+
+
+# ----------------------------------------------------------------------------- Wikidata: landscape images at 2560
+
+def _image_url(conn, cid):
+    return conn.execute("SELECT image_url FROM normalized_artworks WHERE canonical_id=?", (cid,)).fetchone()[0]
+
+
+def _promote_wd(conn, sizes):
+    return lp.promote(conn, phases=("wikidata",), limit=20, sleep=lambda s: None,
+                      commons_lookup=lambda ts: {t: lp.commons_result(*sizes[t]) for t in ts})
+
+
+def test_landscape_painting_is_requested_at_2560(conn):
+    _add_wd(conn, "wikidata_L1", "Harbour.jpg")
+    _promote_wd(conn, {"File:Harbour.jpg": (4000, 2000, "image/jpeg")})
+    assert _tier(conn, "wikidata_L1") == "publish_ready"
+    assert _image_url(conn, "wikidata_L1").endswith("?width=2560")
+    assert conn.execute("SELECT image_width, image_height FROM normalized_artworks WHERE canonical_id='wikidata_L1'"
+                        ).fetchone() == (2560, 1280)
+
+
+def test_small_or_very_wide_landscapes_still_fail(conn):
+    _add_wd(conn, "wikidata_L2", "Small View.jpg")
+    _add_wd(conn, "wikidata_L3", "Long Panorama.jpg")
+    _promote_wd(conn, {"File:Small View.jpg": (2000, 1000, "image/jpeg"),
+                       "File:Long Panorama.jpg": (6000, 2000, "image/jpeg")})
+    assert _log(conn, "wikidata_L2")[1] == ["below_1080px"] and _log(conn, "wikidata_L3")[1] == ["below_1080px"]
+    assert _image_url(conn, "wikidata_L2").endswith("?width=1600")
+
+
+def test_portrait_paintings_keep_the_1600_request(conn):
+    _add_wd(conn, "wikidata_P1", "Portrait.jpg")
+    _promote_wd(conn, {"File:Portrait.jpg": (3000, 4000, "image/jpeg")})
+    assert _tier(conn, "wikidata_P1") == "publish_ready" and _image_url(conn, "wikidata_P1").endswith("?width=1600")
+
+
+def test_requeue_forgets_only_landscape_size_rejects_of_the_wikidata_phase(conn):
+    rows = [("wikidata_R1", "wikidata", "rejected", ["below_1080px"], 1600, 800),      # landscape: requeued
+            ("wikidata_R2", "wikidata", "rejected", ["below_1080px"], 800, 1000),      # portrait: kept
+            ("wikidata_R3", "wikidata", "rejected", ["below_1080px", "date_missing"], 1600, 800),  # kept
+            ("wikidata_R4", "wikidata", "promoted", [], 1600, 1200),                   # kept
+            ("nga_R5", "museums", "rejected", ["below_1080px"], 1600, 800)]            # other phase: kept
+    for cid, phase, verdict, reasons, w, h in rows:
+        conn.execute("INSERT INTO library_promotion_log VALUES (?,?,?,?,?,?,?)",
+                     (cid, phase, verdict, json.dumps(reasons), w, h, "2026-12-13T17:00:00Z"))
+    conn.commit()
+    assert lp.requeue_landscape_commons_rejects(conn) == 1
+    left = {r[0] for r in conn.execute("SELECT canonical_id FROM library_promotion_log")}
+    assert left == {"wikidata_R2", "wikidata_R3", "wikidata_R4", "nga_R5"}
+
+
+def test_cli_promote_requeue_flag(tmp_path, monkeypatch, capsys):
+    from scripts import collect_artwork_library as cli
+
+    db = tmp_path / "lib.sqlite3"
+    lc.open_library(db).close()
+    calls = []
+    monkeypatch.setattr(lp, "requeue_landscape_commons_rejects", lambda conn: calls.append(1) or 7)
+    monkeypatch.setattr(lp, "promote", lambda conn, **kw: {"checked": 0})
+    assert cli.main(["--control-dir", str(tmp_path), "promote", "--db", str(db), "--requeue-landscape"]) == 0
+    assert calls == [1] and json.loads(capsys.readouterr().out)["requeued_landscape"] == 7
+
+
+def _collected(conn, cid, quality="research_ready"):
+    conn.execute("INSERT INTO collection_items (canonical_id, museum_code, stream, run_id, art_type, quality_class, collected_at) "
+                 "VALUES (?, 'wikidata', 'wikidata:wdqs', 'r0', 'painting', ?, '2026-12-14')", (cid, quality))
+    conn.commit()
+
+
+def test_collected_wikidata_paintings_go_to_the_wikidata_phase_not_verify(conn):
+    _add_wd(conn, "wikidata_C1", "Collected Portrait.jpg")
+    _collected(conn, "wikidata_C1")
+    _add_wd(conn, "wikidata_C2", "Unsure Portrait.jpg")
+    _collected(conn, "wikidata_C2", quality="needs_verification")
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "wikidata", 10)] == ["wikidata_C1"]
+    assert [r["canonical_id"] for r in lc.select_for_verification(conn, 10)] == ["wikidata_C2"]
+    _promote_wd(conn, {"File:Collected Portrait.jpg": (3000, 4000, "image/jpeg")})
+    assert _tier(conn, "wikidata_C1") == "publish_ready"
+    status, reasons, short = conn.execute("SELECT verify_status, verify_reasons_json, verified_short_edge "
+                                          "FROM collection_items WHERE canonical_id='wikidata_C1'").fetchone()
+    assert (status, json.loads(reasons), short) == ("publish_ready", [], 1600)
+
+
+def test_collected_wikidata_reject_is_recorded_on_the_collection_item(conn):
+    _add_wd(conn, "wikidata_C3", "Tiny.jpg")
+    _collected(conn, "wikidata_C3")
+    _promote_wd(conn, {"File:Tiny.jpg": (800, 600, "image/jpeg")})
+    status, reasons = conn.execute("SELECT verify_status, verify_reasons_json FROM collection_items "
+                                   "WHERE canonical_id='wikidata_C3'").fetchone()
+    assert status == "research_only" and json.loads(reasons) == ["below_1080px"]

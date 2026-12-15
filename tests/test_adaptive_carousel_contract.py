@@ -48,9 +48,10 @@ def test_carousel_plan_accepts_every_adaptive_featured_count(featured_count):
     assert len(set(plan.publication_ids)) == featured_count + 1
 
 
-@pytest.mark.parametrize("featured_count", [4, 9])
+@pytest.mark.parametrize("featured_count", [4, 10])
 def test_carousel_plan_rejects_out_of_contract_featured_counts(featured_count):
-    with pytest.raises(ValueError, match="between 5 and 8"):
+    # Ceiling: the Instagram API's 10 carousel items, a cover plus 9 works (owner 2026-12-15).
+    with pytest.raises(ValueError, match="between 5 and 9"):
         CarouselPlan.build(
             theme=get_default_theme_registry().enabled_themes[0],
             editorial_title="Adaptive",

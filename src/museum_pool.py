@@ -17,6 +17,7 @@ import requests
 from PIL import Image
 
 from src.aic_image_policy import aic_request_headers
+from src.carousel_policy import MAX_FEATURED_WORKS
 from src.text_folding import fold_diacritics
 from src.image_cache_policy import (
     HOST_GATE,
@@ -48,7 +49,7 @@ def parse_year(date_str: str) -> int | None:
 
 REUSE_COOLDOWN_DAYS = 180
 MIN_CAROUSEL_ARTWORKS = 3
-MAX_CAROUSEL_ARTWORKS = 7
+MAX_CAROUSEL_ARTWORKS = MAX_FEATURED_WORKS  # src/carousel_policy.py
 MAX_ARTIST_APPEARANCES_PER_MONTH = 2
 RECOGNIZED_TARGET_RATIO = 0.50
 STRICT_MIN_HIGH_RES_SHORT_EDGE = MIN_CAROUSEL_HIGH_RES_SHORT_EDGE

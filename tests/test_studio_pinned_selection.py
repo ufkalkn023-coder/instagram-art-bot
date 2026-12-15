@@ -97,8 +97,8 @@ def _capturing_service(tmp_path: Path):
     return CarouselStudioService(tmp_path / "studio", draft_generator=fake_generator), seen
 
 
-@pytest.mark.parametrize("n", [3, 8])
-def test_pinned_ids_count_outside_4_to_7_is_refused(tmp_path: Path, n: int) -> None:
+@pytest.mark.parametrize("n", [3, 11])
+def test_pinned_ids_count_outside_4_to_10_is_refused(tmp_path: Path, n: int) -> None:
     service, seen = _capturing_service(tmp_path)
     with pytest.raises(StudioError) as exc_info:
         service.generate_drafts(count=1, topic_id="t1", pinned_ids=[f"id{i}" for i in range(n)])

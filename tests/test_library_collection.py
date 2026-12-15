@@ -781,3 +781,161 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
     ]})}, streams=(*STREAM, lc.Stream("met", "11", 10, "painting")))
     order = [r["canonical_id"] for r in lc.select_for_verification(conn, 2)]
     assert sorted(order) == ["cleveland_91", "met_93"]
+
+
+# ----------------------------------------------------------------------------- Wikidata paintings via QLever
+
+def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",
+                museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z",
+                countries=None):
+    def lit(v):
+        return {"type": "literal", "value": v}
+
+    out = {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
+           "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
+           "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
+    if countries is not None:
+        out["countries"] = lit(countries)
+    return out
+
+
+def test_wikidata_painter_citizenship_gives_the_region() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    row = normalize_wikidata_painting(_wd_binding(countries="Ireland|United Kingdom of Great Britain and Ireland")).row
+    assert row["origin_place"] == "Ireland; United Kingdom of Great Britain and Ireland"
+    values = lc.row_values(normalize_wikidata_painting(_wd_binding(countries="Ming dynasty")),
+                           lc.Decision(True, "research_ready", "painting", [], 70.0))
+    assert values["region"] == "east_asia"
+    assert normalize_wikidata_painting(_wd_binding()).row.get("origin_place", "") == ""
+
+
+def test_wikidata_painting_row_matches_the_existing_wikidata_rows() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    cand = normalize_wikidata_painting(_wd_binding())
+    row = cand.row
+    assert row["canonical_id"] == "wikidata_Q20172252" and row["museum_code"] == "wikidata"
+    assert row["museum_name"] == "Metropolitan Museum of Art" and row["artist_name"] == "Charles C. Ingham"
+    assert row["title"] == "Aunt Rhoda" and row["creation_date"] == "1844" and row["classification"] == "Painting"
+    assert row["image_url"] == ("https://commons.wikimedia.org/wiki/Special:FilePath/"
+                                "Aunt%20Rhoda%20MET%20APS6875.jpg?width=1600")
+    assert (row["image_license"], row["rights_state"], row["work_copyright_status"]) == \
+        ("PDM-1.0", "verified_open_usable", "public_domain")
+    assert row["museum_record_url"] == "https://www.wikidata.org/wiki/Q20172252"
+
+
+def test_provenance_only_collections_are_never_the_museum_name() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    both = normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Bavarian State Painting Collections"))
+    assert both.row["museum_name"] == "Bavarian State Painting Collections"
+    assert normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Munich Central Collecting Point")) is None
+    # Mauerbach: heirless looted art held by Austria and auctioned in 1996, not a museum today.
+    assert normalize_wikidata_painting(_wd_binding(museums="Mauerbach collection")) is None
+
+
+def test_unlabelled_wikidata_items_are_skipped() -> None:
+    from src.library_collectors import normalize_wikidata_painting
+
+    assert normalize_wikidata_painting(_wd_binding(title="Q123456")) is None
+    assert normalize_wikidata_painting(_wd_binding(creator="Q98765")) is None
+    assert normalize_wikidata_painting(_wd_binding(museums="")) is None
+
+
+def test_wikidata_qlever_pages_by_offset() -> None:
+    from src.library_collectors import fetch_wikidata_qlever
+
+    class Client:
+        def __init__(self): self.calls = []
+        def get_json(self, url, *, params=None, headers=None, timeout=45.0):
+            self.calls.append(params["query"])
+            n = 2 if len(self.calls) == 1 else 1
+            return {"results": {"bindings": [_wd_binding(qid=f"Q{len(self.calls)}{i}") for i in range(n)]}}
+
+    client = Client()
+    first = fetch_wikidata_qlever(client, {}, segment="qlever", page_size=2)
+    second = fetch_wikidata_qlever(client, first.next_cursor, segment="qlever", page_size=2)
+    assert first.next_cursor == {"offset": 2} and not first.exhausted and len(first.candidates) == 2
+    assert second.exhausted and "OFFSET 2" in client.calls[1] and "LIMIT 2" in client.calls[1]
+    probe = fetch_wikidata_qlever(client, {}, segment="qlever", page_size=0)
+    assert probe.candidates == [] and len(client.calls) == 2   # an availability probe sends nothing
+
+
+def test_wikidata_stream_runs_only_when_asked() -> None:
+    from src.library_collectors import FETCHERS, HOST_INTERVALS, fetch_wikidata_any
+
+    assert FETCHERS["wikidata"] is fetch_wikidata_any
+    assert [s.segment for s in lc.STREAMS if s.source == "wikidata"] == ["wdqs"]
+    assert "wikidata" not in lc.DEFAULT_BUDGETS   # needs an explicit --budgets entry
+    assert HOST_INTERVALS["qlever.dev"] >= 20.0   # QLever answered 429 at one request per second
+    assert HOST_INTERVALS["query.wikidata.org"] >= 30.0   # 429 after 9 collection pages at 10 s
+
+
+class _WdqsClient:
+    """Answers the collection list query, then per-collection pages from ``pages``."""
+
+    def __init__(self, collections, pages):
+        self.collections, self.pages, self.calls = collections, pages, []
+
+    def get_json(self, url, *, params=None, headers=None, timeout=45.0):
+        query = params["query"]
+        self.calls.append((url, query))
+        if "HAVING" in query:
+            return {"results": {"bindings": [
+                {"museum": {"type": "uri", "value": f"http://www.wikidata.org/entity/{q}"}} for q in self.collections]}}
+        qid = next(q for q in self.pages if f"wd:{q} " in query)
+        n = self.pages[qid].pop(0)
+        return {"results": {"bindings": [_wd_binding(qid=f"Q{len(self.calls)}{i}") for i in range(n)]}}
+
+
+def test_wikidata_wdqs_walks_collection_by_collection() -> None:
+    from src.library_collectors import WDQS_SPARQL, fetch_wikidata_wdqs
+
+    client = _WdqsClient(["Q190804", "Q160236"], {"Q190804": [2, 1], "Q160236": [0]})
+    first = fetch_wikidata_wdqs(client, {}, segment="wdqs", page_size=2)
+    assert [url for url, _ in client.calls] == [WDQS_SPARQL, WDQS_SPARQL]   # list, then the first page
+    assert len(first.candidates) == 2 and not first.exhausted
+    assert first.next_cursor == {"collections": ["Q190804", "Q160236"], "index": 0, "offset": 2}
+    second = fetch_wikidata_wdqs(client, first.next_cursor, segment="wdqs", page_size=2)
+    assert "LIMIT 2" in client.calls[-1][1] and "OFFSET 2" in client.calls[-1][1]
+    assert second.next_cursor == {"collections": ["Q190804", "Q160236"], "index": 1, "offset": 0}
+    assert not second.exhausted   # the next collection is still to come
+    third = fetch_wikidata_wdqs(client, second.next_cursor, segment="wdqs", page_size=2)
+    assert third.exhausted and third.candidates == [] and len(client.calls) == 4
+
+
+def test_wikidata_wdqs_probe_sends_nothing_and_qlever_still_dispatches() -> None:
+    from src.library_collectors import fetch_wikidata_any
+
+    client = _WdqsClient([], {})
+    probe = fetch_wikidata_any(client, {}, segment="wdqs", page_size=0)
+    assert probe.candidates == [] and not probe.exhausted and client.calls == []
+    qlever = fetch_wikidata_any(client, {}, segment="qlever", page_size=0)
+    assert qlever.candidates == [] and client.calls == []
+
+
+def test_wikidata_wdqs_retries_a_passing_server_error() -> None:
+    from src.library_collectors import SourceBlocked, fetch_wikidata_wdqs
+
+    class Flaky(_WdqsClient):
+        def __init__(self, failures):
+            super().__init__(["Q190804"], {"Q190804": [1]})
+            self.failures, self.slept = failures, []
+
+        def _sleep(self, seconds):
+            self.slept.append(seconds)
+
+        def get_json(self, url, **kw):
+            if "HAVING" not in kw["params"]["query"] and self.failures:
+                self.failures.pop(0)
+                self.calls.append((url, kw["params"]["query"]))
+                raise SourceBlocked("API_ERROR", 502)
+            return super().get_json(url, **kw)
+
+    client = Flaky([502, 502])
+    page = fetch_wikidata_wdqs(client, {}, segment="wdqs", page_size=2)
+    assert len(page.candidates) == 1 and client.slept == [60.0, 60.0]
+    import pytest
+    with pytest.raises(SourceBlocked):
+        fetch_wikidata_wdqs(Flaky([502, 502, 502]), {}, segment="wdqs", page_size=2)

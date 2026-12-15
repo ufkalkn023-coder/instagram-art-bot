@@ -13,6 +13,7 @@ from src.autopilot import (
     model_enabled,
     next_topic,
     release_brake,
+    used_topics,
 )
 from src.autopilot_simulation import SimulatedFeed, SimulatedStudio, simulate
 
@@ -231,11 +232,82 @@ def test_model_key_comes_only_from_the_autopilot_keychain_profile(flag, stored, 
     assert env.get("GOOGLE_GEMINI_API_KEY") == (stored if state == "enabled" else None)
 
 
-def test_launchd_template_enables_the_model_without_a_key_in_the_file():
+def test_launchd_template_keeps_the_model_off_and_no_key_in_the_file():
     from pathlib import Path
 
     text = Path("ops/launchd/com.artfolio.autopilot.plist").read_text()
-    assert "<key>ARTFOLIO_GEMINI_ENABLED</key>\n    <string>true</string>" in text
+    # Owner decision 2026-12-14: Claude-written specs, no Gemini.
+    assert "<key>ARTFOLIO_GEMINI_ENABLED</key>\n    <string>false</string>" in text
     assert "GOOGLE_GEMINI_API_KEY</key>" not in text
     # stdout and stderr in one file overwrite each other under launchd
     assert "autopilot.log</string>" in text and "autopilot.err.log</string>" in text
+
+
+# ------------------------------------------------------------------ artist return (2026-12-14)
+def test_artist_topic_returns_after_ninety_days():
+    state = {"done": {"artist_focus_x": "pkg-1", "series_y_01": "pkg-2"},
+             "artist_done_at": {"artist_focus_x": (NOW - timedelta(days=91)).isoformat()}}
+    assert used_topics(state, NOW) == {"series_y_01"}
+
+
+def test_artist_topic_inside_ninety_days_stays_used():
+    state = {"done": {"artist_focus_x": "pkg-1"},
+             "artist_done_at": {"artist_focus_x": (NOW - timedelta(days=30)).isoformat()}}
+    assert used_topics(state, NOW) == {"artist_focus_x"}
+
+
+def test_legacy_done_without_timestamp_stays_used():
+    assert used_topics({"done": {"artist_focus_x": "pkg-1"}}, NOW) == {"artist_focus_x"}
+
+
+def test_accept_records_artist_done_time(tmp_path):
+    from src.autopilot import RunReport
+
+    pilot, _, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0))
+    state = {"done": {}, "skipped": {}}
+    held = {"topic": _topic("artist_focus_test", category="artist_focus"), "spec": None,
+            "attempt": {"package_id": "pkg-9"}, "manifest": {}}
+    pilot.window = None
+    pilot._accept(state, set(), RunReport(started_at=NOW.isoformat()), held)
+    assert state["artist_done_at"] == {"artist_focus_test": NOW.isoformat()}
+    series = {**held, "topic": _topic("series_barok_01", "barok", 1)}
+    pilot._accept(state, set(), RunReport(started_at=NOW.isoformat()), series)
+    assert set(state["artist_done_at"]) == {"artist_focus_test"}
+
+
+# ------------------------------------------------------------------ curated only (2026-12-14)
+def test_curated_only_waits_for_specs_instead_of_library_topics(tmp_path):
+    studio = SimulatedStudio(fault_every=0)
+    config = AutopilotConfig(rotation=ROTATION, curated_only=True)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=3, config=config)
+    summary = pilot.run()
+    assert summary["action"] == "waiting_for_specs"
+    assert studio.manifests == {}
+
+
+def test_curated_only_packages_specs_and_stops_there(tmp_path):
+    specs = [_good_spec("spec-1", "series_barok_01", 1), _good_spec("spec-2", "series_renk_01", 2)]
+    studio = SimulatedStudio(fault_every=0)
+    config = AutopilotConfig(rotation=ROTATION, curated_only=True)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=3, curated=specs, config=config)
+    summary = pilot.run()
+    assert [a["topic_id"] for a in summary["approved"]] == ["series_barok_01", "series_renk_01"]
+    assert len(studio.manifests) == 2
+
+
+def test_curated_specs_load_from_the_auto_folder(tmp_path):
+    from src.autopilot import load_curated_specs
+
+    (tmp_path / "auto").mkdir()
+    (tmp_path / "a.json").write_text('{"key": "a-01", "order": 2, "topic_id": "t1"}')
+    (tmp_path / "auto" / "b.json").write_text('{"key": "b-01", "order": 900, "topic_id": "t2"}')
+    assert [s["key"] for s in load_curated_specs(tmp_path)] == ["a-01", "b-01"]
+
+def test_missing_stock_days_are_filled_at_the_feed_rate(tmp_path):
+    # Two missing days (6 of 8): eight packages at four posts a day, two at one a day.
+    for posts_per_day, expected in ((4, 8), (1, 2)):
+        config = AutopilotConfig(rotation=ROTATION, max_packages_per_run=12, posts_per_day=posts_per_day,
+                                 target_stock_days=8)
+        studio = SimulatedStudio(fault_every=0)
+        pilot, _, _ = _pilot(tmp_path / str(posts_per_day), studio, stock_days=6, config=config)
+        assert pilot.run()["needed"] == expected

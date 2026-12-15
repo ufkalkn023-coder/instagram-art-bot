@@ -16,6 +16,7 @@ from typing import Any
 
 PRODUCTION_SILENT_HOURS = 48
 LIBRARY_SILENT_HOURS = 48
+SPEC_WRITER_SILENT_HOURS = 48
 LOW_STOCK_DAYS = 3
 BRAKE_AFTER_DAYS_WITHOUT_PUBLICATION = 2
 REASON_LABELS_TR = {
@@ -70,7 +71,8 @@ def _runs_since(production: Mapping[str, Any] | None, since: datetime) -> list[M
 def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], stock: Mapping[str, Any],
                        production: Mapping[str, Any] | None, brake: Mapping[str, Any] | None,
                        schedule: Mapping[str, Any], errors: Sequence[str] = (),
-                       library: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                       library: Mapping[str, Any] | None = None,
+                       spec_writer: Mapping[str, Any] | None = None) -> dict[str, Any]:
     since = now - timedelta(hours=24)
     published = publications_since(history, since)
     runs = _runs_since(production, since)
@@ -99,6 +101,15 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                         "yazılamadı (yerel kayıt: ~/Library/Logs/Artfolio/library-nightly.log).")
     elif now - library_last > timedelta(hours=LIBRARY_SILENT_HOURS):
         problems.append("Kütüphane gece görevi 48 saattir rapor vermedi; üretim Mac'i kapalı ya da launchd işi durmuş olabilir.")
+    writer = spec_writer_summary(spec_writer)
+    if writer is not None:
+        if writer["state"] == "not_logged_in":
+            problems.append("Spec yazarı çalışamadı: bu Mac'te claude oturumu kapalı. Terminalde `claude` açıp /login yapın.")
+        elif writer["state"] == "usage_limit":
+            problems.append("Spec yazarı Claude kullanım limitine takıldı; yarın gece yeniden dener.")
+        last_writer = _parse(writer.get("at"))
+        if last_writer is None or now - last_writer > timedelta(hours=SPEC_WRITER_SILENT_HOURS):
+            problems.append("Spec yazarı 48 saattir çalışmadı; üretim Mac'i kapalı ya da launchd işi durmuş olabilir.")
     if (brake or {}).get("engaged"):
         problems.append(f"Güvenlik freni devrede: {(brake or {}).get('reason')} ({(brake or {}).get('detail', '')}).")
     return {
@@ -115,6 +126,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        "diversity_holds": diversity_holds, "diversity_relaxed": diversity_relaxed},
         "brake": dict(brake or {"engaged": False}),
         "library": library_summary(library),
+        "spec_writer": writer,
         "schedule_status": schedule.get("status"),
         "problems": problems,
     }
@@ -134,6 +146,28 @@ def library_summary(library: Mapping[str, Any] | None) -> dict[str, Any] | None:
 
 def _n(value: Any) -> str:
     return f"{value:,}".replace(",", ".") if isinstance(value, int) else "?"
+
+
+def spec_writer_summary(document: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Last night's Claude spec writer run (scripts/spec_writer.py run); None before the first run."""
+    runs = (document or {}).get("runs") or []
+    if not runs:
+        return None
+    run = runs[-1]
+    return {"at": run.get("finished_at") or run.get("started_at"), "state": run.get("state"),
+            "topics": int(run.get("topics_planned") or 0), "promoted": len(run.get("promoted") or []),
+            "review_rejected": len(run.get("review_rejected") or []),
+            # code floor and the full gate on the isolated Studio build
+            "code_rejected": len(run.get("code_floor_rejected") or []) + len(run.get("gate_rejected") or [])}
+
+
+def spec_writer_line(writer: Mapping[str, Any] | None) -> str | None:
+    if writer is None:
+        return None
+    if writer["state"] == "skipped_stock_ok":
+        return "- Spec yazarı: stok yeterli, bu gece yazılmadı."
+    return (f"- Spec yazarı: {writer['topics']} konu denendi, {writer['promoted']} spec onaylandı, "
+            f"{writer['review_rejected']} inceleme reddi, {writer['code_rejected']} kod kontrolü reddi.")
 
 
 def library_line(library: Mapping[str, Any] | None) -> str:
@@ -173,6 +207,9 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
         lines.append(f"- Çeşitlilik: {holds} paket müze/tür payı sınırı yüzünden bekletildi"
                      + (f"; {relaxed} kez uygun paket çıkmadı, sınırı en az aşan onaylandı." if relaxed else "."))
     lines.append(library_line(report.get("library")))
+    writer_line = spec_writer_line(report.get("spec_writer"))
+    if writer_line:
+        lines.append(writer_line)
     problems = report.get("problems") or []
     lines.append(f"- Hata: {problems[0]}" if len(problems) == 1 else
                  "- Hata: " + " · ".join(problems) if problems else "- Bugün sorun yok.")

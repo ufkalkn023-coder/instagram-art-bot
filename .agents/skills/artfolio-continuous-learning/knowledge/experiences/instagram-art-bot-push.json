@@ -4567,6 +4567,60 @@
       "related_ids": [],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-102",
+      "title": "Engagement learning cannot steer selection at today's reach; feed publications carry no topic id",
+      "recorded_at": "2026-12-15",
+      "project": "instagram-art-bot-push",
+      "component": "learning_selection",
+      "file_paths": [
+        "src/engagement_learning.py",
+        "src/learning_selection.py",
+        "scripts/dry_run_learning_selection.py"
+      ],
+      "task_type": "analysis",
+      "category": "engagement-learning",
+      "symptoms": [
+        "carousel model confidence 0.022 with 27 usable carousels",
+        "no topic passes the 0.30 proven threshold, so the learned order equals the rotation order",
+        "autopilot publications in December have carousel_theme null"
+      ],
+      "error_signature": "carousel_serving_confidence=0.02",
+      "root_cause": "Observation weight multiplies reach/(reach+750); average reach is about 6.6, so each post weighs about 0.009 and effective observations stay near 0.3. Topic ids are not written to the publication record, so theme features cannot be learned; artist and museum features come from posted_artworks.",
+      "failed_approaches": [],
+      "verified_solution": "Learning selection (flag ARTFOLIO_LEARNING_SELECTION) keeps the original order unless a prediction's shrunk confidence is at least 0.30; run scripts/dry_run_learning_selection.py on saved R2 history and snapshots before judging the loop. Expect no reordering until reach reaches the hundreds per post.",
+      "working_commands": [
+        "python scripts/audit_engagement_learning.py --history H.json --snapshots S.json",
+        "python scripts/dry_run_learning_selection.py --history H.json --snapshots S.json --output /tmp/learning.md"
+      ],
+      "preconditions": [
+        "Keychain collector profile for read-only R2 copies"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "Read-only audit and 30-day replay on the R2 archive (48 publications, 259 snapshots) on 2026-12-15.",
+      "test_results": "Replay: 2 autopilot runs with approvals, 0 reordered; tests/test_learning_selection.py passes.",
+      "source_refs": [
+        "branch:feat/closed-loops",
+        "docs/closed-loops-dry-run-2026-12-15.md"
+      ],
+      "preventive_control": "tests/test_learning_selection.py pins the baseline behaviour without proven signal.",
+      "regression_test": "tests/test_learning_selection.py",
+      "confidence": 0.85,
+      "last_verified": "2026-12-15",
+      "status": "VERIFIED",
+      "tags": [
+        "insights",
+        "engagement",
+        "shrinkage",
+        "reach",
+        "learning-selection"
+      ],
+      "related_ids": [],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }

@@ -12,6 +12,32 @@ from scripts.report_feed_dashboard import load_dashboard_inputs, parse_dashboard
 from src.feed_weekly_report import build_weekly_report, render_weekly_markdown  # noqa: E402
 
 
+def _learning_inputs(args) -> dict:
+    """Learning-selection records: R2 run records in --r2 mode (read-only), else the local log.
+
+    A read failure leaves the section empty; it never fails the report.
+    """
+    from src.learning_selection import load_log
+
+    if not args.r2:
+        return {'learning_log': load_log()}
+    try:
+        import tempfile
+
+        from src.autopilot import PRODUCTION_KEY, SPEC_WRITER_KEY, R2StateStore
+        from src.r2_feed_queue import R2PreparedFeedQueue
+
+        store = R2StateStore(R2PreparedFeedQueue(Path(tempfile.mkdtemp(prefix='artfolio-weekly-'))))
+        runs = []
+        for source, key in (('autopilot', PRODUCTION_KEY), ('spec_writer', SPEC_WRITER_KEY)):
+            document = store.read(key)[0] or {}
+            runs += [(source, run) for run in document.get('runs') or () if isinstance(run, dict)]
+        return {'learning_runs': runs}
+    except Exception as error:  # noqa: BLE001 - optional section
+        print(f'Learning records unavailable ({type(error).__name__})', file=sys.stderr)
+        return {'learning_runs': []}
+
+
 def run(argv=None) -> int:
     args, now = parse_dashboard_args(argv)
     try:
@@ -19,7 +45,7 @@ def run(argv=None) -> int:
         if markdown_path == json_path or markdown_path.exists() or json_path.exists():
             raise FileExistsError('Use new Markdown and JSON output paths')
         schedule, queue, history, snapshots, _ = load_dashboard_inputs(args, now=now, include_thumbnails=False)
-        report = build_weekly_report(schedule, queue, history, snapshots, now=now)
+        report = build_weekly_report(schedule, queue, history, snapshots, now=now, **_learning_inputs(args))
         markdown = render_weekly_markdown(report)
         encoded = json.dumps(report, ensure_ascii=False, indent=2)
         if max(len(markdown.encode()), len(encoded.encode())) > 16_000_000:

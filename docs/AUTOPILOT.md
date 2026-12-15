@@ -9,11 +9,12 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 
 | Where | What | Code |
 |---|---|---|
-| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days, also produce up to 4 model packages (target 10 days); run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
+| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days (counted at `FEED_POSTS_PER_DAY`, four posts a day), with the model off (owner decision 2026-12-14) nothing else, otherwise up to 4 model packages toward 10 days; run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
 | Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
-| GitHub Actions (existing) | Daily publication in the daily_once window and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
-| Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" from 17:25 to 22:25 UTC, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
-| Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" from 17:35 to 22:35 UTC and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
+| Production Mac (launchd, 04:10) | Claude spec writer: Opus medium writes and reviews curated specs into `data/autopilot/curated/auto/` (see "Claude spec writer") | `scripts/spec_writer.py run --apply` |
+| GitHub Actions (existing) | Publication, four a day: one per six_hourly_utc17 window (00:17, 06:17, 12:17, 18:17 UTC), and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
+| Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" every hour, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
+| Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
 | GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
@@ -148,6 +149,7 @@ python scripts/manage_feed_schedule.py status                         # shows th
 python scripts/manage_feed_schedule.py pause --apply --expected-generation <N> --reason OWNER_STOP
 launchctl bootout gui/$(id -u)/com.artfolio.autopilot                # production
 launchctl bootout gui/$(id -u)/com.artfolio.feed-tick                # stop the Mac ticks
+launchctl bootout gui/$(id -u)/com.artfolio.spec-writer              # stop the Claude spec writer
 # Cloudflare Worker ticks: see "Feed tick from Cloudflare", "Stop or change"
 ```
 
@@ -158,7 +160,7 @@ python scripts/autopilot.py status
 python scripts/autopilot.py release-brake --apply --reason "<what was fixed>"
 # only if the report paused publishing:
 python scripts/manage_feed_schedule.py enable-continuous --apply --expected-generation <N> \
-  --approved-sha <main SHA> --cadence daily_once_utc1717 --evidence-ref <green CI run URL>
+  --approved-sha <main SHA> --cadence six_hourly_utc17 --evidence-ref <green CI run URL>
 ```
 
 ## Install on the production Mac
@@ -203,31 +205,56 @@ launchctl kickstart -k gui/$(id -u)/com.artfolio.studio   # restart after a merg
 launchctl bootout gui/$(id -u)/com.artfolio.studio        # stop it
 ```
 
-The model writes copy because the plist sets `ARTFOLIO_GEMINI_ENABLED=true`. The key is never
-in the plist or the repository. A run uses `GOOGLE_GEMINI_API_KEY` from its environment when
-launchd provides one (`launchctl setenv`, the owner's choice on the production Mac since
-2026-12-11); otherwise it reads the Keychain item
-`com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY` (account: your macOS user) into its own
-process. The run summary shows `"model": "enabled" | "key_missing" | "disabled"`. The 5 USD
-monthly guard (`src/model_usage.py`) applies to every call. To use the Keychain instead, add
-the key once with:
+Owner decision 2026-12-14: no Gemini. The plist sets `ARTFOLIO_GEMINI_ENABLED=false`, so the
+autopilot packages curated specs only (hand-written in `data/autopilot/curated/` and the
+spec writer's `curated/auto/`). With no spec pending it records `waiting_for_specs`, which is
+not a failure and never counts toward the brake. The model code and the 5 USD guard stay
+in place but are not called.
+
+## Claude spec writer
+
+Every night at 04:10 (launchd `com.artfolio.spec-writer`) `scripts/spec_writer.py run --apply`
+refills the curated specs with the owner's Claude subscription (`claude` CLI login on this
+Mac; never an API key, never `--bare`). Design:
+`docs/superpowers/specs/2026-12-14-claude-spec-writer-design.md`.
+
+1. Plan: stock days (four posts a day) plus pending specs against 10 days; topics to try =
+   missing packages / 0.5 expected approval rate, at most 8. Enough stock: `skipped_stock_ok`.
+2. Prepare: the autopilot rotation picks the topics; one brief per topic with publish_ready
+   candidates (no repeat, queue or licence failures) and their `artwork_facts`.
+3. Write: Opus medium (`--model opus --effort medium`), batches of 7 topics. It may do a
+   small research step and lists every outside claim in `sources`. It writes only to the
+   run's `drafts/` folder.
+4. Code floor: the autopilot gate's text, rights and repetition checks.
+5. Review: a separate Opus medium run opens each source and promotes or rejects each draft.
+6. Promote: approved specs move to `data/autopilot/curated/auto/`; the 07:15 autopilot run
+   packages them. Run folders stay in `data/autopilot/spec_runs/<time>/` (git-ignored).
+7. Record: R2 `autopilot/spec_writer.json`. The daily report shows the night's counts and
+   flags a closed `claude` login, a usage limit or 48 hours without a run.
+
+Measured 2026-12-14: 14 random artist topics gave 8 approved specs for about 0.5% of the
+weekly Max limit.
 
 ```bash
-security add-generic-password -a "$USER" -s com.artfolio.autopilot.GOOGLE_GEMINI_API_KEY -w
+python scripts/spec_writer.py run                 # plan only: what tonight would do
+python scripts/spec_writer.py run --apply         # the nightly job by hand
+sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" ops/launchd/com.artfolio.spec-writer.plist \
+  > ~/Library/LaunchAgents/com.artfolio.spec-writer.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.spec-writer.plist
+launchctl bootout gui/$(id -u)/com.artfolio.spec-writer   # stop it
 ```
-
-If the key is missing, the run continues without the model and only curated packages pass.
 
 ## Feed tick from Cloudflare
 
 GitHub drops most `schedule` runs and the Mac tick needs the Mac to be on, so a Cloudflare
 Worker (`workers/feed-tick/`, cron triggers) sends the same `repository_dispatch` events
-from Cloudflare: "feed-tick" at 17:35 ... 22:35 UTC and "daily-report-tick" at 05:35 UTC. It
-is on the same Cloudflare account as the R2 queue and runs on the free Workers plan (8 cron
-runs a day).
+from Cloudflare: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC (one cron
+trigger; `src/index.js` picks the events by hour). It is on the same Cloudflare account as the
+R2 queue and runs on the free Workers plan (24 cron runs a day).
 
 Duplicates are harmless. The Feed workflow checks a tick like a schedule run (flag, permit,
-cadence window, run identity), so at most one carousel is published per day whether the
+cadence window, six-hour spacing, run identity), so at most one carousel is published per
+six-hour window (four a day) whether the
 tick comes from the Worker (:35), the Mac (:25) or GitHub cron (:17, :47). The report runs
 one at a time (concurrency group) and skips a day already posted. Keep the Mac tick loaded
 as a fallback.
@@ -306,4 +333,75 @@ coverage upkeep above afterwards.
 python scripts/autopilot.py simulate --days 7 --start 2026-12-11                # from the local queue snapshot
 python scripts/autopilot.py simulate --days 7 --start 2026-12-11 --empty-queue
 python scripts/report_feed_daily.py --sample --output /tmp/daily.md
+```
+
+## Posts per day
+
+Owner decision 2026-12-14: four Feed posts a day, one per `six_hourly_utc17` window. The rate
+lives in one constant, `FEED_POSTS_PER_DAY` in `src/feed_cadence.py`; stock days and autopilot
+refill divide by it. Switching from `daily_once_utc1717` needs a new continuous approval with
+the new cadence (owner runs it with a GitHub token, after the change is on `origin/main`):
+
+```bash
+python scripts/manage_feed_schedule.py status
+python scripts/manage_feed_schedule.py enable-continuous --apply --expected-generation <N> \
+  --approved-sha <origin/main SHA> --cadence six_hourly_utc17 --evidence-ref <green CI run URL>
+```
+
+To post three a day: set `FEED_POSTS_PER_DAY = 3` and remove one six-hour window from the
+feed tick hours (`scripts/feed_tick.py`, `workers/feed-tick/src/index.js`,
+`workers/feed-tick/wrangler.toml`) and the Feed workflow crons. Back to one a day: re-approve
+with `daily_once_utc1717`, set the constant to 1 and restore the 17-22 UTC tick hours.
+
+## Closed loops (owner brief 2026-12-15, both off by default)
+
+### Learning selection (`ARTFOLIO_LEARNING_SELECTION`)
+
+`src/learning_selection.py` turns the engagement model (`src/engagement_learning.py`, carousel
+format, the same shrinkage toward the account baseline) into an order. It reorders the spec
+writer's topics inside the lane the rotation picked, and the autopilot's pending curated specs
+inside each owner `order` value (packaging order is queue order). It never passes, rejects,
+adds or drops a package; the gate, curation rules and cover rules are untouched.
+
+- Proven: the shrunk prediction's confidence is at least 0.30 and the effect is at least
+  1 point. Everything else counts as baseline. Without a proven topic the order is unchanged.
+- Exploration: every fourth slot (25%) takes the first unproven topic in the original order.
+- Every decision is logged to `data/autopilot/state/learning_selection.jsonl`; run summaries
+  go into `production.json` and the spec writer's run record, and the weekly report has an
+  "Öğrenme seçimi nasıl etkiledi" section.
+- An unreadable Insights archive keeps today's order and prints the reason on stderr.
+
+Turn on (both Mac jobs), then reload them:
+
+```bash
+for job in autopilot spec-writer; do
+  plutil -insert EnvironmentVariables.ARTFOLIO_LEARNING_SELECTION -string true ~/Library/LaunchAgents/com.artfolio.$job.plist
+  launchctl bootout gui/$(id -u)/com.artfolio.$job
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.$job.plist
+done
+```
+
+Turn off: the same loop with `plutil -remove EnvironmentVariables.ARTFOLIO_LEARNING_SELECTION`.
+Dry run on saved copies of history and snapshots (read-only):
+
+```bash
+python scripts/dry_run_learning_selection.py --history H.json --snapshots S.json --output /tmp/learning.md
+```
+
+### Museum tagging (`ARTFOLIO_MUSEUM_TAGGING`)
+
+`src/museum_tagging.py` adds the holding museum's location Page (`location_id`, CAROUSEL parent
+only, as Graph API v27.0 documents) and ends the caption with `Collection: @handle` (up to three
+museums, most works first). Only `verified` rows of `data/museum_accounts.json` are used; an
+unknown museum, a full caption or a refused location id leaves the post as it was, and a
+refused location id is retried once without it. `user_tags` is not used (not on the CAROUSEL
+parent in v27.0).
+
+Publishing runs in GitHub Actions, so the flag is a repository variable:
+
+```bash
+gh variable set ARTFOLIO_MUSEUM_TAGGING --body true    # on
+gh variable delete ARTFOLIO_MUSEUM_TAGGING              # off
+python scripts/dry_run_museum_tagging.py --r2           # what the queue would get (read-only)
+python scripts/verify_museum_locations.py <facebook page name or id> ...   # before adding a location_id
 ```

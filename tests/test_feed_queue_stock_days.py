@@ -72,3 +72,24 @@ def test_empty_queue_needs_refill_with_day_threshold():
     assert result["refill_needed"] is True
     assert result["stock_days"] == 0
     assert result["next_format"] is None
+
+
+def test_four_posts_a_day_divides_stock_days():
+    packages = [_package(i) for i in range(30)]
+    result = _status(packages, min_stock_days=7, posts_per_day=4)
+    assert result["stock_days"] == 7 and result["posts_per_day"] == 4
+    assert result["refill_needed"] is False
+    assert _status(packages[:27], min_stock_days=7, posts_per_day=4)["refill_needed"] is True
+
+
+def test_expiry_is_checked_against_the_day_at_four_posts():
+    # Ninth in line publishes on day 2 at four a day; it expires after one more day.
+    packages = [_package(i) for i in range(8)] + [_package(8, ttl_days=14, age_days=13)]
+    assert _status(packages, posts_per_day=4)["stock_days"] == 2
+
+
+def test_production_default_is_the_feed_rate():
+    from src.feed_cadence import FEED_POSTS_PER_DAY
+    from src.r2_feed_queue import R2PreparedFeedQueue as Queue
+    import inspect
+    assert inspect.signature(Queue.stock_status).parameters["posts_per_day"].default == FEED_POSTS_PER_DAY == 4

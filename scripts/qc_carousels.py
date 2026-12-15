@@ -48,6 +48,7 @@ from src.carousel_editorial import (
 )
 from src.carousel_plan import CarouselPlan
 from src.carousel_policy import (
+    ADAPTIVE_MAX_FEATURED_WORKS,
     MAX_FEATURED_WORKS,
     MAX_TOTAL_SLIDES,
     MIN_FEATURED_WORKS,
@@ -127,7 +128,7 @@ def _build_plan(
     selected = art_fetcher.fetch_themed_artworks(
         posted_ids,
         theme.primary_queries[0],
-        count=MAX_FEATURED_WORKS,
+        count=ADAPTIVE_MAX_FEATURED_WORKS,
         color_tone=color_tone,
         selection_run_seed=seed,
         theme_definition=theme,

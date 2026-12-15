@@ -87,8 +87,8 @@ def test_job_condition_independently_gates_schedule_and_manual_publishing():
 
 def test_schedule_checks_hourly_without_changing_format_rotation():
     schedules = _workflow()["on"]["schedule"]
-    # Hourly check plus extra attempts inside the daily_once window (GitHub drops scheduled runs).
-    assert schedules == [{"cron": CAROUSEL_CRON}, {"cron": "47 17-22 * * *"}]
+    # Two hourly attempts: the six_hourly_utc17 windows cover the day and GitHub drops scheduled runs.
+    assert schedules == [{"cron": CAROUSEL_CRON}, {"cron": "47 * * * *"}]
     assert CAROUSEL_CRON.split() == ["17", "*", "*", "*", "*"]
 
     publish = _steps_by_name()["Fetch artwork, process image, and post to Instagram"]

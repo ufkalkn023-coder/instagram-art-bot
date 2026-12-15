@@ -11,12 +11,13 @@ from PIL import Image
 
 from src.artwork_metadata import display_artist_name, display_medium, display_title
 from src.carousel_caption import MAX_CAPTION_CHARS, format_ordered_museum_credits
+from src.carousel_policy import MAX_FEATURED_WORKS
 from src.carousel_copy import find_em_dash_or_slop_violations, find_surface_safety_violations
 
 EXPECTED_SLIDE_WIDTH = 1080
 EXPECTED_SLIDE_HEIGHT = 1350
 MIN_CAROUSEL_ARTWORKS = 3
-MAX_CAROUSEL_ARTWORKS = 7
+MAX_CAROUSEL_ARTWORKS = MAX_FEATURED_WORKS  # cover slide + up to 9 works (src/carousel_policy.py)
 MIN_CAROUSEL_SLIDES = MIN_CAROUSEL_ARTWORKS + 1
 MAX_CAROUSEL_SLIDES = MAX_CAROUSEL_ARTWORKS + 1
 _CREDIT_LINE_RE = re.compile(r"^\s*(\d+)\.\s+")

@@ -8,9 +8,10 @@ workers_dev = false
 preview_urls = false
 
 [triggers]
-# UTC. Feed: 17:35 ... 22:35 (daily_once window 17:17-23:17). Report: 05:35.
-# The Mac tick runs at :25, GitHub cron at :17/:47 and 05:00, so the attempts are spread out.
-crons = ["35 17-22 * * *", "35 5 * * *"]
+# UTC. Feed: every hour at :35 (four six_hourly_utc17 windows). Report: 05:35, from the same
+# trigger (src/index.js picks the events by hour). The Mac tick runs at :25, GitHub cron at
+# :17/:47 and 05:00, so the attempts are spread out.
+crons = ["35 * * * *"]
 
 [vars]
 GITHUB_REPOSITORY = "ufkalkn023-coder/instagram-art-bot"

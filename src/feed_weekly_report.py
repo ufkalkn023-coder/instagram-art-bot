@@ -9,7 +9,8 @@ from src.feed_experiment_report import build_experiment_report
 from src.insights_storage import parse_aware_timestamp, utc_timestamp
 
 
-def build_weekly_report(schedule, queue, history, snapshots, *, now: datetime) -> dict:
+def build_weekly_report(schedule, queue, history, snapshots, *, now: datetime, learning_log=None,
+                        learning_runs=None) -> dict:
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError('Weekly report time must include a timezone')
     timestamp = now.astimezone(timezone.utc)
@@ -38,7 +39,52 @@ def build_weekly_report(schedule, queue, history, snapshots, *, now: datetime) -
             'analytics': analytics, 'source_diagnostics': complete['diagnostics'],
             'experiments': experiments,
             'operations': build_feed_operations(schedule, queue, history, snapshots, now=timestamp),
+            'learning': summarize_learning_week(learning_log or (), start=start, end=timestamp,
+                                                runs=learning_runs),
             'winner': None, 'auto_promote': False}
+
+
+def summarize_learning_week(rows, *, start: datetime, end: datetime, runs=None) -> dict:
+    """How learning selection changed ordering in [start, end).
+
+    ``runs`` are run records that carry a ``learning`` summary (autopilot production.json and
+    spec writer runs in R2, as the GitHub weekly job sees them); when given they are the
+    source. Otherwise ``rows`` are decision lines from the local learning_selection.jsonl.
+    """
+    kinds: Counter = Counter()
+    sources: Counter = Counter()
+    moves: list[dict] = []
+    if runs is not None:
+        for source, run in runs:
+            learning = run.get('learning') if isinstance(run, dict) else None
+            at = parse_aware_timestamp(run.get('started_at')) if isinstance(run, dict) else None
+            if not isinstance(learning, dict) or at is None or not start <= at < end:
+                continue
+            kinds.update({str(k): int(v) for k, v in (learning.get('kinds') or {}).items()})
+            sources[source] += int(learning.get('decisions') or 0)
+            moves += [{'source': source, 'item_id': m.get('item_id'), 'base_position': m.get('from'),
+                       'new_position': m.get('to'), 'kind': m.get('kind'), 'effect': m.get('effect'),
+                       'confidence': m.get('confidence'), 'features': m.get('features') or []}
+                      for m in learning.get('largest_moves') or () if isinstance(m, dict)]
+        moved_count = sum(int((run.get('learning') or {}).get('moved') or 0) for _, run in runs
+                          if isinstance(run, dict) and isinstance(run.get('learning'), dict)
+                          and (at := parse_aware_timestamp(run.get('started_at'))) is not None and start <= at < end)
+    else:
+        week = [row for row in rows if isinstance(row, dict)
+                and (at := parse_aware_timestamp(row.get('at'))) is not None and start <= at < end]
+        kinds.update(str(row.get('kind')) for row in week)
+        sources.update(str(row.get('source')) for row in week)
+        moves = [{key: row.get(key) for key in ('source', 'item_id', 'base_position', 'new_position', 'kind',
+                                                'effect', 'confidence', 'features')}
+                 for row in week if row.get('moved')]
+        moved_count = len(moves)
+    slots = kinds['explore'] + kinds['exploit']
+    largest = sorted(moves, key=lambda row: -abs(int(row.get('base_position') or 0) - int(row.get('new_position') or 0)))
+    return {
+        'decisions': sum(kinds.values()), 'sources': dict(sorted(sources.items())), 'kinds': dict(sorted(kinds.items())),
+        'moved': moved_count, 'exploration_share': round(kinds['explore'] / slots, 3) if slots else None,
+        'largest_moves': largest[:5],
+    }
 
 
 def _rate_cell(rate: dict | None) -> str:
@@ -46,6 +92,29 @@ def _rate_cell(rate: dict | None) -> str:
         return 'kullanılamıyor / 0'
     value = 'kullanılamıyor' if rate['mean_rate'] is None else f"{rate['mean_rate']:.1%}"
     return f"{value} / {rate['observations']}"
+
+
+def _learning_lines(learning: dict | None) -> list[str]:
+    lines = ['', '## Öğrenme seçimi nasıl etkiledi', '']
+    if not learning or not learning.get('decisions'):
+        return lines + ['Bu hafta öğrenme seçimi kaydı yok: `ARTFOLIO_LEARNING_SELECTION` kapalı ya da henüz çalışmadı. '
+                        'Konu ve paket sırası bugünkü rotasyon kurallarıyla belirlendi.']
+    kinds = learning['kinds']
+    share = learning.get('exploration_share')
+    lines += [f"Karar: {learning['decisions']} · Kaynak: " + ', '.join(f'{k} {v}' for k, v in learning['sources'].items()),
+              f"Yerinde kalan (kanıt yok): {kinds.get('baseline', 0)} · Öğrenmeyle seçilen: {kinds.get('exploit', 0)} · "
+              f"Keşif: {kinds.get('explore', 0)}" + (f' (gerçekleşen keşif payı {share:.0%})' if share is not None else ''),
+              f"Sırası değişen: {learning['moved']}",
+              'Öğrenme yalnız sırayı değiştirir; kapı kararı, kürasyon ve kapak kuralları aynı kalır.']
+    if learning['largest_moves']:
+        lines += ['', '| Kaynak | Konu | Eski sıra → yeni sıra | Tür | Etki (puan) | Güven | Ana sinyal |',
+                  '| --- | --- | --- | --- | --- | --- | --- |']
+        for move in learning['largest_moves']:
+            feature = (move.get('features') or [{}])[0].get('key', '-')
+            item = str(move.get('item_id')).replace('|', '\\|')
+            lines.append(f"| {move.get('source')} | {item} | {move.get('base_position')} → {move.get('new_position')} | "
+                         f"{move.get('kind')} | {move.get('effect')} | {move.get('confidence')} | {feature} |")
+    return lines
 
 
 def render_weekly_markdown(report: dict) -> str:
@@ -93,4 +162,5 @@ def render_weekly_markdown(report: dict) -> str:
                 rate = rates['save_rate']
                 value = 'kullanılamıyor' if rate['mean_rate'] is None else f"{rate['mean_rate']:.1%}"
                 lines.append(f"| {comparison['variable']} | {theme} | {comparison['target_age_hours']} saat | {arm} | {value} / {rate['observations']} |")
+    lines += _learning_lines(report.get('learning'))
     return '\n'.join(lines) + '\n'
