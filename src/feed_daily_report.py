@@ -23,7 +23,7 @@ BRAKE_AFTER_DAYS_WITHOUT_PUBLICATION = 2
 REASON_LABELS_TR = {
     "rights": "hak/lisans",
     "text": "metin kuralı",
-    "image": "görsel (kırpma, kapak, konu terimi)",
+    "image": "görsel (kırpma, kapak, konu terimi, yanlış görsel)",
     "repetition": "tekrar (90 gün / kuyruk)",
     "search": "caption girişinde konu terimi yok",
     "editorial_quality_failed": "editoryal kalite kapısı",

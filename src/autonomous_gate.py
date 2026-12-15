@@ -16,7 +16,9 @@ Checks (each failure is a short code; the autopilot logs them for the daily repo
   no banned cliche, date ranges written out in prose, the museum's own date string kept in
   each credit, "(?)" attribution marks kept, no sentence copied from a research brief;
 * image: contain-only cover and inner slides (see ``src.contain_policy``), the cover work
-  is not repeated inside, the topic term is on the cover (headline, subtitle or credit);
+  is not repeated inside, the topic term is on the cover (headline, subtitle or credit), and
+  each work's image shows what its record says (``src.image_record_match``, owner decision
+  2026-12-15, #114: blank image, text page, or a named subject Vision cannot see);
 * search: the topic term is in the caption opening Instagram shows before "more" (about 125
   characters), where Instagram search reads it (owner decision 2026-12-15, backlog #211/#253);
 * story similarity does not block;
@@ -35,6 +37,7 @@ from typing import Any
 
 from src.contain_policy import manifest_contain_violations
 from src.editorial_copy_rules import BANNED_AI_CLICHES
+from src.image_record_match import package_mismatches
 from src.rights_policy import is_non_commercial_artwork
 from src.text_folding import fold_diacritics
 
@@ -225,6 +228,7 @@ def image_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[str]:
     cover_text = " ".join(cover_texts(manifest).values()).casefold()
     if terms and not any(t.casefold() in cover_text for t in terms):
         failures.append("topic_term_not_on_cover")
+    failures.extend(package_mismatches(package_artworks(manifest)))  # #114; skipped where Vision cannot run
     return failures
 
 
@@ -331,7 +335,7 @@ def failure_category(code: str) -> str:
     """Short reason bucket for logs and the daily report (``rights_state_unverified:x`` -> ``rights``)."""
     head = code.split(":", 1)[0]
     for prefix, bucket in (("rights_", "rights"), ("cover_", "image"), ("inner_slide", "image"),
-                           ("topic_term", "image"), ("em_dash", "text"), ("sentence_dash", "text"),
+                           ("topic_term", "image"), ("image_record", "image"), ("em_dash", "text"), ("sentence_dash", "text"),
                            ("numeric_date", "text"), ("banned_cliche", "text"), ("credit_date", "text"),
                            ("attribution", "text"), ("copied_from", "text"), ("caption_last_slide", "text"), ("published_within", "repetition"),
                            ("already_in_queue", "repetition"),
