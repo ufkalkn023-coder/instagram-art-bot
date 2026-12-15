@@ -6,6 +6,8 @@ boto3==1.43.67
 botocore==1.43.67
 google-genai==2.17.0
 pydantic==2.12.5
+# Off-site backup encryption (src/offsite_backup.py); already locked as a google-auth dependency.
+cryptography==50.0.1
 numpy==2.2.6
 # Cover Lab renderer (headless Chromium; run `python -m playwright install chromium` once).
 playwright==1.57.0

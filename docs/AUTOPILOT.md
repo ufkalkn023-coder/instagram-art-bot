@@ -142,6 +142,19 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
 - **A curated package that cannot be built** stops the run. No other topic is produced in its place. Repeated failures engage the brake.
 - **Silence**: the report warns when the autopilot has not run for 48 hours.
 
+### Watchdog (`.github/workflows/feed_watchdog.yml`, every 3 hours)
+
+The brake waits two report days. The watchdog only reads and warns earlier: it comments on
+the "Daily Feed report" issue (GitHub emails the owner) when there has been no publication for
+26 hours, a Feed workflow is disabled (`instagram_bot`, `auto_rearm_feed_schedule`,
+`feed_daily_report`, `instagram_insights`; GitHub disables scheduled workflows after 60 days
+without repository activity), the schedule is not publishing (`SHA_MISMATCH` two hours after
+the merge, so the re-arm has had its chance; `BLOCKED`, `PAUSED`, `UNINITIALIZED`), or the
+Instagram token is invalid, not a Page token, missing a permission, or within 14 days of an
+expiry or data-access expiry (`debug_token`, the token inspecting itself; no paid call). The
+same alarm set is posted once a day; a new set at once. Checks: `src/ops_watchdog.py`.
+`python scripts/feed_watchdog.py --sample --output /tmp/alarm.md` shows the format.
+
 ### Stop everything
 
 ```bash
@@ -177,6 +190,30 @@ python scripts/sync_research_briefs.py          # once, and after the archive ch
 ```
 
 R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
+
+### Off-site backup (backlog #20, owner installs)
+
+The knowledge DB, the Cover Lab runtime data (design library, its assets, Second Brain), the
+curated specs and the R2 state documents (autopilot state, publication safety and receipts)
+exist once. `scripts/offsite_backup.py` packs consistent copies (SQLite online backup plus
+`integrity_check`), encrypts them (AES-256-GCM, see `src/offsite_backup.py`), decrypts the
+result once to prove it, and keeps the newest four in a folder that leaves the Mac.
+
+```bash
+.venv/bin/python scripts/offsite_backup.py init-key --copy   # once; save the key in a password manager
+DEST="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Artfolio backups"; mkdir -p "$DEST"
+.venv/bin/python scripts/offsite_backup.py run --dest "$DEST" # first run by hand (about 300 MB)
+sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" -e "s#__DEST__#$DEST#g" \
+  ops/launchd/com.artfolio.offsite-backup.plist > ~/Library/LaunchAgents/com.artfolio.offsite-backup.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.offsite-backup.plist
+.venv/bin/python scripts/offsite_backup.py verify "$DEST/<file>.afbk" --extract-to /tmp/artfolio-restore
+```
+
+Without the key a backup cannot be opened, and the Keychain copy dies with the Mac. On
+another Mac, `verify` reads the key from `ARTFOLIO_BACKUP_KEY` or a hidden prompt. Each run
+writes its result to `feed-queue/v1/autopilot/offsite_backup.json`; after the first run the
+daily report names a failed backup, or one older than 8 days. Secrets (`.env`, tokens) are
+never in the backup.
 
 ### Feed overview for the Studio app
 

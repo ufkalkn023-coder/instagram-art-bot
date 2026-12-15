@@ -31,6 +31,10 @@ DEPRECATED_MEDIA_METRICS = frozenset({
     "impressions", "plays", "clips_replays_count", "ig_reels_aggregated_all_plays_count",
 })
 TARGET_METRICS = CORE_METRICS + OPTIONAL_METRICS
+# Documented for FEED posts only (not REELS): which post sent people to the profile and
+# brought follows (backlog #124/#265; Meta has no follower/non-follower media breakdown).
+# Fetched in a separate best-effort request so a Reel's rejection never costs its snapshot.
+FEED_DISCOVERY_METRICS = ("follows", "profile_visits")
 MEDIA_FIELDS = ("id", "media_type", "media_product_type", "caption", "permalink", "timestamp")
 REQUEST_TIMEOUT_SECONDS = 20
 DISCOVERY_PAGE_LIMIT = 100
@@ -420,23 +424,34 @@ class InstagramInsightsClient:
             },
         )
 
+    def _fetch_feed_discovery(self, media_id: str, usage: dict[str, int | float]) -> _MetricGroupResponse | None:
+        """Best effort: None when Meta rejects the request (Reels, older media, transient errors)."""
+        try:
+            return self._fetch_metric_group(media_id, FEED_DISCOVERY_METRICS, usage)
+        except InstagramInsightsRequestError as error:
+            logger.info("Feed discovery metrics unavailable for media %s: %s",
+                        _safe_media_suffix(media_id), type(error).__name__)
+            return None
+
     def fetch_media_insights(self, media_id: str) -> InsightsResponse:
         normalized = _validated_identifier(media_id, "Instagram media ID")
         usage: dict[str, int | float] = {}
         result = self._fetch_metric_group(normalized, TARGET_METRICS, usage)
+        discovery = self._fetch_feed_discovery(normalized, usage) if result.metrics else None
         returned_metrics = tuple(metric for metric in TARGET_METRICS if metric in result.metrics)
         permanently_failed = tuple(
             metric for metric in TARGET_METRICS if metric in result.permanent_failures
         )
         all_permanently_failed = len(permanently_failed) == len(TARGET_METRICS)
+        extra = discovery.metrics if discovery is not None else {}
         return InsightsResponse(
-            metrics=result.metrics,
+            metrics={**result.metrics, **extra},
             requested_metrics=TARGET_METRICS,
-            returned_metrics=returned_metrics,
+            returned_metrics=returned_metrics + tuple(m for m in FEED_DISCOVERY_METRICS if m in extra),
             missing_metrics=tuple(
                 metric for metric in TARGET_METRICS if metric not in result.metrics
             ),
-            api_calls=result.api_calls,
+            api_calls=result.api_calls + (discovery.api_calls if discovery is not None else 1 if result.metrics else 0),
             rate_limit_usage=usage,
             permanent_failure_category=(
                 "all_metrics_permanently_unavailable"

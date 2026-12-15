@@ -1,0 +1,73 @@
+name: Feed watchdog
+
+# Early warning for a silent publication stop (backlog #2, #64). Every 3 hours it checks:
+# 26 h without a publication, a disabled Feed workflow, a schedule that is not publishing
+# (SHA mismatch after the re-arm grace, blocked, paused, uninitialized) and the Instagram
+# token's validity, permissions and expiry. Alarms go to the "Daily Feed report" issue as a
+# comment (GitHub emails the owner); the same alarm set is posted at most once a day.
+# Read-only: it never pauses, brakes or publishes; the daily report keeps the brake.
+
+"on":
+  schedule:
+    - cron: "11 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: read  # workflow states
+
+concurrency:
+  group: artfolio-feed-watchdog
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Install dependencies
+        run: python -m pip install --require-hashes -r requirements.lock
+      - name: Check the Feed
+        env:
+          CLOUDFLARE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_ACCOUNT_ID }}
+          CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
+          CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_R2_BUCKET_NAME }}
+          CLOUDFLARE_STATE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_STATE_R2_BUCKET_NAME }}
+          CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
+          CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_PUBLICATION_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/feed_watchdog.py --r2 --expected-sha "$GITHUB_SHA" \
+            --head-committed-at "$(git log -1 --format=%cI)" --output "$RUNNER_TEMP/watchdog/alarm.md"
+      - name: Post new alarms to the Daily Feed report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          alarm="$RUNNER_TEMP/watchdog/alarm.md"
+          if [ ! -f "$alarm" ]; then echo "No alarms"; exit 0; fi
+          fp="$(cat "$RUNNER_TEMP/watchdog/alarm.fp")"
+          number="$(gh issue list --state open --search 'in:title "Daily Feed report"' --json number,title \
+            --jq 'map(select(.title == "Daily Feed report")) | .[0].number // empty')"
+          if [ -z "$number" ]; then
+            url="$(gh issue create --title "Daily Feed report" --body "Artfolio daily reports (one comment per day).")"
+            number="${url##*/}"
+          fi
+          today="$(date -u +%F)"
+          seen="$(gh api "repos/$GH_REPO/issues/$number/comments?since=${today}T00:00:00Z&per_page=100" \
+            --jq "map(select(.body | contains(\"<!-- watchdog:$fp -->\"))) | length")" || seen=0
+          if [ "${seen:-0}" -gt 0 ]; then echo "Alarm set $fp already posted today"; exit 0; fi
+          gh issue comment "$number" --body-file "$alarm"
+      - name: Attach alarms to job summary
+        if: always()
+        run: cat "$RUNNER_TEMP/watchdog/alarm.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No alarms" >> "$GITHUB_STEP_SUMMARY"

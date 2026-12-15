@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Artfolio weekly encrypted off-site backup (backlog #20). Template: replace __REPO__, __HOME__
+  and __DEST__ (a folder that leaves the Mac, e.g. iCloud Drive), then load it; see
+  docs/AUTOPILOT.md ("Off-site backup"). Needs the key from `scripts/offsite_backup.py init-key`.
+  Sunday 10:30 local: after the nightly library job, between the two autopilot runs.
+  launchd runs a missed slot at the next wake, not while the Mac is off.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.artfolio.offsite-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO__/.venv/bin/python</string>
+    <string>__REPO__/scripts/offsite_backup.py</string>
+    <string>run</string>
+    <string>--dest</string>
+    <string>__DEST__</string>
+    <string>--keep</string>
+    <string>4</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__REPO__</string>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/offsite-backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/Artfolio/offsite-backup.err.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+</dict>
+</plist>

@@ -17,6 +17,7 @@ from typing import Any
 PRODUCTION_SILENT_HOURS = 48
 LIBRARY_SILENT_HOURS = 48
 SPEC_WRITER_SILENT_HOURS = 48
+BACKUP_SILENT_DAYS = 8  # weekly backup plus a day of slack
 LOW_STOCK_DAYS = 3
 BRAKE_AFTER_DAYS_WITHOUT_PUBLICATION = 2
 REASON_LABELS_TR = {
@@ -72,7 +73,8 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        production: Mapping[str, Any] | None, brake: Mapping[str, Any] | None,
                        schedule: Mapping[str, Any], errors: Sequence[str] = (),
                        library: Mapping[str, Any] | None = None,
-                       spec_writer: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                       spec_writer: Mapping[str, Any] | None = None,
+                       backup: Mapping[str, Any] | None = None) -> dict[str, Any]:
     since = now - timedelta(hours=24)
     published = publications_since(history, since)
     runs = _runs_since(production, since)
@@ -110,6 +112,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
         last_writer = _parse(writer.get("at"))
         if last_writer is None or now - last_writer > timedelta(hours=SPEC_WRITER_SILENT_HOURS):
             problems.append("Spec yazarı 48 saattir çalışmadı; üretim Mac'i kapalı ya da launchd işi durmuş olabilir.")
+    problems += backup_problems(backup, now)
     if (brake or {}).get("engaged"):
         problems.append(f"Güvenlik freni devrede: {(brake or {}).get('reason')} ({(brake or {}).get('detail', '')}).")
     return {
@@ -130,6 +133,20 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
         "schedule_status": schedule.get("status"),
         "problems": problems,
     }
+
+
+def backup_problems(backup: Mapping[str, Any] | None, now: datetime) -> list[str]:
+    """Weekly off-site backup (scripts/offsite_backup.py); silent until its first run reports."""
+    if not backup:
+        return []
+    if backup.get("state") != "ok":
+        return [f"Haftalık şifreli yedek başarısız oldu: {backup.get('error') or 'sebep yok'} "
+                "(~/Library/Logs/Artfolio/offsite-backup.err.log)."]
+    finished = _parse(backup.get("finished_at"))
+    if finished is None or now - finished > timedelta(days=BACKUP_SILENT_DAYS):
+        return [f"Haftalık şifreli yedek {BACKUP_SILENT_DAYS} gündür alınmadı; üretim Mac'i kapalı ya da "
+                "launchd işi durmuş olabilir."]
+    return []
 
 
 def library_summary(library: Mapping[str, Any] | None) -> dict[str, Any] | None:
