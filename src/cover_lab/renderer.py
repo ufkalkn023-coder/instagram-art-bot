@@ -32,6 +32,7 @@ from src.cover_lab.artwork_analysis import (
 from src.cover_lab.artwork_bridge import ArtworkRecord
 from src.cover_lab.creative_director import CreativeBrief
 from src.cover_lab.design_system import CoverDesignSystem
+from src.cover_lab.face_guard import probe_page as probe_faces
 from src.cover_lab.headline_visibility import (
     evaluate_headline_visibility,
     plan_headline_shift,
@@ -47,6 +48,7 @@ from src.design_harvest.headline_fonts import locked_typography_keeps_headline
 
 VISIBILITY_CHECK = "headline_words_visible"
 WIDOW_CHECK = "headline_last_line_ok"
+FACE_CHECK = "text_clear_of_faces"
 CARVE_CONFIG = {"pad": 12, "feather": 7}
 CANVAS_SIZE = (1080, 1350)
 
@@ -557,11 +559,14 @@ class CoverRenderEngine:
                     last_dom, last_qa = dom, qa
 
             # (iii) Try the family's other compositions before handing back a failing QA: after
-            # failed occlusion repairs, or when the headline wraps to a single-word last line
-            # (that composition's line breaks cannot change; another layout often fits).
+            # failed occlusion repairs, when the headline wraps to a single-word last line
+            # (that composition's line breaks cannot change; another layout often fits), or
+            # when text covers a face.
             widowed = not last_qa.technical_checks.get(WIDOW_CHECK, True)
             occluded = occlusion_repair and not visibility_ok(last_qa)
-            if allow_composition_swap and (occluded or widowed):
+            # Text over a face in the artwork (#95): another layout usually places it elsewhere.
+            faced = not last_qa.technical_checks.get(FACE_CHECK, True)
+            if allow_composition_swap and (occluded or widowed or faced):
                 for alt in self.ds.compositions_for_family(comp.family_id):
                     if alt.id == comp.id or not self.ds.is_selectable(alt.id):
                         continue
@@ -648,6 +653,11 @@ class CoverRenderEngine:
                 dom_metrics["font_probe"] = self._probe_font_vars(page)
                 dom_metrics["headline_visibility"] = self._probe_headline_visibility(page, output_png)
                 dom_metrics["brand_legibility"] = self._probe_brand_legibility(page, output_png)
+                faces_png = output_png.with_name(output_png.stem + ".no_text.png")
+                try:
+                    dom_metrics["face_guard"] = probe_faces(page, faces_png)
+                finally:
+                    faces_png.unlink(missing_ok=True)
                 return dom_metrics
             finally:
                 if ephemeral:
