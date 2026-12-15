@@ -176,3 +176,13 @@ def test_successful_run_mentioning_a_rate_limit_is_ok():
     # The review quoted a museum site's "rate limit" (HTTP 429) in its summary; the run itself succeeded.
     result = {"is_error": False, "result": "The Met page returned a rate limit, so I used the brief."}
     assert classify_claude_run(0, result, "") == "ok"
+
+
+def test_work_range_matches_the_studio():
+    from src.spec_writer import MAX_WORKS, MIN_WORKS
+    from src.studio.service import PINNED_MAX, PINNED_MIN
+
+    assert PINNED_MIN <= MIN_WORKS <= MAX_WORKS == PINNED_MAX
+    spec = _spec()
+    spec["pinned_ids"] = [f"nga_{i}" for i in range(1, 8)] + ["nga_1"]
+    assert "work_count:8" in _check(spec)

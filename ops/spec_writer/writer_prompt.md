@@ -35,7 +35,8 @@ For each topic, one file `{DRAFTS}/<key>.json`:
 
 - `key` must not be listed in `{REF}/existing_keys.txt` or match a file in `{DRAFTS}`; the
   file name is the key (`<key>.json`).
-- `pinned_ids`: 6 to 9 works from the brief's candidates only. The first is the cover.
+- `pinned_ids`: 5 to 7 works from the brief's candidates only (the Studio builds no more
+  than 7). The first is the cover.
 - `headline`: short; it must contain one of the brief's `cover_terms`.
 - `caption`: prose paragraphs, then one credit line per pinned work in pinned order
   (`Artist, Title, Date. Museum, record URL`), then `Images: public domain, museum open access.`,

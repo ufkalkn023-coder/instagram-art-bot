@@ -27,7 +27,7 @@ from src.autonomous_gate import (
     topic_terms,
 )
 from src.autopilot import next_topic, topic_artist, topic_lane, with_house_credits
-from src.library_coverage import PACKAGE_WORKS, rotation_eligible
+from src.library_coverage import rotation_eligible
 
 # Facts worth giving the writer; the rest (keywords, bibliography) is noise for a caption.
 FACT_FIELDS = (
@@ -37,8 +37,11 @@ FACT_FIELDS = (
 FACT_VALUE_CHARS = 600
 FACTS_PER_FIELD = 4
 CANDIDATES_PER_BRIEF = 16
-MIN_WORKS = PACKAGE_WORKS  # cover + 5 inner works, as the Studio carousel
-MAX_WORKS = 9
+# The Studio builds a curated package from PINNED_MIN to PINNED_MAX pinned works
+# (src/studio/service.py); a spec outside that range fails at packaging and counts toward
+# the brake. Five is the smallest set the hand-written specs use.
+MIN_WORKS = 5
+MAX_WORKS = 7
 ARTWORK_FIELDS = (
     "canonical_id", "title", "artist", "date", "medium", "museum", "museum_record_url", "image_url",
     "classification", "culture", "style_or_period", "curatorial_tier", "inclusion_reason_en",
