@@ -38,10 +38,11 @@ FACT_VALUE_CHARS = 600
 FACTS_PER_FIELD = 4
 CANDIDATES_PER_BRIEF = 16
 # The Studio builds a curated package from PINNED_MIN to PINNED_MAX pinned works
-# (src/studio/service.py); a spec outside that range fails at packaging and counts toward
-# the brake. Five is the smallest set the hand-written specs use.
+# (src/studio/service.py, owner decision 2026-12-15: up to the Instagram API ceiling); a spec
+# outside that range fails at packaging and counts toward the brake. Five is the smallest set
+# the hand-written specs use.
 MIN_WORKS = 5
-MAX_WORKS = 7
+MAX_WORKS = 10  # PINNED_MAX: cover + 9 works, the Instagram API carousel ceiling
 ARTWORK_FIELDS = (
     "canonical_id", "title", "artist", "date", "medium", "museum", "museum_record_url", "image_url",
     "classification", "culture", "style_or_period", "curatorial_tier", "inclusion_reason_en",

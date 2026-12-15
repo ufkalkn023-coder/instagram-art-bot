@@ -23,7 +23,7 @@ from src.carousel_policy import MAX_FEATURED_WORKS
 logger = logging.getLogger(__name__)
 
 MIN_CAROUSEL_WORKS = 3
-MAX_CAROUSEL_WORKS = 7
+MAX_CAROUSEL_WORKS = MAX_FEATURED_WORKS
 SEQUENCE_BEAM_WIDTH = 128
 
 

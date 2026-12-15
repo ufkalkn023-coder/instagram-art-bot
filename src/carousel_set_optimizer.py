@@ -34,6 +34,7 @@ from src.region import normalize_region
 from src.theme_acquisition import DEFAULT_MIN_THEME_RELEVANCE, normalize_theme_text
 from src.carousel_policy import (
     ADAPTIVE_CAROUSEL_SIZE_POLICY,
+    ADAPTIVE_MAX_FEATURED_WORKS,
     MAX_FEATURED_WORKS,
     MIN_FEATURED_WORKS,
     CarouselSizePolicy,
@@ -606,7 +607,7 @@ def optimize_carousel_set(
     artworks: Sequence[Mapping[str, object]],
     *,
     theme: CarouselThemeDefinition,
-    count: int = MAX_FEATURED_WORKS,
+    count: int = ADAPTIVE_MAX_FEATURED_WORKS,
     min_quality: float = 50.0,
     min_relevance: float | None = DEFAULT_MIN_THEME_RELEVANCE,
     cover_candidate_ids: Sequence[str] = (),
