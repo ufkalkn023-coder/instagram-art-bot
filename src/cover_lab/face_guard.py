@@ -14,25 +14,17 @@ check reports ``unavailable`` and does not block, with a warning on the QA repor
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import platform
-import shutil
-import subprocess
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
-SWIFT_SOURCE = ROOT / "tools" / "face_detect.swift"
+from src.vision_tools import run_tool
+
 TEXT_ROLES = ("headline", "meta", "brand")
 MIN_CONFIDENCE = 0.5
 MIN_FACE_PX = 48
 CORE_INSET = 0.2  # a text box may graze the outer 20% of the face box on every side
-DETECT_TIMEOUT_S = 30
-COMPILE_TIMEOUT_S = 300
 
 TEXT_BOXES_JS = """
 (roles) => {
@@ -89,41 +81,10 @@ class Box:
                 and self.y < other.y + other.h and other.y < self.y + self.h)
 
 
-def _cache_dir() -> Path:
-    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / "Library" / "Caches")
-    return Path(base) / "artfolio"
-
-
-def detector_path(source: Path = SWIFT_SOURCE) -> Path | None:
-    """The compiled detector for the current source, built on first use; None if unavailable."""
-    if platform.system() != "Darwin" or not source.is_file() or shutil.which("swiftc") is None:
-        return None
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()[:12]
-    binary = _cache_dir() / f"face_detect-{digest}"
-    if binary.is_file() and os.access(binary, os.X_OK):
-        return binary
-    binary.parent.mkdir(parents=True, exist_ok=True)
-    tmp = binary.with_suffix(".building")
-    try:
-        subprocess.run(["swiftc", "-O", str(source), "-o", str(tmp)], check=True,
-                       capture_output=True, timeout=COMPILE_TIMEOUT_S)
-        tmp.replace(binary)
-    except (OSError, subprocess.SubprocessError):
-        tmp.unlink(missing_ok=True)
-        return None
-    return binary
-
-
-def detect_faces(image: Path, *, binary: Path | None = None) -> list[dict[str, float]] | None:
+def detect_faces(image: Path) -> list[dict[str, float]] | None:
     """Vision face boxes in pixels (top-left origin), or None when the detector cannot run."""
-    binary = binary or detector_path()
-    if binary is None:
-        return None
-    try:
-        run = subprocess.run([str(binary), str(image)], check=True, capture_output=True,
-                             text=True, timeout=DETECT_TIMEOUT_S)
-        faces = json.loads(run.stdout)
-    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+    faces = run_tool("face_detect", image)
+    if not isinstance(faces, list):
         return None
     return [f for f in faces if isinstance(f, dict)]
 
