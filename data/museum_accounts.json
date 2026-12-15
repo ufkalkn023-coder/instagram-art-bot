@@ -314,12 +314,11 @@
    "names": [
     "Art Institute of Chicago"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "artinstitutechi",
+   "instagram_source": "https://github.com/art-institute-of-chicago/artic.edu/blob/develop/config/aic.php (socials.instagram, the artic.edu footer links; www.artic.edu showed a bot challenge on 2026-12-15)",
    "location_id": null,
-   "location_source": null,
-   "note": "official site showed a bot challenge or error to the in-app browser on 2026-12-15 (not bypassed); not verified"
+   "location_source": null
   },
   {
    "names": [
