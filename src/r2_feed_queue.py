@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -37,6 +38,12 @@ from src.publication_state import StateConfiguration, canonical_bytes, seal
 QUEUE_PREFIX = "feed-queue/v1"
 MANIFEST_KEY = f"{QUEUE_PREFIX}/manifest.json"
 MAX_ASSET_BYTES = 8_000_000
+# Reads are idempotent, so a timeout or 5xx is retried after these pauses (seconds).
+# Writes never are: botocore retries stay off (publication_state._S3_CONFIG) and
+# _put reports an uncertain outcome instead.
+READ_RETRY_DELAYS = (2.0, 5.0)
+_TRANSIENT_ERROR_CODES = frozenset({"InternalError", "ServiceUnavailable", "SlowDown",
+                                    "RequestTimeout", "Throttling", "ThrottlingException"})
 
 __all__ = [
     "ALLOWED_SCHEDULED_APPROVAL_STATUSES",
@@ -51,8 +58,19 @@ __all__ = [
 ]
 
 
+class _TransientReadError(RuntimeError):
+    """A read that failed for a reason a later attempt may not repeat."""
+
+
+def _transient_client_error(error: ClientError) -> bool:
+    status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+    code = error.response.get("Error", {}).get("Code")
+    return (isinstance(status, int) and status >= 500) or code in _TRANSIENT_ERROR_CODES
+
+
 class R2PreparedFeedQueue(PreparedFeedQueue):
     manifest_key = MANIFEST_KEY
+    read_retry_delays = READ_RETRY_DELAYS
 
     def __init__(self, directory: Path | str, *, config: StateConfiguration | None = None, client=None):
         super().__init__(directory)
@@ -65,14 +83,24 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
         self._etag = None
 
     def _read_object(self, key: str, maximum: int, *, allow_missing: bool = False):
+        for delay in (*self.read_retry_delays, None):
+            try:
+                return self._read_object_once(key, maximum, allow_missing=allow_missing)
+            except _TransientReadError:
+                if delay is None:
+                    raise
+                time.sleep(delay)
+
+    def _read_object_once(self, key: str, maximum: int, *, allow_missing: bool = False):
         try:
             response = self.client.get_object(Bucket=self.config.bucket, Key=key)
         except ClientError as error:
             if allow_missing and error.response.get("Error", {}).get("Code") == "NoSuchKey":
                 return None, None
-            raise RuntimeError("Prepared R2 object is unreadable") from error
+            kind = _TransientReadError if _transient_client_error(error) else RuntimeError
+            raise kind("Prepared R2 object is unreadable") from error
         except (BotoCoreError, OSError) as error:
-            raise RuntimeError("Prepared R2 object is unreadable") from error
+            raise _TransientReadError("Prepared R2 object is unreadable") from error
         body = response.get("Body")
         try:
             headers = response.get("ResponseMetadata", {}).get("HTTPHeaders", {})
@@ -89,7 +117,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
                 raise RuntimeError("Prepared R2 object exceeds its size bound")
             return data, etag
         except (BotoCoreError, OSError) as error:
-            raise RuntimeError("Prepared R2 object read failed") from error
+            raise _TransientReadError("Prepared R2 object read failed") from error
         finally:
             if body is not None:
                 body.close()
