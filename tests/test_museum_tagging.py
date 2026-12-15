@@ -198,3 +198,45 @@ def test_scheduled_retry_path_sends_the_same_tagging_on_every_attempt(monkeypatc
     assert main._publish_carousel_with_idempotent_retry(content, authorization=None)[1] == "media-1"
     assert len(sent) == 2
     assert all(k["location_id"] == "1081691" and k["caption"].endswith("@rijksmuseum") for k in sent)
+
+
+@pytest.mark.parametrize("status,code", [(500, 1), (401, 190), (429, 4)])
+def test_non_location_errors_never_trigger_the_untagged_retry(monkeypatch, status, code):
+    sent = []
+    counter = iter(range(1000))
+
+    def post(*args, **kwargs):
+        data = dict(kwargs.get("data") or {})
+        sent.append(data)
+        if data.get("media_type") == "CAROUSEL":
+            response = _Response({"error": {"message": "failure", "code": code}})
+            response.status_code = status
+            return response
+        return _Response({"id": f"id-{next(counter)}"})
+
+    monkeypatch.setattr(instagram_poster.requests, "post", post)
+    monkeypatch.setattr(instagram_poster.requests, "get", lambda *a, **k: _Response({"status_code": "FINISHED"}))
+    monkeypatch.setattr(instagram_poster.time, "sleep", lambda _s: None)
+    with pytest.raises(instagram_poster.InstagramAPIError):
+        instagram_poster.post_carousel_to_instagram_graph_api(URLS, "caption", "acct", "tok", location_id="1081691")
+    assert all("location_id" in p for p in sent if p.get("media_type") == "CAROUSEL")
+
+
+def test_tagged_parent_that_ends_in_error_is_rebuilt_without_location(monkeypatch):
+    sent = []
+    counter = iter(range(1000))
+
+    def post(*args, **kwargs):
+        sent.append(dict(kwargs.get("data") or {}))
+        return _Response({"id": f"id-{next(counter)}"})
+
+    def get(url, **kwargs):
+        tagged_parent = any(p.get("location_id") for p in sent) and url.endswith("/id-4") and len(sent) == 5
+        return _Response({"status_code": "ERROR" if tagged_parent else "FINISHED"})
+
+    monkeypatch.setattr(instagram_poster.requests, "post", post)
+    monkeypatch.setattr(instagram_poster.requests, "get", get)
+    monkeypatch.setattr(instagram_poster.time, "sleep", lambda _s: None)
+    assert instagram_poster.post_carousel_to_instagram_graph_api(URLS, "caption", "acct", "tok", location_id="1081691")
+    parents = [p for p in sent if p.get("media_type") == "CAROUSEL"]
+    assert "location_id" in parents[0] and "location_id" not in parents[1]

@@ -154,10 +154,10 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
                      state_dir=args.state_dir, curated=load_curated_specs(args.curated_dir),
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
                      brief_text=brief_text_for_gate, use_model=model_enabled(),
-                     profile=_diversity_profile(), learning=_learning_planner(pool))
+                     profile=_diversity_profile(), learning=_learning_planner(pool, state_dir=args.state_dir))
 
 
-def _learning_planner(pool, environ=None, *, load_model=None):
+def _learning_planner(pool, environ=None, *, load_model=None, state_dir=None):
     """Learning selection planner, or None (flag off, the default, or the archive unreadable).
 
     Off: nothing is read and the autopilot keeps today's order. A failed archive read keeps
@@ -174,8 +174,15 @@ def _learning_planner(pool, environ=None, *, load_model=None):
         return None
     from scripts.build_artwork_library import DEFAULT_DB_PATH
 
-    return spec_planner(model, topics_by_id={str(t.get("topic_id")): t for t in pool},
-                        works=library_works(DEFAULT_DB_PATH), context="autopilot")
+    from src.autopilot import DEFAULT_STATE_DIR
+    from src.learning_selection import active_slots, load_log
+
+    planner = spec_planner(model, topics_by_id={str(t.get("topic_id")): t for t in pool},
+                           works=library_works(DEFAULT_DB_PATH), context="autopilot")
+    # The autopilot logs to its state dir; continue the slot count so 25% holds across runs.
+    planner.slot = active_slots(load_log(Path(state_dir or DEFAULT_STATE_DIR) / "learning_selection.jsonl"),
+                                "autopilot")
+    return planner
 
 
 def enable_model_from_keychain(environ=None, *, reader=None) -> str:

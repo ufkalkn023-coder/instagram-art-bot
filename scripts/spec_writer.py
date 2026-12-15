@@ -139,7 +139,11 @@ def _learning_planner(offline: bool, environ=None, *, load_model=None):
     if model is None:
         print(f"learning selection skipped: {status}", file=sys.stderr)
         return None
-    return spec_planner(model, topics_by_id={}, context="spec_writer")
+    from src.learning_selection import active_slots, load_log
+
+    planner = spec_planner(model, topics_by_id={}, context="spec_writer")
+    planner.slot = active_slots(load_log(), "spec_writer")  # 25% across nights, not only per batch
+    return planner
 
 
 def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[list[dict], str]:

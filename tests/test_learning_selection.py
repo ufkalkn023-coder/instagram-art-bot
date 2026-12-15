@@ -268,3 +268,38 @@ def test_planner_summary_is_small_enough_for_the_run_record():
     planner = _planner(model)
     planner.order([_topic(f"p{i}", f"p{i}") for i in range(30)])
     assert len(json.dumps(planner.summary())) < 4000
+
+
+def test_exploration_share_holds_across_small_runs(tmp_path):
+    """One package per run must still explore every fourth slot (the slot count is continued)."""
+    from src.learning_selection import active_slots, append_log
+
+    model = _model({"artist:known": _estimate(70.0, 0.8)})
+    log = tmp_path / "log.jsonl"
+    kinds = []
+    for run in range(8):
+        planner = _planner(model)
+        planner.slot = active_slots(load_log(log), "autopilot")
+        chosen = planner.pick_first([_topic(f"known{run}", "known"), _topic(f"new{run}")])
+        kinds.append(planner.decisions[0]["kind"])
+        assert chosen[0]["topic_id"] == (f"new{run}" if kinds[-1] == "explore" else f"known{run}")
+        append_log(planner.decisions, now=NOW, path=log, source="autopilot")
+    assert kinds.count("explore") == 2 and kinds[3] == kinds[7] == "explore"
+
+
+def test_baseline_decisions_do_not_use_slots():
+    planner = _planner(_model({}))
+    planner.order([_topic("a"), _topic("b")])
+    planner.pick_first([_topic("c")])
+    assert planner.slot == 0 and len(planner.decisions) == 3
+
+
+def test_autopilot_script_continues_the_slot_count_from_its_log(tmp_path):
+    from scripts.autopilot import _learning_planner as autopilot_planner
+    from src.learning_selection import append_log
+
+    append_log([{"kind": "exploit"}, {"kind": "explore"}, {"kind": "baseline"}], now=NOW,
+               path=tmp_path / "learning_selection.jsonl", source="autopilot")
+    planner = autopilot_planner(POOL, {"ARTFOLIO_LEARNING_SELECTION": "true"},
+                                load_model=lambda _now: (_model({}), "loaded"), state_dir=tmp_path)
+    assert planner is not None and planner.slot == 2

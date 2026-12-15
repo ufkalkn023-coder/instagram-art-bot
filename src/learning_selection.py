@@ -106,7 +106,8 @@ def is_exploration_slot(slot: int, share: float = EXPLORATION_SHARE) -> bool:
 @dataclass
 class LearningPlanner:
     """Reorders items by learned effect, with a fixed exploration share. Stateful only in its
-    slot counter and its decision log."""
+    slot counter and its decision log. Callers start ``slot`` from the log
+    (``active_slots``) so the share holds across runs, not only inside one long batch."""
 
     model: EngagementModel
     features_of: Callable[[Any], tuple[str, ...]]
@@ -126,9 +127,10 @@ class LearningPlanner:
         base_index = {id(item): index for index, item in enumerate(items)}
         signals = {id(item): self.signal(item) for item in items}
         if not any(signals[id(item)].proven for item in items):
+            # Nothing to exploit: no slot is used, so the exploration share counts only the
+            # slots where learning could act.
             for index, item in enumerate(items):
                 self._record(label, "baseline", item, signals[id(item)], index, index, "no_proven_signal")
-                self.slot += 1
             return list(items)
         while remaining:
             item, kind = self._choose(remaining, signals, base_index)
@@ -146,7 +148,6 @@ class LearningPlanner:
         base_index = {id(item): index for index, item in enumerate(items)}
         if not any(signals[id(item)].proven for item in items):
             self._record(label, "baseline", items[0], signals[id(items[0])], 0, 0, "no_proven_signal")
-            self.slot += 1
             return list(items)
         chosen, kind = self._choose(list(items), signals, base_index)
         self._record(label, kind, chosen, signals[id(chosen)], base_index[id(chosen)], 0, "")
@@ -199,6 +200,11 @@ def summarize_decisions(decisions: Sequence[Mapping[str, Any]], *, model: Engage
                             "carousel_publications": carousel.useful_publications,
                             "baseline": carousel.global_score}
     return summary
+
+
+def active_slots(rows: Sequence[Mapping[str, Any]], source: str) -> int:
+    """Slots already used by ``source`` (explore and exploit decisions): the next run's start."""
+    return sum(1 for row in rows if row.get("source") == source and row.get("kind") in {"explore", "exploit"})
 
 
 def append_log(decisions: Sequence[Mapping[str, Any]], *, now: datetime, path: Path = DEFAULT_LOG_PATH,
