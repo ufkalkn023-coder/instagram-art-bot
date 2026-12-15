@@ -384,7 +384,9 @@ def _wikidata_museum(names: str) -> str:
 
 
 def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
-    value = lambda key: str((binding.get(key) or {}).get("value") or "").strip()
+    def value(key: str) -> str:
+        return str((binding.get(key) or {}).get("value") or "").strip()
+
     qid = value("item").rsplit("/", 1)[-1]
     title, artist, museum = value("itemLabel"), value("creatorLabel"), _wikidata_museum(value("museums"))
     image = value("img")

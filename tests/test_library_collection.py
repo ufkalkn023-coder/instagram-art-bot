@@ -788,7 +788,9 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
 def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",
                 museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z",
                 countries=None):
-    lit = lambda v: {"type": "literal", "value": v}
+    def lit(v):
+        return {"type": "literal", "value": v}
+
     out = {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
            "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
            "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}

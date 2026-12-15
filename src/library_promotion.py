@@ -34,7 +34,6 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, unquote, urlparse
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Sequence
-from urllib.parse import urlparse
 
 import requests
 

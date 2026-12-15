@@ -1,6 +1,17 @@
 """Code floor and brief helpers of the Claude spec writer (src/spec_writer.py)."""
+import json as _json
+
 from src.autonomous_gate import GateContext
-from src.spec_writer import FACTS_PER_FIELD, check_spec, compact_facts
+from src.spec_writer import (
+    FACTS_PER_FIELD,
+    check_spec,
+    classify_claude_run,
+    compact_facts,
+    pending_spec_count,
+    promote_reviewed,
+    record_run,
+    topics_needed,
+)
 
 TOPIC = {"topic_id": "artist_focus_test", "title_en": "Test Painter Light", "verification_status": "verified_ready",
          "library_coverage": 8, "library_coverage_total": 8, "selection_criteria": {"artist": "Ada Painter"}}
@@ -68,15 +79,6 @@ def test_spec_without_sources_still_passes():
 
 
 # ------------------------------------------------------------------ nightly run helpers
-import json as _json
-
-from src.spec_writer import (
-    classify_claude_run,
-    pending_spec_count,
-    promote_reviewed,
-    record_run,
-    topics_needed,
-)
 
 
 def test_topics_needed_covers_missing_packages_at_the_approval_rate():
@@ -102,7 +104,8 @@ def test_classify_claude_run():
 
 def test_promote_reviewed_moves_only_promoted(tmp_path):
     passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
-    passed.mkdir(); verdicts.mkdir()
+    passed.mkdir()
+    verdicts.mkdir()
     for key in ("good-01", "bad-01", "lost-01"):
         (passed / f"{key}.json").write_text(_json.dumps({"key": key}))
     (verdicts / "good-01.json").write_text(_json.dumps({"verdict": "promote"}))
@@ -133,7 +136,9 @@ def test_launchd_template_runs_nightly_with_the_claude_path():
 
 def test_promote_refuses_to_overwrite_and_mismatched_names(tmp_path):
     passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
-    passed.mkdir(); verdicts.mkdir(); auto.mkdir()
+    passed.mkdir()
+    verdicts.mkdir()
+    auto.mkdir()
     (passed / "dup-01.json").write_text(_json.dumps({"key": "dup-01"}))
     (auto / "dup-01.json").write_text("{}")
     (passed / "odd-01.json").write_text(_json.dumps({"key": "other-01"}))
@@ -231,7 +236,8 @@ def test_all_curated_counts_auto_specs_once(tmp_path):
 
 def test_promote_records_the_review_on_the_copy_record(tmp_path):
     passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
-    passed.mkdir(); verdicts.mkdir()
+    passed.mkdir()
+    verdicts.mkdir()
     (passed / "a-01.json").write_text(_json.dumps({"key": "a-01", "copy_record": {"origin": "claude_spec_writer"}}))
     (verdicts / "a-01.json").write_text(_json.dumps({"verdict": "promote", "checked": "all claims"}))
     promote_reviewed(passed, verdicts, auto)
