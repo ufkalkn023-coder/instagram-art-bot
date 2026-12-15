@@ -45,6 +45,8 @@ ARTIST_ALIASES: tuple[ArtistAlias, ...] = (
     ArtistAlias("Diego Velazquez", ("Diego Rodriguez de Silva y Velazquez",), ("Velazquez",)),
     ArtistAlias("Francisco de Goya", ("Francisco Goya", "Francisco de Goya y Lucientes",
                                       "Francisco José de Goya y Lucientes"), ("Goya",)),
+    # Art name and family name of one ukiyo-e painter (backlog #298 artist check).
+    ArtistAlias("Chōbunsai Eishi", ("Hosoda Eishi",), ("Eishi",)),
 )
 
 # Tokens that never serve as a surname, and suffixes that name a different artist.
