@@ -36,6 +36,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import config  # noqa: E402
+from src.ops_watchdog import REQUIRED_SCOPES  # noqa: E402
 from src.local_credentials import (  # noqa: E402
     COLLECTOR_PROFILE,
     keychain_service,
@@ -46,13 +47,6 @@ GRAPH = config.GRAPH_API_BASE_URL
 DEFAULT_REPOSITORY = "ufkalkn023-coder/instagram-art-bot"
 GITHUB_SECRETS = ("INSTAGRAM_PUBLICATION_ACCESS_TOKEN", "INSTAGRAM_INSIGHTS_ACCESS_TOKEN")
 KEYCHAIN_VARIABLE = "INSTAGRAM_ACCESS_TOKEN"
-REQUIRED_SCOPES = frozenset({
-    "instagram_basic",
-    "instagram_content_publish",
-    "instagram_manage_insights",
-    "pages_show_list",
-    "pages_read_engagement",
-})
 HTTP_TIMEOUT = 20
 
 

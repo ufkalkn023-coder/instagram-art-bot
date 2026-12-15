@@ -337,3 +337,57 @@ def test_meta_400_diagnostic_is_sanitized_and_identifies_request(caplog):
         InstagramInsightsClient(secret, PermissionSession()).fetch_media_insights("media-123456")
     assert "instagram_manage_insights" in str(permission_error.value)
     assert secret not in str(permission_error.value)
+
+
+def test_feed_discovery_metrics_are_fetched_separately_and_merged():
+    from src.instagram_insights import FEED_DISCOVERY_METRICS
+
+    calls = []
+
+    class Session:
+        def get(self, *args, **kwargs):
+            requested = tuple(kwargs["params"]["metric"].split(","))
+            calls.append(requested)
+            return FakeResponse(200, {"data": [{"name": m, "values": [{"value": 3}]} for m in requested]})
+
+    response = InstagramInsightsClient("token", Session()).fetch_media_insights("media")
+
+    assert calls == [TARGET_METRICS, FEED_DISCOVERY_METRICS]
+    assert response.metrics["follows"] == 3 and response.metrics["profile_visits"] == 3
+    assert response.returned_metrics == TARGET_METRICS + FEED_DISCOVERY_METRICS
+    assert response.missing_metrics == ()
+    assert response.api_calls == 2
+
+
+@pytest.mark.parametrize("status,error", [(400, {"code": 100, "message": "not for reels"}),
+                                          (400, {"code": 1, "message": "An unknown error has occurred"}),
+                                          (500, {"code": 2, "message": "server"})])
+def test_rejected_feed_discovery_never_costs_the_snapshot(status, error):
+    from src.instagram_insights import FEED_DISCOVERY_METRICS
+
+    class Session:
+        def get(self, *args, **kwargs):
+            requested = tuple(kwargs["params"]["metric"].split(","))
+            if set(requested) <= set(FEED_DISCOVERY_METRICS):
+                return FakeResponse(status, {"error": error})
+            return FakeResponse(200, {"data": [{"name": m, "values": [{"value": 1}]} for m in requested]})
+
+    response = InstagramInsightsClient("token", Session()).fetch_media_insights("reel")
+
+    assert set(response.metrics) == set(TARGET_METRICS)
+    assert response.permanent_failure_category is None
+    assert response.missing_metrics == ()
+
+
+def test_feed_discovery_is_skipped_while_insights_are_pending():
+    calls = []
+
+    class Session:
+        def get(self, *args, **kwargs):
+            calls.append(kwargs["params"]["metric"])
+            return FakeResponse(200, {"data": []})
+
+    response = InstagramInsightsClient("token", Session()).fetch_media_insights("fresh")
+
+    assert response.metrics == {}
+    assert len(calls) == 1

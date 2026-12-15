@@ -4621,6 +4621,65 @@
       "related_ids": [],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-103",
+      "title": "Page token never expires but its data access does; Meta has no follower/non-follower breakdown for media",
+      "recorded_at": "2026-12-15",
+      "project": "instagram-art-bot-push",
+      "component": "ops_watchdog",
+      "file_paths": [
+        "src/ops_watchdog.py",
+        "scripts/feed_watchdog.py",
+        ".github/workflows/feed_watchdog.yml",
+        "src/instagram_insights.py"
+      ],
+      "task_type": "analysis",
+      "category": "meta-graph-api",
+      "symptoms": [
+        "debug_token on the publication Page token: expires_at 0 but data_access_expires_at 2027-03-09 02:42 UTC",
+        "IG Media Insights v27.0 documents only action_type and story_navigation_action_type breakdowns; follow_type is absent"
+      ],
+      "error_signature": "data_access_expires_at=1804560124",
+      "root_cause": "A Page token derived from a long-lived user token has no expiry, yet Meta still ends its data access about 90 days after the user's last authorization. Per-post follower vs non-follower reach is not exposed for media, only follows and profile_visits for FEED posts.",
+      "failed_approaches": [
+        "Assuming a non-expiring Page token needs no monitoring",
+        "Planning breakdown=follow_type on carousel media insights"
+      ],
+      "verified_solution": "The Feed watchdog reads debug_token (the token inspecting itself, free) every 3 hours and alarms 14 days before expires_at or data_access_expires_at; renew with scripts/refresh_instagram_token.py. For discovery, request follows and profile_visits in a separate best-effort call (FEED_DISCOVERY_METRICS) so a Reel's rejection never costs the snapshot.",
+      "working_commands": [
+        "python scripts/feed_watchdog.py --sample --output /tmp/alarm.md"
+      ],
+      "preconditions": [
+        "Keychain collector profile for a local read-only check"
+      ],
+      "dependency_versions": {
+        "python": "3.10",
+        "graph_api": "v27.0"
+      },
+      "verification_method": "Live read-only watchdog run on 2026-12-15 against R2, Actions API and debug_token; docs page developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights read the same day.",
+      "test_results": "No alarms live (last publication 22 h earlier, schedule WAITING_WINDOW, 4 workflows active, token valid PAGE with all scopes); tests/test_ops_watchdog.py and tests/test_instagram_insights.py pass.",
+      "source_refs": [
+        "branch:feat/ops-signals"
+      ],
+      "preventive_control": "Watchdog TOKEN_DATA_ACCESS_EXPIRES_AT alarm; tests/test_meta_api_contract.py covers FEED_DISCOVERY_METRICS.",
+      "regression_test": "tests/test_ops_watchdog.py",
+      "confidence": 0.85,
+      "last_verified": "2026-12-15",
+      "status": "VERIFIED",
+      "tags": [
+        "token",
+        "debug_token",
+        "data-access-expiry",
+        "watchdog",
+        "insights",
+        "follow_type"
+      ],
+      "related_ids": [
+        "EXP-BOT-102"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }

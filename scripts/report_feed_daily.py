@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.autopilot import (  # noqa: E402
+    BACKUP_KEY,
     BRAKE_KEY,
     LIBRARY_KEY,
     PRODUCTION_KEY,
@@ -156,6 +157,7 @@ def r2_inputs(expected_sha: str | None, now: datetime) -> tuple[dict, object, ob
         "brake": store.read(BRAKE_KEY)[0],
         "library": store.read(LIBRARY_KEY)[0],
         "spec_writer": store.read(SPEC_WRITER_KEY)[0],
+        "backup": store.read(BACKUP_KEY)[0],
         "schedule": schedule,
     }, store, manager
 
@@ -178,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
             inputs, store, manager = r2_inputs(args.expected_sha, now)
         except Exception as error:  # the report must still arrive and name the failure
             inputs = {"history": [], "stock": {}, "production": None, "brake": None, "schedule": {"status": "UNKNOWN"},
-                      "library": None, "spec_writer": None}
+                      "library": None, "spec_writer": None, "backup": None}
             errors.append(f"Durum okunamadı ({type(error).__name__}); Actions kaydına bakın.")
     else:
         parser.error("choose --r2 or --sample")

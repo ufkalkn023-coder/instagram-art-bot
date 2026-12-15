@@ -70,6 +70,6 @@ def test_single_carousel_and_reel_containers_send_only_documented_fields(monkeyp
 
 
 def test_insights_request_only_documented_live_metrics():
-    requested = set(instagram_insights.TARGET_METRICS)
+    requested = set(instagram_insights.TARGET_METRICS) | set(instagram_insights.FEED_DISCOVERY_METRICS)
     assert requested <= DOCUMENTED_MEDIA_METRICS, requested - DOCUMENTED_MEDIA_METRICS
     assert not requested & instagram_insights.DEPRECATED_MEDIA_METRICS

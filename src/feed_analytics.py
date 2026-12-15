@@ -12,6 +12,10 @@ from src.insights_collector import SLOT_WINDOWS_HOURS, _legacy_publication
 from src.insights_snapshot import LEARNING_OUTCOME_METRICS, SNAPSHOT_COMPLETION_STATUSES, inferred_snapshot_status, learning_snapshot_components, usable_metric_number
 from src.insights_storage import parse_aware_timestamp, utc_timestamp
 
+# Descriptive only (not learning inputs): which posts send people to the profile and bring
+# follows. Feed posts only; Meta has no per-post follower/non-follower reach breakdown.
+DISCOVERY_RATE_METRICS = (("profile_visits", "profile_visit_rate"), ("follows", "follow_rate"))
+
 
 def _feed_publications(history: Mapping[str, object], now: datetime, diagnostics: Counter) -> list[dict]:
     records = history.get("publications", [])
@@ -213,7 +217,7 @@ def _format_cohorts(windows: list[dict], minimum: int) -> tuple[list[dict], list
             ages = [row["captured_age_hours"] for row in usable]
             reach = [row["metrics"]["reach"] for row in usable]
             rates = {}
-            for metric, rate_name in LEARNING_OUTCOME_METRICS:
+            for metric, rate_name in LEARNING_OUTCOME_METRICS + DISCOVERY_RATE_METRICS:
                 metric_rows = [row for row in usable if metric in row["metrics"]]
                 values = [row["metrics"][metric] / row["metrics"]["reach"] for row in metric_rows]
                 rates[rate_name] = {

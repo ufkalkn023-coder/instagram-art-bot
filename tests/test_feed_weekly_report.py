@@ -192,3 +192,13 @@ def test_cumulative_experiments_still_reject_cross_period_identity_conflicts():
     conflicting = {**good, 'posted_at': (NOW - timedelta(days=30)).isoformat()}
     report = build({'publications': [good, conflicting]})
     assert report['experiments']['comparisons'] == []
+
+
+def test_weekly_table_shows_profile_visit_and_follow_rates():
+    pub = publication('c1', type='carousel', artwork_ids=['aic_1', 'met_2'])
+    snap = {'publication_id': 'c1', 'media_id': 'media-c1', 'target_age_hours': 72,
+            'captured_at': (NOW - timedelta(hours=8)).isoformat(),
+            'metrics': {'reach': 200, 'saved': 4, 'shares': 2, 'profile_visits': 10, 'follows': 1}}
+    text = importlib.import_module('src.feed_weekly_report').render_weekly_markdown(build({'publications': [pub]}, [snap]))
+    assert 'Profil ziyareti oranı / gözlem | Takip oranı / gözlem |' in text
+    assert '| carousel | 72 saat | 1 / 1 | 200.0 | 1.0% / 1 | 2.0% / 1 | 5.0% / 1 | 0.5% / 1 |' in text

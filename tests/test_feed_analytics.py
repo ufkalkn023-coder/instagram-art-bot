@@ -166,3 +166,16 @@ def test_malformed_attempt_classification_is_counted_and_excluded(field, value):
     result = report({"publications": [pub]}, [{**snapshot(pub), field: value}])
     assert result["diagnostics"]["invalid_snapshots"] == 1
     assert result["summary"]["complete_windows"] == 0
+
+
+def test_discovery_rates_are_descriptive_and_stay_out_of_comparisons():
+    pubs = [publication(0, "carousel"), publication(1, "carousel")]
+    attempts = [snapshot(pubs[0], metrics={"reach": 200, "saved": 2, "profile_visits": 10, "follows": 2}),
+                snapshot(pubs[1], metrics={"reach": 100, "saved": 1})]
+    result = report({"publications": pubs}, attempts)
+    carousel = next(c for c in result["cohorts"] if c["publication_format"] == "carousel" and c["target_age_hours"] == 72)
+    assert carousel["rates"]["profile_visit_rate"]["observations"] == 1
+    assert carousel["rates"]["profile_visit_rate"]["mean_rate"] == .05
+    assert carousel["rates"]["follow_rate"]["mean_rate"] == .01
+    comparison = next(c for c in result["comparisons"] if c["target_age_hours"] == 72)
+    assert "follow_rate" not in comparison["sufficient_metrics"]
