@@ -6,7 +6,7 @@ import json
 from datetime import timedelta
 
 import pytest
-from botocore.exceptions import ClientError, EndpointConnectionError
+from botocore.exceptions import ClientError, EndpointConnectionError, ReadTimeoutError
 
 from src.publication_state import StateConfiguration, canonical_bytes, seal
 from tests.test_feed_queue import NOW, build, content
@@ -251,3 +251,72 @@ def test_r2_enqueue_package_appends_approved_studio_package(tmp_path):
     assert claim is not None
     assert claim.package_id == pkg_id
     assert claim.approval_status == 'approved'
+
+
+class FlakyBody(io.BytesIO):
+    def read(self, *args):
+        raise ReadTimeoutError(endpoint_url='https://test.invalid', error='timed out')
+
+
+class FlakyS3(MemoryS3):
+    """Fails the first `failures` reads the way the 2026-12-15 autopilot run did."""
+
+    def __init__(self, failures, error=None):
+        super().__init__()
+        self.failures = failures
+        self.error = error
+
+    def get_object(self, *, Bucket, Key):
+        response = super().get_object(Bucket=Bucket, Key=Key)
+        if self.failures:
+            self.failures -= 1
+            if self.error is not None:
+                raise self.error
+            response['Body'] = FlakyBody()
+        return response
+
+
+def flaky_remote(tmp_path, client):
+    queue, _ = install(tmp_path)
+    client.objects = queue.client.objects
+    fresh = remote(tmp_path, client, 'flaky')
+    fresh.read_retry_delays = (0, 0)
+    return fresh
+
+
+def test_manifest_read_timeout_is_retried_without_any_write(tmp_path):
+    queue = flaky_remote(tmp_path, FlakyS3(failures=2))
+    assert queue.status()[1]['state'] == 'READY'
+    assert len(queue.client.reads) == 3
+    assert not queue.client.writes
+
+
+def test_persistent_read_timeout_still_fails_after_bounded_attempts(tmp_path):
+    queue = flaky_remote(tmp_path, FlakyS3(failures=5))
+    with pytest.raises(RuntimeError, match='read failed'):
+        queue.status()
+    assert len(queue.client.reads) == 3
+
+
+def test_server_error_on_read_is_retried(tmp_path):
+    error = ClientError({'Error': {'Code': 'InternalError'},
+                         'ResponseMetadata': {'HTTPStatusCode': 500}}, 'GetObject')
+    queue = flaky_remote(tmp_path, FlakyS3(failures=1, error=error))
+    assert queue.status()[1]['state'] == 'READY'
+
+
+def test_access_denied_read_is_not_retried(tmp_path):
+    error = ClientError({'Error': {'Code': 'AccessDenied'},
+                         'ResponseMetadata': {'HTTPStatusCode': 403}}, 'GetObject')
+    queue = flaky_remote(tmp_path, FlakyS3(failures=5, error=error))
+    with pytest.raises(RuntimeError, match='unreadable'):
+        queue.status()
+    assert len(queue.client.reads) == 1
+
+
+def test_uncertain_write_is_still_never_retried_when_reads_retry(tmp_path):
+    queue = flaky_remote(tmp_path, FlakyS3(failures=0))
+    queue.client.uncertain = True
+    with pytest.raises(RuntimeError, match='uncertain'):
+        queue.claim('single', protected_ids=set(), owner='uncertain', now=NOW)
+    assert len(queue.client.writes) == 1
