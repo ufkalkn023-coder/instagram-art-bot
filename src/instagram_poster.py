@@ -449,6 +449,24 @@ def post_story_to_instagram_graph_api(image_url: str, account_id: str, access_to
     return _publish_container(account_id, access_token, container_id)
 
 
+def post_comment(media_id: str, message: str, access_token: str) -> str:
+    """Comment once on our own media (``POST /{ig-media-id}/comments``); never retried.
+
+    A comment POST that timed out may still have been created, so a retry could duplicate it.
+    Needs ``instagram_manage_comments`` on the token.
+    """
+    payload = _request_json(
+        requests.post,
+        "comment",
+        retry_transient=False,
+        max_attempts=1,
+        url=f"{config.GRAPH_API_BASE_URL}/{media_id}/comments",
+        data={"message": message},
+        headers=_auth_headers(access_token),
+    )
+    return _require_id(payload, "comment")
+
+
 def get_instagram_permalink(media_id: str, access_token: str) -> str | None:
     """Fetch a permalink without placing the access token in the request URL."""
     if not media_id or not access_token:

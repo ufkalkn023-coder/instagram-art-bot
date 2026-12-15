@@ -425,6 +425,20 @@ Dry run on saved copies of history and snapshots (read-only):
 python scripts/dry_run_learning_selection.py --history H.json --snapshots S.json --output /tmp/learning.md
 ```
 
+### First comment with sources (`ARTFOLIO_FIRST_COMMENT`)
+
+`src/first_comment.py` comments once on each confirmed carousel with every work's museum record
+page in slide order ("Cover:", then the caption's credit numbers) and a public-domain line. It
+runs after the queue claim is finished, is never retried (a timed-out comment may exist) and a
+failure is only logged and stored as `first_comment` in the carousel archive metadata. The token
+needs `instagram_manage_comments` (docs/INSTAGRAM_TOKEN_REFRESH.md); without it the comment
+fails with a permission error and the post stays as it is.
+
+```bash
+gh variable set ARTFOLIO_FIRST_COMMENT --body true    # on, after the token has the permission
+gh variable delete ARTFOLIO_FIRST_COMMENT              # off
+```
+
 ### Museum tagging (`ARTFOLIO_MUSEUM_TAGGING`)
 
 `src/museum_tagging.py` adds the holding museum's location Page (`location_id`, CAROUSEL parent
