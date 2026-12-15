@@ -17,7 +17,7 @@ START = datetime(2026, 12, 15, tzinfo=timezone.utc)
 
 
 def test_every_curated_spec_has_a_simulated_record_for_each_pinned_work():
-    specs = load_curated_specs(DEFAULT_CURATED_DIR)
+    specs = load_curated_specs(DEFAULT_CURATED_DIR, include_auto=False)
     records = curated_records(specs)
     assert specs
     for spec in specs:
@@ -29,7 +29,7 @@ def test_every_curated_spec_has_a_simulated_record_for_each_pinned_work():
 
 @pytest.mark.parametrize("with_curated", [True, False], ids=["curated", "library_only"])
 def test_fourteen_day_simulation_publishes_daily_and_rejects_only_faults(tmp_path, with_curated):
-    curated = load_curated_specs(DEFAULT_CURATED_DIR) if with_curated else []
+    curated = load_curated_specs(DEFAULT_CURATED_DIR, include_auto=False) if with_curated else []
     result = simulate(days=14, start=START, initial=[], pool=load_rotation_pool(tmp_path / "no_overlay.json"),
                       curated=curated, rotation=load_metadata()["rotation"], workdir=tmp_path / "run")
     stalled = [(day["date"], day["autopilot"], day["failure_reasons"]) for day in result["timeline"]

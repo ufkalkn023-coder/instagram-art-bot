@@ -230,8 +230,10 @@ def cmd_simulate(args) -> int:
     initial = [] if args.empty_queue else initial_queue_from_snapshot(args.queue_snapshot)
     with tempfile.TemporaryDirectory() as workdir:
         result = simulate(days=args.days, start=start, initial=initial, pool=load_rotation_pool(),
-                          curated=load_curated_specs(args.curated_dir), rotation=load_metadata()["rotation"],
-                          workdir=Path(workdir))
+                          # Tracked specs only: the simulation's fault plan assumes them, and
+                          # curated/auto is local data that differs per machine.
+                          curated=load_curated_specs(args.curated_dir, include_auto=False),
+                          rotation=load_metadata()["rotation"], workdir=Path(workdir))
     for day in result["timeline"]:
         print(f"{day['date']}  autopilot={day['autopilot']:<14} stock {day['stock_days_before']}->{day['stock_days_after']}"
               f"  approved={day['approved']}  gate_failures={day['gate_failures']} {day['failure_reasons']}"

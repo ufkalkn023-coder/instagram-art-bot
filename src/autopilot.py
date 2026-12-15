@@ -176,10 +176,12 @@ def release_brake(store: StateStore, *, reason: str, now: datetime) -> dict[str,
 
 
 # ------------------------------------------------------------------ curated packages
-def load_curated_specs(directory: Path = DEFAULT_CURATED_DIR) -> list[dict[str, Any]]:
-    """Hand-written specs, then the nightly Claude spec writer's in ``auto/`` (git-ignored)."""
+def load_curated_specs(directory: Path = DEFAULT_CURATED_DIR, *, include_auto: bool = True) -> list[dict[str, Any]]:
+    """Hand-written specs, then the nightly Claude spec writer's in ``auto/`` (git-ignored, so
+    tests that read the tracked specs pass ``include_auto=False``)."""
     specs = []
-    for path in [*sorted(Path(directory).glob("*.json")), *sorted((Path(directory) / "auto").glob("*.json"))]:
+    auto = sorted((Path(directory) / "auto").glob("*.json")) if include_auto else []
+    for path in [*sorted(Path(directory).glob("*.json")), *auto]:
         spec = json.loads(path.read_text(encoding="utf-8"))
         spec.setdefault("key", path.stem)
         specs.append(spec)
