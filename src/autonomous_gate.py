@@ -46,6 +46,7 @@ SPACED_DASH_RE = re.compile(r"\s[-–]\s|--")
 NUMERIC_RANGE_RE = re.compile(r"\b1\d{3}\s*[-–/]\s*\d{2,4}\b")
 HASHTAG_LINE_RE = re.compile(r"^(?:#\w+\s*)+$")
 CAPTION_PREVIEW_CHARS = 125  # caption text Instagram shows before "more"
+LAST_SLIDE_RE = re.compile(r"\b(?:last|final|closing)\s+slide\b", re.IGNORECASE)
 _STOP = frozenset({
     "the", "and", "with", "from", "that", "this", "their", "into", "over", "about", "painted",
     "paintings", "painting", "works", "work", "how", "what", "when", "where", "which", "who",
@@ -192,6 +193,9 @@ def text_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[str]:
         failures.append("attribution_question_mark_dropped")
     if ctx.research_brief_text and _word_runs(caption, BRIEF_COPY_WORDS) & _word_runs(ctx.research_brief_text, BRIEF_COPY_WORDS):
         failures.append("copied_from_research_brief")
+    if manifest.get("info_slides") and LAST_SLIDE_RE.search(caption):
+        # The timeline (#99) is the last slide now; "the last slide shows ..." would point at it.
+        failures.append("caption_last_slide_is_info_slide")
     return failures
 
 
@@ -329,7 +333,7 @@ def failure_category(code: str) -> str:
     for prefix, bucket in (("rights_", "rights"), ("cover_", "image"), ("inner_slide", "image"),
                            ("topic_term", "image"), ("em_dash", "text"), ("sentence_dash", "text"),
                            ("numeric_date", "text"), ("banned_cliche", "text"), ("credit_date", "text"),
-                           ("attribution", "text"), ("copied_from", "text"), ("published_within", "repetition"),
+                           ("attribution", "text"), ("copied_from", "text"), ("caption_last_slide", "text"), ("published_within", "repetition"),
                            ("already_in_queue", "repetition"),
                            ("caption_hook", "search")):
         if head.startswith(prefix):

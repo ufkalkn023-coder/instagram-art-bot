@@ -2,9 +2,8 @@
 """Render the artist life timeline slide (#99) for every single-artist curated spec, for review.
 
 Read-only: reads data/autopilot/curated/*.json, the topic pool and the knowledge DB; writes
-JPEGs and a contact sheet to --out. The slide is not part of any package yet: wiring it into
-Studio packages (slide count, preflight, alt text, caption numbering) waits for the owner's
-approval of the design.
+JPEGs and a contact sheet to --out. Studio adds the same slide to packages itself
+(src/studio/timeline_slide.py); this script only shows it.
 
     .venv/bin/python scripts/preview_timeline_slides.py --out output/timeline_preview
 """

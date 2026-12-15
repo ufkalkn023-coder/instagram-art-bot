@@ -448,6 +448,21 @@ than an hour after its slot, the next window is then spaced from the completion
 (`feed_cadence.nominal_success`), and the drift can skip a window. Turning it on needs a spacing
 anchor change, which is an owner decision, and Meta sends hourly data only from 100 followers.
 
+### Artist timeline slide (`ARTFOLIO_TIMELINE_SLIDE`, on)
+
+Owner decision 2026-12-15 (#99). For a single-artist topic Studio adds a last slide with the
+artist's life (birth and death years from the library's Met, Cleveland and Mia records, which must
+agree) and the post's works at their museum dates (`src/artist_timeline.py`,
+`src/studio/timeline_slide.py`). It is left out when the records disagree or are missing, a work is
+by someone else or dated outside the life, the carousel already has 10 items, the caption speaks
+of "the last slide", or the slide fails slide QA; the reason is stored as `timeline_slide` on the
+manifest. The slide shows no artwork, so it travels as an info slide (`src/info_slides.py`): the
+file name carries `_info_`, the queued content has `info_slides` with its alt text and the content
+kind `carousel_info_slides` (code from before this change refuses such a package instead of
+misreading it). The autonomous gate refuses a caption that mentions the last slide when one is
+present. Preview: `scripts/preview_timeline_slides.py`. Off: set `ARTFOLIO_TIMELINE_SLIDE=false` in
+the Studio and autopilot LaunchAgents.
+
 ### Museum tagging (`ARTFOLIO_MUSEUM_TAGGING`)
 
 `src/museum_tagging.py` adds the holding museum's location Page (`location_id`, CAROUSEL parent

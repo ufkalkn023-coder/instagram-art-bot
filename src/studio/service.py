@@ -84,6 +84,7 @@ from src.studio.common import (
     _validate_package_id,
     _validate_slide_filename,
 )
+from src.studio.timeline_slide import append_timeline_slide, manifest_info_slides
 from src.studio.rendering import (
     _cover_kwargs_from_topic,
     _render_slides_into,
@@ -933,6 +934,11 @@ class CarouselStudioService:
                     inner_palette=str(resolved_palette or "") or None,
                 )
             caption = str(raw.get("caption") or format_carousel_caption(bundle, artworks))
+            with stage("timeline_slide"):  # #99: last slide for single-artist topics, when it qualifies
+                timeline_record = append_timeline_slide(
+                    slide_names, tmp_slides, topic=topic, cover_artwork=cover_artwork,
+                    artworks=artworks, caption=caption,
+                )
             staged_paths = [tmp_slides / name for name in slide_names]
             with stage("technical_qa"):
                 preflight = run_carousel_preflight(
@@ -972,6 +978,9 @@ class CarouselStudioService:
                 manifest["cover_design"] = cover_design
             if inner_slides:
                 manifest["inner_slides"] = inner_slides
+            manifest["timeline_slide"] = {k: v for k, v in timeline_record.items() if k in ("added", "reason")}
+            if timeline_record.get("added"):
+                manifest["info_slides"] = manifest_info_slides(timeline_record)
             if headline_editor is not None:
                 manifest["cover_headline_editor"] = headline_editor
             if isinstance(raw.get("selection_audit"), dict):
@@ -1267,6 +1276,11 @@ class CarouselStudioService:
                         request=request,
                         inner_palette=str(manifest.get("palette") or "") or None,
                     )
+            # #99: the timeline is re-rendered with the slides, so a changed selection updates it.
+            timeline_record = append_timeline_slide(
+                slide_names, tmp_slides, topic=topic, cover_artwork=manifest.get("cover_artwork"),
+                artworks=artworks, caption=caption,
+            )
             staged_paths = [tmp_slides / name for name in slide_names]
             preflight = run_carousel_preflight(
                 staged_paths,
@@ -1289,6 +1303,11 @@ class CarouselStudioService:
             updated["artworks"] = artworks
             updated["cover_template"] = cover_template
             updated["palette"] = palette
+            updated["timeline_slide"] = {k: v for k, v in timeline_record.items() if k in ("added", "reason")}
+            if timeline_record.get("added"):
+                updated["info_slides"] = manifest_info_slides(timeline_record)
+            else:
+                updated.pop("info_slides", None)
             if cover_palette:
                 updated["cover_palette"] = cover_palette
             else:

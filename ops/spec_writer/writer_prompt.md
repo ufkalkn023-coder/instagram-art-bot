@@ -63,6 +63,8 @@ For each topic, one file `{DRAFTS}/<key>.json`:
 - Natural English. No em dash and no dash used as punctuation. Write date ranges in words in
   the prose ("around 1882 to 1885"). No cliches ("timeless", "masterpiece", "window into").
   Name the topic in the caption's first sentence.
+  Never refer to "the last slide": a single-artist post may end with a timeline slide of
+  the artist's life, added after the works.
 - Keep attribution words from the record ("Attributed to", "circa", "workshop of").
 
 ## Finish

@@ -17,18 +17,28 @@ class PreparedFeedContent:
     theme_id: str | None = None
     theme_family: str | None = None
     carousel_format: str | None = None
+    # Slides that show no artwork (src/info_slides.py): {"index", "kind", "alt_text"}.
+    info_slides: tuple[dict[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
+        from src.carousel_policy import INSTAGRAM_API_MAX_CAROUSEL_ITEMS
+        from src.info_slides import validate_info_slides
+
         count = len(self.artworks)
         media_count = len(self.media_paths)
+        if self.info_slides and self.publication_format != "carousel":
+            raise ValueError("Only a carousel can carry info slides")
+        object.__setattr__(self, "info_slides", validate_info_slides(self.info_slides, media_count))
+        art_media = media_count - len(self.info_slides)
         if self.publication_format == "single":
             valid = count == 1 and media_count == 1
         elif self.publication_format == "carousel":
-            # Legacy distinct-cover carousels carry N+1 artworks for N+1 slides (4..9).
-            # Composite-cover carousels carry N artworks (3..7) with N+1 slides (4..8).
-            valid = (
-                (4 <= count <= 9 and media_count == count)
-                or (3 <= count <= 7 and media_count == count + 1)
+            # Legacy distinct-cover carousels carry N+1 artworks for N+1 artwork slides (4..10).
+            # Composite-cover carousels carry N artworks (3..9) with N+1 artwork slides.
+            # Info slides come on top; the whole carousel stays within Meta's 10 items.
+            valid = media_count <= INSTAGRAM_API_MAX_CAROUSEL_ITEMS and (
+                (4 <= count <= INSTAGRAM_API_MAX_CAROUSEL_ITEMS and art_media == count)
+                or (3 <= count <= INSTAGRAM_API_MAX_CAROUSEL_ITEMS - 1 and art_media == count + 1)
             )
         else:
             valid = False
@@ -41,19 +51,21 @@ class PreparedFeedContent:
     def is_composite_cover(self) -> bool:
         return (
             self.publication_format == "carousel"
-            and len(self.media_paths) == len(self.artworks) + 1
+            and len(self.media_paths) - len(self.info_slides) == len(self.artworks) + 1
         )
 
     def slide_alt_texts(self) -> tuple[str | None, ...]:
         """One accessibility description per slide, aligned with ``media_paths``.
 
         A composite cover is made from several works, so it gets the package alt text;
-        every other slide shows one artwork and gets that artwork's own description.
+        every other slide shows one artwork and gets that artwork's own description, and an
+        info slide (no artwork) gets its own stored description.
         """
         artwork_texts = [artwork_alt_text(artwork) for artwork in self.artworks]
-        if self.is_composite_cover:
-            return (self.alt_text or None, *artwork_texts)
-        return tuple(artwork_texts)
+        texts: list[str | None] = [self.alt_text or None, *artwork_texts] if self.is_composite_cover else artwork_texts
+        for entry in self.info_slides:  # sorted by position, so earlier inserts keep later ones right
+            texts.insert(entry["index"], entry["alt_text"])
+        return tuple(texts)
 
     @property
     def publication_ids(self) -> tuple[str, ...]:

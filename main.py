@@ -1627,6 +1627,7 @@ def run_scheduled_carousel_publish(
             caption=content.caption,
             artworks=content.artworks,
             published_ids=protected_ids,
+            info_slide_count=len(content.info_slides),
         )
     else:
         preflight = run_carousel_preflight(
@@ -1635,6 +1636,7 @@ def run_scheduled_carousel_publish(
             artworks=content.artworks[1:],
             published_ids=protected_ids,
             cover_artwork=content.artworks[0],
+            info_slide_count=len(content.info_slides),
         )
     if not preflight.passed:
         logger.error(
