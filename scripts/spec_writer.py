@@ -125,6 +125,23 @@ def _facts_fn(db: Path):
     return facts
 
 
+def _learning_planner(offline: bool, environ=None, *, load_model=None):
+    """Learning selection planner for the topic plan, or None (flag off, the default; offline;
+    or the Insights archive unreadable, which keeps today's plan and is reported on stderr)."""
+    from src.learning_selection import learning_selection_enabled, load_archive_model, spec_planner
+
+    if not learning_selection_enabled(environ):
+        return None
+    if offline:
+        print("learning selection skipped: offline", file=sys.stderr)
+        return None
+    model, status = (load_model or load_archive_model)(datetime.now(timezone.utc))
+    if model is None:
+        print(f"learning selection skipped: {status}", file=sys.stderr)
+        return None
+    return spec_planner(model, topics_by_id={}, context="spec_writer")
+
+
 def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[list[dict], str]:
     from src.research_briefs import load_brief
     from src.series_catalog import load_metadata
@@ -133,11 +150,20 @@ def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[l
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
     metadata = load_metadata()
     skips = json.loads(paths["skips"].read_text(encoding="utf-8")) if paths["skips"].is_file() else {}
+    planner = _learning_planner(offline)
     topics = pick_topics(state, pool, count=count, curated=_all_curated(paths["curated"]),
                          exclude=skipped_topics(skips, datetime.now(timezone.utc)), artist_only=True,
                          rotation=tuple(metadata["rotation"]),
                          lane_topics={k: tuple(v) for k, v in (metadata.get("lane_topics") or {}).items()},
-                         now=datetime.now(timezone.utc))
+                         now=datetime.now(timezone.utc), planner=planner)
+    if planner is not None:
+        from src.learning_selection import append_log
+
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "learning_selection.json").write_text(
+            json.dumps({"summary": planner.summary(), "decisions": planner.decisions}, indent=1, ensure_ascii=False),
+            encoding="utf-8")
+        append_log(planner.decisions, now=datetime.now(timezone.utc), source="spec_writer")
     candidates, _ = _library(paths["db"])
     recent, queued, repetition = _blocked_ids(offline)
     facts = _facts_fn(paths["db"])
@@ -357,6 +383,8 @@ def cmd_run(args) -> int:
     for folder in (drafts, verdicts):
         folder.mkdir(parents=True, exist_ok=True)
     written, _ = prepare_briefs(paths, count, briefs, offline=False)
+    if (briefs / "learning_selection.json").is_file():  # learning selection on: its summary goes to R2
+        run["learning"] = json.loads((briefs / "learning_selection.json").read_text(encoding="utf-8"))["summary"]
     ref = run_dir / "ref"
     stage_reference(paths, ref)
     topics = [w["topic_id"] for w in written]

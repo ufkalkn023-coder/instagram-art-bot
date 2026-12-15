@@ -33,7 +33,7 @@ from src.feed_operations import (
     record_carousel_publish_status,
 )
 from src.production_authorization import ProductionAuthorization, load_workflow_authorization
-from src import feed_schedule
+from src import feed_schedule, museum_tagging
 from src.carousel_featured import (
     derive_carousel_featured_presentation,
     render_carousel_featured_artwork,
@@ -1191,15 +1191,17 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
         )
         publish_attempt_started = True
 
+    tagging = museum_tagging.tagging_for_publication(content.caption, content.artworks)
     try:
         # Exact order: editorial cover, then every selected Featured Work.
         carousel_id = instagram_poster.post_carousel_to_instagram_graph_api(
             media_urls=public_urls,
-            caption=content.caption,
+            caption=tagging.caption,
             account_id=account_id,
             access_token=access_token,
             before_publish=before_publish,
             alt_texts=content.slide_alt_texts(),
+            **({"location_id": tagging.location_id} if tagging.location_id else {}),
         )
         if not publish_attempt_started:
             history_tracker.mark_artworks_ambiguous(
@@ -1424,6 +1426,8 @@ def _publish_carousel_with_idempotent_retry(
 
     max_attempts = max(1, max_retries + 1)
     carousel_id: str | None = None
+    # Museum tagging (off by default): the same caption and location on every attempt.
+    tagging = museum_tagging.tagging_for_publication(content.caption, content.artworks)
 
     for attempt in range(1, max_attempts + 1):
         if attempt > 1:
@@ -1458,11 +1462,12 @@ def _publish_carousel_with_idempotent_retry(
         try:
             carousel_id = instagram_poster.post_carousel_to_instagram_graph_api(
                 media_urls=public_urls,
-                caption=content.caption,
+                caption=tagging.caption,
                 account_id=account_id,
                 access_token=access_token,
                 before_publish=before_publish,
                 alt_texts=content.slide_alt_texts(),
+                **({"location_id": tagging.location_id} if tagging.location_id else {}),
             )
             if not publish_attempt_started:
                 history_tracker.mark_artworks_ambiguous(

@@ -38,6 +38,7 @@ from typing import Any, Protocol
 from src.feed_cadence import FEED_POSTS_PER_DAY
 from src.autonomous_gate import GateContext, evaluate_autonomous_gate, failure_category
 from src.library_coverage import rotation_eligible
+from src.learning_selection import LearningPlanner, append_log
 from src.publish_diversity import WINDOW_DAYS, DiversityWindow, Profile, package_ids
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -279,6 +280,7 @@ def next_topic(
     now: datetime | None = None,
     skip_days: int = 14,
     diversity_days: int = 7,
+    within_lane: Callable[[Sequence[Mapping[str, Any]]], Sequence[Mapping[str, Any]]] | None = None,
 ) -> tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]:
     """Next (topic, curated spec or None) from library-covered topics only.
 
@@ -286,6 +288,8 @@ def next_topic(
     coverage first, the ``library`` lane last); the lane after the last one used wins, never
     the same lane twice in a row while another lane has a topic. Inside a lane the topic with
     the most coverage goes first, skipping the artist of the last package while possible.
+    ``within_lane`` (learning selection, off by default) may reorder the lane's candidates;
+    lane choice, eligibility and the artist rule stay as they are.
     """
     used = used_topics(state, now, skip_days, diversity_days)
     by_id = {str(t.get("topic_id")): t for t in pool}
@@ -315,7 +319,10 @@ def next_topic(
     topics = lanes[choices[0]]
     last_artist = state.get("last_artist")
     fresh = [t for t in topics if not last_artist or topic_artist(t) != last_artist]
-    return (fresh or topics)[0], None
+    candidates = fresh or topics
+    if within_lane is not None:
+        candidates = list(within_lane(candidates)) or candidates
+    return candidates[0], None
 
 
 # ------------------------------------------------------------------ runner
@@ -333,6 +340,7 @@ class RunReport:
     diversity_holds: list[str] = field(default_factory=list)
     diversity_relaxed: list[str] = field(default_factory=list)
     diversity_shares: dict[str, Any] = field(default_factory=dict)
+    learning: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         # A package held for diversity passed the gate: it is neither approved nor a gate failure.
@@ -353,6 +361,8 @@ class RunReport:
             "diversity_holds": self.diversity_holds,
             "diversity_relaxed": self.diversity_relaxed,
             "diversity_shares": self.diversity_shares,
+            # Present only when learning selection is on, so the flag-off summary is unchanged.
+            **({"learning": self.learning} if self.learning is not None else {}),
         }
 
 
@@ -373,6 +383,7 @@ class Autopilot:
         use_model: bool = False,
         now_fn: Callable[[], datetime] = utc_now,
         profile: Profile | None = None,
+        learning: LearningPlanner | None = None,
     ):
         self.config = config
         self.studio = studio
@@ -388,6 +399,8 @@ class Autopilot:
         self.now_fn = now_fn
         self.profile = profile  # None: no publish-side diversity check (tests, simulation)
         self.window: DiversityWindow | None = None
+        # Learning selection (src/learning_selection.py): None keeps today's order exactly.
+        self.learning = learning
 
     # -------------------------------------------------------------- local state
     @property
@@ -460,6 +473,8 @@ class Autopilot:
         report.action = "produced"
         queued = set(stock.get("excluded_artwork_ids") or [])
         self.window = self._diversity_window(queued, now)
+        if self.learning is not None:
+            self._learning_order_curated(state, now)
         for _ in range(report.needed):
             if not self._produce_one(state, stock, queued, report, now):
                 break
@@ -473,14 +488,35 @@ class Autopilot:
             report.action = "no_package"
         return self._finish(report, now)
 
-    def _pending_curated(self, state: Mapping[str, Any], now: datetime) -> int:
+    def _pending_curated_specs(self, state: Mapping[str, Any], now: datetime) -> list[Mapping[str, Any]]:
         """Curated specs ``next_topic`` would still pick (topic in the pool, not used)."""
         used = used_topics(state, now, self.config.coverage_skip_days, self.config.diversity_skip_days)
         by_id = {str(t.get("topic_id")): t for t in self.pool}
-        return sum(1 for spec in self.curated
-                   if (topic := by_id.get(str(spec.get("topic_id")))) is not None
-                   and spec["topic_id"] not in used and spec.get("key") not in used
-                   and rotation_eligible(topic))
+        return [spec for spec in self.curated
+                if (topic := by_id.get(str(spec.get("topic_id")))) is not None
+                and spec["topic_id"] not in used and spec.get("key") not in used
+                and rotation_eligible(topic)]
+
+    def _pending_curated(self, state: Mapping[str, Any], now: datetime) -> int:
+        return len(self._pending_curated_specs(state, now))
+
+    def _learning_order_curated(self, state: Mapping[str, Any], now: datetime) -> None:
+        """Reorder pending curated specs by learned effect; packaging order is queue order.
+
+        The owner's ``order`` field stays the outer order: learning only reorders specs that
+        share an ``order`` value (the spec writer's all share the default). Specs that are not
+        pending keep their place after the pending ones; next_topic skips them anyway.
+        """
+        assert self.learning is not None
+        pending = self._pending_curated_specs(state, now)
+        pending_ids = {id(spec) for spec in pending}
+        groups: dict[int, list[Mapping[str, Any]]] = {}
+        for spec in pending:
+            groups.setdefault(int(spec.get("order") or 999), []).append(spec)
+        ordered: list[Mapping[str, Any]] = []
+        for order in sorted(groups):
+            ordered.extend(self.learning.order(groups[order], label=f"curated:order={order}"))
+        self.curated = [*ordered, *(spec for spec in self.curated if id(spec) not in pending_ids)]
 
     def _diversity_window(self, queued: set[str], now: datetime) -> DiversityWindow | None:
         """Works published in the last WINDOW_DAYS plus the queue (published in this order)."""
@@ -555,7 +591,8 @@ class Autopilot:
             topic, spec = next_topic(state, self.pool, curated=self.curated, rotation=self.config.rotation,
                                      lane_topics=self.config.lane_topics, now=self.now_fn(),
                                      skip_days=self.config.coverage_skip_days,
-                                     diversity_days=self.config.diversity_skip_days)
+                                     diversity_days=self.config.diversity_skip_days,
+                                     within_lane=self.learning.pick_first if self.learning is not None else None)
             if topic is None:
                 report.notes.append("no eligible topic left")
                 return self._settle_held(state, queued, report, held)
@@ -660,6 +697,11 @@ class Autopilot:
 
     # -------------------------------------------------------------- summary
     def _finish(self, report: RunReport, now: datetime) -> dict[str, Any]:
+        if self.learning is not None:
+            report.learning = self.learning.summary()
+            append_log(self.learning.decisions, now=now, path=self.state_dir / "learning_selection.jsonl",
+                       source="autopilot")
+            self.learning.decisions.clear()
         summary = report.to_dict()
         self._log({"run": summary})
         document, etag = self.store.read(PRODUCTION_KEY)

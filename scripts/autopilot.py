@@ -149,11 +149,33 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
                              curated_only=not model_enabled(),
                              lane_topics={lane: tuple(ids) for lane, ids in
                                           (metadata.get("lane_topics") or {}).items()})
-    return Autopilot(config, studio=studio, stock=stock, history=history, pool=load_rotation_pool(), store=store,
+    pool = load_rotation_pool()
+    return Autopilot(config, studio=studio, stock=stock, history=history, pool=pool, store=store,
                      state_dir=args.state_dir, curated=load_curated_specs(args.curated_dir),
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
                      brief_text=brief_text_for_gate, use_model=model_enabled(),
-                     profile=_diversity_profile())
+                     profile=_diversity_profile(), learning=_learning_planner(pool))
+
+
+def _learning_planner(pool, environ=None, *, load_model=None):
+    """Learning selection planner, or None (flag off, the default, or the archive unreadable).
+
+    Off: nothing is read and the autopilot keeps today's order. A failed archive read keeps
+    today's order too and is reported on stderr; it never stops production.
+    """
+    from src.autopilot import utc_now
+    from src.learning_selection import learning_selection_enabled, library_works, load_archive_model, spec_planner
+
+    if not learning_selection_enabled(environ):
+        return None
+    model, status = (load_model or load_archive_model)(utc_now())
+    if model is None:
+        print(f"learning selection skipped: {status}", file=sys.stderr)
+        return None
+    from scripts.build_artwork_library import DEFAULT_DB_PATH
+
+    return spec_planner(model, topics_by_id={str(t.get("topic_id")): t for t in pool},
+                        works=library_works(DEFAULT_DB_PATH), context="autopilot")
 
 
 def enable_model_from_keychain(environ=None, *, reader=None) -> str:

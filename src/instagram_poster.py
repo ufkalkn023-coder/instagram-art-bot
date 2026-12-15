@@ -492,11 +492,15 @@ def post_carousel_to_instagram_graph_api(
     access_token: str,
     before_publish: BeforePublishCallback | None = None,
     alt_texts: Sequence[Optional[str]] | None = None,
+    location_id: Optional[str] = None,
 ) -> str:
     """Publish a carousel only after every child and parent container is FINISHED.
 
     ``alt_texts`` is optional and aligned with ``media_urls``; Meta accepts ``alt_text``
     on image carousel children only, so each slide carries its own description.
+    ``location_id`` (museum tagging, off by default) goes on the CAROUSEL parent only, where
+    Graph API v27.0 documents it. If Meta refuses the parent with it, the parent is created
+    again without it: a location tag never stops a publication.
     """
     account_id, access_token = validate_instagram_credentials(
         account_id, access_token
@@ -522,12 +526,23 @@ def post_carousel_to_instagram_graph_api(
         _wait_until_finished(child_id, access_token)
         child_container_ids.append(child_id)
 
-    carousel_id = _create_container(
-        account_id,
-        access_token,
-        {"media_type": "CAROUSEL", "children": ",".join(child_container_ids), "caption": caption},
-        "carousel container creation",
-    )
+    parent_payload = {"media_type": "CAROUSEL", "children": ",".join(child_container_ids), "caption": caption}
+    if location_id:
+        try:
+            carousel_id = _create_container(
+                account_id,
+                access_token,
+                {**parent_payload, "location_id": str(location_id)},
+                "carousel container creation",
+            )
+        except InstagramAPIError as error:
+            logger.warning(
+                "carousel_location_refused status=%s; creating the container without location_id",
+                getattr(error, "status_code", None),
+            )
+            carousel_id = _create_container(account_id, access_token, parent_payload, "carousel container creation")
+    else:
+        carousel_id = _create_container(account_id, access_token, parent_payload, "carousel container creation")
     logger.info(
         "instagram_container_created media_type=CAROUSEL container_id=%s",
         carousel_id,

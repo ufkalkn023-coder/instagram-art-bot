@@ -29,6 +29,7 @@ from src.autonomous_gate import (
 )
 from src.autopilot import next_topic, topic_artist, topic_lane, with_house_credits
 from src.carousel_caption import MAX_CAPTION_CHARS
+from src.learning_selection import LearningPlanner
 from src.library_coverage import rotation_eligible
 
 # Facts worth giving the writer; the rest (keywords, bibliography) is noise for a caption.
@@ -54,11 +55,13 @@ ARTWORK_FIELDS = (
 def pick_topics(state: Mapping[str, Any], pool: Sequence[Mapping[str, Any]], *, count: int,
                 curated: Sequence[Mapping[str, Any]], rotation: Sequence[str],
                 lane_topics: Mapping[str, Sequence[str]] | None, now: datetime,
-                exclude: set[str] = frozenset(), artist_only: bool = False) -> list[Mapping[str, Any]]:
+                exclude: set[str] = frozenset(), artist_only: bool = False,
+                planner: LearningPlanner | None = None) -> list[Mapping[str, Any]]:
     """The next ``count`` topics the autopilot rotation would take, skipping pending specs.
 
     Each pick advances a copy of the rotation state (lane and artist), so the batch keeps the
-    same lane alternation the autopilot keeps one package at a time.
+    same lane alternation the autopilot keeps one package at a time. ``planner`` (learning
+    selection, off by default) only reorders the topics inside the lane the rotation chose.
     """
     taken = set(exclude) | {str(s.get("topic_id")) for s in curated}
     if artist_only:  # owner decision 2026-12-14: artist topics first; thematic matching is a later task
@@ -67,7 +70,8 @@ def pick_topics(state: Mapping[str, Any], pool: Sequence[Mapping[str, Any]], *, 
     picked: list[Mapping[str, Any]] = []
     while len(picked) < count:
         remaining = [t for t in pool if str(t.get("topic_id")) not in taken]
-        topic, _ = next_topic(sim, remaining, curated=(), rotation=rotation, lane_topics=lane_topics, now=now)
+        topic, _ = next_topic(sim, remaining, curated=(), rotation=rotation, lane_topics=lane_topics, now=now,
+                              within_lane=planner.pick_first if planner is not None else None)
         if topic is None:
             break
         picked.append(topic)

@@ -536,3 +536,37 @@ def test_definite_publish_failure_expires_all_nine_ids(monkeypatch):
     assert publishing == expected
     assert expired == expected
     assert cleaned == ["publication-1"]
+
+
+@pytest.mark.parametrize("tagged", (False, True), ids=("tagging_off", "tagging_on"))
+def test_carousel_publish_sends_museum_tagging_only_when_planned(monkeypatch, tagged):
+    from src.museum_tagging import TaggingPlan
+
+    calls = []
+    _install_reads_and_selection(monkeypatch, calls)
+    _install_copy_and_render(monkeypatch, calls)
+    monkeypatch.setattr(main.history_tracker, "reserve_carousel", lambda *args, **kwargs: "publication-1")
+    monkeypatch.setattr(main.image_processor, "upload_temp_media",
+                        lambda path, publication_id: _owned_upload(path, publication_id))
+    monkeypatch.setattr(main.history_tracker, "start_publication_attempt", lambda ids, *args, **kwargs: 9)
+    monkeypatch.setattr(main.history_tracker, "record_publish_response", lambda *args, **kwargs: 9)
+    monkeypatch.setattr(main.instagram_poster, "get_instagram_permalink", lambda *args: None)
+    monkeypatch.setattr(main.history_tracker, "confirm_carousel_publication", lambda *args, **kwargs: 9)
+    if tagged:
+        monkeypatch.setattr(main.museum_tagging, "tagging_for_publication",
+                            lambda caption, artworks: TaggingPlan(caption=caption + "\n\nCollection: @museum",
+                                                                  location_id="1081691"))
+    published = []
+
+    def publish(**kwargs):
+        kwargs["before_publish"]("parent-1", tuple(f"child-{index}" for index in range(9)))
+        published.append(kwargs)
+        return "media-1"
+
+    monkeypatch.setattr(main.instagram_poster, "post_carousel_to_instagram_graph_api", publish)
+    main.run_carousel_post(SimpleNamespace(dry_run=False, image_url=None, pinterest=False))
+    sent = published[0]
+    if tagged:
+        assert sent["location_id"] == "1081691" and sent["caption"].endswith("\n\nCollection: @museum")
+    else:
+        assert "location_id" not in sent and "Collection: @" not in sent["caption"]

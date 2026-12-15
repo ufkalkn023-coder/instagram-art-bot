@@ -1,0 +1,590 @@
+{
+ "schema_version": 1,
+ "checked_at": "2026-12-15",
+ "rules": [
+  "instagram: only a handle the museum itself links from its own official website; the source URL is kept.",
+  "location_id: only a Facebook Page id with location data that the Graph API accepts (verify with scripts/verify_museum_locations.py); none verified yet.",
+  "unverified and never_tag rows are never tagged or mentioned. A missing match never blocks publishing."
+ ],
+ "museums": [
+  {
+   "names": [
+    "Rijksmuseum",
+    "Rijksmuseum, Amsterdam"
+   ],
+   "status": "verified",
+   "instagram": "rijksmuseum",
+   "instagram_source": "https://www.rijksmuseum.nl/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Musée du Louvre",
+    "Department of Paintings of the Louvre"
+   ],
+   "status": "verified",
+   "instagram": "museelouvre",
+   "instagram_source": "https://www.louvre.fr/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "National Gallery, London"
+   ],
+   "status": "verified",
+   "instagram": "nationalgallery",
+   "instagram_source": "https://www.nationalgallery.org.uk/",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Städel Museum"
+   ],
+   "status": "verified",
+   "instagram": "staedelmuseum",
+   "instagram_source": "https://www.staedelmuseum.de/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Bavarian State Painting Collections",
+    "Alte Pinakothek"
+   ],
+   "status": "verified",
+   "instagram": "pinakotheken",
+   "instagram_source": "https://www.pinakothek.de/ (footer)",
+   "location_id": null,
+   "location_source": null,
+   "note": "institution-wide account of the Bayerische Staatsgemäldesammlungen"
+  },
+  {
+   "names": [
+    "Nationalmuseum",
+    "Nationalmuseum, Stockholm",
+    "National Portrait Gallery of Sweden"
+   ],
+   "status": "verified",
+   "instagram": "nationalmuseumswe",
+   "instagram_source": "https://www.nationalmuseum.se/ (footer)",
+   "location_id": null,
+   "location_source": null,
+   "note": "the State Portrait Collection at Gripsholm is Nationalmuseum's (nationalmuseum.se, Statens porträttsamling page)"
+  },
+  {
+   "names": [
+    "Gemäldegalerie, Berlin",
+    "Alte Nationalgalerie"
+   ],
+   "status": "verified",
+   "instagram": "staatlichemuseenzuberlin",
+   "instagram_source": "https://www.smb.museum/",
+   "location_id": null,
+   "location_source": null,
+   "note": "institution-wide account of the Staatliche Museen zu Berlin"
+  },
+  {
+   "names": [
+    "Museo Thyssen-Bornemisza"
+   ],
+   "status": "verified",
+   "instagram": "museothyssen",
+   "instagram_source": "https://www.museothyssen.org/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Museu Nacional d'Art de Catalunya"
+   ],
+   "status": "verified",
+   "instagram": "museunacional",
+   "instagram_source": "https://www.museunacional.cat/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Philadelphia Museum of Art"
+   ],
+   "status": "verified",
+   "instagram": "philamuseumart",
+   "instagram_source": "https://www.philamuseum.org/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Kunsthistorisches Museum"
+   ],
+   "status": "verified",
+   "instagram": "kunsthistorischesmuseumvienna",
+   "instagram_source": "https://www.khm.at/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Kunstmuseum Basel"
+   ],
+   "status": "verified",
+   "instagram": "kunstmuseumbasel",
+   "instagram_source": "https://www.kunstmuseumbasel.ch/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Kunsthalle Hamburg"
+   ],
+   "status": "verified",
+   "instagram": "hamburger.kunsthalle",
+   "instagram_source": "https://www.hamburger-kunsthalle.de/",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Nasjonalmuseet, Oslo"
+   ],
+   "status": "verified",
+   "instagram": "nasjonalmuseet",
+   "instagram_source": "https://www.nasjonalmuseet.no/",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Gallerie dell'Accademia"
+   ],
+   "status": "verified",
+   "instagram": "gallerieaccademiavenezia",
+   "instagram_source": "https://www.gallerieaccademia.it/ (footer)",
+   "location_id": null,
+   "location_source": null,
+   "note": "Venice; the library rows are the Venice Accademia"
+  },
+  {
+   "names": [
+    "Uffizi Gallery"
+   ],
+   "status": "verified",
+   "instagram": "uffizigalleries",
+   "instagram_source": "https://www.uffizi.it/",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Museum of Fine Arts, Boston"
+   ],
+   "status": "verified",
+   "instagram": "mfaboston",
+   "instagram_source": "https://www.mfa.org/",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Tate Britain"
+   ],
+   "status": "verified",
+   "instagram": "tate",
+   "instagram_source": "https://www.tate.org.uk/ (footer)",
+   "location_id": null,
+   "location_source": null,
+   "note": "institution-wide Tate account"
+  },
+  {
+   "names": [
+    "Musée des Beaux-Arts de Lyon"
+   ],
+   "status": "verified",
+   "instagram": "mba_lyon",
+   "instagram_source": "https://www.mba-lyon.fr/fr",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Pinacoteca di Brera"
+   ],
+   "status": "verified",
+   "instagram": "pinacotecabrera",
+   "instagram_source": "https://pinacotecabrera.org/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "The Wallace Collection"
+   ],
+   "status": "verified",
+   "instagram": "wallacemuseum",
+   "instagram_source": "https://www.wallacecollection.org/",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Kunsthaus Zürich"
+   ],
+   "status": "verified",
+   "instagram": "kunsthauszuerich",
+   "instagram_source": "https://www.kunsthaus.ch/",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Wellcome Collection"
+   ],
+   "status": "verified",
+   "instagram": "wellcomecollection",
+   "instagram_source": "https://wellcomecollection.org/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Centraal Museum"
+   ],
+   "status": "verified",
+   "instagram": "centraalmuseum",
+   "instagram_source": "https://www.centraalmuseum.nl/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "National Gallery of Art"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Cleveland Museum of Art"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "The Walters Art Museum"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "The Metropolitan Museum of Art"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Statens Museum for Kunst"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Art Institute of Chicago"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Museo del Prado"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Minneapolis Institute of Art"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "State Hermitage Museum"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Mauritshuis"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "State Tretyakov Gallery"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Musée d'Orsay"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Van Gogh Museum"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Museo Nacional de Bellas Artes, Buenos Aires"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Pushkin State Museum of Fine Arts"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site links no Instagram account (VK, Telegram and others only)"
+  },
+  {
+   "names": [
+    "Belvedere, Vienna"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "National Galleries of Scotland"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "The Frick Collection"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "Museu de Arte de São Paulo"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site redirects to another domain; not verified"
+  },
+  {
+   "names": [
+    "Galleria Borghese"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site address did not resolve; not verified"
+  },
+  {
+   "names": [
+    "Bonnefanten Museum"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+  },
+  {
+   "names": [
+    "The Palace Museum"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site links no Instagram account (Weibo, WeChat, Douyin only)"
+  },
+  {
+   "names": [
+    "Palazzo Pitti"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "part of the Uffizi Galleries, but the Uffizi site check did not cover Pitti; not verified"
+  },
+  {
+   "names": [
+    "Cultural Heritage Agency of the Netherlands Art Collection",
+    "Instituut Collectie Nederland"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "state collection whose works hang in other museums; no single account fits"
+  },
+  {
+   "names": [
+    "Lenbachhaus",
+    "Musée de l'Orangerie",
+    "Amsterdam Museum",
+    "Museum Boijmans Van Beuningen",
+    "National Gallery Prague",
+    "Pomeranian State Museum",
+    "Fondation Custodia",
+    "Drottningholm Collection"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "not checked yet"
+  },
+  {
+   "names": [
+    "Hermann Göring Collection",
+    "\"degenerate art\" collection",
+    "Collection Goudstikker heirs",
+    "Jacques Goudstikker collection"
+   ],
+   "status": "never_tag",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "Nazi-era looting or seizure records, not a holding museum; never tag or mention"
+  },
+  {
+   "names": [
+    "Charles Sedelmeyer collection",
+    "Cook collection",
+    "Degas Collection",
+    "Karen B. Cohen Collection",
+    "Stichting Nederlands Kunstbezit",
+    "Art collection of the Federal Republic of Germany",
+    "Bundesdenkmalamt"
+   ],
+   "status": "never_tag",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "historic or private collection, dealer or agency record, not a museum account"
+  },
+  {
+   "names": [
+    "Japan Search (dignl)",
+    "Japan Search (apmoa_mapps)",
+    "Japan Search (tokyomuseumcolection)",
+    "Japan Search (niigata_banbi_db)"
+   ],
+   "status": "never_tag",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "aggregator, not the holding museum"
+  }
+ ]
+}

@@ -352,3 +352,56 @@ To post three a day: set `FEED_POSTS_PER_DAY = 3` and remove one six-hour window
 feed tick hours (`scripts/feed_tick.py`, `workers/feed-tick/src/index.js`,
 `workers/feed-tick/wrangler.toml`) and the Feed workflow crons. Back to one a day: re-approve
 with `daily_once_utc1717`, set the constant to 1 and restore the 17-22 UTC tick hours.
+
+## Closed loops (owner brief 2026-12-15, both off by default)
+
+### Learning selection (`ARTFOLIO_LEARNING_SELECTION`)
+
+`src/learning_selection.py` turns the engagement model (`src/engagement_learning.py`, carousel
+format, the same shrinkage toward the account baseline) into an order. It reorders the spec
+writer's topics inside the lane the rotation picked, and the autopilot's pending curated specs
+inside each owner `order` value (packaging order is queue order). It never passes, rejects,
+adds or drops a package; the gate, curation rules and cover rules are untouched.
+
+- Proven: the shrunk prediction's confidence is at least 0.30 and the effect is at least
+  1 point. Everything else counts as baseline. Without a proven topic the order is unchanged.
+- Exploration: every fourth slot (25%) takes the first unproven topic in the original order.
+- Every decision is logged to `data/autopilot/state/learning_selection.jsonl`; run summaries
+  go into `production.json` and the spec writer's run record, and the weekly report has an
+  "Öğrenme seçimi nasıl etkiledi" section.
+- An unreadable Insights archive keeps today's order and prints the reason on stderr.
+
+Turn on (both Mac jobs), then reload them:
+
+```bash
+for job in autopilot spec-writer; do
+  plutil -insert EnvironmentVariables.ARTFOLIO_LEARNING_SELECTION -string true ~/Library/LaunchAgents/com.artfolio.$job.plist
+  launchctl bootout gui/$(id -u)/com.artfolio.$job
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.$job.plist
+done
+```
+
+Turn off: the same loop with `plutil -remove EnvironmentVariables.ARTFOLIO_LEARNING_SELECTION`.
+Dry run on saved copies of history and snapshots (read-only):
+
+```bash
+python scripts/dry_run_learning_selection.py --history H.json --snapshots S.json --output /tmp/learning.md
+```
+
+### Museum tagging (`ARTFOLIO_MUSEUM_TAGGING`)
+
+`src/museum_tagging.py` adds the holding museum's location Page (`location_id`, CAROUSEL parent
+only, as Graph API v27.0 documents) and ends the caption with `Collection: @handle` (up to three
+museums, most works first). Only `verified` rows of `data/museum_accounts.json` are used; an
+unknown museum, a full caption or a refused location id leaves the post as it was, and a
+refused location id is retried once without it. `user_tags` is not used (not on the CAROUSEL
+parent in v27.0).
+
+Publishing runs in GitHub Actions, so the flag is a repository variable:
+
+```bash
+gh variable set ARTFOLIO_MUSEUM_TAGGING --body true    # on
+gh variable delete ARTFOLIO_MUSEUM_TAGGING              # off
+python scripts/dry_run_museum_tagging.py --r2           # what the queue would get (read-only)
+python scripts/verify_museum_locations.py <facebook page name or id> ...   # before adding a location_id
+```
