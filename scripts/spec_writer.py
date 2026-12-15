@@ -32,6 +32,7 @@ from src.spec_writer import (  # noqa: E402
     check_spec,
     classify_claude_run,
     fill_prompt,
+    gate_drafts,
     pending_spec_count,
     pick_topics,
     promote_reviewed,
@@ -240,6 +241,49 @@ def run_claude(prompt: str, *, allowed: list[str], cwd: Path, timeout: int = CLA
             "summary": str((result or {}).get("result") or proc.stderr)[-1500:]}
 
 
+def studio_gate_builder(paths: dict, run_dir: Path, offline: bool = False):
+    """A ``build(spec) -> gate failures`` that mirrors the autopilot's packaging of a curated
+    spec (generate, curated copy, annotate, recheck, autonomous gate) in an isolated Studio:
+    its own package folder, queue folder and history copy, no R2, no Second Brain writes."""
+    import os
+
+    import scripts.studio as studio_cli
+    from scripts.autopilot import StudioAdapter
+    from src.autonomous_gate import evaluate_autonomous_gate
+    from src.contain_policy import CONTAIN_ONLY_ENV
+    from src.cover_lab.design_system import CoverDesignSystem
+    from src.research_briefs import brief_text_for_gate
+
+    os.environ[CONTAIN_ONLY_ENV] = "1"  # as the autopilot run
+    studio_dir = run_dir / "studio"
+    history = run_dir / "studio_history.json"
+    source_history = paths["db"].parents[1] / "history.json"
+    if source_history.is_file() and not history.exists():
+        shutil.copy(source_history, history)
+    args = studio_cli.parse_args(["--no-review-memory", "--library-only", "--studio-dir", str(studio_dir),
+                                  "--history-path", str(history), "--library-db", str(paths["db"]),
+                                  "--pool-dir", str(paths["db"].parents[1] / "pool"),
+                                  "--queue-dir", str(run_dir / "studio_queue"),
+                                  *(["--offline"] if offline else [])])
+    adapter = StudioAdapter(studio_cli.build_studio_service(args))
+    pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
+    recent, queued, _ = _blocked_ids(offline)
+    safe = CoverDesignSystem.load().contain_safe_composition_ids()
+
+    def build(spec) -> list[str]:
+        topic = pool_by_id[str(spec["topic_id"])]
+        package_id = adapter.generate(topic, pinned_ids=spec["pinned_ids"], use_model=False)
+        adapter.apply_curated_copy(package_id, spec)
+        adapter.annotate(package_id, {"curated_copy": spec.get("copy_record")})
+        adapter.recheck(package_id)
+        manifest = adapter.manifest(package_id)
+        ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
+                          safe_composition_ids=safe, research_brief_text=brief_text_for_gate(topic))
+        return evaluate_autonomous_gate(manifest, ctx).failures
+
+    return build
+
+
 def _allow(run_dir: Path, write_to: Path, briefs: Path) -> list[str]:
     """Reads and globs inside the run folder only (no repo directory is added, so no secret
     file is in reach), writes to one folder, web reads only on source hosts."""
@@ -317,9 +361,15 @@ def cmd_run(args) -> int:
             run["error"] = result.get("summary", "")[-300:]
             if result["state"] in OWNER_ACTION_STATES:
                 break
-    results, _ = check_drafts(paths, drafts, passed, offline=False)
+    floor = run_dir / "floor"
+    results, _ = check_drafts(paths, drafts, floor, offline=False)
     run["drafts"] = len(results)
     run["code_floor_rejected"] = [{"file": r["file"], "failures": r["failures"][:3]} for r in results if r["failures"]]
+    # Full gate on a real, isolated Studio build: what the autopilot would refuse never
+    # reaches the review, the queue or the brake (owner decision 2026-12-15).
+    if floor.is_dir() and any(floor.glob("*.json")):
+        gated = gate_drafts(floor, passed, studio_gate_builder(paths, run_dir))
+        run["gate_rejected"] = [{"file": r["file"], "failures": r["failures"][:3]} for r in gated if r["failures"]]
     if passed.is_dir() and any(passed.glob("*.json")) and run["state"] not in OWNER_ACTION_STATES:
         review = (prompts / "review_prompt.md").read_text(encoding="utf-8")
         result = run_claude(fill_prompt(review, BRIEFS=str(briefs), DRAFTS=str(passed), REF=str(ref),

@@ -27,6 +27,7 @@ from src.autonomous_gate import (
     topic_terms,
 )
 from src.autopilot import next_topic, topic_artist, topic_lane, with_house_credits
+from src.carousel_caption import MAX_CAPTION_CHARS
 from src.library_coverage import rotation_eligible
 
 # Facts worth giving the writer; the rest (keywords, bibliography) is noise for a caption.
@@ -174,6 +175,8 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
         failures.append("topic_term_not_on_cover")
     if "#" not in manifest["caption"]:
         failures.append("hashtags_missing")
+    if len(manifest["caption"]) > MAX_CAPTION_CHARS:  # Instagram's limit, after the house credits
+        failures.append(f"caption_too_long:{len(manifest['caption'])}")
     return failures
 
 
@@ -300,3 +303,25 @@ def skipped_topics(skips: Mapping[str, str], now: datetime, days: int = SKIP_DAY
         if when > now - timedelta(days=days):
             out.add(topic_id)
     return out
+
+
+def gate_drafts(drafts: Path, promote_to: Path,
+                build: Callable[[Mapping[str, Any]], Sequence[str]]) -> list[dict[str, Any]]:
+    """Dry-build every draft as the autopilot would and keep only those the full gate passes.
+
+    ``build`` returns the autonomous gate's failures for one spec (an empty list passes). A
+    build that raises counts as a failure here, never at packaging, so a spec that the Studio
+    or the gate would refuse cannot reach the queue or the brake.
+    """
+    results: list[dict[str, Any]] = []
+    for path in sorted(Path(drafts).glob("*.json")):
+        spec = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            failures = list(build(spec))
+        except Exception as error:  # the Studio refused to build it: same as a gate failure
+            failures = [f"build_error:{type(error).__name__}:{str(error)[:160]}"]
+        results.append({"file": path.name, "failures": failures})
+        if not failures:
+            promote_to.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(path), promote_to / path.name)
+    return results

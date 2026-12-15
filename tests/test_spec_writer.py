@@ -186,3 +186,29 @@ def test_work_range_matches_the_studio():
     spec = _spec()
     spec["pinned_ids"] = [f"nga_{i}" for i in range(1, 8)] + ["x1", "x2", "x3", "x4"]
     assert "work_count:11" in _check(spec)
+
+
+def test_gate_drafts_keeps_only_specs_the_full_gate_passes(tmp_path):
+    from src.spec_writer import gate_drafts
+
+    drafts, passed = tmp_path / "floor", tmp_path / "passed"
+    drafts.mkdir()
+    for key in ("good-01", "fact-01", "boom-01"):
+        (drafts / f"{key}.json").write_text(_json.dumps({"key": key}))
+
+    def build(spec):
+        if spec["key"] == "boom-01":
+            raise RuntimeError("pinned_ids must name 4 to 10 works.")
+        return ["caption_fact_errors:date_mismatch"] if spec["key"] == "fact-01" else []
+
+    results = {r["file"]: r["failures"] for r in gate_drafts(drafts, passed, build)}
+    assert results["good-01.json"] == [] and results["fact-01.json"] == ["caption_fact_errors:date_mismatch"]
+    assert results["boom-01.json"][0].startswith("build_error:RuntimeError")
+    assert [p.name for p in passed.iterdir()] == ["good-01.json"]
+
+
+def test_caption_over_instagram_limit_fails_the_floor():
+    long = _spec(caption="Ada Painter keeps the window on the left. " + "More light. " * 200 + "\n\n" +
+                 "\n".join(f"Ada Painter, Study {i}, 16{i}0. National Gallery of Art" for i in range(1, 7)) +
+                 "\n\n#arthistory")
+    assert any(f.startswith("caption_too_long:") for f in _check(long))

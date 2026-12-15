@@ -42,6 +42,9 @@ For each topic, one file `{DRAFTS}/<key>.json`:
   (`Artist, Title, Date. Museum, record URL`), then `Images: public domain, museum open access.`,
   then a line of 4 to 6 hashtags. The credit lines are replaced from the museum records at
   packaging, so keep them in this shape.
+- Length: the whole caption, credits and hashtags included, stays under 1,900 characters.
+  Instagram stops at 2,200 and the credit lines are rebuilt longer at packaging, so with
+  many works keep the prose short.
 
 ## Rules
 

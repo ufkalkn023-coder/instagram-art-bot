@@ -157,7 +157,8 @@ def spec_writer_summary(document: Mapping[str, Any] | None) -> dict[str, Any] | 
     return {"at": run.get("finished_at") or run.get("started_at"), "state": run.get("state"),
             "topics": int(run.get("topics_planned") or 0), "promoted": len(run.get("promoted") or []),
             "review_rejected": len(run.get("review_rejected") or []),
-            "code_rejected": len(run.get("code_floor_rejected") or [])}
+            # code floor and the full gate on the isolated Studio build
+            "code_rejected": len(run.get("code_floor_rejected") or []) + len(run.get("gate_rejected") or [])}
 
 
 def spec_writer_line(writer: Mapping[str, Any] | None) -> str | None:
