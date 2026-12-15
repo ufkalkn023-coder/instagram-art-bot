@@ -439,6 +439,15 @@ gh variable set ARTFOLIO_FIRST_COMMENT --body true    # on, after the token has 
 gh variable delete ARTFOLIO_FIRST_COMMENT              # off
 ```
 
+### Posting hour inside the window (`ARTFOLIO_POSTING_HOURS`, off)
+
+`src/posting_hours.py` can hold a READY six-hour window until its busiest follower hour (from the
+archived `online_followers`, at least 7 days; at most 3 hours into the window). The readiness
+step passes `--posting-hours`; the variable decides. Keep it off: a held post completes more
+than an hour after its slot, the next window is then spaced from the completion
+(`feed_cadence.nominal_success`), and the drift can skip a window. Turning it on needs a spacing
+anchor change, which is an owner decision, and Meta sends hourly data only from 100 followers.
+
 ### Museum tagging (`ARTFOLIO_MUSEUM_TAGGING`)
 
 `src/museum_tagging.py` adds the holding museum's location Page (`location_id`, CAROUSEL parent

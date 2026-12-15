@@ -7,7 +7,7 @@ import argparse
 import json
 import os
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from typing import Any
@@ -125,6 +125,18 @@ def _positive_hours(value: str) -> int:
     return hours
 
 
+def _with_posting_hours(value: dict, *, now: datetime) -> dict:
+    """Readiness only: READY may become WAITING_PREFERRED_HOUR; any error keeps READY."""
+    from src.insights_storage import InsightsStorage
+    from src.posting_hours import apply_posting_hours
+
+    def load_days():
+        archive, _ = InsightsStorage().load_follower_activity()
+        return archive.get("days") or []
+
+    return apply_posting_hours(value, str(value.get("cadence") or ""), now=now, load_days=load_days)
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -138,6 +150,10 @@ def main(
     status = commands.add_parser("status")
     status.add_argument("--expected-sha")
     status.add_argument("--github-output", action="store_true")
+    status.add_argument(
+        "--posting-hours", action="store_true",
+        help="Hold READY until the busiest follower hour inside the six-hour window (src/posting_hours.py).",
+    )
     status.add_argument("--github-summary", action="store_true")
     status.add_argument(
         "--fail-if-quiet-hours",
@@ -170,6 +186,8 @@ def main(
             print(json.dumps(manager.inspect(now=now), sort_keys=True, indent=2))
         elif args.command == "status":
             value = manager.status(expected_sha=args.expected_sha, now=now)
+            if args.posting_hours:
+                value = _with_posting_hours(value, now=now or datetime.now(timezone.utc))
             ready, state = value.get("ready"), value.get("status")
             if (
                 type(ready) is not bool or not isinstance(state, str)

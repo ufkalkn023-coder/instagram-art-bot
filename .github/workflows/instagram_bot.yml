@@ -80,7 +80,9 @@ jobs:
           CLOUDFLARE_STATE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_STATE_R2_BUCKET_NAME }}
           CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
-        run: python scripts/manage_feed_schedule.py status --expected-sha "$GITHUB_SHA" --github-output
+          # Hold inside the window for the busiest follower hour (src/posting_hours.py); unset = off.
+          ARTFOLIO_POSTING_HOURS: ${{ vars.ARTFOLIO_POSTING_HOURS }}
+        run: python scripts/manage_feed_schedule.py status --expected-sha "$GITHUB_SHA" --github-output --posting-hours
 
       - name: Check dependency lock drift
         if: github.event_name == 'workflow_dispatch' || steps.feed_readiness.outputs.ready == 'true'
