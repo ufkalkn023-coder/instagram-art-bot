@@ -147,7 +147,8 @@ POOL = [_topic(f"series_{s}_0{i}", series=s) for s in ROTATION for i in (1, 2, 3
 
 
 def _spec(key, topic_id, order, pinned=("a",)):
-    caption = ("A subject returns across several rooms.\n\n"
+    term = topic_id.split("_")[1].title()  # the topic term opens the caption (gate search check)
+    caption = (f"{term} returns to one subject across several rooms.\n\n"
                "Barok Painter, Study, 1650. National Gallery of Art\n\n#arthistory")
     return {"key": key, "order": order, "topic_id": topic_id, "pinned_ids": list(pinned),
             "copy": {"caption": caption}, "copy_record": {"origin": "curated_owner_verified"}}

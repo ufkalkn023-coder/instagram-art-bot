@@ -126,7 +126,8 @@ def test_curated_package_goes_first_and_failure_never_falls_through(tmp_path):
 
 
 def _good_spec(key, topic_id, order):
-    caption = ("A subject returns across several rooms.\n\n"
+    term = topic_id.split("_")[1].title()  # the fixture topic's cover term opens the caption
+    caption = (f"{term} returns to one subject across several rooms.\n\n"
                "Barok Painter, Study, 1650. National Gallery of Art\n\n#arthistory")
     return {"key": key, "order": order, "topic_id": topic_id, "pinned_ids": ["a"],
             "copy": {"caption": caption}, "copy_record": {"origin": "curated_owner_verified"}}
