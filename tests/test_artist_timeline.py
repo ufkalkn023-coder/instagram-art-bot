@@ -1,8 +1,5 @@
 """Artist life timeline slide: museum-stated dates only, no slide on doubt (#99, 2026-12-15)."""
 import json
-import shutil
-
-import pytest
 
 from src.artist_timeline import (
     LifeDates,
@@ -78,9 +75,6 @@ def test_slide_html_names_the_sources_and_has_no_em_dash():
     assert "—" not in html
 
 
-@pytest.mark.skipif(shutil.which("chromium") is None and not any(
-    p for p in __import__("pathlib").Path.home().glob("Library/Caches/ms-playwright/chromium*")),
-    reason="needs Playwright Chromium")
 def test_slide_renders_and_passes_slide_qa(tmp_path):
     from src.artist_timeline import render_timeline_slide
 
