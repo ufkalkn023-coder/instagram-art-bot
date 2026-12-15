@@ -169,11 +169,12 @@
   },
   {
    "names": [
-    "Uffizi Gallery"
+    "Uffizi Gallery",
+    "Palazzo Pitti"
    ],
    "status": "verified",
    "instagram": "uffizigalleries",
-   "instagram_source": "https://www.uffizi.it/",
+   "instagram_source": "https://www.uffizi.it/ (Palazzo Pitti: https://www.uffizi.it/en/pitti-palace links the same account)",
    "location_id": null,
    "location_source": null
   },
@@ -262,45 +263,41 @@
    "names": [
     "National Gallery of Art"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "ngadc",
+   "instagram_source": "https://www.nga.gov/ (footer)",
    "location_id": null,
-   "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "location_source": null
   },
   {
    "names": [
     "Cleveland Museum of Art"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "clevelandmuseumofart",
+   "instagram_source": "https://www.clevelandart.org/home (footer)",
    "location_id": null,
-   "location_source": null,
-   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+   "location_source": null
   },
   {
    "names": [
     "The Walters Art Museum"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "thewaltersartmuseum",
+   "instagram_source": "https://thewalters.org/ (footer)",
    "location_id": null,
-   "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "location_source": null
   },
   {
    "names": [
     "The Metropolitan Museum of Art"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "metmuseum",
+   "instagram_source": "https://www.metmuseum.org/ (footer)",
    "location_id": null,
-   "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "location_source": null
   },
   {
    "names": [
@@ -311,7 +308,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "note": "official site did not answer on 2026-12-15; not verified"
   },
   {
    "names": [
@@ -322,7 +319,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "note": "official site showed a bot challenge or error to the in-app browser on 2026-12-15 (not bypassed); not verified"
   },
   {
    "names": [
@@ -333,18 +330,17 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "note": "official site showed a bot challenge or error to the in-app browser on 2026-12-15 (not bypassed); not verified"
   },
   {
    "names": [
     "Minneapolis Institute of Art"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "artsmia",
+   "instagram_source": "https://new.artsmia.org/ (footer)",
    "location_id": null,
-   "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "location_source": null
   },
   {
    "names": [
@@ -355,18 +351,17 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "note": "official site links no Instagram account (checked 2026-12-15)"
   },
   {
    "names": [
     "Mauritshuis"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "mauritshuis_museum",
+   "instagram_source": "https://www.mauritshuis.nl/en (footer)",
    "location_id": null,
-   "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "location_source": null
   },
   {
    "names": [
@@ -377,7 +372,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+   "note": "official site links no Instagram account (checked 2026-12-15)"
   },
   {
    "names": [
@@ -388,7 +383,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "note": "official site showed a bot challenge or error to the in-app browser on 2026-12-15 (not bypassed); not verified"
   },
   {
    "names": [
@@ -399,7 +394,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+   "note": "official home page links no Instagram account (checked 2026-12-15)"
   },
   {
    "names": [
@@ -410,7 +405,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "note": "official site showed a bot challenge or error to the in-app browser on 2026-12-15 (not bypassed); not verified"
   },
   {
    "names": [
@@ -427,12 +422,11 @@
    "names": [
     "Belvedere, Vienna"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "belvederemuseum",
+   "instagram_source": "https://www.belvedere.at/en (footer; the second account there is the Belvedere 21 branch)",
    "location_id": null,
-   "location_source": null,
-   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+   "location_source": null
   },
   {
    "names": [
@@ -443,7 +437,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "note": "official site showed a bot challenge or error to the in-app browser on 2026-12-15 (not bypassed); not verified"
   },
   {
    "names": [
@@ -454,18 +448,17 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site refused an automated read (403/429/TLS/challenge) on 2026-12-15; not verified"
+   "note": "official site showed a bot challenge or error to the in-app browser on 2026-12-15 (not bypassed); not verified"
   },
   {
    "names": [
     "Museu de Arte de São Paulo"
    ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
+   "status": "verified",
+   "instagram": "masp",
+   "instagram_source": "https://masp.org.br/ (redirects to masp.com.br, footer)",
    "location_id": null,
-   "location_source": null,
-   "note": "official site redirects to another domain; not verified"
+   "location_source": null
   },
   {
    "names": [
@@ -476,7 +469,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "official site address did not resolve; not verified"
+   "note": "official site did not resolve or answer on 2026-12-15; not verified"
   },
   {
    "names": [
@@ -487,7 +480,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "no Instagram link found on the official home page as read on 2026-12-15; not verified"
+   "note": "official home page links no Instagram account (checked 2026-12-15)"
   },
   {
    "names": [
@@ -499,17 +492,6 @@
    "location_id": null,
    "location_source": null,
    "note": "official site links no Instagram account (Weibo, WeChat, Douyin only)"
-  },
-  {
-   "names": [
-    "Palazzo Pitti"
-   ],
-   "status": "unverified",
-   "instagram": null,
-   "instagram_source": null,
-   "location_id": null,
-   "location_source": null,
-   "note": "part of the Uffizi Galleries, but the Uffizi site check did not cover Pitti; not verified"
   },
   {
    "names": [
@@ -525,13 +507,77 @@
   },
   {
    "names": [
-    "Lenbachhaus",
-    "Musée de l'Orangerie",
-    "Amsterdam Museum",
-    "Museum Boijmans Van Beuningen",
-    "National Gallery Prague",
-    "Pomeranian State Museum",
-    "Fondation Custodia",
+    "Lenbachhaus"
+   ],
+   "status": "verified",
+   "instagram": "lenbachhaus",
+   "instagram_source": "https://www.lenbachhaus.de/en (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Amsterdam Museum"
+   ],
+   "status": "verified",
+   "instagram": "amsterdammuseum",
+   "instagram_source": "https://www.amsterdammuseum.nl/en (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Museum Boijmans Van Beuningen"
+   ],
+   "status": "verified",
+   "instagram": "boijmans",
+   "instagram_source": "https://www.boijmans.nl/en (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "National Gallery Prague"
+   ],
+   "status": "verified",
+   "instagram": "ngprague",
+   "instagram_source": "https://www.ngprague.cz/en (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Pomeranian State Museum"
+   ],
+   "status": "verified",
+   "instagram": "pommerscheslandesmuseum",
+   "instagram_source": "https://www.pommersches-landesmuseum.de/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Fondation Custodia"
+   ],
+   "status": "verified",
+   "instagram": "fondationcustodia",
+   "instagram_source": "https://www.fondationcustodia.fr/ (footer)",
+   "location_id": null,
+   "location_source": null
+  },
+  {
+   "names": [
+    "Musée de l'Orangerie"
+   ],
+   "status": "unverified",
+   "instagram": null,
+   "instagram_source": null,
+   "location_id": null,
+   "location_source": null,
+   "note": "official site showed a bot challenge or error to the in-app browser on 2026-12-15 (not bypassed); not verified"
+  },
+  {
+   "names": [
     "Drottningholm Collection"
    ],
    "status": "unverified",
@@ -539,7 +585,7 @@
    "instagram_source": null,
    "location_id": null,
    "location_source": null,
-   "note": "not checked yet"
+   "note": "collection record, holding museum unclear (Royal Collections or Nationalmuseum); not verified"
   },
   {
    "names": [
