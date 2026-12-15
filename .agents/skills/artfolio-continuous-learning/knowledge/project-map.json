@@ -1,6 +1,6 @@
 {
   "schema_version": "1.1",
-  "updated_at": "2026-12-08",
+  "updated_at": "2026-12-13",
   "verification_note": "Every field below was checked against the local disk, git, or GitHub repo listing on 2026-12-07. Re-verify branches before acting; they move daily.",
   "current_status": {
     "purpose": "Artfolio (@artfolio.db): museum-sourced art-history Instagram carousels. Autonomous daily Feed is live since 2026-12-11 (docs/AUTOPILOT.md): one carousel a day from the R2 queue, owner gets only the daily report.",
@@ -9,8 +9,8 @@
     "databases": "data/knowledge_engine_v1_4_1/artfolio_knowledge_v1_4_1.sqlite3 (51,206 works, artwork_facts 31,788 sourced facts); Cover Lab home .worktrees/cover-lab-v1 (design_library.sqlite3, second_brain_state.json) unless ARTFOLIO_COVER_LAB_HOME is set",
     "completed_phases": "1 agent memory, 2-4 curation and Studio, 5 enrichment, 6/6.1 design library (83 compositions), 7 (approved 2026-12-07) research context + feedback origin/retract + alternative-cover exploration; 8 (approved 2026-12-07) autonomous slot production + Studio feedback routing; 9 (approved 2026-12-07) image cache policy, model call guard, memory and browser release; 10 (accepted 2026-12-07) final audit: run model budget, known-bug sweep, real 6-carousel Gemini test, 56-slot simulation, backup + restore rehearsal, docs/ARTFOLIO_1_0_GUIDE.md; 1.0 closure (2026-12-07): owner accepted local controlled draft production, NOT automatic live publishing",
     "known_problems": [
-      "Cloudflare Worker artfolio-feed-tick deployed 2026-12-12 (PR #55) with the owner's fine-grained GITHUB_TOKEN (Contents RW, 1-year expiry); first live tick not yet verified on 2026-12-12.",
-      "Topic fit is the main accuracy risk. Curator layer 1a merged 2026-12-09 (69.4% strict holdout accuracy); branches fix/curator-layer-1b and fix/curator-layer-1c exist in .worktrees but are not merged.",
+      "Cloudflare Worker artfolio-feed-tick (PR #55) verified live 2026-12-12: repository_dispatch runs of instagram_bot.yml at :35 every hour 17:35-22:35 UTC, all success. Its fine-grained GITHUB_TOKEN (Contents RW) expires about 2027-12-12; renew before then.",
+      "Topic fit is the main accuracy risk. Curator layers 1a (2026-12-09) and 1c (PR #66, 2026-12-13) are merged; strict accuracy on today's DB: holdout30 70.0%, holdout2 60.2% (1c changed coverage, 100 to 109 producible topics, not accuracy). Five weak 1c recoveries are held out of autopilot (53f91a6) pending owner review. Layer 1b has no PR and its branch no longer exists.",
       "Collections: new collections have no artwork_facts write channel (producer facts only via migrations); 24 needs_verification SMK works; Danish titles.",
       "Monthly model cap 5 USD (owner decision): fits 4/day (about 4.3 USD), not 6/day (about 6.5 USD)."
     ],
