@@ -8,6 +8,13 @@ Drafts: every `*.json` in `{DRAFTS}`. The brief each draft was written from is
 `{BRIEFS}/<topic_id>.json` (candidate works, their museum record URLs and museum facts).
 House standard: `{REF}/editorial_standard.md`.
 
+Automated flags for each draft are in `{NOTES}/<key>.json`: `flags` (possible cliche,
+numeric date range, dash, cover without the topic word) and `fact_check` (a year or name in
+the prose that a heuristic matched to a different work). They are hints, not verdicts: check
+each one. A flag that points at a real error or a real weakness means reject; a false alarm
+(for example a year that belongs to a different object the sentence names) is fine, and say
+so in `checked`.
+
 For each draft decide `promote` or `reject`:
 
 1. Facts: every factual statement in the headline, kicker and caption is supported by the

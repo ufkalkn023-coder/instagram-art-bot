@@ -34,7 +34,8 @@ def test_clean_spec_passes():
 
 def test_em_dash_and_missing_cover_term_fail():
     failures = _check(_spec(headline="Light — and shade", cover_kicker="Window"))
-    assert "em_dash:headline" in failures and "topic_term_not_on_cover" in failures
+    assert "em_dash:headline" in failures  # owner rule: hard
+    assert "topic_term_not_on_cover" not in failures  # style: the review's call
 
 
 def test_unknown_work_and_used_topic_fail():
@@ -215,7 +216,8 @@ def test_caption_over_instagram_limit_fails_the_floor():
 
 
 def test_cover_headline_needs_four_to_eight_words():
-    assert "headline_words:2" in _check(_spec(headline="Painter's dogs"))
+    assert "headline_words:1" in _check(_spec(headline="Dogs"))
+    assert not any(f.startswith("headline_words") for f in _check(_spec(headline="Painter dogs")))
 
 
 def test_all_curated_counts_auto_specs_once(tmp_path):
@@ -225,3 +227,13 @@ def test_all_curated_counts_auto_specs_once(tmp_path):
     (tmp_path / "a-01.json").write_text('{"key": "a-01", "topic_id": "t1"}')
     (tmp_path / "auto" / "b-01.json").write_text('{"key": "b-01", "topic_id": "t2"}')
     assert [s["key"] for s in _all_curated(tmp_path)] == ["a-01", "b-01"]
+
+
+def test_promote_records_the_review_on_the_copy_record(tmp_path):
+    passed, verdicts, auto = tmp_path / "passed", tmp_path / "verdicts", tmp_path / "auto"
+    passed.mkdir(); verdicts.mkdir()
+    (passed / "a-01.json").write_text(_json.dumps({"key": "a-01", "copy_record": {"origin": "claude_spec_writer"}}))
+    (verdicts / "a-01.json").write_text(_json.dumps({"verdict": "promote", "checked": "all claims"}))
+    promote_reviewed(passed, verdicts, auto)
+    record = _json.loads((auto / "a-01.json").read_text())["copy_record"]
+    assert record["review"]["verdict"] == "promote" and record["origin"] == "claude_spec_writer"

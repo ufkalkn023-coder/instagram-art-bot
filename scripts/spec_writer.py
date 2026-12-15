@@ -269,16 +269,31 @@ def studio_gate_builder(paths: dict, run_dir: Path, offline: bool = False):
     recent, queued, _ = _blocked_ids(offline)
     safe = CoverDesignSystem.load().contain_safe_composition_ids()
 
+    notes_dir = run_dir / "gate_notes"
+
     def build(spec) -> list[str]:
+        from src.caption_fact_check import check_caption_facts
+        from src.carousel_copy import style_judged_by_review
+
         topic = pool_by_id[str(spec["topic_id"])]
-        package_id = adapter.generate(topic, pinned_ids=spec["pinned_ids"], use_model=False)
-        adapter.apply_curated_copy(package_id, spec)
-        adapter.annotate(package_id, {"curated_copy": spec.get("copy_record")})
-        adapter.recheck(package_id)
-        manifest = adapter.manifest(package_id)
-        ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
-                          safe_composition_ids=safe, research_brief_text=brief_text_for_gate(topic))
-        return evaluate_autonomous_gate(manifest, ctx).failures
+        # Style is the Opus review's call (owner decision 2026-12-15): style findings become
+        # notes for the reviewer; everything else must pass here as it would at packaging.
+        with style_judged_by_review(True):
+            package_id = adapter.generate(topic, pinned_ids=spec["pinned_ids"], use_model=False)
+            adapter.apply_curated_copy(package_id, spec)
+            adapter.annotate(package_id, {"curated_copy": spec.get("copy_record")})
+            adapter.recheck(package_id)
+            manifest = adapter.manifest(package_id)
+            ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
+                              safe_composition_ids=safe, research_brief_text=brief_text_for_gate(topic))
+            result = evaluate_autonomous_gate(manifest, ctx, review_judged=True)
+        facts = [{"code": f.code, "detail": f.detail, "excerpt": getattr(f, "excerpt", "")}
+                 for f in check_caption_facts(manifest).errors]
+        notes = {"key": spec.get("key"), "flags": result.advisories, "fact_check": facts}
+        notes_dir.mkdir(parents=True, exist_ok=True)
+        (notes_dir / f"{spec.get('key')}.json").write_text(json.dumps(notes, indent=1, ensure_ascii=False),
+                                                         encoding="utf-8")
+        return result.failures
 
     return build
 
@@ -372,7 +387,7 @@ def cmd_run(args) -> int:
     if passed.is_dir() and any(passed.glob("*.json")) and run["state"] not in OWNER_ACTION_STATES:
         review = (prompts / "review_prompt.md").read_text(encoding="utf-8")
         result = run_claude(fill_prompt(review, BRIEFS=str(briefs), DRAFTS=str(passed), REF=str(ref),
-                                        VERDICTS=str(verdicts)),
+                                        VERDICTS=str(verdicts), NOTES=str(run_dir / "gate_notes")),
                             allowed=_allow(run_dir, verdicts, briefs), cwd=run_dir)
         run["review"] = {k: v for k, v in result.items() if k != "summary"}
         if result["state"] != "ok" and run["state"] == "ok":

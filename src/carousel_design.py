@@ -846,8 +846,9 @@ def _draw_left_lines(
 def _render_artfolio_cover(artwork: dict, headline: str, template: str, palette: str) -> Image.Image:
     if palette not in ARTFOLIO_COVER_PALETTES[template]:
         raise ValueError(f"Unsupported palette {palette!r} for {template!r}")
-    if not 4 <= len(headline.split()) <= 8:
-        raise ValueError("Artfolio cover headlines require 4 to 8 words")
+    # Owner decision 2026-12-15: the three-line fit below decides, not a word count.
+    if len(headline.split()) < 2:
+        raise ValueError("Artfolio cover headlines need at least 2 words")
 
     hero = _resolve_artwork_image(artwork)
     canvas = ImageOps.fit(hero, (WIDTH, HEIGHT), Image.Resampling.LANCZOS, centering=(0.5, 0.42))

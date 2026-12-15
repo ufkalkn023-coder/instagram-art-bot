@@ -1560,7 +1560,10 @@ class CarouselStudioService:
 
         One click from Studio for a stale result. No model call, no copy change, no approval.
         """
-        with self._lock:
+        from src.autonomous_gate import copy_review_promoted
+        from src.carousel_copy import style_judged_by_review
+
+        with self._lock, style_judged_by_review(copy_review_promoted(self._load_manifest(package_id))):
             manifest = self._load_manifest(package_id)
             slides_dir = self.package_slides_dir(package_id)
             slide_paths = [slides_dir / name for name in manifest.get("slides", [])]
@@ -1590,7 +1593,10 @@ class CarouselStudioService:
         """
         if origin not in DECISION_ORIGINS:
             raise StudioError(400, "Unsupported decision origin.")
-        with self._lock:
+        from src.autonomous_gate import copy_review_promoted
+        from src.carousel_copy import style_judged_by_review
+
+        with self._lock, style_judged_by_review(copy_review_promoted(self._load_manifest(package_id))):
             manifest = self._load_manifest(package_id)
             # Round 4: a replaced draft, or a result computed with other rules (stale, fixed
             # by recheck), is refused before anything is recomputed.
