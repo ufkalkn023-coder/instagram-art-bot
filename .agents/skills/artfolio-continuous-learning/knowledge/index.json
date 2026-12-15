@@ -2211,6 +2211,28 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-104",
+      "shard": "instagram-art-bot-push",
+      "title": "R2 queue reads had one attempt because botocore retries are off for write safety",
+      "project": "instagram-art-bot-push",
+      "category": "r2-storage",
+      "status": "VERIFIED",
+      "tags": [
+        "r2",
+        "retry",
+        "timeout",
+        "autopilot",
+        "botocore"
+      ],
+      "file_paths": [
+        "src/r2_feed_queue.py",
+        "src/publication_state.py",
+        "tests/test_r2_feed_queue.py"
+      ],
+      "last_verified": "2026-12-15",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
