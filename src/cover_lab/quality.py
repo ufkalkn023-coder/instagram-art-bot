@@ -21,6 +21,8 @@ from src.cover_lab.artwork_analysis import compute_dhash, dhash_similarity
 from src.cover_lab.artwork_bridge import ArtworkRecord
 from src.cover_lab.creative_director import CreativeBrief
 from src.cover_lab.design_system import CoverDesignSystem, apca_contrast_lc
+from src.cover_lab.face_guard import text_clear_of_faces
+from src.phone_legibility import failure_codes as phone_failure_codes
 from src.cover_lab.headline_visibility import (
     MIN_CONTENT_LETTER_VISIBLE_RATIO,
     MIN_CONTENT_WORD_VISIBLE_RATIO,
@@ -228,6 +230,31 @@ def audit_cover_render(
         ]
     if not brand_ok:
         failures.append("brand_mark_illegible:" + ",".join(brand_failures))
+
+    # 7b''. No text over a face in the artwork (owner decision 2026-12-15, #95): faces from
+    # Apple Vision on a text-free capture against the measured text line boxes (face_guard).
+    face_result = dom.get("face_guard")
+    faces_ok, face_roles = text_clear_of_faces(face_result)
+    checks["text_clear_of_faces"] = faces_ok
+    metrics["face_guard_status"] = (face_result or {}).get("status", "not_measured")
+    if face_result and face_result.get("status") == "measured":
+        metrics["face_count"] = len(face_result.get("faces") or [])
+    if face_result and face_result.get("status") == "unavailable":
+        warnings.append("face_guard_unavailable")
+    if not faces_ok:
+        failures.append("text_covers_face:" + ",".join(face_roles))
+
+    # 7b-3. Phone legibility (owner decision 2026-12-15, #25): Vision OCR on the cover shrunk to
+    # 360 px must read the headline, and at 540 px every meta line (src/phone_legibility.py).
+    phone = dom.get("phone_legibility")
+    phone_codes = phone_failure_codes(phone)
+    checks["phone_legible"] = not phone_codes
+    metrics["phone_legibility_status"] = (phone or {}).get("status", "not_measured")
+    if phone and phone.get("status") == "measured":
+        metrics["phone_small_text_at_360"] = list(phone.get("small_at_360") or [])
+    if phone and phone.get("status") == "unavailable":
+        warnings.append("phone_legibility_unavailable")
+    failures.extend(phone_codes)
 
     # 7c. Every CSS custom property used in a font declaration must resolve. An undefined
     # ``var()`` without fallback silently drops the declaration and the headline falls back

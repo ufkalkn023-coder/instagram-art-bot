@@ -106,7 +106,7 @@ def run(argv: list[str] | None = None) -> int:
                 and decision['reason'] in {'EMPTY', 'EXHAUSTED', 'EXPIRED', 'READY_PRESENT', 'LOW_STOCK'}):
             packages = remote._read_manifest()[0]['packages']
             eligible = [item for item in packages if item['state'] == 'READY'
-                        and item['content'].get('content_kind', 'legacy') == 'legacy'
+                        and item['content'].get('content_kind', 'legacy') in {'legacy', 'carousel_info_slides'}
                         and item['content'].get('publication_format') == 'carousel']
             decision = {**decision, 'refill_needed': False,
                         'reason': 'CAROUSEL_STOCK_PRESENT' if eligible else 'ON_DEMAND_GENERATION_AVAILABLE',

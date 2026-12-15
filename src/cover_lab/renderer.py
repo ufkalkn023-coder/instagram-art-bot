@@ -32,6 +32,7 @@ from src.cover_lab.artwork_analysis import (
 from src.cover_lab.artwork_bridge import ArtworkRecord
 from src.cover_lab.creative_director import CreativeBrief
 from src.cover_lab.design_system import CoverDesignSystem
+from src.cover_lab.face_guard import probe_page as probe_faces
 from src.cover_lab.headline_visibility import (
     evaluate_headline_visibility,
     plan_headline_shift,
@@ -44,9 +45,12 @@ from src.cover_lab.layouts import PreparedAssets, render_cover_html
 from src.cover_lab.paths import CoverLabPaths, resolve_cover_lab_paths
 from src.cover_lab.quality import CoverQAReport, audit_cover_render
 from src.design_harvest.headline_fonts import locked_typography_keeps_headline
+from src.phone_legibility import check_cover_page
 
 VISIBILITY_CHECK = "headline_words_visible"
 WIDOW_CHECK = "headline_last_line_ok"
+FACE_CHECK = "text_clear_of_faces"
+PHONE_CHECK = "phone_legible"
 CARVE_CONFIG = {"pad": 12, "feather": 7}
 CANVAS_SIZE = (1080, 1350)
 
@@ -557,11 +561,16 @@ class CoverRenderEngine:
                     last_dom, last_qa = dom, qa
 
             # (iii) Try the family's other compositions before handing back a failing QA: after
-            # failed occlusion repairs, or when the headline wraps to a single-word last line
-            # (that composition's line breaks cannot change; another layout often fits).
+            # failed occlusion repairs, when the headline wraps to a single-word last line
+            # (that composition's line breaks cannot change; another layout often fits), or
+            # when text covers a face or cannot be read at phone size.
             widowed = not last_qa.technical_checks.get(WIDOW_CHECK, True)
             occluded = occlusion_repair and not visibility_ok(last_qa)
-            if allow_composition_swap and (occluded or widowed):
+            # Text over a face in the artwork (#95): another layout usually places it elsewhere.
+            # Like occlusion, these repairs are off when the caller documents the unrepaired state.
+            faced = occlusion_repair and not last_qa.technical_checks.get(FACE_CHECK, True)
+            small_text = occlusion_repair and not last_qa.technical_checks.get(PHONE_CHECK, True)
+            if allow_composition_swap and (occluded or widowed or faced or small_text):
                 for alt in self.ds.compositions_for_family(comp.family_id):
                     if alt.id == comp.id or not self.ds.is_selectable(alt.id):
                         continue
@@ -648,6 +657,12 @@ class CoverRenderEngine:
                 dom_metrics["font_probe"] = self._probe_font_vars(page)
                 dom_metrics["headline_visibility"] = self._probe_headline_visibility(page, output_png)
                 dom_metrics["brand_legibility"] = self._probe_brand_legibility(page, output_png)
+                faces_png = output_png.with_name(output_png.stem + ".no_text.png")
+                try:
+                    dom_metrics["face_guard"] = probe_faces(page, faces_png)
+                finally:
+                    faces_png.unlink(missing_ok=True)
+                dom_metrics["phone_legibility"] = check_cover_page(page, output_png)
                 return dom_metrics
             finally:
                 if ephemeral:

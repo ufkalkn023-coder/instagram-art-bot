@@ -17,14 +17,13 @@ Checks (each failure is a short code; the autopilot logs them for the daily repo
   each credit, "(?)" attribution marks kept, no sentence copied from a research brief;
 * image: contain-only cover and inner slides (see ``src.contain_policy``), the cover work
   is not repeated inside, the topic term is on the cover (headline, subtitle or credit);
+* search: the topic term is in the caption opening Instagram shows before "more" (about 125
+  characters), where Instagram search reads it (owner decision 2026-12-15, backlog #211/#253);
 * story similarity does not block;
 * repetition: no work published in the last 90 days or already waiting in the queue.
 
 Advisories never block: they are recorded on the attempt so the owner can decide later
 whether one should become a check (changing the gate needs owner approval).
-
-* ``caption_hook_lacks_topic_term``: Instagram shows about 125 caption characters before
-  "more" and its search reads caption text, so the topic term belongs in that opening.
 """
 
 from __future__ import annotations
@@ -37,6 +36,7 @@ from typing import Any
 from src.contain_policy import manifest_contain_violations
 from src.editorial_copy_rules import BANNED_AI_CLICHES
 from src.rights_policy import is_non_commercial_artwork
+from src.text_folding import fold_diacritics
 
 OPEN_IMAGE_LICENSES = frozenset({"cc0-1.0", "cc0", "pdm-1.0", "public domain", "public-domain"})
 VERIFIED_RIGHTS_STATE = "verified_open_usable"
@@ -46,6 +46,7 @@ SPACED_DASH_RE = re.compile(r"\s[-–]\s|--")
 NUMERIC_RANGE_RE = re.compile(r"\b1\d{3}\s*[-–/]\s*\d{2,4}\b")
 HASHTAG_LINE_RE = re.compile(r"^(?:#\w+\s*)+$")
 CAPTION_PREVIEW_CHARS = 125  # caption text Instagram shows before "more"
+LAST_SLIDE_RE = re.compile(r"\b(?:last|final|closing)\s+slide\b", re.IGNORECASE)
 _STOP = frozenset({
     "the", "and", "with", "from", "that", "this", "their", "into", "over", "about", "painted",
     "paintings", "painting", "works", "work", "how", "what", "when", "where", "which", "who",
@@ -192,6 +193,9 @@ def text_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[str]:
         failures.append("attribution_question_mark_dropped")
     if ctx.research_brief_text and _word_runs(caption, BRIEF_COPY_WORDS) & _word_runs(ctx.research_brief_text, BRIEF_COPY_WORDS):
         failures.append("copied_from_research_brief")
+    if manifest.get("info_slides") and LAST_SLIDE_RE.search(caption):
+        # The timeline (#99) is the last slide now; "the last slide shows ..." would point at it.
+        failures.append("caption_last_slide_is_info_slide")
     return failures
 
 
@@ -224,13 +228,17 @@ def image_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[str]:
     return failures
 
 
-def search_advisories(manifest: Mapping[str, Any]) -> list[str]:
-    """Non-blocking discoverability hints; see the module docstring."""
+def search_failures(manifest: Mapping[str, Any]) -> list[str]:
+    """The topic term must be in the caption text shown before "more" (accents folded).
+
+    Reads the raw caption start, as Instagram shows it: an opening sentence that names a
+    museum and a year is still the opening, even where ``split_caption`` would call it a credit.
+    """
     topic = manifest.get("topic") if isinstance(manifest.get("topic"), Mapping) else {}
-    terms = topic_terms(topic)
-    prose, _ = split_caption(_text(manifest.get("caption")), package_artworks(manifest))
-    opening = " ".join(prose)[:CAPTION_PREVIEW_CHARS].casefold()
-    if terms and opening and not any(t.casefold() in opening for t in terms):
+    terms = [fold_diacritics(t).casefold() for t in topic_terms(topic)]
+    opening = " ".join(_text(manifest.get("caption")).split())[:CAPTION_PREVIEW_CHARS]
+    opening = fold_diacritics(opening).casefold()
+    if terms and not any(t in opening for t in terms):
         return ["caption_hook_lacks_topic_term"]
     return []
 
@@ -305,8 +313,9 @@ def evaluate_autonomous_gate(manifest: Mapping[str, Any], ctx: GateContext | Non
         "text": text_failures(manifest, ctx),
         "image": image_failures(manifest, ctx),
         "repetition": repetition_failures(manifest, ctx),
+        "search": search_failures(manifest),
     }
-    advisories = search_advisories(manifest)
+    advisories: list[str] = []
     if review_judged:
         for name, codes in groups.items():
             judged = [c for c in codes if c.startswith(REVIEW_JUDGED_PREFIXES)]
@@ -324,8 +333,9 @@ def failure_category(code: str) -> str:
     for prefix, bucket in (("rights_", "rights"), ("cover_", "image"), ("inner_slide", "image"),
                            ("topic_term", "image"), ("em_dash", "text"), ("sentence_dash", "text"),
                            ("numeric_date", "text"), ("banned_cliche", "text"), ("credit_date", "text"),
-                           ("attribution", "text"), ("copied_from", "text"), ("published_within", "repetition"),
-                           ("already_in_queue", "repetition")):
+                           ("attribution", "text"), ("copied_from", "text"), ("caption_last_slide", "text"), ("published_within", "repetition"),
+                           ("already_in_queue", "repetition"),
+                           ("caption_hook", "search")):
         if head.startswith(prefix):
             return bucket
     return head

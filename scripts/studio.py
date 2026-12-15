@@ -1258,6 +1258,8 @@ def build_studio_on_approve(
             "palette": manifest.get("palette"),
         }
         try:
+            from src.info_slides import entries_from_manifest
+
             content = PreparedFeedContent(
                 "carousel",
                 artworks,
@@ -1267,6 +1269,7 @@ def build_studio_on_approve(
                 theme_id=manifest.get("theme_id"),
                 theme_family=manifest.get("theme_family"),
                 carousel_format=manifest.get("carousel_format"),
+                info_slides=entries_from_manifest(manifest),  # #99 timeline: a slide with no artwork
             )
             local_queue = PreparedFeedQueue(queue_dir)
             queue_pkg_id = local_queue.enqueue_package(content)

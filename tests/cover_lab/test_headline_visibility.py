@@ -176,8 +176,10 @@ def test_cutout_over_type_block_is_flagged_then_repaired_in_family(
         brief=brief, artwork=art, output_png=tmp_path / "before.png",
         visual_profile=prof, trimmed_image=trimmed, occlusion_repair=False,
     )
-    # Every legacy check still passes: only the pixel-truth check sees the occlusion.
-    legacy = {k: v for k, v in before.qa_report.technical_checks.items() if k != "headline_words_visible"}
+    # Every legacy check still passes: only the pixel-truth checks see the occlusion (the word
+    # visibility probe, and the phone OCR check, which cannot read the hidden word either).
+    legacy = {k: v for k, v in before.qa_report.technical_checks.items()
+              if k not in ("headline_words_visible", "phone_legible")}
     assert all(legacy.values()), legacy
     assert before.qa_report.technical_checks["headline_words_visible"] is False
     assert before.qa_report.technical_passed is False

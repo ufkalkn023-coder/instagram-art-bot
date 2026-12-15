@@ -11,7 +11,8 @@ from PIL import Image
 
 from src.artwork_metadata import display_artist_name, display_medium, display_title
 from src.carousel_caption import MAX_CAPTION_CHARS, format_ordered_museum_credits
-from src.carousel_policy import MAX_FEATURED_WORKS
+from src.carousel_policy import INSTAGRAM_API_MAX_CAROUSEL_ITEMS, MAX_FEATURED_WORKS
+from src.info_slides import count_info_slides
 from src.carousel_copy import find_em_dash_or_slop_violations, find_surface_safety_violations
 
 EXPECTED_SLIDE_WIDTH = 1080
@@ -19,7 +20,7 @@ EXPECTED_SLIDE_HEIGHT = 1350
 MIN_CAROUSEL_ARTWORKS = 3
 MAX_CAROUSEL_ARTWORKS = MAX_FEATURED_WORKS  # cover slide + up to 9 works (src/carousel_policy.py)
 MIN_CAROUSEL_SLIDES = MIN_CAROUSEL_ARTWORKS + 1
-MAX_CAROUSEL_SLIDES = MAX_CAROUSEL_ARTWORKS + 1
+MAX_CAROUSEL_SLIDES = INSTAGRAM_API_MAX_CAROUSEL_ITEMS  # cover + works + info slides
 _CREDIT_LINE_RE = re.compile(r"^\s*(\d+)\.\s+")
 _COVER_CREDIT_LINE_RE = re.compile(r"^\s*Cover:\s*(.+)$", re.IGNORECASE)
 
@@ -294,11 +295,17 @@ def run_carousel_preflight(
     published_ids: set[str],
     *,
     cover_artwork: Mapping[str, object] | None = None,
+    info_slide_count: int | None = None,
 ) -> PreflightResult:
-    """Validate rendered carousel slides, caption copy, credits, and publication history."""
+    """Validate rendered carousel slides, caption copy, credits, and publication history.
+
+    ``info_slide_count``: slides that show no artwork (src/info_slides.py); by default they are
+    counted from the slide file names, which is how Studio names them.
+    """
     errors: list[str] = []
     artwork_count = len(artworks)
     slide_count = len(slide_paths)
+    info_count = count_info_slides(slide_paths) if info_slide_count is None else int(info_slide_count)
     caption_text = str(caption or "")
 
     # 1. Slide & artwork count bounds (4-8 total slides: 1 cover + 3-7 artworks)
@@ -312,9 +319,9 @@ def run_carousel_preflight(
             f"slide_count_out_of_range:{slide_count} "
             f"(expected {MIN_CAROUSEL_SLIDES}-{MAX_CAROUSEL_SLIDES})"
         )
-    if slide_count != artwork_count + 1:
+    if slide_count != artwork_count + 1 + info_count:
         errors.append(
-            f"slide_count_mismatch:slides={slide_count},expected={artwork_count + 1}"
+            f"slide_count_mismatch:slides={slide_count},expected={artwork_count + 1 + info_count}"
         )
 
     # 2. Image integrity & exact 1080x1350 (4:5) dimensions

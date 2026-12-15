@@ -33,7 +33,7 @@ from src.feed_operations import (
     record_carousel_publish_status,
 )
 from src.production_authorization import ProductionAuthorization, load_workflow_authorization
-from src import feed_schedule, museum_tagging
+from src import feed_schedule, first_comment, museum_tagging
 from src.carousel_featured import (
     derive_carousel_featured_presentation,
     render_carousel_featured_artwork,
@@ -1627,6 +1627,7 @@ def run_scheduled_carousel_publish(
             caption=content.caption,
             artworks=content.artworks,
             published_ids=protected_ids,
+            info_slide_count=len(content.info_slides),
         )
     else:
         preflight = run_carousel_preflight(
@@ -1635,6 +1636,7 @@ def run_scheduled_carousel_publish(
             artworks=content.artworks[1:],
             published_ids=protected_ids,
             cover_artwork=content.artworks[0],
+            info_slide_count=len(content.info_slides),
         )
     if not preflight.passed:
         logger.error(
@@ -1710,7 +1712,16 @@ def run_scheduled_carousel_publish(
     # I/O error can never leave an already-published package stuck as CLAIMED.
     queue.finish(claim.package_id, owner=owner, successful=True)
 
+    # Source comment (off by default, src/first_comment.py): after the claim is final, never fatal.
+    first_comment_record = first_comment.post_first_comment(
+        media_id,
+        enriched_content.artworks,
+        composite_cover=enriched_content.is_composite_cover,
+        access_token=os.environ.get("INSTAGRAM_ACCESS_TOKEN"),
+    )
+
     archive_metadata = {
+        "first_comment": first_comment_record,
         "package_id": claim.package_id,
         "publication_id": publication_id,
         "instagram_media_id": media_id,

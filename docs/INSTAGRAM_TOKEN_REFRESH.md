@@ -17,6 +17,7 @@ Ne zaman: mevcut tokenın `data_access_expires_at` değeri **2026-12-11 21:57 UT
      - `pages_show_list`
      - `pages_read_engagement`
      - `business_management` (mevcut tokenda da var; ekle)
+     - `instagram_manage_comments` (ilk yorumda kaynak listesi için, `ARTFOLIO_FIRST_COMMENT`; yoksa yorum atılmaz, yayın etkilenmez)
    - **Generate Access Token** tıkla. Açılan Facebook giriş penceresinde **Artfolio** sayfasını ve **artfolio.db** Instagram hesabını seç, bütün izinleri onayla. Bu adım veri erişimi süresini 90 gün yeniler.
    - Access Token alanındaki kopyalama düğmesiyle tokenı panoya al. Başka hiçbir yere yapıştırma. Bu token yaklaşık 1 saat geçerli; hemen 2. adıma geç.
 

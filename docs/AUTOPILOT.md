@@ -425,6 +425,44 @@ Dry run on saved copies of history and snapshots (read-only):
 python scripts/dry_run_learning_selection.py --history H.json --snapshots S.json --output /tmp/learning.md
 ```
 
+### First comment with sources (`ARTFOLIO_FIRST_COMMENT`)
+
+`src/first_comment.py` comments once on each confirmed carousel with every work's museum record
+page in slide order ("Cover:", then the caption's credit numbers) and a public-domain line. It
+runs after the queue claim is finished, is never retried (a timed-out comment may exist) and a
+failure is only logged and stored as `first_comment` in the carousel archive metadata. The token
+needs `instagram_manage_comments` (docs/INSTAGRAM_TOKEN_REFRESH.md); without it the comment
+fails with a permission error and the post stays as it is.
+
+```bash
+gh variable set ARTFOLIO_FIRST_COMMENT --body true    # on, after the token has the permission
+gh variable delete ARTFOLIO_FIRST_COMMENT              # off
+```
+
+### Posting hour inside the window (`ARTFOLIO_POSTING_HOURS`, off)
+
+`src/posting_hours.py` can hold a READY six-hour window until its busiest follower hour (from the
+archived `online_followers`, at least 7 days; at most 3 hours into the window). The readiness
+step passes `--posting-hours`; the variable decides. Keep it off: a held post completes more
+than an hour after its slot, the next window is then spaced from the completion
+(`feed_cadence.nominal_success`), and the drift can skip a window. Turning it on needs a spacing
+anchor change, which is an owner decision, and Meta sends hourly data only from 100 followers.
+
+### Artist timeline slide (`ARTFOLIO_TIMELINE_SLIDE`, on)
+
+Owner decision 2026-12-15 (#99). For a single-artist topic Studio adds a last slide with the
+artist's life (birth and death years from the library's Met, Cleveland and Mia records, which must
+agree) and the post's works at their museum dates (`src/artist_timeline.py`,
+`src/studio/timeline_slide.py`). It is left out when the records disagree or are missing, a work is
+by someone else or dated outside the life, the carousel already has 10 items, the caption speaks
+of "the last slide", or the slide fails slide QA; the reason is stored as `timeline_slide` on the
+manifest. The slide shows no artwork, so it travels as an info slide (`src/info_slides.py`): the
+file name carries `_info_`, the queued content has `info_slides` with its alt text and the content
+kind `carousel_info_slides` (code from before this change refuses such a package instead of
+misreading it). The autonomous gate refuses a caption that mentions the last slide when one is
+present. Preview: `scripts/preview_timeline_slides.py`. Off: set `ARTFOLIO_TIMELINE_SLIDE=false` in
+the Studio and autopilot LaunchAgents.
+
 ### Museum tagging (`ARTFOLIO_MUSEUM_TAGGING`)
 
 `src/museum_tagging.py` adds the holding museum's location Page (`location_id`, CAROUSEL parent

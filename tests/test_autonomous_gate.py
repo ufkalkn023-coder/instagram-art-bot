@@ -185,18 +185,46 @@ def test_curated_barok_01_copy_passes_the_gate_verbatim():
     assert result.passed, result.failures
 
 
-def test_topic_term_in_caption_opening_has_no_advisory():
+def test_topic_term_in_caption_opening_passes_the_search_check():
     result = _gate(passing_manifest())
-    assert result.advisories == []
-    assert result.to_dict()["advisories"] == []
+    assert result.passed, result.failures
+    assert result.checks["search"] is True
 
 
-def test_caption_opening_without_topic_term_is_advisory_only():
+def test_caption_opening_without_topic_term_blocks():
     manifest = passing_manifest()
     manifest["caption"] = manifest["caption"].replace(
         "In 1597 Caravaggio painted four boys and a lute in a room in Rome.",
         "Four boys and a lute share one small room in Rome, and the light falls on the youngest one first.",
     )
     result = _gate(manifest)
-    assert result.passed, result.failures  # never blocks
-    assert result.advisories == ["caption_hook_lacks_topic_term"]
+    assert not result.passed
+    assert result.failures == ["caption_hook_lacks_topic_term"]
+    assert failure_category("caption_hook_lacks_topic_term") == "search"
+
+
+def test_topic_term_after_the_preview_blocks_and_accents_fold():
+    manifest = passing_manifest()
+    filler = ("Four boys and a lute share one small room in Rome, and the light falls on the youngest one first, "
+              "then on the lute. ")
+    manifest["caption"] = manifest["caption"].replace(
+        "In 1597 Caravaggio painted four boys and a lute in a room in Rome.", filler + "Caravaggio painted it.")
+    assert _gate(manifest).failures == ["caption_hook_lacks_topic_term"]
+    manifest = passing_manifest()
+    manifest["topic"]["cover_terms"] = ["Caravàggio"]
+    assert _gate(manifest).checks["search"] is True
+
+
+def test_every_curated_spec_names_its_topic_before_more():
+    import json
+    from pathlib import Path
+
+    from src.autonomous_gate import search_failures
+
+    pool = json.loads(Path("data/curatorial_topic_pool.json").read_text())
+    topics = pool.get("topics", pool) if isinstance(pool, dict) else pool
+    by_id = {t.get("topic_id") or t.get("id"): t for t in topics}
+    for path in sorted(Path("data/autopilot/curated").glob("*.json")):
+        spec = json.loads(path.read_text())
+        manifest = {"caption": spec["copy"]["caption"], "topic": by_id.get(spec["topic_id"], {})}
+        assert search_failures(manifest) == [], path.name

@@ -15,6 +15,9 @@ from typing import TYPE_CHECKING, Any, Mapping
 import numpy as np
 from PIL import Image
 
+from src.phone_legibility import check_image, slide_blocks
+from src.phone_legibility import failure_codes as phone_failure_codes
+
 if TYPE_CHECKING:
     from src.editorial_slides.work import SlideWork
 
@@ -182,6 +185,7 @@ def qa_issues(probe: dict) -> list[str]:
         issues.append("text_clipped")
     if any(c < MIN_TEXT_CONTRAST for c in probe.get("contrast", [])):
         issues.append("low_text_contrast")
+    issues.extend(phone_failure_codes(probe.get("phone_legibility")))  # #25, src/phone_legibility.py
     return issues
 
 
@@ -241,5 +245,6 @@ class Renderer:
         ]
         probe["art_share"] = round(sum(w * h for _, _, w, h in probe["artRects"]) / (W * H), 3)
         probe["em_dash"] = any("\u2014" in t["t"] for t in probe["texts"])
+        probe["phone_legibility"] = check_image(out, slide_blocks(probe["texts"]))
         probe["qa_issues"] = qa_issues(probe)
         return probe
