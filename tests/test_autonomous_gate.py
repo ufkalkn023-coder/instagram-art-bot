@@ -228,3 +228,30 @@ def test_every_curated_spec_names_its_topic_before_more():
         spec = json.loads(path.read_text())
         manifest = {"caption": spec["copy"]["caption"], "topic": by_id.get(spec["topic_id"], {})}
         assert search_failures(manifest) == [], path.name
+
+
+# Backlog #298: a work-first package's topic fit is judged by the review, so it never passes
+# without the review's promote verdict (or inside the spec writer's pre-review build).
+def _work_first_manifest():
+    manifest = passing_manifest()
+    manifest["topic"] = {**manifest["topic"], "topic_id": "work_first_lute-01", "category": "work_first"}
+    return manifest
+
+
+def test_work_first_package_without_a_review_verdict_fails():
+    result = _gate(_work_first_manifest())
+    assert "work_first_without_review" in result.failures
+
+
+def test_work_first_package_with_a_promote_verdict_passes():
+    manifest = _work_first_manifest()
+    manifest["autopilot_curated_copy"] = {"review": {"verdict": "promote"}}
+    result = _gate(manifest)
+    assert result.passed, result.failures
+
+
+def test_work_first_package_in_the_pre_review_build_is_not_refused():
+    from src.carousel_copy import style_judged_by_review
+
+    with style_judged_by_review(True):
+        assert "work_first_without_review" not in _gate(_work_first_manifest()).failures

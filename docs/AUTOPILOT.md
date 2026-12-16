@@ -115,6 +115,7 @@ A package is approved only when every check passes. A package that fails is reje
   - The cover artwork is not repeated inside.
   - The topic term appears in the cover headline, kicker or credit.
 - **Repetition.** No work published in the last 90 days, and no work already in the queue.
+- **Work-first topics** (`category: work_first`, owner decision 2026-12-16, backlog #298). The writer titles these after looking at the works, so the topic-fit checks that look for title words in museum records (`topic_interest`, `cover_topic_relevance`, `narrative_coherence`, off-topic `artwork_topic_relevance`, and the pinned selector's title-derived checks) are the spec review's call and appear as `review_judged:` warnings. Every other check stays hard, and such a package fails (`work_first_without_review`) unless the review promoted it.
 
 Every attempt goes to `data/autopilot/state/gate_log.jsonl` (local). The pass rate and
 rejection reasons go to R2 `feed-queue/v1/autopilot/production.json` and into the report.

@@ -304,3 +304,50 @@ def test_non_public_domain_artwork_fails_rights_verified():
     assert report.checks["rights_verified"] is False
     assert report.passed is False
     assert report.ready_for_publish is False
+
+
+# Owner decision 2026-12-16 (backlog #298): for work-first topics the topic-fit checks are the
+# image-reading review's call; everything else stays hard.
+def _work_first_report(tmp_path: Path, **topic_overrides: object):
+    fields: dict[str, object] = {
+        "topic_id": "work_first_dogs-01", "title_en": "Nobody looks at the dog",
+        "description_en": "In each painting a dog lies on the floor and none of the people looks at it.",
+        "category": "work_first", "format_type": "", "selection_criteria": {"search_queries": ["dog"]}}
+    topic = _valid_topic(**{**fields, **topic_overrides})
+    artworks = _valid_artworks()  # wheat fields and a portrait: no dog in any record
+    caption = build_curatorial_caption_bundle(_valid_topic(), artworks, allow_gemini=False).caption_en
+    return evaluate_editorial_quality(
+        topic, artworks, caption, cover_family="timeline_cover", palette="ink_black",
+        cover_headline="Nobody looks at the dog", slide_paths=_make_slides(tmp_path, count=4),
+        technical_preflight_passed=True)
+
+
+def test_work_first_topic_fit_checks_are_review_judged(tmp_path: Path):
+    report = _work_first_report(tmp_path)
+    judged = [w for w in report.warnings if w.startswith("review_judged:")]
+    assert report.passed is True and report.ready_for_publish is True and report.verdict == "pass"
+    assert {w.split(":")[1] for w in judged} >= {"topic_interest", "cover_topic_relevance", "narrative_coherence"}
+    assert report.checks["cover_topic_relevance"] is False  # the check result itself stays honest
+    assert not any(r.startswith(("topic_interest", "cover_topic_relevance", "narrative_coherence"))
+                   for r in report.blocking_reasons)
+
+
+def test_same_works_under_a_written_topic_still_fail(tmp_path: Path):
+    report = _work_first_report(tmp_path, category="shared_motif")
+    assert report.passed is False
+    assert any(r.startswith("cover_topic_relevance") for r in report.blocking_reasons)
+
+
+def test_work_first_rights_and_text_checks_stay_hard(tmp_path: Path):
+    topic = _valid_topic(topic_id="work_first_dogs-01", title_en="Nobody looks at the dog",
+                         description_en="Dogs nobody looks at.", category="work_first",
+                         selection_criteria={"search_queries": ["dog"]})
+    artworks = _valid_artworks()
+    artworks[0] = {**artworks[0], "public_domain": False}
+    report = evaluate_editorial_quality(
+        topic, artworks, "A caption — with an em dash.", cover_family="timeline_cover", palette="ink_black",
+        cover_headline="Nobody looks at the dog", slide_paths=_make_slides(tmp_path, count=4),
+        technical_preflight_passed=True)
+    assert report.passed is False
+    assert any(r.startswith("rights_verified") for r in report.blocking_reasons)
+    assert any(r.startswith("caption_originality") for r in report.blocking_reasons)

@@ -150,3 +150,26 @@ def test_pinned_draft_with_unreadable_library_says_so(tmp_path: Path, monkeypatc
     with pytest.raises(StudioError) as exc_info:
         gen(use_gemini=False, topic_id=TOPIC["topic_id"], pinned_ids=["a", "b", "c", "d"])
     assert exc_info.value.status == 503
+
+
+def test_work_first_pinned_works_skip_only_the_title_word_checks() -> None:
+    """Owner decision 2026-12-16 (#298): for a work-first topic the review judges fit, so pinned
+    works without title-word evidence are kept; rights and image checks still reject."""
+    from src.curatorial_selector import _select_artworks_for_topic as select
+
+    def work(cid, **extra):
+        return {"canonical_id": cid, "id": cid, "title": f"Still Life {cid}", "artist": "Ada Painter",
+                "date": "1650", "museum": "National Gallery of Art", "image_url": f"https://example.org/{cid}.jpg",
+                "image_width": 2000, "image_height": 1600, "is_public_domain": True,
+                "rights_status": "CONFIRMED_PUBLIC_DOMAIN", "license": "CC0-1.0", **extra}
+
+    works = [work(f"nga_{i}") for i in range(6)]
+    topic = {"topic_id": "work_first_tables-01", "title_en": "Tables dressed in cloth and carpet",
+             "description_en": "A carpet covers every table.", "category": "work_first",
+             "selection_criteria": {"search_queries": ["table"]}}
+    pinned = [w["canonical_id"] for w in works]
+    kwargs = dict(candidates=works, min_works=6, target_works=6, pinned_ids=pinned)
+    assert select(topic, **kwargs).sufficient
+    assert not select({**topic, "category": "shared_motif"}, **kwargs).sufficient  # written topics unchanged
+    works[2] = work("nga_2", is_public_domain=False, rights_status="IN_COPYRIGHT", license="")
+    assert not select(topic, **{**kwargs, "candidates": works}).sufficient  # rights stay hard
