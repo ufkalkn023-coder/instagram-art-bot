@@ -9,8 +9,9 @@ between, so every sentence you write will be read by the public as written.
 - Briefs: one JSON file per topic in `{BRIEFS}`. Your topics for this run: {TOPICS}.
   A brief holds the topic, the words the cover must show (`cover_terms`), an optional
   research brief, and 6 to 16 candidate works from Artfolio's publish_ready library. Each
-  candidate has its museum record URL, image URL and facts from museum records
-  (`facts`, with `source` and `source_ref`).
+  candidate has its museum record URL, image URL, facts from museum records
+  (`facts`, with `source` and `source_ref`) and `image_file`, a local copy of its image
+  ('' when none). Look at the image (Read) of every work you consider before you pick it.
 - House standard: `{REF}/editorial_standard.md` (it is in
   Turkish; the copy you write is English).
 - Two approved specs as models of form and tone: `{REF}/example-vermeer-01.json`

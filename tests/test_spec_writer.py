@@ -1,9 +1,11 @@
 """Code floor and brief helpers of the Claude spec writer (src/spec_writer.py)."""
 import json as _json
+from pathlib import Path
 
 from src.autonomous_gate import GateContext
 from src.spec_writer import (
     FACTS_PER_FIELD,
+    build_brief,
     check_spec,
     classify_claude_run,
     compact_facts,
@@ -243,3 +245,122 @@ def test_promote_records_the_review_on_the_copy_record(tmp_path):
     promote_reviewed(passed, verdicts, auto)
     record = _json.loads((auto / "a-01.json").read_text())["copy_record"]
     assert record["review"]["verdict"] == "promote" and record["origin"] == "claude_spec_writer"
+
+
+# Backlog #298: in an artist topic every pinned work must be by the topic's artist.
+def _with_artists(*artists):
+    records = dict(RECORDS)
+    for i, artist in enumerate(artists, start=1):
+        records[f"nga_{i}"] = {**records[f"nga_{i}"], "artist": artist}
+    return records
+
+
+def _check_artists(*artists):
+    return check_spec(_spec(), records=_with_artists(*artists), pool_by_id={"artist_focus_test": TOPIC},
+                      ctx=GateContext())
+
+
+def test_artist_topic_rejects_other_artist():
+    failures = _check_artists("Bea Engraver")
+    assert failures == ["topic_artist_mismatch:nga_1"]
+
+
+def test_artist_topic_rejects_workshop_follower_and_copies():
+    for name in ("Workshop of Ada Painter", "Circle of Ada Painter", "Follower of Ada Painter",
+                 "After Ada Painter", "Copy after Ada Painter", "Style of Ada Painter", "School of Ada Painter"):
+        assert _check_artists(name) == ["topic_artist_mismatch:nga_1"], name
+
+
+def test_artist_topic_accepts_museum_attributions_by_the_artist():
+    for name in ("Ada Painter (Dutch, 1600-1660)", "Attributed to Ada Painter", "Ada Painter and Workshop",
+                 "Ada Painter and assistants", "Ada Painter after Bea Engraver", "ADA PAINTER", "Adá Painter"):
+        assert _check_artists(name) == [], name
+
+
+def test_thematic_topic_has_no_artist_rule():
+    topic = {**TOPIC, "selection_criteria": {}}
+    failures = check_spec(_spec(), records=_with_artists("Bea Engraver"), pool_by_id={"artist_focus_test": topic},
+                          ctx=GateContext())
+    assert failures == []
+
+
+def test_artist_topic_accepts_name_variants():
+    topic = {**TOPIC, "selection_criteria": {"artist": "Rembrandt"}}
+    for name in ("Rembrandt van Rijn", "Rembrandt (Rembrandt van Rijn)"):
+        failures = check_spec(_spec(), records=_with_artists(name, *[name] * 5), pool_by_id={"artist_focus_test": topic},
+                              ctx=GateContext())
+        assert not [f for f in failures if f.startswith("topic_artist")], (name, failures)
+    topic = {**TOPIC, "selection_criteria": {"artist": "Rembrandt van Rijn"}}
+    failures = check_spec(_spec(), records=_with_artists(*["Rembrandt (Rembrandt van Rijn)"] * 6),
+                          pool_by_id={"artist_focus_test": topic}, ctx=GateContext())
+    assert not [f for f in failures if f.startswith("topic_artist")]
+
+
+def _artist_ok(topic_artist, work_artist):
+    from src.spec_writer import same_artist, work_maker
+    return same_artist(work_maker(work_artist), topic_artist)
+
+
+def test_same_surname_different_artist_is_rejected():
+    assert not _artist_ok("Jacques-Louis David", "Gerard David")
+    assert not _artist_ok("John Singer Sargent", "Emily Sargent")
+    assert not _artist_ok("Théodore Rousseau", "Henri Rousseau")
+    assert not _artist_ok("Filippino Lippi", "Filippo Lippi")
+    assert not _artist_ok("Adriaen van de Velde", "Willem van de Velde the Younger")
+
+
+def test_given_name_spelling_variants_are_the_same_artist():
+    assert _artist_ok("Hendrik Goltzius", "Hendrick Goltzius")
+    assert _artist_ok("Henry Raeburn", "Sir Henry Raeburn")
+    assert _artist_ok("Honore Daumier", "Honoré Daumier (French, 1808-1879)")
+    assert _artist_ok("Jacques-Louis David", "David")
+    assert _artist_ok("Francisco Goya", "Francisco de Goya y Lucientes")
+
+
+def test_given_name_language_variants_are_the_same_artist():
+    assert _artist_ok("Gerard van Honthorst", "Gerrit van Honthorst")
+    assert _artist_ok("Arent de Gelder", "Aert de Gelder")
+    assert _artist_ok("Wolf Huber", "Wolfgang Huber")
+    assert _artist_ok("Jacob Maris", "Jacobus Hendricus Maris")
+    assert _artist_ok("Johann Dominik Bossi", "Giovanni Domenico Bossi")
+    assert _artist_ok("Dieric Bouts", "Dirck Bouts")
+    assert _artist_ok("Tawaraya Sōtatsu", "Tawara Sōtatsu")
+
+
+def test_generation_marks_are_not_surnames():
+    from src.library_clusters import artist_key
+    assert artist_key("Hans Burgkmair I") == "burgkmair"
+    assert artist_key("Enoch Wood Perry, Jr") == "perry"
+    assert not _artist_ok("Hans Burgkmair I", "Frans Francken I")
+    assert _artist_ok("Hans Burgkmair I", "Hans Burgkmair")
+
+
+def test_alias_table_names_are_the_same_artist():
+    assert _artist_ok("Chōbunsai Eishi", "Hosoda Eishi")
+    assert _artist_ok("Titian", "Tiziano Vecellio")
+
+
+def test_brief_drops_candidates_by_another_artist():
+    candidates = [_record(1), {**_record(2), "artist": "Imitator of Ada Painter"},
+                  {**_record(3), "artist": "Bea Painter"}, _record(4)]
+    brief = build_brief(TOPIC, candidates, lambda _id: [])
+    assert [c["canonical_id"] for c in brief["candidates"]] == ["nga_1", "nga_4"]
+
+
+def test_attach_images_writes_small_copies_into_the_run_folder(tmp_path):
+    from PIL import Image
+
+    from src.spec_writer import attach_images
+
+    source = tmp_path / "cache" / "nga_1.jpg"
+    source.parent.mkdir()
+    Image.new("RGB", (3000, 2000), "white").save(source)
+    brief = {"candidates": [{"canonical_id": "nga_1"}, {"canonical_id": "nga_2"}]}
+    found = attach_images(brief, tmp_path / "run" / "images",
+                          lambda card: source if card["canonical_id"] == "nga_1" else None)
+    assert found == 1
+    copy = Path(brief["candidates"][0]["image_file"])
+    assert copy.parent == tmp_path / "run" / "images"
+    with Image.open(copy) as im:
+        assert max(im.size) == 1200
+    assert brief["candidates"][1]["image_file"] == ""  # no image: the writer works from the record
