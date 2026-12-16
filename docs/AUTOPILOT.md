@@ -481,3 +481,26 @@ gh variable delete ARTFOLIO_MUSEUM_TAGGING              # off
 python scripts/dry_run_museum_tagging.py --r2           # what the queue would get (read-only)
 python scripts/verify_museum_locations.py <facebook page name or id> ...   # before adding a location_id
 ```
+
+### Work-first topics (`ARTFOLIO_WORK_FIRST`, off)
+
+Owner decisions 2026-12-16 (backlog #298). Besides artist topics, the nightly spec writer
+can start from the works: it takes 4 seed groups of publish_ready works that share one
+museum record fact (`src/work_first.py`), the writer looks at their images and writes the
+topic last (`ops/spec_writer/writer_prompt_workfirst.md`). The draft then carries that topic
+(`work_first_<key>`) through the same code floor, isolated Studio gate and Opus review. Its
+topic fit is the review's call (see the autonomous gate section). Tried groups are listed in
+`data/autopilot/state/work_first_used.json` and not offered again.
+
+Measured before wiring (`output/curation/workfirst2_2026-12/REPORT.md`): 56 of 56 promoted
+works fit their topic; written topics scored 74% on holdout2.
+
+The spec writer runs from launchd, so the flag goes into its plist environment:
+
+```bash
+plutil -insert EnvironmentVariables.ARTFOLIO_WORK_FIRST -string true ~/Library/LaunchAgents/com.artfolio.spec-writer.plist   # on
+plutil -remove EnvironmentVariables.ARTFOLIO_WORK_FIRST ~/Library/LaunchAgents/com.artfolio.spec-writer.plist               # off
+python scripts/work_first_groups.py --count 4 --seed 20261216      # the groups a night would get (read-only)
+```
+
+Reload the job after a change (`launchctl bootout` and `bootstrap` of the plist).

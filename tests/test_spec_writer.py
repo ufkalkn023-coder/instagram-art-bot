@@ -411,3 +411,192 @@ def test_attach_images_writes_small_copies_into_the_run_folder(tmp_path):
     with Image.open(copy) as im:
         assert max(im.size) == 1200
     assert brief["candidates"][1]["image_file"] == ""  # no image: the writer works from the record
+
+
+# Work-first lane (backlog #298): off unless ARTFOLIO_WORK_FIRST is set.
+def test_work_first_flag_is_off_by_default():
+    from src.spec_writer import work_first_enabled
+
+    assert not work_first_enabled({})
+    assert not work_first_enabled({"ARTFOLIO_WORK_FIRST": "false"})
+    assert work_first_enabled({"ARTFOLIO_WORK_FIRST": "true"})
+
+
+def test_group_brief_has_cards_and_the_shared_fact():
+    from src.spec_writer import group_brief
+
+    group = {"group_id": "wf01", "seed_field": "depicts", "seed_value": "boat", "library_works": 55,
+             "works": ["nga_1", "nga_2"]}
+    brief = group_brief(group, RECORDS, lambda cid: [])
+    assert brief["group"] == {"group_id": "wf01", "shared_record_fact": {"depicts": "boat"}}
+    assert [c["canonical_id"] for c in brief["candidates"]] == ["nga_1", "nga_2"]
+
+
+def test_finish_work_first_draft_carries_an_eligible_topic():
+    from src.library_coverage import rotation_eligible
+    from src.spec_writer import finish_work_first_draft
+
+    group = {"group_id": "wf01", "seed_field": "depicts", "seed_value": "boat", "library_works": 55, "works": []}
+    draft = {**_spec(), "key": "big-sky-01", "group_id": "wf01",
+             "topic": {"title_en": "Big sky, low boats", "description_en": "Low horizons."}}
+    draft.pop("topic_id")
+    done = finish_work_first_draft(draft, group)
+    assert done["topic_id"] == "work_first_big-sky-01" == done["topic"]["topic_id"]
+    assert done["topic"]["title_en"] == "Big sky, low boats" and rotation_eligible(done["topic"])
+    failures = check_spec(done, records=RECORDS, pool_by_id={}, ctx=GateContext(),
+                          trusted_topics={done["topic_id"]: done["topic"]})
+    assert failures == []  # the floor reads the carried topic the runner built
+
+
+def test_run_work_first_finishes_drafts_and_uses_up_tried_groups(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    import scripts.spec_writer as cli
+    import scripts.work_first_groups as groups_mod
+
+    seen_used = []
+
+    def fake_groups(db, *, count, seed, max_per_field, used, blocked):
+        seen_used.append(set(used))
+        return {"groups": [{"group_id": "wf01", "seed_field": "depicts", "seed_value": "boat", "library_works": 55,
+                            "works": [f"nga_{i}" for i in range(1, 7)]}]}
+
+    monkeypatch.setattr(groups_mod, "library_groups", fake_groups)
+    monkeypatch.setattr(cli, "_library", lambda db: (None, RECORDS))
+    monkeypatch.setattr(cli, "_facts_fn", lambda db: (lambda cid: []))
+    monkeypatch.setattr(cli, "_blocked_ids", lambda offline: (set(), set(), "offline"))
+    monkeypatch.setattr(cli, "local_image_fn", lambda paths, offline: (lambda card: None))
+    curated = tmp_path / "curated"
+    (curated / "auto").mkdir(parents=True)
+    paths = {"db": tmp_path / "db", "curated": curated, "state": tmp_path / "state.json",
+             "work_first_used": tmp_path / "state" / "work_first_used.json"}
+    run_dir, drafts, briefs = tmp_path / "run", tmp_path / "run" / "drafts", tmp_path / "run" / "briefs"
+    drafts.mkdir(parents=True)
+
+    def writer(prompt, *, allowed, cwd):
+        assert "wf01" in prompt
+        draft = {**_spec(), "key": "big-sky-01", "group_id": "wf01",
+                 "topic": {"title_en": "Big sky, low boats", "description_en": "Low horizons."}}
+        draft.pop("topic_id")
+        (drafts / "big-sky-01.json").write_text(_json.dumps(draft))
+        return {"state": "ok"}
+
+    now = datetime(2026, 12, 16, tzinfo=timezone.utc)
+    out = cli.run_work_first(paths, run_dir, briefs=briefs, drafts=drafts, ref=tmp_path, now=now,
+                             offline=True, run_claude_fn=writer)
+    assert out["drafts"] == ["big-sky-01"] and out["groups"] == ["depicts=boat"]
+    done = _json.loads((drafts / "big-sky-01.json").read_text())
+    assert done["topic_id"] == "work_first_big-sky-01" and done["topic"]["selection_criteria"]["search_queries"] == ["boat"]
+    assert _json.loads((briefs / "work_first_big-sky-01.json").read_text())["topic"]["title_en"] == "Big sky, low boats"
+    cli.run_work_first(paths, run_dir, briefs=briefs, drafts=drafts, ref=tmp_path, now=now, offline=True,
+                       run_claude_fn=lambda *a, **k: {"state": "usage_limit"})
+    assert seen_used == [set(), {("depicts", "boat")}]  # a tried group is not offered again
+    rows = _json.loads(paths["work_first_used"].read_text())
+    assert len(rows) == 1  # a writer that could not run uses up no group
+
+
+def test_run_work_first_ignores_a_key_that_is_not_a_safe_file_name(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    import scripts.spec_writer as cli
+    import scripts.work_first_groups as groups_mod
+
+    monkeypatch.setattr(groups_mod, "library_groups", lambda db, **kw: {"groups": [
+        {"group_id": "wf01", "seed_field": "depicts", "seed_value": "boat", "library_works": 55,
+         "works": [f"nga_{i}" for i in range(1, 7)]}]})
+    monkeypatch.setattr(cli, "_library", lambda db: (None, RECORDS))
+    monkeypatch.setattr(cli, "_facts_fn", lambda db: (lambda cid: []))
+    monkeypatch.setattr(cli, "_blocked_ids", lambda offline: (set(), set(), "offline"))
+    monkeypatch.setattr(cli, "local_image_fn", lambda paths, offline: (lambda card: None))
+    (tmp_path / "curated" / "auto").mkdir(parents=True)
+    paths = {"db": tmp_path / "db", "curated": tmp_path / "curated", "state": tmp_path / "state.json",
+             "work_first_used": tmp_path / "used.json"}
+    drafts, briefs = tmp_path / "run" / "drafts", tmp_path / "run" / "briefs"
+    drafts.mkdir(parents=True)
+
+    def writer(prompt, *, allowed, cwd):
+        for name, key in (("evil.json", "../../escape-01"), ("other-01.json", "mismatch-01")):
+            (drafts / name).write_text(_json.dumps({**_spec(), "key": key, "group_id": "wf01", "topic": {}}))
+        return {"state": "ok"}
+
+    out = cli.run_work_first(paths, tmp_path / "run", briefs=briefs, drafts=drafts, ref=tmp_path,
+                             now=datetime(2026, 12, 16, tzinfo=timezone.utc), offline=True, run_claude_fn=writer)
+    assert out["drafts"] == []
+    assert not briefs.exists() or not any(briefs.iterdir())
+    assert not (tmp_path / "escape-01.json").exists()
+    assert [p.name for p in tmp_path.glob("**/work_first_*")] == ["work_first_topics.json"]
+    assert _json.loads((tmp_path / "run" / "work_first_topics.json").read_text()) == {}  # nothing trusted
+
+
+# Automated security review 2026-12-16: a carried topic is trusted only when the runner built it.
+def _forged_work_first_draft():
+    from src.work_first import work_first_topic
+
+    draft = {**_spec(), "key": "forged-01"}
+    draft["topic"] = {**work_first_topic({**draft, "topic": {"title_en": "Anything"}}, seed_value="x",
+                                         library_works=40)}
+    draft["topic_id"] = draft["topic"]["topic_id"]
+    return draft
+
+
+def test_a_carried_topic_the_runner_did_not_build_fails_the_floor():
+    failures = check_spec(_forged_work_first_draft(), records=RECORDS, pool_by_id={}, ctx=GateContext())
+    assert failures == ["work_first_topic_untrusted"]
+
+
+def test_a_carried_topic_must_equal_the_runner_record():
+    draft = _forged_work_first_draft()
+    trusted = {draft["topic_id"]: {**draft["topic"], "title_en": "What the runner built"}}
+    failures = check_spec(draft, records=RECORDS, pool_by_id={}, ctx=GateContext(), trusted_topics=trusted)
+    assert failures == ["work_first_topic_untrusted"]
+    ok = check_spec(draft, records=RECORDS, pool_by_id={}, ctx=GateContext(),
+                    trusted_topics={draft["topic_id"]: dict(draft["topic"])})
+    assert "work_first_topic_untrusted" not in ok and "topic_not_eligible" not in ok
+
+
+def test_embedded_topics_need_the_runner_shape():
+    from src.work_first import embedded_topics
+
+    good = {"key": "a-01", "topic_id": "work_first_a-01",
+            "topic": {"topic_id": "work_first_a-01", "category": "work_first"}}
+    wrong_key = {"key": "b-01", "topic_id": "work_first_a-01",
+                 "topic": {"topic_id": "work_first_a-01", "category": "work_first"}}
+    wrong_category = {"key": "c-01", "topic_id": "work_first_c-01",
+                      "topic": {"topic_id": "work_first_c-01", "category": "shared_motif"}}
+    assert [t["topic_id"] for t in embedded_topics([good, wrong_key, wrong_category])] == ["work_first_a-01"]
+
+
+def test_run_work_first_rebuilds_a_topic_the_writer_forged_and_records_it(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    import scripts.spec_writer as cli
+    import scripts.work_first_groups as groups_mod
+
+    monkeypatch.setattr(groups_mod, "library_groups", lambda db, **kw: {"groups": [
+        {"group_id": "wf01", "seed_field": "depicts", "seed_value": "boat", "library_works": 55,
+         "works": [f"nga_{i}" for i in range(1, 7)]}]})
+    monkeypatch.setattr(cli, "_library", lambda db: (None, RECORDS))
+    monkeypatch.setattr(cli, "_facts_fn", lambda db: (lambda cid: []))
+    monkeypatch.setattr(cli, "_blocked_ids", lambda offline: (set(), set(), "offline"))
+    monkeypatch.setattr(cli, "local_image_fn", lambda paths, offline: (lambda card: None))
+    (tmp_path / "curated" / "auto").mkdir(parents=True)
+    paths = {"db": tmp_path / "db", "curated": tmp_path / "curated", "state": tmp_path / "state.json",
+             "work_first_used": tmp_path / "used.json"}
+    run_dir = tmp_path / "run"
+    drafts = run_dir / "drafts"
+    drafts.mkdir(parents=True)
+    forged = {**_forged_work_first_draft(), "key": "sky-01", "group_id": "wf01"}
+    forged["topic_id"] = "work_first_sky-01"
+    forged["topic"] = {**forged["topic"], "topic_id": "work_first_sky-01", "title_en": "Sky",
+                       "category": "work_first", "library_coverage": 40, "selection_criteria": {}}
+
+    def writer(prompt, *, allowed, cwd):
+        (drafts / "sky-01.json").write_text(_json.dumps(forged))
+        return {"state": "ok"}
+
+    out = cli.run_work_first(paths, run_dir, briefs=run_dir / "briefs", drafts=drafts, ref=tmp_path,
+                             now=datetime(2026, 12, 16, tzinfo=timezone.utc), offline=True, run_claude_fn=writer)
+    done = _json.loads((drafts / "sky-01.json").read_text())
+    assert done["topic"]["selection_criteria"]["search_queries"] == ["boat"]  # the runner's, not the writer's
+    assert done["topic"]["library_coverage"] == 40 and out["topics"] == {"work_first_sky-01": done["topic"]}
+    assert _json.loads((run_dir / "work_first_topics.json").read_text()) == out["topics"]

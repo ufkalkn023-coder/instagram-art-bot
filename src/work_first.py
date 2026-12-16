@@ -97,3 +97,43 @@ def group_works(ids: Iterable[str], records: Mapping[str, Mapping[str, object]],
         if len(picked) == size:
             break
     return picked
+
+
+# ------------------------------------------------------------------ topics carried by specs
+WORK_FIRST_CATEGORY = "work_first"
+COVERAGE_CAP = 40  # library_coverage.COVERAGE_COUNT_CAP
+TOPIC_PREFIX = "work_first_"
+
+
+def work_first_topic(spec: Mapping[str, object], *, seed_value: str, library_works: int) -> dict:
+    """The topic a work-first spec carries: the writer's title and description for viewers
+    and the gate, and the shared record fact as the search term, so the Studio's own topic
+    check (unchanged) finds evidence in the records. Measured 2026-12-16: 9 of the 10 promoted
+    round 2 specs pass it; a spec that does not fails the nightly Studio build, not the queue."""
+    pinned = list(spec.get("pinned_ids") or [])  # type: ignore[arg-type]
+    written = spec.get("topic") if isinstance(spec.get("topic"), Mapping) else {}
+    return {
+        "topic_id": f"{TOPIC_PREFIX}{spec['key']}",
+        "title_en": str(written.get("title_en") or ""),  # type: ignore[union-attr]
+        "description_en": str(written.get("description_en") or ""),  # type: ignore[union-attr]
+        "category": WORK_FIRST_CATEGORY,
+        "series_id": WORK_FIRST_CATEGORY,
+        "selection_criteria": {"search_queries": [seed_value], "min_works": len(pinned), "target_works": len(pinned)},
+        "verification_status": "verified_ready",
+        # Coverage means library works for the topic, as for pool topics: the seed group's.
+        "library_coverage": min(library_works, COVERAGE_CAP),
+        "library_coverage_total": min(library_works, COVERAGE_CAP),
+    }
+
+
+def embedded_topics(specs: Iterable[Mapping[str, object]]) -> list[dict]:
+    """Topics carried by work-first specs (the topic pool has none of them)."""
+    out = []
+    for spec in specs:
+        topic = spec.get("topic")
+        topic_id = str(spec.get("topic_id") or "")
+        if (isinstance(topic, Mapping) and topic_id == f"{TOPIC_PREFIX}{spec.get('key')}"
+                and str(topic.get("topic_id") or "") == topic_id
+                and topic.get("category") == WORK_FIRST_CATEGORY):
+            out.append(dict(topic))
+    return out

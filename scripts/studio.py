@@ -498,8 +498,12 @@ def build_studio_draft_generator(
     allow_image_download: bool = True,
     selection_judge: Any = None,
     library_only: bool = False,
+    extra_topics: Callable[[], Sequence[dict[str, Any]]] | None = None,
 ):
     """Build a V2 Topic-First Studio draft_generator backed by SQLite publish_ready archive with local-pool fallback.
+
+    ``extra_topics`` returns topics outside the pool that a pinned draft may name: the ones
+    work-first specs carry (backlog #298, src/work_first.py).
 
     ``library_only`` (the autopilot, owner rule 2026-12-11): works come only from the
     publish_ready library; the widened research tier and the local pool are never searched.
@@ -888,7 +892,7 @@ def build_studio_draft_generator(
         local_rows = _load_local_pool_candidates(pool_dir)
         discovered = discover_topics(archive_pool or local_rows, limit=80)
         topic = next(
-            (t for t in [*load_topic_pool(), *discovered]
+            (t for t in [*load_topic_pool(), *(extra_topics() if extra_topics else ()), *discovered]
              if str(t.get("topic_id") or "").strip().lower() == topic_id.strip().lower()),
             None,
         )
@@ -1455,7 +1459,20 @@ def _selection_judge_config(args: argparse.Namespace) -> Any:
                                  mode=getattr(args, "selection_judge", None))
 
 
-def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
+def curated_spec_topics() -> list[dict[str, Any]]:
+    """Topics carried by work-first curated specs (read on every pinned draft, so a spec the
+    nightly writer just promoted is found without restarting the Studio)."""
+    from src.autopilot import load_curated_specs
+    from src.work_first import embedded_topics
+
+    try:
+        return embedded_topics(load_curated_specs())
+    except (OSError, ValueError):
+        return []
+
+
+def build_studio_service(args: argparse.Namespace, *,
+                         extra_topics: Callable[[], Sequence[dict[str, Any]]] | None = None) -> CarouselStudioService:
     """Build the real CarouselStudioService wired to the SQLite archive with safe local-pool fallback."""
     cache_dirs = _resolve_cache_dirs(args.pool_dir, args.cache_dir)
 
@@ -1479,6 +1496,7 @@ def build_studio_service(args: argparse.Namespace) -> CarouselStudioService:
             allow_image_download=not args.offline,
             selection_judge=_selection_judge_config(args),
             library_only=bool(getattr(args, "library_only", False)),
+            extra_topics=extra_topics or curated_spec_topics,
         ),
         published_ids_provider=_published_provider,
         on_approve=build_studio_on_approve(args.queue_dir, use_r2=args.r2),

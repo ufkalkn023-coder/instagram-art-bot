@@ -161,6 +161,38 @@ def attach_images(brief: dict[str, Any], images_dir: Path,
     return found
 
 
+# ------------------------------------------------------------------ work-first lane (#298)
+WORK_FIRST_ENV = "ARTFOLIO_WORK_FIRST"
+WORK_FIRST_GROUPS_PER_NIGHT = 4
+WORK_FIRST_MAX_PER_FIELD = 2
+
+
+def work_first_enabled(environ: Mapping[str, str] | None = None) -> bool:
+    """The work-first lane runs only when the owner turns it on (default off)."""
+    import os
+
+    value = (os.environ if environ is None else environ).get(WORK_FIRST_ENV, "")
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def group_brief(group: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]],
+                facts_for: Callable[[str], Sequence[Mapping[str, Any]]]) -> dict[str, Any]:
+    """Brief for one seed group: the works and the record fact they share (not the topic)."""
+    return {
+        "group": {"group_id": group["group_id"], "shared_record_fact": {group["seed_field"]: group["seed_value"]}},
+        "works_to_pick": [MIN_WORKS, MAX_WORKS],
+        "candidates": [artwork_card(records[cid], facts_for(cid)) for cid in group["works"] if cid in records],
+    }
+
+
+def finish_work_first_draft(draft: Mapping[str, Any], group: Mapping[str, Any]) -> dict[str, Any]:
+    """The writer's draft with the topic it carries from now on (src/work_first.py)."""
+    from src.work_first import work_first_topic
+
+    topic = work_first_topic(draft, seed_value=str(group["seed_value"]), library_works=int(group["library_works"]))
+    return {**draft, "topic_id": topic["topic_id"], "topic": topic}
+
+
 def spec_manifest(spec: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]],
                   topic: Mapping[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
     """The package fields the gate reads, built from a draft spec and library records."""
@@ -269,15 +301,17 @@ def topic_artist_failures(artworks: Sequence[Mapping[str, Any]], topic: Mapping[
 # Cover headline length: the renderer needs 2+ words and a three-line fit; the editorial
 # gate allows up to 10 words (MAX_HEADLINE_WORDS).
 HEADLINE_WORDS = (2, 10)  # cover fit decides beyond these (owner 2026-12-15)
+KEY_PATTERN = r"[a-z0-9]+(-[a-z0-9]+)*-\d\d"  # also a file name: no dots or slashes
 REQUIRED_KEYS = ("key", "topic_id", "pinned_ids", "copy", "verified", "copy_record")
 
 
 def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, Any]],
                pool_by_id: Mapping[str, Mapping[str, Any]], ctx: GateContext,
-               taken_topics: set[str] = frozenset(), pending_owners: Mapping[str, str] | None = None) -> list[str]:
+               taken_topics: set[str] = frozenset(), pending_owners: Mapping[str, str] | None = None,
+               trusted_topics: Mapping[str, Mapping[str, Any]] | None = None) -> list[str]:
     """Code floor for a draft spec: the autopilot gate's text, rights and repetition checks."""
     failures = [f"missing_field:{k}" for k in REQUIRED_KEYS if not spec.get(k)]
-    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*-\d\d", str(spec.get("key") or "")):
+    if not re.fullmatch(KEY_PATTERN, str(spec.get("key") or "")):
         failures.append("key_format")
     copy = spec.get("copy") or {}
     for field in ("headline", "cover_kicker", "caption"):
@@ -287,7 +321,14 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
         if not (isinstance(source, Mapping) and str(source.get("claim") or "").strip()
                 and str(source.get("url") or "").startswith(("http://", "https://"))):
             failures.append(f"sources_malformed:{index}")
-    topic = pool_by_id.get(str(spec.get("topic_id")))
+    # A topic carried in the draft is trusted only when it is exactly the one the runner built
+    # for it (run_work_first); a writer could otherwise claim the work-first gate rules.
+    topic_id = str(spec.get("topic_id"))
+    trusted = (trusted_topics or {}).get(topic_id)
+    if "topic" in spec or topic_id.startswith("work_first_"):
+        if trusted is None or spec.get("topic") != trusted:
+            return ["work_first_topic_untrusted"]
+    topic = pool_by_id.get(topic_id) or trusted
     if topic is None or not rotation_eligible(topic):
         failures.append("topic_not_eligible")
     elif str(spec.get("topic_id")) in taken_topics:

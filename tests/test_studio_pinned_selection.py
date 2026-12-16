@@ -173,3 +173,41 @@ def test_work_first_pinned_works_skip_only_the_title_word_checks() -> None:
     assert not select({**topic, "category": "shared_motif"}, **kwargs).sufficient  # written topics unchanged
     works[2] = work("nga_2", is_public_domain=False, rights_status="IN_COPYRIGHT", license="")
     assert not select(topic, **{**kwargs, "candidates": works}).sufficient  # rights stay hard
+
+
+def test_pinned_draft_finds_a_topic_carried_by_a_work_first_spec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Backlog #298: a work-first topic is not in the pool; the spec carries it."""
+    pool_dir = tmp_path / "pool"
+    pool_dir.mkdir()
+    rows = _sample_local_pool_rows(pool_dir, count=7)
+    (pool_dir / "pool_index.json").write_text(json.dumps({"artworks": rows}), encoding="utf-8")
+    monkeypatch.setattr(studio_mod, "load_topic_pool", lambda: [])
+    carried = {**TOPIC, "topic_id": "work_first_moon-01", "category": "work_first"}
+    gen = build_studio_draft_generator(
+        pool_dir, fetcher=lambda *a, **k: (_ for _ in ()).throw(AssertionError("no fetch")), default_count=5,
+        library_db=None, cache_dir=tmp_path / "cache", allow_image_download=False,
+        extra_topics=lambda: [carried])
+    ids = [r["canonical_id"] for r in rows]
+    draft = gen(use_gemini=False, topic_id="work_first_moon-01", pinned_ids=ids[:6])
+    assert draft["cover_artwork"]["canonical_id"] == ids[0]
+    no_extra = build_studio_draft_generator(
+        pool_dir, fetcher=lambda *a, **k: (_ for _ in ()).throw(AssertionError("no fetch")), default_count=5,
+        library_db=None, cache_dir=tmp_path / "cache", allow_image_download=False)
+    with pytest.raises(StudioError) as exc_info:
+        no_extra(use_gemini=False, topic_id="work_first_moon-01", pinned_ids=ids[:6])
+    assert exc_info.value.status == 404
+
+
+def test_curated_spec_topics_reads_work_first_specs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import src.autopilot as autopilot
+
+    curated = tmp_path / "curated"
+    (curated / "auto").mkdir(parents=True)
+    spec = {"key": "moon-01", "topic_id": "work_first_moon-01", "pinned_ids": [],
+            "topic": {"topic_id": "work_first_moon-01", "title_en": "Moon", "category": "work_first"}}
+    (curated / "auto" / "moon-01.json").write_text(json.dumps(spec), encoding="utf-8")
+    monkeypatch.setattr(autopilot, "DEFAULT_CURATED_DIR", curated)
+    monkeypatch.setattr(autopilot.load_curated_specs, "__defaults__", (curated,))
+    assert [t["topic_id"] for t in studio_mod.curated_spec_topics()] == ["work_first_moon-01"]
