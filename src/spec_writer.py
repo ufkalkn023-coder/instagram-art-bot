@@ -128,6 +128,39 @@ def build_brief(topic: Mapping[str, Any], candidates: Sequence[Mapping[str, Any]
     }
 
 
+# The writer looks at the works (owner request 2026-12-16): each candidate gets a small local
+# copy of its image inside the run folder, the only place a Claude run may read.
+WRITER_IMAGE_PX = 1200
+
+
+def attach_images(brief: dict[str, Any], images_dir: Path,
+                  local_image: Callable[[Mapping[str, Any]], Path | None]) -> int:
+    """Set ``image_file`` on every candidate card ('' when no image); return how many have one."""
+    from PIL import Image
+
+    images_dir.mkdir(parents=True, exist_ok=True)
+    found = 0
+    for card in brief.get("candidates") or []:
+        cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", str(card.get("canonical_id") or ""))
+        target = images_dir / f"{cid}.jpg"
+        if not target.is_file():
+            source = local_image(card)
+            if source is None or not Path(source).is_file():
+                card["image_file"] = ""
+                continue
+            try:
+                with Image.open(source) as im:
+                    im = im.convert("RGB")
+                    im.thumbnail((WRITER_IMAGE_PX, WRITER_IMAGE_PX))
+                    im.save(target, "JPEG", quality=85)
+            except OSError:
+                card["image_file"] = ""
+                continue
+        card["image_file"] = str(target)
+        found += 1
+    return found
+
+
 def spec_manifest(spec: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]],
                   topic: Mapping[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
     """The package fields the gate reads, built from a draft spec and library records."""

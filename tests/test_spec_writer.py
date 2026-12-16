@@ -1,5 +1,6 @@
 """Code floor and brief helpers of the Claude spec writer (src/spec_writer.py)."""
 import json as _json
+from pathlib import Path
 
 from src.autonomous_gate import GateContext
 from src.spec_writer import (
@@ -344,3 +345,22 @@ def test_brief_drops_candidates_by_another_artist():
                   {**_record(3), "artist": "Bea Painter"}, _record(4)]
     brief = build_brief(TOPIC, candidates, lambda _id: [])
     assert [c["canonical_id"] for c in brief["candidates"]] == ["nga_1", "nga_4"]
+
+
+def test_attach_images_writes_small_copies_into_the_run_folder(tmp_path):
+    from PIL import Image
+
+    from src.spec_writer import attach_images
+
+    source = tmp_path / "cache" / "nga_1.jpg"
+    source.parent.mkdir()
+    Image.new("RGB", (3000, 2000), "white").save(source)
+    brief = {"candidates": [{"canonical_id": "nga_1"}, {"canonical_id": "nga_2"}]}
+    found = attach_images(brief, tmp_path / "run" / "images",
+                          lambda card: source if card["canonical_id"] == "nga_1" else None)
+    assert found == 1
+    copy = Path(brief["candidates"][0]["image_file"])
+    assert copy.parent == tmp_path / "run" / "images"
+    with Image.open(copy) as im:
+        assert max(im.size) == 1200
+    assert brief["candidates"][1]["image_file"] == ""  # no image: the writer works from the record
