@@ -46,6 +46,7 @@ from src.contain_policy import CONTAIN_ONLY_ENV  # noqa: E402
 from src.curatorial_topics import load_topic_pool  # noqa: E402
 from src.library_coverage import apply_coverage_overlay  # noqa: E402
 from src.series_catalog import load_metadata  # noqa: E402
+from src.work_first import embedded_topics  # noqa: E402
 
 
 # Studio refusals that mean "the publish_ready library cannot fill this topic".
@@ -149,9 +150,11 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
                              curated_only=not model_enabled(),
                              lane_topics={lane: tuple(ids) for lane, ids in
                                           (metadata.get("lane_topics") or {}).items()})
-    pool = load_rotation_pool()
+    curated = load_curated_specs(args.curated_dir)
+    # Work-first specs carry their own topic (backlog #298); the pool has none of them.
+    pool = [*load_rotation_pool(), *embedded_topics(curated)]
     return Autopilot(config, studio=studio, stock=stock, history=history, pool=pool, store=store,
-                     state_dir=args.state_dir, curated=load_curated_specs(args.curated_dir),
+                     state_dir=args.state_dir, curated=curated,
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
                      brief_text=brief_text_for_gate, use_model=model_enabled(),
                      profile=_diversity_profile(), learning=_learning_planner(pool, state_dir=args.state_dir))

@@ -25,12 +25,13 @@ from src.work_first import FIELDS, choose_groups, eligible_groups, group_works  
 
 
 def library_groups(db: Path, *, count: int, seed: int, max_per_field: int,
-                   used: set[tuple[str, str]] = frozenset()) -> dict:
-    """Groups from the spec writer's library view (publish_ready, rights confirmed)."""
+                   used: set[tuple[str, str]] = frozenset(), blocked: set[str] = frozenset()) -> dict:
+    """Groups from the spec writer's library view (publish_ready, rights confirmed), leaving
+    out ``blocked`` works (recently published, queued or pinned by a pending spec)."""
     from scripts.spec_writer import _library
 
     _, records = _library(db)
-    records = {k: r for k, r in records.items() if not rights_failures([r])}
+    records = {k: r for k, r in records.items() if k not in blocked and not rights_failures([r])}
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     marks = ",".join("?" for _ in FIELDS)
     rows = con.execute(f"SELECT canonical_id, field, value FROM artwork_facts WHERE field IN ({marks}) "

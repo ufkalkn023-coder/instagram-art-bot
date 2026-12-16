@@ -49,3 +49,43 @@ def test_group_works_caps_museum_and_artist_and_size():
     assert len(works) == 12  # 4 artists x 3, and no museum above 6
     assert max(sum(1 for w in works if records[w]["museum"] == m) for m in ("Museum 0", "Museum 1")) <= 6
     assert len(set(works)) == len(works)
+
+
+def test_work_first_topic_is_rotation_eligible_and_searches_the_seed_fact():
+    from src.library_coverage import rotation_eligible
+    from src.work_first import work_first_topic
+
+    spec = {"key": "big-sky-01", "pinned_ids": ["a", "b", "c", "d", "e", "f"],
+            "topic": {"title_en": "Big sky, low boats", "description_en": "Six paintings with a low horizon."}}
+    topic = work_first_topic(spec, seed_value="boat", library_works=55)
+    assert topic["topic_id"] == "work_first_big-sky-01"
+    assert topic["title_en"] == "Big sky, low boats" and topic["category"] == "work_first"
+    assert topic["selection_criteria"]["search_queries"] == ["boat"]
+    assert topic["selection_criteria"].get("artist") is None  # not an artist topic
+    assert rotation_eligible(topic)
+    five = work_first_topic({**spec, "pinned_ids": spec["pinned_ids"][:5]}, seed_value="boat", library_works=20)
+    assert rotation_eligible(five)  # coverage is the seed group's library works, not the pins
+
+
+def test_embedded_topics_come_only_from_work_first_specs():
+    from src.work_first import embedded_topics
+
+    wf = {"key": "x-01", "topic_id": "work_first_x-01", "topic": {"topic_id": "work_first_x-01", "title_en": "X"}}
+    stray = {"key": "y-01", "topic_id": "artist_focus_y", "topic": {"topic_id": "artist_focus_y", "title_en": "Y"}}
+    mismatch = {"key": "z-01", "topic_id": "work_first_z-01", "topic": {"topic_id": "work_first_other"}}
+    plain = {"key": "v-01", "topic_id": "artist_focus_v"}
+    assert [t["topic_id"] for t in embedded_topics([wf, stray, mismatch, plain])] == ["work_first_x-01"]
+
+
+def test_autopilot_picks_a_work_first_spec_through_its_carried_topic():
+    from datetime import datetime, timezone
+
+    from src.autopilot import next_topic
+    from src.work_first import embedded_topics, work_first_topic
+
+    spec = {"key": "big-sky-01", "pinned_ids": list("abcdef"), "topic": {"title_en": "Big sky, low boats"}}
+    spec["topic"] = work_first_topic(spec, seed_value="boat", library_works=55)
+    spec["topic_id"] = spec["topic"]["topic_id"]
+    topic, picked = next_topic({}, embedded_topics([spec]), curated=[spec], rotation=(), lane_topics=None,
+                               now=datetime(2026, 12, 16, tzinfo=timezone.utc))
+    assert picked is spec and topic["topic_id"] == "work_first_big-sky-01"
