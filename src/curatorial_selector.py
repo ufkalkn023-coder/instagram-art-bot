@@ -1795,7 +1795,12 @@ def _qualify_candidates(
     cache_dir: Path | None,
     allow_download: bool,
     rejected_log: list[dict[str, Any]] | None = None,
+    trust_topic_fit: bool = False,
 ) -> tuple[list[tuple[float, dict[str, Any]]], Counter[str]]:
+    """``trust_topic_fit`` (pinned works of a work-first topic, owner decision 2026-12-16,
+    backlog #298) skips only the checks derived from the topic's title words (culture,
+    technique, title period, metadata evidence): the spec writer's review judged the fit on
+    the images. Rights, artist id, credit date, exclusions and image checks still apply."""
     from src.topic_constraints import derive_topic_constraints
 
     criteria = topic.get("selection_criteria") or {}
@@ -1840,12 +1845,12 @@ def _qualify_candidates(
             rejected["artist_mismatch"] += 1
             continue
 
-        culture_verdict = constraints.culture_verdict(item)
+        culture_verdict = None if trust_topic_fit else constraints.culture_verdict(item)
         if culture_verdict:
             rejected[culture_verdict] += 1
             continue
 
-        if not constraints.medium_ok(item):
+        if not trust_topic_fit and not constraints.medium_ok(item):
             rejected["technique_mismatch"] += 1
             continue
 
@@ -1853,12 +1858,12 @@ def _qualify_candidates(
             rejected["exact_year_mismatch"] += 1
             continue
 
-        if req_year_range and not matches_year_range(item, req_year_range):
+        if req_year_range and not trust_topic_fit and not matches_year_range(item, req_year_range):
             rejected["year_range_mismatch"] += 1
             continue
 
         evidence = evaluate_topic_evidence(item, topic)
-        if not evidence.qualified:
+        if not evidence.qualified and not trust_topic_fit:
             rejected["motif_keyword_mismatch"] += 1
             if evidence.rejection_reason and evidence.rejection_reason != "motif_keyword_mismatch":
                 rejected[evidence.rejection_reason] += 1
@@ -1878,7 +1883,11 @@ def _qualify_candidates(
             rejected["image_download_failed"] += 1
             continue
 
-        reason_en, reason_tr = build_inclusion_reasons(item, topic, matched_keywords, evidence=evidence)
+        if evidence.qualified:
+            reason_en, reason_tr = build_inclusion_reasons(item, topic, matched_keywords, evidence=evidence)
+        else:  # trust_topic_fit: kept for what the image shows, as the review judged it
+            reason_en = "Chosen after looking at the image; the spec review judged its fit to the topic."
+            reason_tr = "Gorsele bakilarak secildi; konuya uyumunu spec incelemesi degerlendirdi."
         enriched = dict(item)
         enriched.setdefault("id", cid)
         enriched.setdefault("artwork_id", cid)
@@ -1906,7 +1915,7 @@ def _qualify_candidates(
         enriched["inclusion_reason_en"] = reason_en
         enriched["inclusion_reason_tr"] = reason_tr
 
-        enriched["curatorial_tier"] = evidence.tier
+        enriched["curatorial_tier"] = evidence.tier if evidence.qualified else "review_judged"
         enriched["relevance_strength"] = round(evidence.strength, 3)
 
         # Deterministic ranking score. Topical relevance dominates: a primary work
@@ -2163,6 +2172,7 @@ def _select_artworks_for_topic(
         cache_dir=cache_dir,
         allow_download=False,
         rejected_log=rejected_log,
+        trust_topic_fit=pinned_ids is not None and topic.get("category") == "work_first",
     )
 
     should_download = (fetch_live or download_images) and cache_dir is not None

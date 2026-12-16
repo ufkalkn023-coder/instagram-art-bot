@@ -319,6 +319,10 @@ def evaluate_autonomous_gate(manifest: Mapping[str, Any], ctx: GateContext | Non
         "repetition": repetition_failures(manifest, ctx),
         "search": search_failures(manifest),
     }
+    topic = manifest.get("topic") if isinstance(manifest.get("topic"), Mapping) else {}
+    if topic.get("category") == "work_first" and not review_judged:
+        # Its topic fit is the review's call (editorial_quality_gate, owner decision 2026-12-16).
+        groups["existing_gates"].append("work_first_without_review")
     advisories: list[str] = []
     if review_judged:
         for name, codes in groups.items():
