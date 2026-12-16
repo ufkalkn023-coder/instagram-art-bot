@@ -212,6 +212,36 @@ def test_curated_credits_become_house_credits_and_prose_stays_verbatim():
     assert with_house_credits(out, cover, inner) == out  # already in house format
 
 
+def test_credit_block_with_initials_in_artist_names_becomes_house_credits():
+    """'Hendrik Gerritsz. Pot' or 'William M. Hart' put a '. ' before the first comma (#298 trial)."""
+    from src.autopilot import with_house_credits
+
+    caption = "\n".join([
+        "Dogs at the feet of their owners.", "",
+        "Cariani, Portrait of a Man with a Dog, c. 1520. National Gallery of Art, nga.gov/x",
+        "Hendrik Gerritsz. Pot, Portrait of a Woman with a Dog, c. 1635. Cleveland Museum of Art, clevelandart.org/y",
+        "William M. Hart, Mountain and River Scene, 1859. The Walters Art Museum, purl.thewalters.org/z",
+        "Reinier Zeeman, The Naval Battle near Livorno, 1653 to 1664. Rijksmuseum, rijksmuseum.nl/w", "",
+        "Images: public domain, museum open access.", "", "#arthistory"])
+    cover = {"artist": "Cariani", "title": "Portrait of a Man with a Dog", "date": "c. 1520",
+             "medium": "Oil on canvas", "museum": "National Gallery of Art"}
+    inner = [{"artist": a, "title": t, "date": d, "medium": "oil", "museum": m} for a, t, d, m in (
+        ("Hendrik Gerritsz. Pot", "Portrait of a Woman with a Dog", "c. 1635", "Cleveland Museum of Art"),
+        ("William M. Hart", "Mountain and River Scene", "1859", "The Walters Art Museum"),
+        ("Reinier Zeeman", "The Naval Battle near Livorno", "1653 - 1664", "Rijksmuseum"))]
+    lines = with_house_credits(caption, cover, inner).split("\n")
+    assert lines[2].startswith("Cover: Cariani, Portrait of a Man with a Dog, c. 1520")
+    assert lines[5].startswith("3. Reinier Zeeman, The Naval Battle near Livorno, 1653 - 1664")
+    assert lines[0] == "Dogs at the feet of their owners." and lines[-1] == "#arthistory"
+
+
+def test_credit_block_is_not_found_in_prose_paragraphs():
+    from src.autopilot import _credit_block_span
+
+    prose = ["One, two. Three.", "", "Four, five. Six.", "", "Seven, eight. Nine."]
+    assert _credit_block_span(prose, 2) is None
+
+
 @pytest.mark.parametrize("flag, stored, state, final_flag", [
     ("true", "k-123", "enabled", "true"),
     ("true", None, "key_missing", "false"),
