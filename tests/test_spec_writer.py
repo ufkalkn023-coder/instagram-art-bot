@@ -243,3 +243,50 @@ def test_promote_records_the_review_on_the_copy_record(tmp_path):
     promote_reviewed(passed, verdicts, auto)
     record = _json.loads((auto / "a-01.json").read_text())["copy_record"]
     assert record["review"]["verdict"] == "promote" and record["origin"] == "claude_spec_writer"
+
+
+# A work may sit in one pending spec only: the second one would fail at packaging, because the
+# first package's works are queued by then (repetition), and count toward the brake.
+def test_pending_pinned_ids_skips_done_specs():
+    from src.spec_writer import pending_pinned_ids
+
+    specs = [{"key": "a-01", "topic_id": "t1", "pinned_ids": ["nga_1", "nga_2"]},
+             {"key": "b-01", "topic_id": "t2", "pinned_ids": ["nga_3"]},
+             {"key": "c-01", "topic_id": "t3", "pinned_ids": ["nga_4"]}]
+    owners = pending_pinned_ids(specs, {"done": {"b-01": "pkg-1", "t3": "pkg-2"}})
+    assert owners == {"nga_1": "a-01", "nga_2": "a-01"}
+
+
+def test_work_pinned_in_another_pending_spec_fails():
+    failures = check_spec(_spec(), records=RECORDS, pool_by_id={"artist_focus_test": TOPIC}, ctx=GateContext(),
+                          pending_owners={"nga_2": "other-01", "nga_7": "other-01"})
+    assert failures == ["pinned_in_pending_spec:nga_2:other-01"]
+
+
+def test_own_pending_spec_is_not_a_conflict():
+    failures = check_spec(_spec(), records=RECORDS, pool_by_id={"artist_focus_test": TOPIC}, ctx=GateContext(),
+                          pending_owners={"nga_2": "painter-01"})
+    assert failures == []
+
+
+def test_check_drafts_rejects_a_second_draft_reusing_a_work(tmp_path, monkeypatch):
+    import scripts.spec_writer as cli
+
+    topic_b = {**TOPIC, "topic_id": "artist_focus_other"}
+    monkeypatch.setattr(cli, "_pool", lambda overlay, pool: [TOPIC, topic_b])
+    monkeypatch.setattr(cli, "_library", lambda db: (None, RECORDS))
+    monkeypatch.setattr(cli, "_blocked_ids", lambda offline: (set(), set(), "offline"))
+    curated = tmp_path / "curated"
+    (curated / "auto").mkdir(parents=True)
+    paths = {"overlay": tmp_path / "o.json", "pool": tmp_path / "p.json", "db": tmp_path / "db",
+             "curated": curated, "state": tmp_path / "state.json", "briefs_root": tmp_path / "briefs"}
+    drafts = tmp_path / "drafts"
+    drafts.mkdir()
+    first = _spec()
+    second = {**_spec(), "key": "painter-02", "topic_id": "artist_focus_other"}
+    (drafts / "painter-01.json").write_text(_json.dumps(first))
+    (drafts / "painter-02.json").write_text(_json.dumps(second))
+    results, _ = cli.check_drafts(paths, drafts, None, offline=True)
+    by_file = {r["file"]: r["failures"] for r in results}
+    assert by_file["painter-01.json"] == []
+    assert "pinned_in_pending_spec:nga_1:painter-01" in by_file["painter-02.json"]

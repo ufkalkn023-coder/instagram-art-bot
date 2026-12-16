@@ -150,7 +150,7 @@ REQUIRED_KEYS = ("key", "topic_id", "pinned_ids", "copy", "verified", "copy_reco
 
 def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, Any]],
                pool_by_id: Mapping[str, Mapping[str, Any]], ctx: GateContext,
-               taken_topics: set[str] = frozenset()) -> list[str]:
+               taken_topics: set[str] = frozenset(), pending_owners: Mapping[str, str] | None = None) -> list[str]:
     """Code floor for a draft spec: the autopilot gate's text, rights and repetition checks."""
     failures = [f"missing_field:{k}" for k in REQUIRED_KEYS if not spec.get(k)]
     if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*-\d\d", str(spec.get("key") or "")):
@@ -179,6 +179,10 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     failures += [f for f in text_failures(manifest, ctx) if not f.startswith(REVIEW_JUDGED_PREFIXES)]
     failures += rights_failures(artworks)
     failures += repetition_failures(manifest, ctx)
+    # A work may sit in one pending spec only: once the first is packaged its works are
+    # queued, and the second would fail the gate's repetition rule at packaging.
+    failures += [f"pinned_in_pending_spec:{work}:{owner}" for work in spec.get("pinned_ids") or []
+                 if (owner := (pending_owners or {}).get(str(work))) and owner != spec.get("key")]
     words = len(str(copy.get("headline") or "").split())
     if not HEADLINE_WORDS[0] <= words <= HEADLINE_WORDS[1]:
         failures.append(f"headline_words:{words}")
@@ -212,6 +216,18 @@ def topics_needed(stock_days: int, pending_specs: int, *, posts_per_day: int,
 def pending_spec_count(specs: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> int:
     done = set((state or {}).get("done") or {})
     return sum(1 for s in specs if s.get("key") not in done and str(s.get("topic_id")) not in done)
+
+
+def pending_pinned_ids(specs: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> dict[str, str]:
+    """Work id -> key of the pending (not yet packaged) spec that pins it."""
+    done = set((state or {}).get("done") or {})
+    owners: dict[str, str] = {}
+    for spec in specs:
+        if spec.get("key") in done or str(spec.get("topic_id")) in done:
+            continue
+        for work in spec.get("pinned_ids") or []:
+            owners.setdefault(str(work), str(spec.get("key")))
+    return owners
 
 
 def classify_claude_run(returncode: int | None, result: Mapping[str, Any] | None, stderr: str,

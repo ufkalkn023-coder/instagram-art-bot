@@ -33,6 +33,7 @@ from src.spec_writer import (  # noqa: E402
     classify_claude_run,
     fill_prompt,
     gate_drafts,
+    pending_pinned_ids,
     pending_spec_count,
     pick_topics,
     promote_reviewed,
@@ -170,6 +171,8 @@ def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[l
         append_log(planner.decisions, now=datetime.now(timezone.utc), source="spec_writer")
     candidates, _ = _library(paths["db"])
     recent, queued, repetition = _blocked_ids(offline)
+    # Works pinned by a pending spec are not offered again (one pending spec per work).
+    pending = set(pending_pinned_ids(_all_curated(paths["curated"]), state))
     facts = _facts_fn(paths["db"])
     out.mkdir(parents=True, exist_ok=True)
     written = []
@@ -180,7 +183,7 @@ def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[l
         result = select(dict(topic), candidates=list(found), min_works=1, target_works=40, download_images=False,
                         fetch_live=False, prefer_cached=False, validate_local_images=False)
         brief = build_brief(topic, result.selected, facts, research_brief=load_brief(topic, paths["briefs_root"]),
-                            blocked_ids=recent | queued)
+                            blocked_ids=recent | queued | pending)
         if len(brief["candidates"]) < brief["works_to_pick"][0]:
             continue
         path = out / f"{topic['topic_id']}.json"
@@ -201,7 +204,10 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
     pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
     _, records = _library(paths["db"])
     recent, queued, repetition = _blocked_ids(offline)
-    taken = {str(s.get("topic_id")) for s in _all_curated(paths["curated"])}
+    curated = _all_curated(paths["curated"])
+    taken = {str(s.get("topic_id")) for s in curated}
+    state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
+    owners = pending_pinned_ids(curated, state)
     results = []
     for path in sorted(drafts.glob("*.json")):
         try:
@@ -212,12 +218,16 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
         topic = pool_by_id.get(str(spec.get("topic_id"))) or {}
         ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
                           research_brief_text=brief_text_for_gate(topic, paths["briefs_root"]) if topic else "")
-        failures = check_spec(spec, records=records, pool_by_id=pool_by_id, ctx=ctx, taken_topics=taken)
+        failures = check_spec(spec, records=records, pool_by_id=pool_by_id, ctx=ctx, taken_topics=taken,
+                              pending_owners=owners)
         if spec.get("key") != path.stem:
             failures.append("file_name_not_key")
         elif any((d / path.name).exists() for d in (paths["curated"], paths["curated"] / "auto")):
             failures.append("key_already_exists")
         results.append({"file": path.name, "failures": failures})
+        if not failures:
+            # A later draft of the same run may not reuse a work this one keeps.
+            owners.update({str(w): str(spec.get("key")) for w in spec.get("pinned_ids") or []})
         if promote_to and not failures:
             promote_to.mkdir(parents=True, exist_ok=True)
             shutil.move(str(path), promote_to / path.name)
