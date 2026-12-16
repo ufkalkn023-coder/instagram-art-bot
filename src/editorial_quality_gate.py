@@ -304,6 +304,25 @@ def _has_valid_artwork_visual(artwork: Mapping[str, Any]) -> bool:
     return True
 
 
+WORK_FIRST_CATEGORY = "work_first"
+WORK_FIRST_REVIEW_JUDGED: tuple[str, ...] = (
+    "topic_interest", "cover_topic_relevance", "narrative_coherence", "artwork_topic_relevance")
+
+
+def work_first_review_judged(category: str, checks: Mapping[str, bool], relevance_issues: Sequence[str]) -> set[str]:
+    """Failed topic-fit checks that the review judges for a work-first topic (else empty).
+
+    ``artwork_topic_relevance`` moves only when every issue is ``off_topic`` (a metadata
+    match failure); an artist or date mismatch stays hard.
+    """
+    if category != WORK_FIRST_CATEGORY:
+        return set()
+    judged = {name for name in WORK_FIRST_REVIEW_JUDGED if not checks.get(name, True)}
+    if "artwork_topic_relevance" in judged and not all(i.startswith("off_topic:") for i in relevance_issues):
+        judged.discard("artwork_topic_relevance")
+    return judged
+
+
 def evaluate_editorial_quality(
     topic: Mapping[str, Any],
     artworks: Sequence[Mapping[str, Any]],
@@ -747,8 +766,20 @@ def evaluate_editorial_quality(
         "viewer_value": viewer_value,
     }
 
+    # Owner decision 2026-12-16 (backlog #298): a work-first topic is written after the writer
+    # looked at the works, so whether the works show it is judged on the images by the spec
+    # writer's Opus review (56 of 56 promoted works fit when measured), not by matching title
+    # words in records, which a visual observation ("nobody looks at the dog") never meets.
+    # Only those fit checks move to the review; rights, text, dates, metadata and repetition
+    # stay hard. The autonomous gate refuses a work-first package without a promote verdict.
+    review_judged = work_first_review_judged(category, checks, relevance_issues)
+    if review_judged:
+        moved = [r for r in blocking_reasons if r.split(":", 1)[0] in review_judged]
+        blocking_reasons = [r for r in blocking_reasons if r not in moved]
+        warnings.extend(f"review_judged:{r}" for r in moved)
+
     score = sum(weight for name, weight in CHECK_WEIGHTS.items() if checks.get(name, False))
-    passed = all(checks[name] for name in CRITICAL_CHECKS)
+    passed = all(checks[name] or name in review_judged for name in CRITICAL_CHECKS)
     if not passed:
         score = min(score, FAILED_SCORE_CAP)
 
@@ -775,9 +806,13 @@ def evaluate_editorial_quality(
         # fits its title, not awarded a flat 100.
         score = round(score * quality_index)
         editorial_score = round(editorial_score * quality_index)
+    if review_judged and review_reasons:
+        # The fit-based reasons to ask a human are the review's call here as well.
+        warnings.extend(f"review_judged:{r}" for r in review_reasons)
+        review_reasons = []
     if not passed:
         verdict = "fail"
-    elif review_reasons or quality_index < REVIEW_QUALITY_INDEX:
+    elif review_reasons or (quality_index < REVIEW_QUALITY_INDEX and not review_judged):
         verdict = "needs_human_review"
         if not review_reasons:
             review_reasons.append(f"quality_index {quality_index:.2f} below {REVIEW_QUALITY_INDEX}")
