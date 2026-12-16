@@ -206,7 +206,7 @@ def test_curated_spec_topics_reads_work_first_specs(tmp_path: Path, monkeypatch:
     curated = tmp_path / "curated"
     (curated / "auto").mkdir(parents=True)
     spec = {"key": "moon-01", "topic_id": "work_first_moon-01", "pinned_ids": [],
-            "topic": {"topic_id": "work_first_moon-01", "title_en": "Moon"}}
+            "topic": {"topic_id": "work_first_moon-01", "title_en": "Moon", "category": "work_first"}}
     (curated / "auto" / "moon-01.json").write_text(json.dumps(spec), encoding="utf-8")
     monkeypatch.setattr(autopilot, "DEFAULT_CURATED_DIR", curated)
     monkeypatch.setattr(autopilot.load_curated_specs, "__defaults__", (curated,))

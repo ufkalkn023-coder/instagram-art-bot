@@ -70,7 +70,8 @@ def test_work_first_topic_is_rotation_eligible_and_searches_the_seed_fact():
 def test_embedded_topics_come_only_from_work_first_specs():
     from src.work_first import embedded_topics
 
-    wf = {"key": "x-01", "topic_id": "work_first_x-01", "topic": {"topic_id": "work_first_x-01", "title_en": "X"}}
+    wf = {"key": "x-01", "topic_id": "work_first_x-01",
+          "topic": {"topic_id": "work_first_x-01", "title_en": "X", "category": "work_first"}}
     stray = {"key": "y-01", "topic_id": "artist_focus_y", "topic": {"topic_id": "artist_focus_y", "title_en": "Y"}}
     mismatch = {"key": "z-01", "topic_id": "work_first_z-01", "topic": {"topic_id": "work_first_other"}}
     plain = {"key": "v-01", "topic_id": "artist_focus_v"}

@@ -51,7 +51,6 @@ from src.spec_writer import (  # noqa: E402
     web_allowlist,
     work_first_enabled,
 )
-from src.work_first import embedded_topics  # noqa: E402
 
 
 REPEAT_DAYS = 90
@@ -226,7 +225,8 @@ def cmd_prepare(args) -> int:
     return 0
 
 
-def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bool) -> tuple[list[dict], str]:
+def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bool,
+                 trusted_topics: dict | None = None) -> tuple[list[dict], str]:
     from src.research_briefs import brief_text_for_gate
 
     pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
@@ -243,11 +243,11 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
         except ValueError as error:
             results.append({"file": path.name, "failures": [f"invalid_json:{error}"]})
             continue
-        topic = pool_by_id.get(str(spec.get("topic_id"))) or next(iter(embedded_topics([spec])), {})
+        topic = pool_by_id.get(str(spec.get("topic_id"))) or (trusted_topics or {}).get(str(spec.get("topic_id"))) or {}
         ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
                           research_brief_text=brief_text_for_gate(topic, paths["briefs_root"]) if topic else "")
         failures = check_spec(spec, records=records, pool_by_id=pool_by_id, ctx=ctx, taken_topics=taken,
-                              pending_owners=owners)
+                              pending_owners=owners, trusted_topics=trusted_topics)
         if spec.get("key") != path.stem:
             failures.append("file_name_not_key")
         elif any((d / path.name).exists() for d in (paths["curated"], paths["curated"] / "auto")):
@@ -308,7 +308,7 @@ def run_claude(prompt: str, *, allowed: list[str], cwd: Path, timeout: int = CLA
             "summary": str((result or {}).get("result") or proc.stderr)[-1500:]}
 
 
-def studio_gate_builder(paths: dict, run_dir: Path, offline: bool = False):
+def studio_gate_builder(paths: dict, run_dir: Path, offline: bool = False, trusted_topics: dict | None = None):
     """A ``build(spec) -> gate failures`` that mirrors the autopilot's packaging of a curated
     spec (generate, curated copy, annotate, recheck, autonomous gate) in an isolated Studio:
     its own package folder, queue folder and history copy, no R2, no Second Brain writes."""
@@ -332,9 +332,10 @@ def studio_gate_builder(paths: dict, run_dir: Path, offline: bool = False):
                                   "--pool-dir", str(paths["db"].parents[1] / "pool"),
                                   "--queue-dir", str(run_dir / "studio_queue"),
                                   *(["--offline"] if offline else [])])
-    carried: list[dict] = []  # topics of the work-first drafts built so far (backlog #298)
+    # Work-first topics come only from the runner's record of this run (backlog #298).
+    trusted = dict(trusted_topics or {})
     adapter = StudioAdapter(studio_cli.build_studio_service(
-        args, extra_topics=lambda: [*studio_cli.curated_spec_topics(), *carried]))
+        args, extra_topics=lambda: [*studio_cli.curated_spec_topics(), *trusted.values()]))
     pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
     recent, queued, _ = _blocked_ids(offline)
     safe = CoverDesignSystem.load().contain_safe_composition_ids()
@@ -345,9 +346,7 @@ def studio_gate_builder(paths: dict, run_dir: Path, offline: bool = False):
         from src.caption_fact_check import check_caption_facts
         from src.carousel_copy import style_judged_by_review
 
-        own = embedded_topics([spec])
-        carried.extend(own)
-        topic = pool_by_id.get(str(spec["topic_id"])) or own[0]
+        topic = pool_by_id.get(str(spec["topic_id"])) or trusted[str(spec["topic_id"])]
         # Style is the Opus review's call (owner decision 2026-12-15): style findings become
         # notes for the reviewer; everything else must pass here as it would at packaging.
         with style_judged_by_review(True):
@@ -426,13 +425,15 @@ def run_work_first(paths: dict, run_dir: Path, *, briefs: Path, drafts: Path, re
     result = run_claude_fn(fill_prompt(writer, BRIEFS=str(wf_briefs), DRAFTS=str(drafts), REF=str(ref),
                                        GROUPS=", ".join(by_id)),
                            allowed=_allow(run_dir, drafts, wf_briefs), cwd=run_dir)
-    written = []
+    written: list[str] = []
+    # The topics this runner built: the only work-first topics the floor and the gate trust.
+    built: dict[str, dict] = {}
     for path in sorted(drafts.glob("*.json")):
         try:
             draft = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
             continue
-        if draft.get("group_id") not in by_id or str(draft.get("topic_id") or "").startswith("work_first_"):
+        if draft.get("group_id") not in by_id:
             continue
         # The key names files (the carried topic id, the review brief): only a well-formed key
         # that matches its own file name is used; anything else is left for the floor to reject.
@@ -447,12 +448,15 @@ def run_work_first(paths: dict, run_dir: Path, *, briefs: Path, drafts: Path, re
             {"topic": done["topic"], "candidates": brief["candidates"]}, indent=1, ensure_ascii=False),
             encoding="utf-8")
         written.append(done["key"])
+        built[done["topic_id"]] = done["topic"]
     if result.get("state") == "ok":  # a writer that could not run uses up no group
         used_rows += [{"field": g["seed_field"], "value": g["seed_value"], "at": now.isoformat(timespec="seconds")}
                       for g, _ in by_id.values()]
         used_path.parent.mkdir(parents=True, exist_ok=True)
         used_path.write_text(json.dumps(used_rows, indent=1, ensure_ascii=False), encoding="utf-8")
+    (run_dir / "work_first_topics.json").write_text(json.dumps(built, indent=1, ensure_ascii=False), encoding="utf-8")
     return {"groups": [f"{g['seed_field']}={g['seed_value']}" for g, _ in by_id.values()], "drafts": written,
+            "topics": built,
             "state": result.get("state"), **{k: result.get(k) for k in ("seconds", "output_tokens")}}
 
 
@@ -514,18 +518,20 @@ def cmd_run(args) -> int:
             run["error"] = result.get("summary", "")[-300:]
             if result["state"] in OWNER_ACTION_STATES:
                 break
+    trusted_topics: dict = {}
     if work_first_enabled() and run["state"] not in OWNER_ACTION_STATES:
         run["work_first"] = run_work_first(paths, run_dir, briefs=briefs, drafts=drafts, ref=ref, now=started)
+        trusted_topics = run["work_first"].pop("topics", {})
         if run["work_first"].get("state") in OWNER_ACTION_STATES:
             run["state"] = run["work_first"]["state"]
     floor = run_dir / "floor"
-    results, _ = check_drafts(paths, drafts, floor, offline=False)
+    results, _ = check_drafts(paths, drafts, floor, offline=False, trusted_topics=trusted_topics)
     run["drafts"] = len(results)
     run["code_floor_rejected"] = [{"file": r["file"], "failures": r["failures"][:3]} for r in results if r["failures"]]
     # Full gate on a real, isolated Studio build: what the autopilot would refuse never
     # reaches the review, the queue or the brake (owner decision 2026-12-15).
     if floor.is_dir() and any(floor.glob("*.json")):
-        gated = gate_drafts(floor, passed, studio_gate_builder(paths, run_dir))
+        gated = gate_drafts(floor, passed, studio_gate_builder(paths, run_dir, trusted_topics=trusted_topics))
         run["gate_rejected"] = [{"file": r["file"], "failures": r["failures"][:3]} for r in gated if r["failures"]]
     if passed.is_dir() and any(passed.glob("*.json")) and run["state"] not in OWNER_ACTION_STATES:
         review = (prompts / "review_prompt.md").read_text(encoding="utf-8")

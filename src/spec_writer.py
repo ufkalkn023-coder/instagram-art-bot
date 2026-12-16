@@ -307,7 +307,8 @@ REQUIRED_KEYS = ("key", "topic_id", "pinned_ids", "copy", "verified", "copy_reco
 
 def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, Any]],
                pool_by_id: Mapping[str, Mapping[str, Any]], ctx: GateContext,
-               taken_topics: set[str] = frozenset(), pending_owners: Mapping[str, str] | None = None) -> list[str]:
+               taken_topics: set[str] = frozenset(), pending_owners: Mapping[str, str] | None = None,
+               trusted_topics: Mapping[str, Mapping[str, Any]] | None = None) -> list[str]:
     """Code floor for a draft spec: the autopilot gate's text, rights and repetition checks."""
     failures = [f"missing_field:{k}" for k in REQUIRED_KEYS if not spec.get(k)]
     if not re.fullmatch(KEY_PATTERN, str(spec.get("key") or "")):
@@ -320,9 +321,14 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
         if not (isinstance(source, Mapping) and str(source.get("claim") or "").strip()
                 and str(source.get("url") or "").startswith(("http://", "https://"))):
             failures.append(f"sources_malformed:{index}")
-    from src.work_first import embedded_topics
-
-    topic = pool_by_id.get(str(spec.get("topic_id"))) or next(iter(embedded_topics([spec])), None)
+    # A topic carried in the draft is trusted only when it is exactly the one the runner built
+    # for it (run_work_first); a writer could otherwise claim the work-first gate rules.
+    topic_id = str(spec.get("topic_id"))
+    trusted = (trusted_topics or {}).get(topic_id)
+    if "topic" in spec or topic_id.startswith("work_first_"):
+        if trusted is None or spec.get("topic") != trusted:
+            return ["work_first_topic_untrusted"]
+    topic = pool_by_id.get(topic_id) or trusted
     if topic is None or not rotation_eligible(topic):
         failures.append("topic_not_eligible")
     elif str(spec.get("topic_id")) in taken_topics:

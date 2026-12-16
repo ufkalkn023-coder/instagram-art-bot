@@ -132,7 +132,8 @@ def embedded_topics(specs: Iterable[Mapping[str, object]]) -> list[dict]:
     for spec in specs:
         topic = spec.get("topic")
         topic_id = str(spec.get("topic_id") or "")
-        if (isinstance(topic, Mapping) and topic_id.startswith(TOPIC_PREFIX)
-                and str(topic.get("topic_id") or "") == topic_id):
+        if (isinstance(topic, Mapping) and topic_id == f"{TOPIC_PREFIX}{spec.get('key')}"
+                and str(topic.get("topic_id") or "") == topic_id
+                and topic.get("category") == WORK_FIRST_CATEGORY):
             out.append(dict(topic))
     return out
