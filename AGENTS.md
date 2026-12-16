@@ -42,7 +42,7 @@ These are the owner's standing decisions; change one only when the owner says so
 
 ## 5. UfukOS Boundary & Security Gate
 
-- **UfukOS (`/Users/ufuk/Documents/UfukOS`):** Keep personal/cross-project notes separate; do not dump Artfolio code/render details into UfukOS unless asked.
+- **UfukOS (`/Users/ufuk/Documents/UfukOS`), the owner's shared memory (owner decision 2026-12-16):** Before substantial work, read `CURRENT.md` and `Kurallar.md` in its `300-Projects/Instagram-Art-Bot/` folder. When meaningful work ends, record owner decisions, the current state and open items there without being asked, so the owner does not have to repeat them. Follow the vault's own `AGENTS.md` when writing. Code and render details, bug fixes and QA thresholds stay in this repo and its knowledge base. Headless pipeline runs (spec writer, reviews, labelling) skip this.
 - **Secrets:** Never read into knowledge files, echo, or commit API keys, OAuth tokens, cookies, private keys, `.env` values, or PII.
 - **Approvals:** Never trigger paid APIs, escalate permissions, or run `git push` without explicit user approval.
 
