@@ -39,6 +39,8 @@ _PLACES = frozenset({
 
 _PARTICLES = frozenset({"de", "van", "von", "der", "y", "la", "le", "da", "di", "del", "the", "elder", "younger"})
 _SUFFIXES = frozenset({"the", "elder", "younger"})
+# Generation marks ("Hans Burgkmair I", "Enoch Wood Perry, Jr") are not surnames.
+_ORDINALS = frozenset({"i", "ii", "iii", "iv", "jr", "sr"})
 
 
 def clean_artist(name: str) -> str:
@@ -57,7 +59,7 @@ def artist_key(name: str) -> str:
     """Surname key, accents removed: 'Francisco José de Goya y Lucientes' and 'Francisco Goya' differ,
     so the key is the longest token that is not a particle."""
     plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
-    tokens = [t for t in re.findall(r"[a-z]+", plain) if t not in _PARTICLES]
+    tokens = [t for t in re.findall(r"[a-z]+", plain) if t not in _PARTICLES and t not in _ORDINALS]
     return tokens[-1] if tokens else ""
 
 

@@ -4732,6 +4732,64 @@
       "related_ids": [],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-105",
+      "title": "Artist-topic candidates came from a surname cluster that holds other painters, imitators and copies",
+      "recorded_at": "2026-12-15",
+      "project": "instagram-art-bot-push",
+      "component": "spec_writer",
+      "file_paths": [
+        "src/spec_writer.py",
+        "src/library_clusters.py",
+        "src/artist_aliases.py",
+        "tests/test_spec_writer.py"
+      ],
+      "task_type": "bugfix",
+      "category": "curation-accuracy",
+      "symptoms": [
+        "Spec writer briefs for artist topics offered works by another painter with the same surname (Gerard David under Jacques-Louis David, Emily Sargent under John Singer Sargent, Henri Rousseau under Theodore Rousseau) and 'Imitator of' / 'Copy after' works",
+        "check_spec had no rule that a pinned work is by the topic artist; only the Claude writer's care kept them out"
+      ],
+      "error_signature": "topic_artist_mismatch",
+      "root_cause": "library_clusters.artist_key reduces a name to one surname token, and clean_artist lets 'Imitator of' and 'Style of' through, so the selector's candidates for an artist topic are everything sharing the surname. artist_key also returned 'i'/'ii'/'jr' for names ending in a generation mark, which pulled every such artist into one cluster.",
+      "failed_approaches": [
+        "Comparing artist_key on both sides only: 'Rembrandt' vs 'Rembrandt van Rijn' gives 'rembrandt' vs 'rijn' and rejects a live spec",
+        "SequenceMatcher on given names alone: Filippino/Filippo scores 0.88 (different painters) while Gerrit/Gerard scores 0.67 (same painter)"
+      ],
+      "verified_solution": "spec_writer.topic_artist_failures: maker from the museum line (leading workshop/follower/after/copy/style/imitator = someone else; 'X and Workshop', 'Attributed to X', engraver 'X after Y' keep X); same artist when either surname key is among the other side's name words and the given names do not conflict (language-variant groups, 4+ letter prefix, or spelling ratio >= 0.85 with length diff <= 1), or both names resolve to one artist_aliases entry. check_spec reports topic_artist_mismatch and build_brief drops such candidates. artist_key skips i/ii/iii/iv/jr/sr.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_spec_writer.py tests/test_library_first_autopilot.py"
+      ],
+      "preconditions": [],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "New tests red before the change; replay on the production DB (read-only): all 33 live curated specs pass, 2,359 of 39,315 artist-cluster works rejected, rejected pairs sampled and near-miss given names reviewed by hand.",
+      "test_results": "tests/test_spec_writer.py 34+ passed; full suite 3783 passed, 37 skipped.",
+      "source_refs": [
+        "branch:feat/topic-fit-298",
+        "commit:e22f67f",
+        "backlog:#298"
+      ],
+      "preventive_control": "Code floor rule topic_artist_mismatch plus brief filtering; extend artist_aliases for art names (Chobunsai/Hosoda Eishi) instead of special-casing callers.",
+      "regression_test": "tests/test_spec_writer.py::test_same_surname_different_artist_is_rejected",
+      "confidence": 0.85,
+      "last_verified": "2026-12-15",
+      "status": "VERIFIED",
+      "tags": [
+        "spec-writer",
+        "artist-topic",
+        "attribution",
+        "curation",
+        "surname-cluster"
+      ],
+      "related_ids": [
+        "EXP-BOT-085",
+        "EXP-BOT-086"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }

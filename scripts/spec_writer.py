@@ -28,6 +28,7 @@ from src.autonomous_gate import GateContext  # noqa: E402
 from src.spec_writer import (  # noqa: E402
     OWNER_ACTION_STATES,
     WRITER_BATCH,
+    attach_images,
     build_brief,
     check_spec,
     classify_claude_run,
@@ -58,6 +59,8 @@ def _paths(data_root: Path, args=None) -> dict[str, Path]:
         "runs": data / "autopilot" / "spec_runs",
         "skips": data / "autopilot" / "state" / "spec_writer_skips.json",
         "skill": data_root / ".agents" / "skills" / "artfolio-carousel-editorial" / "SKILL.md",
+        "pool_images": data / "pool" / "images",
+        "image_cache": data_root / "output" / "image_cache",
         "pool": (getattr(args, "pool", None) or ROOT / "data" / "curatorial_topic_pool.json"),
         **({"overlay": args.overlay} if getattr(args, "overlay", None) else {}),
     }
@@ -186,10 +189,25 @@ def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[l
                             blocked_ids=recent | queued | pending)
         if len(brief["candidates"]) < brief["works_to_pick"][0]:
             continue
+        attach_images(brief, out.parent / "images", local_image_fn(paths, offline))
         path = out / f"{topic['topic_id']}.json"
         path.write_text(json.dumps(brief, indent=1, ensure_ascii=False), encoding="utf-8")
         written.append({"topic_id": topic["topic_id"], "candidates": len(brief["candidates"])})
     return written, repetition
+
+
+def local_image_fn(paths: dict, offline: bool):
+    """A card -> local image path, through the selector's cache-or-download step (the same
+    caches and museum download policy the Studio uses; no download when offline)."""
+    from src.curatorial_selector import _ensure_cached_image_with_reason
+
+    def local_image(card) -> Path | None:
+        item = {"canonical_id": card.get("canonical_id"), "image_url": card.get("image_url")}
+        ok, _ = _ensure_cached_image_with_reason(item, cache_dir=paths["pool_images"], allow_download=not offline,
+                                                 cache_dirs=(paths["pool_images"], paths["image_cache"]))
+        path = item.get("image_path") or item.get("local_path")
+        return Path(path) if ok and path else None
+    return local_image
 
 
 def cmd_prepare(args) -> int:

@@ -191,10 +191,14 @@ def load_curated_specs(directory: Path = DEFAULT_CURATED_DIR, *, include_auto: b
 
 
 def _credit_block_span(lines: Sequence[str], credit_count: int) -> tuple[int, int] | None:
-    """First run of ``credit_count`` credit lines (``<artist>, <title>, <date>. <museum>``)."""
+    """First run of ``credit_count`` credit lines (``<artist>, <title>, <date>. <museum>``).
+
+    A credit is one line with a comma and a ". "; artist initials ("Hendrik Gerritsz. Pot",
+    "William M. Hart") may put the first ". " before the first comma. Prose paragraphs are
+    separated by blank lines, so only the credit block is a run of such lines."""
     for start in range(len(lines) - credit_count + 1):
         block = lines[start:start + credit_count]
-        if all(line.strip() and ". " in line and "," in line.split(". ", 1)[0] for line in block) and (
+        if all(line.strip() and ". " in line and ", " in line for line in block) and (
                 start == 0 or not lines[start - 1].strip()):
             return start, start + credit_count
     return None

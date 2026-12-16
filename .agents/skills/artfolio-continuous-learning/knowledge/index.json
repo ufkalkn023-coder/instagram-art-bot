@@ -2233,6 +2233,29 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-105",
+      "shard": "instagram-art-bot-push",
+      "title": "Artist-topic candidates came from a surname cluster that holds other painters, imitators and copies",
+      "project": "instagram-art-bot-push",
+      "category": "curation-accuracy",
+      "status": "VERIFIED",
+      "tags": [
+        "spec-writer",
+        "artist-topic",
+        "attribution",
+        "curation",
+        "surname-cluster"
+      ],
+      "file_paths": [
+        "src/spec_writer.py",
+        "src/library_clusters.py",
+        "src/artist_aliases.py",
+        "tests/test_spec_writer.py"
+      ],
+      "last_verified": "2026-12-15",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",

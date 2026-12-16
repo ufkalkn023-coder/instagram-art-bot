@@ -14,8 +14,10 @@ import json
 import math
 import re
 import shutil
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -27,9 +29,11 @@ from src.autonomous_gate import (
     text_failures,
     topic_terms,
 )
+from src.artist_aliases import artist_alias
 from src.autopilot import next_topic, topic_artist, topic_lane, with_house_credits
 from src.carousel_caption import MAX_CAPTION_CHARS
 from src.learning_selection import LearningPlanner
+from src.library_clusters import _PARTICLES, artist_key, topic_artist_key
 from src.library_coverage import rotation_eligible
 
 # Facts worth giving the writer; the rest (keywords, bibliography) is noise for a caption.
@@ -108,8 +112,10 @@ def build_brief(topic: Mapping[str, Any], candidates: Sequence[Mapping[str, Any]
                 facts_for: Callable[[str], Sequence[Mapping[str, Any]]], *, research_brief: str = "",
                 blocked_ids: set[str] = frozenset()) -> dict[str, Any]:
     # Works the gate would reject (repeat, queue, licence) never reach the writer.
+    # So are works by another artist in an artist topic (#298: same-surname painters,
+    # imitators and copies share the surname cluster).
     usable = [a for a in candidates if str(a.get("canonical_id") or a.get("id")) not in blocked_ids
-              and not rights_failures([a])]
+              and not rights_failures([a]) and not topic_artist_failures([a], topic)]
     cards = [artwork_card(a, facts_for(str(a.get("canonical_id") or a.get("id"))))
              for a in usable[:CANDIDATES_PER_BRIEF]]
     return {
@@ -120,6 +126,39 @@ def build_brief(topic: Mapping[str, Any], candidates: Sequence[Mapping[str, Any]
         "works_to_pick": [MIN_WORKS, MAX_WORKS],
         "candidates": cards,
     }
+
+
+# The writer looks at the works (owner request 2026-12-16): each candidate gets a small local
+# copy of its image inside the run folder, the only place a Claude run may read.
+WRITER_IMAGE_PX = 1200
+
+
+def attach_images(brief: dict[str, Any], images_dir: Path,
+                  local_image: Callable[[Mapping[str, Any]], Path | None]) -> int:
+    """Set ``image_file`` on every candidate card ('' when no image); return how many have one."""
+    from PIL import Image
+
+    images_dir.mkdir(parents=True, exist_ok=True)
+    found = 0
+    for card in brief.get("candidates") or []:
+        cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", str(card.get("canonical_id") or ""))
+        target = images_dir / f"{cid}.jpg"
+        if not target.is_file():
+            source = local_image(card)
+            if source is None or not Path(source).is_file():
+                card["image_file"] = ""
+                continue
+            try:
+                with Image.open(source) as im:
+                    im = im.convert("RGB")
+                    im.thumbnail((WRITER_IMAGE_PX, WRITER_IMAGE_PX))
+                    im.save(target, "JPEG", quality=85)
+            except OSError:
+                card["image_file"] = ""
+                continue
+        card["image_file"] = str(target)
+        found += 1
+    return found
 
 
 def spec_manifest(spec: Mapping[str, Any], records: Mapping[str, Mapping[str, Any]],
@@ -140,6 +179,91 @@ def spec_manifest(spec: Mapping[str, Any], records: Mapping[str, Mapping[str, An
     return {"cover_artwork": cover, "artworks": inner, "caption": caption, "topic": dict(topic),
             "cover_design": {"headline": str(copy.get("headline") or ""), "kicker": str(copy.get("cover_kicker") or "")},
             "theme_title": str(copy.get("headline") or "")}, []
+
+
+# Backlog #298: a work in an artist topic must be made by that artist. A leading qualifier
+# says someone else made it (a workshop piece, a follower's work, a later copy); a trailing
+# one keeps the artist as the maker ("X and Workshop", or an engraver "X after Y").
+_NOT_BY_ARTIST = re.compile(r"^(workshop|studio|circle|follower|followers|pupil|school|manner|style|copy|after|"
+                            r"imitator|imitation)\b")
+_MAKER_END = re.compile(r"\s+(?:and|with)\s+(?:workshop|assistants|studio)\b|\s+after\s+")
+
+
+def _ascii_lower(text: str) -> str:
+    return unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode().lower()
+
+
+def work_maker(name: str) -> str:
+    """The maker part of a museum artist line, or '' when it says someone else made the work."""
+    text = re.split(r"[;|\n]", _ascii_lower(name))[0].strip(" ,.")
+    if _NOT_BY_ARTIST.match(text):
+        return ""
+    text = re.sub(r"^attributed to\s+", "", text)
+    return _MAKER_END.split(text)[0].strip(" ,.")
+
+
+_TITLES = frozenset({"sir", "dame", "lord", "st", "saint", "mr", "mrs"})
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z]+", _ascii_lower(text))
+
+
+def _given_name(name: str) -> str:
+    """First name of a 'Given Surname' line; '' for a single name (Rembrandt, Hokusai) or an initial."""
+    words = [w for w in _words(re.split(r"[(]", name)[0]) if w not in _PARTICLES and w not in _TITLES]
+    return words[0] if len(words) >= 2 and len(words[0]) > 2 else ""
+
+
+# Given names that are one name in another language or spelling (Dutch, German, Latin,
+# Italian, French and English records of the same painter).
+_GIVEN_VARIANTS = tuple(frozenset(group.split()) for group in (
+    "jan johan johann johannes hans giovanni john jean juan joan",
+    "gerard gerrit gerardus gerhard", "arent aert arnold", "jacob jakob jacobus jacques giacomo jacopo",
+    "dieric dirck dirk dierick", "cosimo cosme", "riza reza", "jost josse joost jodocus",
+    "barthel bartholomaeus bartholomeus bartolomeo", "godfried godefridus gottfried", "quirijn quiringh",
+    "adolf adolph", "hendrik hendrick henry heinrich henri enrico", "pieter peter pierre pietro pedro",
+    "willem william wilhelm guillaume guglielmo", "frans franz francois francesco francisco",
+    "karl carl charles carel carlo carlos", "dominik domenico dominique domingo",
+))
+
+
+def _same_given(a: str, b: str) -> bool:
+    """Spelling and language variants (Hendrik/Hendrick, Gerrit/Gerard, Wolf/Wolfgang) match;
+    Filippino/Filippo, two different painters, do not."""
+    if a == b or any(a in group and b in group for group in _GIVEN_VARIANTS):
+        return True
+    short, long_ = sorted((a, b), key=len)
+    if len(short) >= 4 and long_.startswith(short):
+        return True
+    return abs(len(a) - len(b)) <= 1 and SequenceMatcher(None, a, b).ratio() >= 0.85
+
+
+def same_artist(maker: str, topic_artist: str) -> bool:
+    """Same surname key (either side's key among the other's name words, so 'Rembrandt' and
+    'Rembrandt van Rijn' match) and no conflicting first name ('Gerard David' is not
+    'Jacques-Louis David')."""
+    if not maker:
+        return False
+    alias = artist_alias(topic_artist)
+    if alias is not None and alias is artist_alias(re.split(r"[(]", maker)[0].strip()):
+        return True
+    maker_key = artist_key(re.split(r"[(]", maker)[0]) or artist_key(maker)
+    topic_key = artist_key(topic_artist)
+    if not topic_key or not (topic_key in _words(maker) or maker_key in _words(topic_artist)):
+        return False
+    mine, theirs = _given_name(maker), _given_name(topic_artist)
+    if not mine or not theirs:
+        return True
+    return any(_same_given(mine, w) for w in _words(topic_artist)) or any(_same_given(theirs, w) for w in _words(maker))
+
+
+def topic_artist_failures(artworks: Sequence[Mapping[str, Any]], topic: Mapping[str, Any]) -> list[str]:
+    if not topic_artist_key(topic):
+        return []  # thematic topic: fit is the Opus review's call
+    artist = str((topic.get("selection_criteria") or {}).get("artist") or "")
+    return [f"topic_artist_mismatch:{work.get('canonical_id') or work.get('id')}" for work in artworks
+            if not same_artist(work_maker(str(work.get("artist") or work.get("artist_name") or "")), artist)]
 
 
 # Cover headline length: the renderer needs 2+ words and a three-line fit; the editorial
@@ -178,6 +302,7 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     # them to the reviewer as notes, so the floor keeps only the hard ones.
     failures += [f for f in text_failures(manifest, ctx) if not f.startswith(REVIEW_JUDGED_PREFIXES)]
     failures += rights_failures(artworks)
+    failures += topic_artist_failures(artworks, topic)
     failures += repetition_failures(manifest, ctx)
     # A work may sit in one pending spec only: once the first is packaged its works are
     # queued, and the second would fail the gate's repetition rule at packaging.
