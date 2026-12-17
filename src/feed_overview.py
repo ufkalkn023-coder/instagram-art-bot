@@ -13,6 +13,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from src.feed_cadence import SIX_HOURLY
+
 SCHEMA_VERSION = 1
 PUBLISHED_LIMIT = 60
 METRIC_KEYS = ("reach", "views", "likes", "saved", "shares", "comments", "total_interactions")
@@ -90,9 +92,54 @@ def _best_metrics(snapshots: Iterable[Mapping[str, Any]]) -> dict[str, dict[str,
     return best
 
 
+# Feed ticks that can start a publication run: the Mac feed-tick at :25 and the Cloudflare
+# Worker at :35 (GitHub's own cron drops most runs, so it is left out of the estimate).
+TICK_MINUTES = (25, 35)
+# A run finishes about eight minutes after its tick (observed 2026-12-12..17: :32-:43).
+RUN_MINUTES = 8
+WINDOW = timedelta(hours=6)
+
+
+def _window_start(at: datetime) -> datetime:
+    """Start of the six_hourly_utc17 window holding ``at`` (00:17, 06:17, 12:17, 18:17 UTC)."""
+    slot = at.replace(hour=at.hour - at.hour % 6, minute=17, second=0, microsecond=0)
+    return slot - WINDOW if at < slot else slot
+
+
+def _next_tick(at: datetime) -> datetime:
+    hour = at.replace(minute=0, second=0, microsecond=0)
+    for offset in (0, 1):
+        for minute in TICK_MINUTES:
+            tick = hour + timedelta(hours=offset, minutes=minute)
+            if tick >= at:
+                return tick
+    raise AssertionError("unreachable")
+
+
+def _six_hourly_slots(start: datetime, count: int) -> list[datetime]:
+    """Estimated completions under six_hourly_utc17 (``feed_cadence.eligibility_deadline``).
+
+    A post that completes within an hour of its window start keeps the next post on the next
+    window start; a later one pushes the next post to its completion plus six hours.
+    """
+    slots: list[datetime] = []
+    eligible = start
+    for _ in range(count):
+        done = _next_tick(eligible) + timedelta(minutes=RUN_MINUTES)
+        slots.append(done)
+        window = _window_start(done)
+        eligible = window + WINDOW if done < window + timedelta(hours=1) else done + WINDOW
+    return slots
+
+
 def _next_slots(schedule: Mapping[str, Any], now: datetime, count: int) -> list[datetime]:
-    """One estimated publication time per day, starting at the scheduler's next attempt."""
-    start = _parse(schedule.get("next_attempt_at")) or now
+    """Estimated publication times, starting at the scheduler's next attempt.
+
+    Four a day under six_hourly_utc17; one a day under the older daily cadences.
+    """
+    start = max(_parse(schedule.get("next_attempt_at")) or now, now)
+    if schedule.get("cadence") == SIX_HOURLY:
+        return _six_hourly_slots(start, count)
     return [start + timedelta(days=offset) for offset in range(count)]
 
 
@@ -152,7 +199,8 @@ def build_overview(
         "schema_version": SCHEMA_VERSION,
         "generated_at": _iso(now),
         "schedule": {key: schedule.get(key) for key in
-                     ("status", "next_attempt_at", "last_successful_feed_at", "last_successful_feed_id")},
+                     ("status", "next_attempt_at", "last_successful_feed_at", "last_successful_feed_id",
+                      "cadence", "post_interval_hours")},
         "stock": {"stock_days": (stock or {}).get("stock_days"), "ready_count": (stock or {}).get("ready_count")},
         "brake": {"engaged": bool((brake or {}).get("engaged")), "reason": (brake or {}).get("reason"),
                   "engaged_at": (brake or {}).get("engaged_at")},

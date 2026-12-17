@@ -96,3 +96,25 @@ def test_local_indexes_read_titles_covers_and_queue_images(tmp_path: Path) -> No
     assert index["pkg-a"]["cover"].endswith("slide_01_cover.jpg")
     assert "broken" not in index
     assert local_queue_covers(tmp_path / "queue") == {"q1": str(queue / "media-0.jpg")}
+
+
+def test_six_hourly_queue_gets_four_estimated_times_a_day_and_settles_on_window_starts() -> None:
+    # Live case 2026-12-17: a 16:32 UTC success, so the next attempt is 22:32:58 (completion + 6 h).
+    # Late completions keep pushing by six hours until one lands within an hour of a window
+    # start (18:33 after the 18:17 window opens); from then on posts follow the window starts.
+    now = datetime(2026, 12, 17, 19, 0, tzinfo=timezone.utc)
+    overview = _build(now=now, queue_packages=[_pkg(f"q{i}", "READY") for i in range(6)],
+                      schedule={"status": "WAITING_COOLDOWN", "next_attempt_at": "2026-12-17T22:32:58Z",
+                                "cadence": "six_hourly_utc17", "post_interval_hours": 6})
+    assert [row["estimated_at"] for row in overview["queue"]] == [
+        "2026-12-17T22:43:00Z", "2026-12-18T05:33:00Z", "2026-12-18T11:43:00Z",
+        "2026-12-18T18:33:00Z", "2026-12-19T00:33:00Z", "2026-12-19T06:33:00Z"]
+    assert overview["schedule"]["cadence"] == "six_hourly_utc17"
+
+
+def test_six_hourly_estimate_starts_now_when_the_next_attempt_has_passed() -> None:
+    now = datetime(2026, 12, 18, 0, 20, tzinfo=timezone.utc)
+    overview = _build(now=now, queue_packages=[_pkg("q1", "READY"), _pkg("q2", "READY")],
+                      schedule={"status": "READY", "next_attempt_at": "2026-12-17T18:17:00Z",
+                                "cadence": "six_hourly_utc17"})
+    assert [row["estimated_at"] for row in overview["queue"]] == ["2026-12-18T00:33:00Z", "2026-12-18T06:33:00Z"]
