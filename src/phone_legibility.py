@@ -32,6 +32,8 @@ from src.vision_tools import run_tool
 MAIN_WIDTH = 360
 ALL_WIDTH = 540
 MIN_WORD_SHARE = 0.8
+# Turns tried, in order, when upright OCR misses a block: text reading bottom to top, then top to bottom.
+ROTATIONS = (270, 90)
 _WORD = re.compile(r"[a-z0-9]+")
 
 
@@ -72,6 +74,25 @@ def _readable(block_words: list[str], seen: set[str]) -> bool:
     return sum(_seen(w, seen) for w in block_words) >= MIN_WORD_SHARE * len(block_words)
 
 
+def _read_any_orientation(image: Image.Image, width: int, needed: list[list[str]]) -> set[str] | None:
+    """Words read upright at ``width``, plus the image turned 90 and 270 degrees when needed.
+
+    Vision reads horizontal lines, so a rotated headline (Cover Lab ``sg_vertical_axis``)
+    comes back only now and then from the upright image (2026-12-17: about half the renders
+    of one Meckenem cover failed although the text is clear). The turned image is shrunk at
+    the same scale as the upright one, so the text is no larger than on the phone screen.
+    """
+    seen = read_at_width(image, width)
+    if seen is None:
+        return None
+    for angle in ROTATIONS:
+        if all(_readable(block, seen) for block in needed):
+            break
+        turned = image.rotate(angle, expand=True)
+        seen |= read_at_width(turned, round(turned.width * width / image.width)) or set()
+    return seen
+
+
 def check_image(image_path: Path, blocks: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """``blocks``: ``{"text", "size", "main"?}``; the largest ``size`` is main unless one is marked.
 
@@ -88,8 +109,9 @@ def check_image(image_path: Path, blocks: Iterable[Mapping[str, Any]]) -> dict[s
             b["main"] = b["size"] == top
     with Image.open(image_path) as im:
         image = im.convert("RGB")
-    at_main = read_at_width(image, MAIN_WIDTH)
-    at_all = read_at_width(image, ALL_WIDTH) if at_main is not None else None
+    at_main = _read_any_orientation(image, MAIN_WIDTH, [words(b["text"]) for b in items if b["main"]])
+    at_all = (_read_any_orientation(image, ALL_WIDTH, [words(b["text"]) for b in items])
+              if at_main is not None else None)
     if at_main is None or at_all is None:
         return {"status": "unavailable", "passed": True, "main_unreadable": [], "unreadable": [], "small_at_360": []}
     main_bad = [b["text"][:60] for b in items if b["main"] and not _readable(words(b["text"]), at_main)]

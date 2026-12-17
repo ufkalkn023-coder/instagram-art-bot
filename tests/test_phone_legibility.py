@@ -67,6 +67,42 @@ def test_unavailable_ocr_or_no_text_never_blocks(monkeypatch, tmp_path):
     assert pl.failure_codes(None) == []
 
 
+def _fake_ocr_by_orientation(monkeypatch, upright, turned):
+    """Upright reads come from a portrait image, turned reads from the rotated landscape one."""
+    calls = []
+
+    def read(image, width):
+        calls.append((image.width > image.height, width))
+        return (turned if image.width > image.height else upright).get(width)
+
+    monkeypatch.setattr(pl, "read_at_width", read)
+    return calls
+
+
+def test_vertical_headline_is_read_from_the_turned_image(monkeypatch, tmp_path):
+    # A rotated headline (Cover Lab sg_vertical_axis) that Vision misses upright: the turned
+    # image is shrunk to the same scale (1350 * 360 / 1080 = 450 px), not to 360 px.
+    meta = {"edouard", "manet", "1880"}
+    calls = _fake_ocr_by_orientation(monkeypatch, upright={360: set(), 540: meta},
+                                     turned={450: {"the", "melon"}, 675: {"the", "melon"}})
+    result = pl.check_image(_png(tmp_path), BLOCKS)
+    assert result["passed"], result
+    assert (True, 450) in calls and (True, 675) in calls
+
+
+def test_upright_text_does_not_ocr_the_turned_image(monkeypatch, tmp_path):
+    calls = _fake_ocr_by_orientation(
+        monkeypatch, upright={360: {"the", "melon"}, 540: {"the", "melon", "edouard", "manet", "1880"}}, turned={})
+    assert pl.check_image(_png(tmp_path), BLOCKS)["passed"]
+    assert all(not landscape for landscape, _ in calls)
+
+
+def test_text_unreadable_both_ways_still_fails(monkeypatch, tmp_path):
+    _fake_ocr_by_orientation(monkeypatch, upright={360: set(), 540: set()}, turned={})
+    result = pl.check_image(_png(tmp_path), BLOCKS)
+    assert pl.failure_codes(result) == ["phone_main_text_unreadable_at_360px", "phone_text_unreadable_at_540px"]
+
+
 def test_slide_blocks_skip_decoration_and_slide_qa_reports_the_codes():
     texts = [{"t": "The Melon", "fs": 64, "deco": False}, {"t": "MANET", "fs": 200, "deco": True}]
     assert pl.slide_blocks(texts) == [{"text": "The Melon", "size": 64}]
@@ -88,6 +124,26 @@ def test_vision_reads_large_text_at_phone_size(tmp_path, monkeypatch):
     except OSError:
         pytest.skip("Helvetica not available")
     ImageDraw.Draw(image).text((80, 500), "Silent rooms", fill="black", font=font)
+    image.save(path)
+    result = pl.check_image(path, [{"text": "Silent rooms", "size": 110}])
+    assert result["status"] == "measured" and result["passed"], result
+
+
+@pytest.mark.skipif(platform.system() != "Darwin" or shutil.which("swiftc") is None,
+                    reason="Apple Vision OCR needs macOS and swiftc")
+def test_vision_reads_a_vertical_headline_at_phone_size(tmp_path, monkeypatch):
+    from PIL import ImageFont
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    try:
+        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 110)
+    except OSError:
+        pytest.skip("Helvetica not available")
+    band = Image.new("RGB", (1300, 160), "white")
+    ImageDraw.Draw(band).text((20, 10), "Silent rooms", fill="black", font=font)
+    image = Image.new("RGB", (1080, 1350), "white")
+    image.paste(band.rotate(90, expand=True), (800, 20))  # reads bottom to top
+    path = tmp_path / "vertical.png"
     image.save(path)
     result = pl.check_image(path, [{"text": "Silent rooms", "size": 110}])
     assert result["status"] == "measured" and result["passed"], result
