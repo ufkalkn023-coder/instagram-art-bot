@@ -839,6 +839,39 @@ def _resolved_title_refs(sentence: str, works: Sequence[_Work], lang: str) -> li
     return resolved
 
 
+# Short names writers give the holding institution in a possessive ("the Met's Calm Sea").
+_INSTITUTION_SHORT_NAMES: tuple[tuple[str, ...], ...] = tuple(
+    tuple(_tokens(name)) for name in (
+        "Met", "Metropolitan", "NGA", "National Gallery", "Cleveland", "Orsay", "Louvre", "Rijksmuseum",
+        "Rijks", "Art Institute", "AIC", "Getty", "Städel", "Prado", "Uffizi", "Mauritshuis", "Tate",
+        "Hermitage", "Belvedere", "SMK", "Mia", "CMA", "MFA", "Smithsonian",
+    )
+)
+# Capitalised words the possessive pattern can sweep up in front of a museum name.
+_INSTITUTION_LEAD_WORDS = {"the", "in", "at", "from", "on", "of", "and", "for", "with", "this", "that"}
+
+
+def _contains_run(haystack: Sequence[str], needle: Sequence[str]) -> bool:
+    size = len(needle)
+    return any(tuple(haystack[i : i + size]) == tuple(needle) for i in range(len(haystack) - size + 1))
+
+
+def _names_institution(name: str, package: _Package) -> bool:
+    """True when a possessive names the holding museum, not a person ("Cleveland's Cliff at Étretat").
+
+    The name's words must run inside a known short name or a package work's museum name. A
+    name that is also the artist of a package work stays a person: "Monet's Water Lilies" for
+    Manet's canvas at the Musée Marmottan Monet is still a wrong artist.
+    """
+    tokens = _tokens(name)
+    while tokens and tokens[0] in _INSTITUTION_LEAD_WORDS:
+        tokens = tokens[1:]
+    if not tokens or any(_names_artist(name, work) for work in package.all_works):
+        return False
+    institutions = [*_INSTITUTION_SHORT_NAMES, *(_tokens(w.museum) for w in package.all_works if w.museum)]
+    return any(_contains_run(institution, tokens) for institution in institutions)
+
+
 def _named_artist_mismatch(sentence: str, package: _Package, lang: str) -> list[FactFinding]:
     findings: list[FactFinding] = []
     folded_sentence = fold(sentence)
@@ -848,7 +881,7 @@ def _named_artist_mismatch(sentence: str, package: _Package, lang: str) -> list[
         names = _adjacent_artist_names(sentence, start, end, lang)
         for name in names:
             name_tokens = {t for t in _tokens(name) if t not in _NAME_PARTICLES}
-            if name_tokens and not _names_artist(name, work):
+            if name_tokens and not _names_artist(name, work) and not _names_institution(name, package):
                 findings.append(FactFinding("wrong_artist", ERROR, lang,
                                             f"'{work.title[:60]}' is by {work.artist_display}, prose names {name}",
                                             sentence[:160]))
