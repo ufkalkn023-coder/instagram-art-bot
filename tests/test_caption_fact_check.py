@@ -546,3 +546,36 @@ def test_provenance_date_is_reported_not_blocking():
 def test_creation_date_outside_the_work_still_blocks():
     result = check_caption_facts(_lute_manifest("Gentileschi painted his Lute Player in 1700 for a patron."))
     assert "date_mismatch" in _codes(result.to_dict()["errors"])
+
+
+# ------------------------------------------------------------------ museum possessives (2026-12-17)
+CALM_SEA = _work("met_436004", "The Calm Sea", "Gustave Courbet", "1869", museum="The Metropolitan Museum of Art")
+ETRETAT = _work("cma_1", "Cliff at Étretat", "Gustave Courbet", "1869", museum="Cleveland Museum of Art")
+MANET_LILIES = _work("x_1", "Water Lilies", "Édouard Manet", "1869", museum="Musée Marmottan Monet")
+MONET_BRIDGE = _work("x_2", "The Japanese Footbridge", "Claude Monet", "1899", museum="Musée Marmottan Monet")
+
+
+def _courbet_errors(prose, works=(CALM_SEA, ETRETAT)):
+    works = list(works)
+    return _codes(check_caption_facts(_manifest(_caption(prose, works=works, cover=None), works=works, cover=None))
+                  .to_dict()["errors"])
+
+
+@pytest.mark.parametrize("prose", [
+    "Courbet painted the view in the Met's Calm Sea on the Normandy coast in 1869.",
+    "Cleveland's Cliff at Étretat shows the same coast in 1869.",
+    "In Cleveland's Cliff at Étretat the rock fills the frame.",
+    "The Louvre's Calm Sea is not the one in New York.",
+    "The Art Institute's Calm Sea is a different canvas.",
+])
+def test_possessive_naming_the_holding_museum_is_not_an_artist(prose):
+    assert "wrong_artist" not in _courbet_errors(prose)
+
+
+def test_possessive_naming_another_artist_is_still_wrong_artist():
+    assert "wrong_artist" in _courbet_errors("Monet's Calm Sea hangs in New York.")
+
+
+def test_artist_named_in_a_museum_name_is_still_wrong_artist():
+    errors = _courbet_errors("Monet's Water Lilies opens the series.", works=(MANET_LILIES, MONET_BRIDGE))
+    assert "wrong_artist" in errors
