@@ -136,6 +136,20 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
 - A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
 - A Studio started without the queue callback refuses to reject approved packages (409).
 
+## Before a merge: check the waiting specs
+
+Owner decision 2026-12-18. A rule change in the gate or the spec floor also applies to the
+curated specs already waiting; on 2026-12-17 and 12-18 such changes stopped autopilot runs
+in production. From the PR's worktree, against the production data (read-only):
+
+```bash
+.venv/bin/python scripts/spec_writer.py --data-root /Users/ufuk/Developer/instagram-art-bot-push check-pending
+```
+
+It runs the code floor with the branch's rules on every pending spec (specs whose works all sit
+in one Studio package count as packaged) and exits 1 when any would fail, listing why. Add
+`--offline` to skip the R2 repetition lookup.
+
 ## Safety brake
 
 - **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.

@@ -274,6 +274,57 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
     return results, repetition
 
 
+def check_pending(paths: dict, offline: bool) -> tuple[list[dict], str]:
+    """Run the code floor with this checkout's rules on every pending curated spec.
+
+    Owner decision 2026-12-18: run it from a PR's worktree against the production data
+    (``--data-root``) before merging, so a rule change that would fail specs already waiting
+    in the queue shows up before the autopilot meets it. Read-only; a spec's own key and topic
+    do not count against it.
+    """
+    from src.research_briefs import brief_text_for_gate
+
+    pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
+    _, records = _library(paths["db"])
+    recent, queued, repetition = _blocked_ids(offline)
+    queued |= _studio_used(paths)
+    curated = _all_curated(paths["curated"])
+    state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
+    done = set(state.get("done") or {})
+    owners = pending_pinned_ids(curated, state)
+    trusted = {str(s.get("topic_id")): s["topic"] for s in curated if isinstance(s.get("topic"), dict)}
+    # A running autopilot writes ``done`` only when the run ends: a spec whose works all sit in
+    # one Studio package is already packaged, and its own package is not a conflict.
+    from src.studio.service import used_artwork_ids
+
+    packages = [used_artwork_ids([json.loads(m.read_text(encoding="utf-8"))])
+                for m in sorted(Path(paths["studio"]).glob("packages/*/manifest.json"))] if paths.get("studio") else []
+    results = []
+    for spec in curated:
+        if spec.get("key") in done or str(spec.get("topic_id")) in done:
+            continue
+        pins = {str(w) for w in spec.get("pinned_ids") or []}
+        if pins and any(pins <= package for package in packages):
+            continue
+        topic = pool_by_id.get(str(spec.get("topic_id"))) or trusted.get(str(spec.get("topic_id"))) or {}
+        ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
+                          research_brief_text=brief_text_for_gate(topic, paths["briefs_root"]) if topic else "")
+        taken = {str(s.get("topic_id")) for s in curated if s is not spec}
+        failures = [f for f in check_spec(spec, records=records, pool_by_id=pool_by_id, ctx=ctx, taken_topics=taken,
+                                          pending_owners=owners, trusted_topics=trusted or None)
+                    if f != "topic_already_used"]
+        results.append({"key": spec.get("key"), "failures": failures})
+    return results, repetition
+
+
+def cmd_check_pending(args) -> int:
+    results, repetition = check_pending(_paths(args.data_root, args), args.offline)
+    failed = [r for r in results if r["failures"]]
+    print(json.dumps({"repetition": repetition, "pending": len(results), "failed": len(failed), "failures": failed},
+                     indent=1, ensure_ascii=False))
+    return 1 if failed else 0
+
+
 def cmd_check(args) -> int:
     results, repetition = check_drafts(_paths(args.data_root, args), args.drafts, args.promote_to, args.offline)
     print(json.dumps({"repetition": repetition, "results": results,
@@ -580,11 +631,13 @@ def main(argv: list[str] | None = None) -> int:
     check = sub.add_parser("check")
     check.add_argument("--drafts", type=Path, required=True)
     check.add_argument("--promote-to", type=Path)
+    sub.add_parser("check-pending", help="Code floor on every pending curated spec (run before a merge).")
     run = sub.add_parser("run", help="Nightly job: plan, write, check, review, promote, record.")
     run.add_argument("--apply", action="store_true", help="Without it: plan only, nothing written or recorded.")
     run.add_argument("--count", type=int, help="Topics to try (default: from stock and pending specs).")
     args = parser.parse_args(argv)
-    return {"prepare": cmd_prepare, "check": cmd_check, "run": cmd_run}[args.command](args)
+    return {"prepare": cmd_prepare, "check": cmd_check, "check-pending": cmd_check_pending,
+            "run": cmd_run}[args.command](args)
 
 
 if __name__ == "__main__":
