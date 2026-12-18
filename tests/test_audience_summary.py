@@ -66,3 +66,30 @@ def test_post_without_theme_shows_its_time_and_link():
     pub = {**_pub(0, 30, ""), "permalink": "https://www.instagram.com/p/X/"}
     summary = audience_summary([pub], [_snap(pub, 10, 0)], now=NOW)
     assert summary["best"][0]["title"] == "[2026-12-16 23:00 UTC](https://www.instagram.com/p/X/)"
+
+
+def test_cadence_comparison_reports_each_arm_and_marks_the_running_one():
+    from src.audience_summary import cadence_comparison, cadence_line
+
+    pubs, snaps = _week()
+    experiment = {"name": "t", "arms": [
+        {"name": "1/gün", "posts_per_day": 1, "start": (NOW - timedelta(days=3)).isoformat(),
+         "end": (NOW - timedelta(hours=60)).isoformat()},
+        {"name": "4/gün", "posts_per_day": 4, "start": (NOW - timedelta(hours=60)).isoformat(),
+         "end": (NOW + timedelta(days=4)).isoformat()},
+        {"name": "later", "start": (NOW + timedelta(days=5)).isoformat(), "end": (NOW + timedelta(days=9)).isoformat()}]}
+    result = cadence_comparison(pubs, snaps, now=NOW, experiment=experiment)
+    first, second = result["arms"]
+    assert [a["name"] for a in result["arms"]] == ["1/gün", "4/gün"]  # the future arm is left out
+    assert (first["published"], first["measured"], first["running"]) == (1, 1, False)  # the 66 h old post
+    assert (second["published"], second["running"]) == (3, True) and second["reach_mean"] == 166.7
+    line = cadence_line(result)
+    assert line.startswith("- Sıklık denemesi (24. saat): 1/gün: 1/1 gönderi") and "4/gün (sürüyor)" in line
+
+
+def test_no_experiment_before_it_starts():
+    from src.audience_summary import cadence_comparison, cadence_line
+
+    future = {"arms": [{"name": "x", "start": (NOW + timedelta(days=1)).isoformat(),
+                        "end": (NOW + timedelta(days=2)).isoformat()}]}
+    assert cadence_comparison([], [], now=NOW, experiment=future) is None and cadence_line(None) is None
