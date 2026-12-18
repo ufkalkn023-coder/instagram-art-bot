@@ -28,7 +28,8 @@ For each draft decide `promote` or `reject`:
    make about all the works must be visible in each of them.
 3. Writing: natural English an art-curious reader would enjoy; concrete, no filler, no
    cliches, no dash used as punctuation, the topic named within the first two sentences, and the
-   caption not opening with the artist's name.
+   caption not opening with the artist's name, and a first sentence (the hook shown before
+   Instagram's "more", under 125 characters) that names one concrete thing a reader would stop for.
 
 Write one file per draft, `{VERDICTS}/<key>.json`:
 `{"key": "...", "verdict": "promote" | "reject", "reasons": ["<the claim or line at fault and why>"], "checked": "<what you verified>"}`.

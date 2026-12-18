@@ -65,7 +65,9 @@ For each group with a post, one file `{DRAFTS}/<key>.json`:
 - `headline`: short and specific, 2 to 10 words, naming what the post is about.
 - `caption`: prose paragraphs, then one credit line per pinned work in pinned order
   (`Artist, Title, Date. Museum, record URL`), then `Images: public domain, museum open access.`,
-  then a line of 4 to 6 hashtags. The credit lines are replaced from the museum records at
+  then a line of 3 to 5 hashtags (Instagram allows five): the
+  artist first, then the place, subject, movement or medium the works show; at most one broad
+  tag such as #arthistory. The credit lines are replaced from the museum records at
   packaging, so keep them in this shape.
 - Length: the whole caption, credits and hashtags included, stays under 1,900 characters.
 
@@ -80,7 +82,11 @@ For each group with a post, one file `{DRAFTS}/<key>.json`:
   the brief in `sources` with the page URL.
 - Natural English. No em dash and no dash used as punctuation. Write date ranges in words in
   the prose. No cliches ("timeless", "masterpiece", "window into"). Name the topic within the
-  caption's first two sentences, and do not open with an artist's name.
+  caption's first two sentences, and do not open with an artist's name. The first sentence is
+  the hook Instagram shows before "more": under 125 characters, one concrete detail, fact or
+  question; no greeting and no "Did you know".
+  Name at least one artist in full and one work title within the first two sentences, because
+  Instagram search reads caption words.
 - Keep attribution words from the record ("Attributed to", "circa", "workshop of").
 
 ## Finish

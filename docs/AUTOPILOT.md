@@ -54,6 +54,14 @@ spec whose artist (the topic's artist, else the key without `-NN`) was packaged 
 counting the last packages in `rotation.json`; ties follow a stable hash of the key. The owner's
 `order` values still come first, and learning selection reorders afterwards. No spec is dropped or
 held. The writer prompts also ask for a caption that does not open with the artist's name.
+The caption's first sentence is the hook Instagram shows before "more": the code floor rejects a
+draft whose first sentence is over 125 characters (`caption_hook_long`, `HOOK_MAX_CHARS`).
+Search (owner decision 2026-12-18): Instagram caps a post at five hashtags since December 2025 and
+its search reads caption words first. The gate refuses more than five (`hashtag_limit`), the
+poster drops any hashtag after the fifth on already queued packages (`limit_hashtags`), the
+writer names the artist in full and one work title in the first two sentences, and a composite
+cover without stored alt text gets one built from the caption's first sentence and the works
+(`cover_alt_text` in `src/feed_content.py`).
 
 A topic the library cannot fill at run time is skipped as "no coverage" for 14 days. That is
 not a gate failure and never counts toward the brake; the daily report lists the skipped
