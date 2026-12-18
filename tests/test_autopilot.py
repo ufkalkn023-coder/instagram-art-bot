@@ -342,3 +342,47 @@ def test_missing_stock_days_are_filled_at_the_feed_rate(tmp_path):
         studio = SimulatedStudio(fault_every=0)
         pilot, _, _ = _pilot(tmp_path / str(posts_per_day), studio, stock_days=6, config=config)
         assert pilot.run()["needed"] == expected
+
+
+def test_spread_curated_keeps_one_artist_apart_and_drops_nothing():
+    from src.autopilot import spec_subject, spread_curated
+
+    keys = ["cassatt-01", "cassatt-02", "corot-01", "courbet-01", "daumier-01", "daumier-02", "degas-01"]
+    specs = [{"key": k, "order": 900, "topic_id": k} for k in keys]
+    ordered = spread_curated(specs, spec_subject)
+    subjects = [spec_subject(s) for s in ordered]
+    assert sorted(s["key"] for s in ordered) == keys
+    assert all(a != b for a, b in zip(subjects, subjects[1:]))
+    assert [s["key"] for s in ordered] != keys  # not the alphabet any more
+    assert ordered == spread_curated(list(reversed(specs)), spec_subject)  # stable, input order free
+
+
+def test_spread_curated_keeps_owner_order_and_starts_after_recent_artists():
+    from src.autopilot import spec_subject, spread_curated
+
+    specs = [{"key": "zorn-01", "order": 1}, {"key": "monet-01", "order": 900}, {"key": "degas-01", "order": 900}]
+    ordered = spread_curated(specs, spec_subject, recent=["degas"])
+    assert [s["key"] for s in ordered] == ["zorn-01", "monet-01", "degas-01"]
+    # Only one subject left: it still goes in, the spread never holds a spec.
+    assert [s["key"] for s in spread_curated(specs[1:2], spec_subject, recent=["monet"])] == ["monet-01"]
+
+
+def test_spec_subject_uses_the_topic_artist_and_strips_the_number():
+    from src.autopilot import spec_subject
+
+    assert spec_subject({"key": "greco-01"}) == "greco"
+    assert spec_subject({"key": "work_first_print_rooms"}) == "work_first_print_rooms"
+    assert spec_subject({"key": "elgreco-01"}, {"selection_criteria": {"artist": "El Greco"}}) \
+        == spec_subject({"key": "greco-01"}, {"selection_criteria": {"artist": "El Greco"}})
+
+
+def test_run_packages_same_order_specs_without_neighbouring_artists(tmp_path):
+    specs = [{**_good_spec(key, tid, 900), "key": key} for key, tid in (
+        ("aa-01", "series_barok_01"), ("aa-02", "series_renk_01"), ("bb-01", "series_goya_01"),
+        ("bb-02", "series_dans_01"))]
+    studio = SimulatedStudio(fault_every=0)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=20, curated=specs)
+    summary = pilot.run()
+    by_topic = {s["topic_id"]: s["key"] for s in specs}
+    packaged = [by_topic[a["topic_id"]].split("-")[0] for a in summary["approved"]]
+    assert len(packaged) == 4 and all(a != b for a, b in zip(packaged, packaged[1:]))

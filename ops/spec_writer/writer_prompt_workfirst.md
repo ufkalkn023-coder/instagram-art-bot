@@ -79,8 +79,8 @@ For each group with a post, one file `{DRAFTS}/<key>.json`:
   Britannica, a university or museum publication. Put every statement you take from outside
   the brief in `sources` with the page URL.
 - Natural English. No em dash and no dash used as punctuation. Write date ranges in words in
-  the prose. No cliches ("timeless", "masterpiece", "window into"). Name the topic in the
-  caption's first sentence.
+  the prose. No cliches ("timeless", "masterpiece", "window into"). Name the topic within the
+  caption's first two sentences, and do not open with an artist's name.
 - Keep attribution words from the record ("Attributed to", "circa", "workshop of").
 
 ## Finish

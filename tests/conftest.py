@@ -184,3 +184,9 @@ def pytest_collection_modifyitems(config, items):
             missing.append("Playwright Chromium")
         if missing:
             item.add_marker(pytest.mark.skip(reason="needs " + " and ".join(missing)))
+
+
+@pytest.fixture(autouse=True)
+def _isolated_heavy_job_lock(monkeypatch, tmp_path):
+    """Never take the production Mac's heavy-job lock from a test."""
+    monkeypatch.setenv("ARTFOLIO_HEAVY_JOB_LOCK", str(tmp_path / "heavy-job.lock"))
