@@ -1,9 +1,11 @@
 """Reusable local Feed content, independent of publication authorization/state."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 import hashlib
 import json
+import re
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,8 @@ class PreparedFeedContent:
         info slide (no artwork) gets its own stored description.
         """
         artwork_texts = [artwork_alt_text(artwork) for artwork in self.artworks]
-        texts: list[str | None] = [self.alt_text or None, *artwork_texts] if self.is_composite_cover else artwork_texts
+        cover = self.alt_text or cover_alt_text(self.caption, self.artworks)
+        texts: list[str | None] = [cover, *artwork_texts] if self.is_composite_cover else artwork_texts
         for entry in self.info_slides:  # sorted by position, so earlier inserts keep later ones right
             texts.insert(entry["index"], entry["alt_text"])
         return tuple(texts)
@@ -76,6 +79,33 @@ class PreparedFeedContent:
         if self.is_composite_cover:
             return self.publication_ids
         return self.publication_ids[1:]
+
+
+# Meta's alt_text limit is 1000 characters (src/instagram_poster.py trims to it as well).
+COVER_ALT_MAX_CHARS = 1000
+
+
+def cover_alt_text(caption: str, artworks: Sequence[dict]) -> str | None:
+    """Alt text for a composite cover that has none stored (owner decision 2026-12-18).
+
+    No queued package carried a cover description, so the cover, the slide Instagram search
+    and screen readers meet first, went out without one. This repeats the caption's first
+    sentence, which names the topic, and the works the slides show: both are words people
+    search for.
+    """
+    works = []
+    for artwork in artworks:
+        title = str(artwork.get("title") or "").strip()
+        artist = str(artwork.get("artist") or "").strip()
+        if title:
+            works.append(f"'{title}'" + (f" by {artist}" if artist else ""))
+    if not works:
+        return None
+    first_line = str(caption or "").strip().split("\n", 1)[0]
+    match = re.search(r"(?<!\b\w)[.!?](?=\s|$)", first_line)
+    hook = (first_line[:match.end()] if match else first_line).strip()
+    text = (f"{hook} " if hook else "") + "Cover slide of an art history carousel; the slides show " + "; ".join(works) + "."
+    return text if len(text) <= COVER_ALT_MAX_CHARS else text[:COVER_ALT_MAX_CHARS - 1].rsplit(" ", 1)[0] + "…"
 
 
 def artwork_alt_text(artwork: dict) -> str | None:

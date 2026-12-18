@@ -418,6 +418,39 @@ class InsightsStorage:
             raise InsightsStorageError("Follower activity is unreadable or malformed") from exc
         return data, response.get("ETag", "").strip('"')
 
+    def load_follower_count(self) -> tuple[dict[str, Any], str | None]:
+        from src.follower_count import OBJECT_KEY, empty_archive, validate_archive
+
+        try:
+            response = self._s3.get_object(Bucket=self._bucket, Key=OBJECT_KEY)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in {"NoSuchKey", "404"}:
+                return empty_archive(), None
+            raise InsightsStorageError("Unable to read follower counts from R2") from exc
+        try:
+            data = validate_archive(json.loads(response["Body"].read().decode("utf-8")))
+        except (KeyError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            raise InsightsStorageError("Follower counts are unreadable or malformed") from exc
+        return data, response.get("ETag", "").strip('"')
+
+    def write_follower_count(self, data: dict[str, Any], etag: str | None) -> None:
+        from src.follower_count import OBJECT_KEY, validate_archive
+
+        try:
+            validated = validate_archive(data)
+        except ValueError as exc:
+            raise InsightsStorageError(str(exc)) from exc
+        kwargs: dict[str, Any] = {
+            "Bucket": self._bucket, "Key": OBJECT_KEY,
+            "Body": (json.dumps(validated, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8"),
+            "ContentType": "application/json",
+            **({"IfMatch": etag} if etag else {"IfNoneMatch": "*"}),
+        }
+        try:
+            self._s3.put_object(**kwargs)
+        except ClientError as exc:
+            raise InsightsStorageError("Unable to write follower counts to R2") from exc
+
     def write_follower_activity(self, data: dict[str, Any], etag: str | None) -> None:
         from src.follower_activity import validate_archive
 

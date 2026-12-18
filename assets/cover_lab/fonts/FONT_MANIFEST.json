@@ -446,5 +446,465 @@
     "license_file": "licenses/ibmplexsans-OFL.txt",
     "provenance": "Design Library google_fonts harvest (license_evidence source_page_verified)",
     "static_regular_only": true
+  },
+  {
+    "file": "BricolageGrotesque-Variable.ttf",
+    "family": "Bricolage Grotesque",
+    "weight": "200 800",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bricolagegrotesque/BricolageGrotesque%5Bopsz%2Cwdth%2Cwght%5D.ttf",
+    "size_bytes": 408496
+  },
+  {
+    "file": "InstrumentSans-Variable.ttf",
+    "family": "Instrument Sans",
+    "weight": "400 700",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentsans/InstrumentSans%5Bwdth%2Cwght%5D.ttf",
+    "size_bytes": 194336
+  },
+  {
+    "file": "LibreCaslonDisplay-Regular.ttf",
+    "family": "Libre Caslon Display",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/librecaslondisplay/LibreCaslonDisplay-Regular.ttf",
+    "size_bytes": 101384
+  },
+  {
+    "file": "LibreCaslonText-Variable.ttf",
+    "family": "Libre Caslon Text",
+    "weight": "400 700",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/librecaslontext/LibreCaslonText%5Bwght%5D.ttf",
+    "size_bytes": 126876
+  },
+  {
+    "file": "LibreCaslonText-Italic-Variable.ttf",
+    "family": "Libre Caslon Text",
+    "weight": "400 700",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/librecaslontext/LibreCaslonText-Italic%5Bwght%5D.ttf",
+    "size_bytes": 176200
+  },
+  {
+    "file": "Archivo-Variable.ttf",
+    "family": "Archivo",
+    "weight": "100 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/archivo/Archivo%5Bwdth%2Cwght%5D.ttf",
+    "size_bytes": 658596
+  },
+  {
+    "file": "EBGaramond-Variable.ttf",
+    "family": "EB Garamond",
+    "weight": "400 800",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf",
+    "size_bytes": 851176
+  },
+  {
+    "file": "EBGaramond-Italic-Variable.ttf",
+    "family": "EB Garamond",
+    "weight": "400 800",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/ebgaramond/EBGaramond-Italic%5Bwght%5D.ttf",
+    "size_bytes": 754468
+  },
+  {
+    "file": "Literata-Variable.ttf",
+    "family": "Literata",
+    "weight": "200 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/literata/Literata%5Bopsz%2Cwght%5D.ttf",
+    "size_bytes": 955132
+  },
+  {
+    "file": "Literata-Italic-Variable.ttf",
+    "family": "Literata",
+    "weight": "200 900",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/literata/Literata-Italic%5Bopsz%2Cwght%5D.ttf",
+    "size_bytes": 902728
+  },
+  {
+    "file": "SchibstedGrotesk-Variable.ttf",
+    "family": "Schibsted Grotesk",
+    "weight": "400 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/schibstedgrotesk/SchibstedGrotesk%5Bwght%5D.ttf",
+    "size_bytes": 176068
+  },
+  {
+    "file": "Italiana-Regular.ttf",
+    "family": "Italiana",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/italiana/Italiana-Regular.ttf",
+    "size_bytes": 31828
+  },
+  {
+    "file": "Jost-Variable.ttf",
+    "family": "Jost",
+    "weight": "100 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/jost/Jost%5Bwght%5D.ttf",
+    "size_bytes": 134996
+  },
+  {
+    "file": "UnifrakturCook-Bold.ttf",
+    "family": "UnifrakturCook",
+    "weight": 700,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/unifrakturcook/UnifrakturCook-Bold.ttf",
+    "size_bytes": 42688
+  },
+  {
+    "file": "OldStandard-Regular.ttf",
+    "family": "Old Standard TT",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Regular.ttf",
+    "size_bytes": 249668
+  },
+  {
+    "file": "OldStandard-Bold.ttf",
+    "family": "Old Standard TT",
+    "weight": 700,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Bold.ttf",
+    "size_bytes": 267128
+  },
+  {
+    "file": "OldStandard-Italic.ttf",
+    "family": "Old Standard TT",
+    "weight": 400,
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/oldstandardtt/OldStandard-Italic.ttf",
+    "size_bytes": 272692
+  },
+  {
+    "file": "Caveat-Variable.ttf",
+    "family": "Caveat",
+    "weight": "400 700",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/caveat/Caveat%5Bwght%5D.ttf",
+    "size_bytes": 403648
+  },
+  {
+    "file": "Manrope-Variable.ttf",
+    "family": "Manrope",
+    "weight": "200 800",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/manrope/Manrope%5Bwght%5D.ttf",
+    "size_bytes": 164700
+  },
+  {
+    "file": "Figtree-Variable.ttf",
+    "family": "Figtree",
+    "weight": "300 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/figtree/Figtree%5Bwght%5D.ttf",
+    "size_bytes": 62712
+  },
+  {
+    "file": "Spectral-SemiBold.ttf",
+    "family": "Spectral",
+    "weight": 600,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/spectral/Spectral-SemiBold.ttf",
+    "size_bytes": 273068
+  },
+  {
+    "file": "Spectral-Italic.ttf",
+    "family": "Spectral",
+    "weight": 400,
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/spectral/Spectral-Italic.ttf",
+    "size_bytes": 270468
+  },
+  {
+    "file": "DMSerifText-Regular.ttf",
+    "family": "DM Serif Text",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/dmseriftext/DMSerifText-Regular.ttf",
+    "size_bytes": 78376
+  },
+  {
+    "file": "DMSerifText-Italic.ttf",
+    "family": "DM Serif Text",
+    "weight": 400,
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/dmseriftext/DMSerifText-Italic.ttf",
+    "size_bytes": 71156
+  },
+  {
+    "file": "JetBrainsMono-Variable.ttf",
+    "family": "JetBrains Mono",
+    "weight": "100 800",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+    "size_bytes": 187208
+  },
+  {
+    "file": "AlfaSlabOne-Regular.ttf",
+    "family": "Alfa Slab One",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/alfaslabone/AlfaSlabOne-Regular.ttf",
+    "size_bytes": 97376
+  },
+  {
+    "file": "LibreBaskerville-Variable.ttf",
+    "family": "Libre Baskerville",
+    "weight": "400 700",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/librebaskerville/LibreBaskerville%5Bwght%5D.ttf",
+    "size_bytes": 171900
+  },
+  {
+    "file": "LibreBaskerville-Italic-Variable.ttf",
+    "family": "Libre Baskerville",
+    "weight": "400 700",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/librebaskerville/LibreBaskerville-Italic%5Bwght%5D.ttf",
+    "size_bytes": 167456
+  },
+  {
+    "file": "CourierPrime-Regular.ttf",
+    "family": "Courier Prime",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/courierprime/CourierPrime-Regular.ttf",
+    "size_bytes": 71188
+  },
+  {
+    "file": "CourierPrime-Bold.ttf",
+    "family": "Courier Prime",
+    "weight": 700,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/courierprime/CourierPrime-Bold.ttf",
+    "size_bytes": 72856
+  },
+  {
+    "file": "CourierPrime-Italic.ttf",
+    "family": "Courier Prime",
+    "weight": 400,
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/courierprime/CourierPrime-Italic.ttf",
+    "size_bytes": 79980
+  },
+  {
+    "file": "CrimsonPro-Variable.ttf",
+    "family": "Crimson Pro",
+    "weight": "200 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/crimsonpro/CrimsonPro%5Bwght%5D.ttf",
+    "size_bytes": 246324
+  },
+  {
+    "file": "HankenGrotesk-Variable.ttf",
+    "family": "Hanken Grotesk",
+    "weight": "100 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/hankengrotesk/HankenGrotesk%5Bwght%5D.ttf",
+    "size_bytes": 132892
+  },
+  {
+    "file": "ComicNeue-Bold.ttf",
+    "family": "Comic Neue",
+    "weight": 700,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/comicneue/ComicNeue-Bold.ttf",
+    "size_bytes": 55716
+  },
+  {
+    "file": "Rubik-Variable.ttf",
+    "family": "Rubik",
+    "weight": "300 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/rubik/Rubik%5Bwght%5D.ttf",
+    "size_bytes": 359804
+  },
+  {
+    "file": "Gelasio-Variable.ttf",
+    "family": "Gelasio",
+    "weight": "400 700",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/gelasio/Gelasio%5Bwght%5D.ttf",
+    "size_bytes": 168556
+  },
+  {
+    "file": "Gelasio-Italic-Variable.ttf",
+    "family": "Gelasio",
+    "weight": "400 700",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/gelasio/Gelasio-Italic%5Bwght%5D.ttf",
+    "size_bytes": 174212
+  },
+  {
+    "file": "Sora-Variable.ttf",
+    "family": "Sora",
+    "weight": "100 800",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/sora/Sora%5Bwght%5D.ttf",
+    "size_bytes": 111400
+  },
+  {
+    "file": "Outfit-Variable.ttf",
+    "family": "Outfit",
+    "weight": "100 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/outfit/Outfit%5Bwght%5D.ttf",
+    "size_bytes": 110884
+  },
+  {
+    "file": "RozhaOne-Regular.ttf",
+    "family": "Rozha One",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/rozhaone/RozhaOne-Regular.ttf",
+    "size_bytes": 322828
+  },
+  {
+    "file": "Karla-Variable.ttf",
+    "family": "Karla",
+    "weight": "200 800",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/karla/Karla%5Bwght%5D.ttf",
+    "size_bytes": 94016
+  },
+  {
+    "file": "Karla-Italic-Variable.ttf",
+    "family": "Karla",
+    "weight": "200 800",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/karla/Karla-Italic%5Bwght%5D.ttf",
+    "size_bytes": 96248
+  },
+  {
+    "file": "Bitter-Variable.ttf",
+    "family": "Bitter",
+    "weight": "100 900",
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bitter/Bitter%5Bwght%5D.ttf",
+    "size_bytes": 328636
+  },
+  {
+    "file": "Bitter-Italic-Variable.ttf",
+    "family": "Bitter",
+    "weight": "100 900",
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bitter/Bitter-Italic%5Bwght%5D.ttf",
+    "size_bytes": 317652
+  },
+  {
+    "file": "SortsMillGoudy-Regular.ttf",
+    "family": "Sorts Mill Goudy",
+    "weight": 400,
+    "style": "normal",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/sortsmillgoudy/SortsMillGoudy-Regular.ttf",
+    "size_bytes": 121372
+  },
+  {
+    "file": "SortsMillGoudy-Italic.ttf",
+    "family": "Sorts Mill Goudy",
+    "weight": 400,
+    "style": "italic",
+    "license": "SIL OFL 1.1",
+    "commercial_use": true,
+    "source_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/sortsmillgoudy/SortsMillGoudy-Italic.ttf",
+    "size_bytes": 105684
   }
 ]
