@@ -1,7 +1,8 @@
 # Artfolio autopilot
 
 Owner decision, 2026-12-11. Topic choice, artwork choice, copy, cover, approval and
-publishing run without manual steps. The owner receives only a daily report (05:00 UTC). This
+publishing run without manual steps. The owner receives only a daily report (05:00 UTC), which since 2026-12-18 also has an
+"İzleyici" line: reach, saves and follows of the last 7 days' posts at their 24-hour Insights window. This
 replaces the manual-only decision of 2026-12-07 and PREF-011 (now PREF-026). The decision
 is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` section 4.
 
@@ -16,6 +17,8 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" every hour, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
 | Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
 | GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
+| GitHub Actions, Monday 06:23 UTC | Weekly report (artifact) plus a short comment on the same issue: the best and worst three posts of the week by reach at the 24-hour Insights window (owner decision 2026-12-18) | `feed_weekly_report.yml`, `src/audience_summary.py` |
+| GitHub Actions, hourly at :43 | Instagram Insights snapshots to R2, the only collector since 2026-12-18 (the local launchd copy duplicated it and its Reels folder no longer exists; its plist is parked in `~/Library/LaunchAgents/disabled/`) | `instagram_insights.yml`, `scripts/collect_insights.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
 `artfolio_knowledge_v1_4_1.sqlite3` (owner rule 2026-12-11). The autopilot runs Studio with
@@ -39,6 +42,14 @@ is held, its topic waits 7 days, and the next topic is tried. Up to two packages
 slot; if none fits, the one that breaks the limits least is approved and the rest rejected, so
 publishing never stops for diversity alone. Below 24 works in the window nothing is judged.
 Holds are not gate failures and never count toward the brake; the report counts them.
+
+Subject spread (owner decision 2026-12-18, `spread_curated` in `src/autopilot.py`): curated specs
+that share an `order` value (every spec-writer spec does) used to be packaged by file name, so the
+feed ran through the artists alphabetically. Each run now orders them so that every slot takes the
+spec whose artist (the topic's artist, else the key without `-NN`) was packaged least recently,
+counting the last packages in `rotation.json`; ties follow a stable hash of the key. The owner's
+`order` values still come first, and learning selection reorders afterwards. No spec is dropped or
+held. The writer prompts also ask for a caption that does not open with the artist's name.
 
 A topic the library cannot fill at run time is skipped as "no coverage" for 14 days. That is
 not a gate failure and never counts toward the brake; the daily report lists the skipped
@@ -135,6 +146,17 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
 - A package that is not in a queue is a no-op. Rejecting a draft does not touch the queue.
 - A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
 - A Studio started without the queue callback refuses to reject approved packages (409).
+
+## One heavy job at a time
+
+Owner decision 2026-12-18 (`src/heavy_job_lock.py`): the autopilot (`run --apply`), the spec
+writer (`run --apply`, the nightly job and any manual chunk) and the nightly library job hold one
+lock, `~/Library/Application Support/ArtfolioStudio/heavy-job.lock`, for their whole run. On
+2026-12-18 the spec writer and the autopilot ran together, the line saturated and R2 writes timed
+out. A job that finds the lock taken logs who holds it and waits (autopilot and spec writer up to
+4 h, library job up to 2 h); when the wait runs out it prints `busy` and exits 0, and the next
+scheduled run tries again. The kernel releases the lock when its holder exits or dies, so there
+is nothing to clean up. `ARTFOLIO_HEAVY_JOB_LOCK=off` turns it off; another path moves it.
 
 ## Safety brake
 

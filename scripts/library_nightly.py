@@ -142,6 +142,9 @@ def _r2_writer() -> Callable[[dict[str, Any]], None]:
     return write
 
 
+LOCK_WAIT_SECONDS = 2 * 3600
+
+
 def main(argv: list[str] | None = None) -> int:
     from scripts.collect_artwork_library import CONTROL_DIR
 
@@ -157,7 +160,15 @@ def main(argv: list[str] | None = None) -> int:
                         help="Measure only series and library-cluster topics (the pre-2026-12-14 scope).")
     parser.add_argument("--no-r2", action="store_true", help="Do not publish the summary for the daily report.")
     args = parser.parse_args(argv)
-    document, code = run(args, write_r2=None if args.no_r2 else _r2_writer())
+    from src.heavy_job_lock import HeavyJobBusy, heavy_job
+
+    try:  # heavy jobs take turns (src/heavy_job_lock.py)
+        with heavy_job("library-nightly", wait_seconds=LOCK_WAIT_SECONDS,
+                       log=lambda line: print(line, file=sys.stderr)):
+            document, code = run(args, write_r2=None if args.no_r2 else _r2_writer())
+    except HeavyJobBusy as busy:
+        print(json.dumps({"action": "busy", "detail": str(busy)}, indent=1))
+        return 0
     print(json.dumps(document, indent=1, ensure_ascii=False))
     return code
 

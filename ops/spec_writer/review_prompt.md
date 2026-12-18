@@ -27,7 +27,8 @@ For each draft decide `promote` or `reject`:
    each pinned work's `image_file` in the brief: every statement the topic and the caption
    make about all the works must be visible in each of them.
 3. Writing: natural English an art-curious reader would enjoy; concrete, no filler, no
-   cliches, no dash used as punctuation, the topic named in the first sentence.
+   cliches, no dash used as punctuation, the topic named within the first two sentences, and the
+   caption not opening with the artist's name.
 
 Write one file per draft, `{VERDICTS}/<key>.json`:
 `{"key": "...", "verdict": "promote" | "reject", "reasons": ["<the claim or line at fault and why>"], "checked": "<what you verified>"}`.
