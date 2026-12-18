@@ -1,7 +1,8 @@
 # Design Library V2
 
-Thirty covers and inner slides from the owner's canvas review of 2026-12-14, built as
-parametric HTML pages and rendered with the editorial library's local-only Chromium page.
+Thirty covers and inner slides from the owner's canvas review of 2026-12-14, plus four poster
+covers the owner picked on 2026-12-18, built as parametric HTML pages and rendered with the
+editorial library's local-only Chromium page.
 
 Code: `src/design_library_v2/`. Tests: `tests/test_design_library_v2.py`.
 Design specs: `data/design_library_v2/specs/<curated key>.json`.
@@ -16,6 +17,11 @@ records its design needs and the render passes V2 QA at 1080 x 1350; otherwise t
 stays (`v2_fallback`). The arm rides in the manifest (`cover_experiment`) and in the queue's
 `publication_metadata`. The autonomous gate judges every package as before. Inner slides
 (V16 to V30) stay off until the credit question below is solved.
+
+Poster covers (owner pick 2026-12-18): from a canvas of twelve spec-free concepts (V31 to V42)
+the owner chose V37, V39, V40 and V42. They are registered with `experiment=False`, so the
+dry run renders them but the cover experiment does not offer them. They join the experiment
+only after the owner reads its first comparison and says so (flip the flag in `registry.py`).
 
 Before the experiment (2026-12-14):
 
@@ -64,6 +70,15 @@ Owner decisions (2026-12-14):
 | V28 | Two works | inner, post | spec `compare` |
 | V29 | Size overlay | inner, post | spec `absent` size and `overlay.work` with museum size |
 | V30 | Colophon | inner, post | records |
+| V37 | Ruler | cover | records (cover size in cm); not in the experiment |
+| V39 | Slice and table | cover | records (cover artist, date, and medium or size); not in the experiment |
+| V40 | Loupe | cover | none beyond the cover; not in the experiment |
+| V42 | Nine tiles | cover | none beyond the cover; not in the experiment |
+
+The poster covers (`covers_poster.py`) also use values measured from the cover image
+(`imagefx.py`): the busiest region (edge energy over a window, kept off the borders) for the
+loupe, the slice and the coloured tile, and the main colours for the tile's accent. Nothing
+is guessed by a model; a person-written `focal` in the design spec overrides the measurement.
 
 "Records" means museum fields read by `records.py`: accession number, size in cm, medium,
 credit line and the maker's life years, from `artwork_source_records` and the local AIC API
@@ -72,6 +87,9 @@ cache. A field a museum does not publish blocks the designs that need it; nothin
 `registry.missing(design_id, post)` says exactly what a post lacks for a design.
 
 ## QA
+
+The poster covers' dry run of 2026-12-18 covered the 22 month-fill topics with local images
+(V37 on 16, V39 on 18, V40 and V42 on 22) with no QA issue.
 
 Every render is checked for size, em dashes, clipped fitted text and text contrast. Minimum
 font size follows the existing rules: 17 px on covers (Cover Lab), 24 px on inner slides

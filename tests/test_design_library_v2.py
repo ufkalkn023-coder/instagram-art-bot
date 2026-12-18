@@ -1,4 +1,4 @@
-"""Design Library V2: museum fields, data gates and the 30 builders (no browser needed)."""
+"""Design Library V2: museum fields, data gates and the 34 builders (no browser needed)."""
 from __future__ import annotations
 
 import copy
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from src.design_library_v2 import registry
+from src.design_library_v2 import imagefx, registry
 from src.design_library_v2.model import PostData, Work, short_title, viewer_date, viewer_text
 from src.design_library_v2.page import missing_font_files
 from src.design_library_v2.records import MuseumFacts, from_payload, parse_cm, parse_life
@@ -104,11 +104,49 @@ def _post(tmp: Path, data: dict | None = None) -> PostData:
 
 
 # ---------------------------------------------------------------- gates and builders
-def test_full_spec_offers_all_thirty(tmp_path):
+def test_full_spec_offers_every_design(tmp_path):
     post = _post(tmp_path)
     assert {d: registry.missing(d, post) for d in registry.DESIGNS if registry.missing(d, post)} == {}
-    assert len(registry.DESIGNS) == 30
-    assert sum(1 for d in registry.DESIGNS.values() if d.role == registry.COVER) == 15
+    assert len(registry.DESIGNS) == 34
+    assert sum(1 for d in registry.DESIGNS.values() if d.role == registry.COVER) == 19
+
+
+def test_poster_covers_need_no_spec_and_stay_out_of_the_experiment(tmp_path):
+    from src.cover_experiment import offered_covers
+
+    post = _post(tmp_path, data={})
+    poster = {"V37", "V39", "V40", "V42"}
+    assert poster <= set(registry.available(post, registry.COVER))
+    assert {d.id for d in registry.DESIGNS.values() if not d.experiment} == poster
+    assert poster.isdisjoint(offered_covers(post))
+
+
+def test_poster_covers_block_on_missing_records(tmp_path):
+    post = _post(tmp_path, data={})
+    post.cover.facts = MuseumFacts()
+    assert registry.missing("V37", post) == ["cover size in cm"]
+    assert registry.missing("V39", post) == ["cover medium or size"]
+
+
+def test_focus_point_finds_the_busy_region(tmp_path):
+    im = Image.new("L", (400, 500), 200)
+    for x in range(250, 330, 8):
+        for y in range(80, 160, 8):
+            im.paste(0 if (x + y) // 8 % 2 else 255, (x, y, x + 8, y + 8))
+    path = tmp_path / "busy.jpg"
+    im.convert("RGB").save(path)
+    fx, fy = imagefx.focus_point(path)
+    assert 0.55 < fx < 0.85 and 0.12 < fy < 0.4
+
+
+def test_signal_colour_is_red_for_monochrome_and_stable(tmp_path):
+    gray = _image(tmp_path, "gray", (300, 300))
+    Image.new("RGB", (300, 300), (128, 128, 128)).save(gray)
+    assert imagefx.signal_for(gray)[0] == "red"
+    pink = tmp_path / "pink.jpg"
+    Image.new("RGB", (300, 300), (225, 140, 120)).save(pink)
+    assert imagefx.signal_for(pink) == imagefx.signal_for(pink)
+    assert imagefx.signal_for(pink)[0] in {"cobalt", "green"}
 
 
 def test_without_design_spec_only_record_designs_are_offered(tmp_path):
@@ -156,7 +194,9 @@ def test_render_passes_qa(tmp_path):
 
     post = _post(tmp_path)
     try:
-        results = render([Job(d, post, tmp_path / f"{d}.jpg") for d in ("V03", "V19", "V30")], cache_dir=tmp_path)
+        results = render([Job(d, post, tmp_path / f"{d}.jpg") for d in ("V03", "V19", "V30", "V37", "V39", "V40", "V42")],
+                         cache_dir=tmp_path)
     except Exception as error:  # no Chromium on this machine
         pytest.skip(f"renderer unavailable: {type(error).__name__}")
-    assert {Path(k).stem: v["qa_issues"] for k, v in results.items()} == {"V03": [], "V19": [], "V30": []}
+    assert {Path(k).stem: v["qa_issues"] for k, v in results.items()} == {
+        d: [] for d in ("V03", "V19", "V30", "V37", "V39", "V40", "V42")}
