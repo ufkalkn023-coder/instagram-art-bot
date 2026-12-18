@@ -42,7 +42,9 @@ For each topic, one file `{DRAFTS}/<key>.json`:
   brief's `cover_terms` so a reader sees what the post is about.
 - `caption`: prose paragraphs, then one credit line per pinned work in pinned order
   (`Artist, Title, Date. Museum, record URL`), then `Images: public domain, museum open access.`,
-  then a line of 4 to 6 hashtags. The credit lines are replaced from the museum records at
+  then a line of 3 to 5 hashtags (Instagram allows five): the
+  artist first, then the place, subject, movement or medium the works show; at most one broad
+  tag such as #arthistory. The credit lines are replaced from the museum records at
   packaging, so keep them in this shape.
 - Length: the whole caption, credits and hashtags included, stays under 1,900 characters.
   Instagram stops at 2,200 and the credit lines are rebuilt longer at packaging, so with
@@ -70,6 +72,8 @@ For each topic, one file `{DRAFTS}/<key>.json`:
   "more". Keep it under 125 characters and make it one concrete thing: a detail the reader can
   find in the cover image, a surprising fact from the brief, or the question the slides answer.
   No greeting, no "Did you know", no "In this post".
+  Instagram search reads caption words, not hashtags first: give the artist's full name and at
+  least one work title within the first two sentences.
   Never refer to "the last slide": a single-artist post may end with a timeline slide of
   the artist's life, added after the works.
 - Keep attribution words from the record ("Attributed to", "circa", "workshop of").
