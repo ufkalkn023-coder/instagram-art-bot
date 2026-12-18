@@ -80,7 +80,9 @@ For each group with a post, one file `{DRAFTS}/<key>.json`:
   the brief in `sources` with the page URL.
 - Natural English. No em dash and no dash used as punctuation. Write date ranges in words in
   the prose. No cliches ("timeless", "masterpiece", "window into"). Name the topic within the
-  caption's first two sentences, and do not open with an artist's name.
+  caption's first two sentences, and do not open with an artist's name. The first sentence is
+  the hook Instagram shows before "more": under 125 characters, one concrete detail, fact or
+  question; no greeting and no "Did you know".
 - Keep attribution words from the record ("Attributed to", "circa", "workshop of").
 
 ## Finish

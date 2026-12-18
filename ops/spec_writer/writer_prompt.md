@@ -66,6 +66,10 @@ For each topic, one file `{DRAFTS}/<key>.json`:
   Name the topic within the caption's first two sentences, but do not open with the
   artist's name: open with a work, a detail, a place, a date or the question the works
   answer, so that posts in a row do not all start the same way.
+  The first sentence is the hook: Instagram shows only about its first 125 characters before
+  "more". Keep it under 125 characters and make it one concrete thing: a detail the reader can
+  find in the cover image, a surprising fact from the brief, or the question the slides answer.
+  No greeting, no "Did you know", no "In this post".
   Never refer to "the last slide": a single-artist post may end with a timeline slide of
   the artist's life, added after the works.
 - Keep attribution words from the record ("Attributed to", "circa", "workshop of").

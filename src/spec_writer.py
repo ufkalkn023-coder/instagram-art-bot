@@ -301,6 +301,9 @@ def topic_artist_failures(artworks: Sequence[Mapping[str, Any]], topic: Mapping[
 # Cover headline length: the renderer needs 2+ words and a three-line fit; the editorial
 # gate allows up to 10 words (MAX_HEADLINE_WORDS).
 HEADLINE_WORDS = (2, 10)  # cover fit decides beyond these (owner 2026-12-15)
+# Owner decision 2026-12-18: Instagram shows about the first 125 characters of a caption before
+# "more", so the first sentence is the hook and must fit there.
+HOOK_MAX_CHARS = 125
 KEY_PATTERN = r"[a-z0-9]+(-[a-z0-9]+)*-\d\d"  # also a file name: no dots or slashes
 REQUIRED_KEYS = ("key", "topic_id", "pinned_ids", "copy", "verified", "copy_record")
 
@@ -352,11 +355,22 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     words = len(str(copy.get("headline") or "").split())
     if not HEADLINE_WORDS[0] <= words <= HEADLINE_WORDS[1]:
         failures.append(f"headline_words:{words}")
+    hook = caption_hook(manifest["caption"])
+    if len(hook) > HOOK_MAX_CHARS:
+        failures.append(f"caption_hook_long:{len(hook)}")
     if "#" not in manifest["caption"]:
         failures.append("hashtags_missing")
     if len(manifest["caption"]) > MAX_CAPTION_CHARS:  # Instagram's limit, after the house credits
         failures.append(f"caption_too_long:{len(manifest['caption'])}")
     return failures
+
+
+def caption_hook(caption: str) -> str:
+    """The caption's first sentence: what a reader sees before Instagram's "more"."""
+    first_line = str(caption or "").strip().split("\n", 1)[0]
+    # A single letter before the dot is an initial or "c." (circa), not the end of a sentence.
+    match = re.search(r"(?<!\b\w)[.!?](?=\s|$)", first_line)
+    return first_line[:match.end()] if match else first_line
 
 
 # ------------------------------------------------------------------ nightly run (pure parts)

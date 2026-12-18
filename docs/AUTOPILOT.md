@@ -47,6 +47,8 @@ spec whose artist (the topic's artist, else the key without `-NN`) was packaged 
 counting the last packages in `rotation.json`; ties follow a stable hash of the key. The owner's
 `order` values still come first, and learning selection reorders afterwards. No spec is dropped or
 held. The writer prompts also ask for a caption that does not open with the artist's name.
+The caption's first sentence is the hook Instagram shows before "more": the code floor rejects a
+draft whose first sentence is over 125 characters (`caption_hook_long`, `HOOK_MAX_CHARS`).
 
 A topic the library cannot fill at run time is skipped as "no coverage" for 14 days. That is
 not a gate failure and never counts toward the brake; the daily report lists the skipped
