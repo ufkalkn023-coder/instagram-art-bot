@@ -164,3 +164,53 @@ def cadence_line(comparison: Mapping[str, Any] | None) -> str | None:
         parts.append(f"{label}: {arm['measured']}/{arm['published']} gönderi, erişim ort. {arm['reach_mean']:g}, "
                      f"kaydetme {arm['saves_mean']:g}, takip {arm['follows']}, günlük erişim {arm['reach_per_day']:g}")
     return f"- Sıklık denemesi ({comparison['target_age_hours']}. saat): " + "; ".join(parts) + "."
+
+
+# Cover experiment (src/cover_experiment.py, owner decision 2026-12-18): the queue's
+# publication_metadata carries the arm. History rows and queue entries have different ids,
+# so a publication is matched to its queue entry by its set of artwork ids.
+COVER_EXPERIMENT_START = "2026-12-18T12:00:00Z"
+
+
+def cover_arms_by_publication(publications: Sequence[Mapping[str, Any]],
+                              queue_packages: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    arms_by_works: dict[frozenset, str] = {}
+    for package in queue_packages:
+        content = package.get("content")
+        if isinstance(content, str):
+            content = json.loads(content)
+        if not isinstance(content, Mapping):
+            continue
+        arm = ((content.get("publication_metadata") or {}).get("cover_experiment") or {}).get("arm")
+        works = frozenset(str(a.get("id")) for a in content.get("artworks") or () if isinstance(a, Mapping))
+        if arm and works:
+            arms_by_works[works] = str(arm)
+    return {str(p.get("id")): arms_by_works[works] for p in publications if isinstance(p, Mapping)
+            and (works := frozenset(str(i) for i in p.get("artwork_ids") or ())) in arms_by_works}
+
+
+def cover_comparison(publications: Sequence[Mapping[str, Any]], snapshots: Sequence[Mapping[str, Any]],
+                     arms: Mapping[str, str], *, now: datetime, since: str = COVER_EXPERIMENT_START,
+                     target_age_hours: int = TARGET_AGE_HOURS) -> dict[str, Any] | None:
+    """Per arm: posts published since the experiment began, mean reach and saves at the same age."""
+    start = parse_aware_timestamp(since)
+    if not arms or start is None or now <= start:
+        return None
+    posts, _ = _measured_posts(publications, snapshots, now=now, start=start, end=now,
+                               target_age_hours=target_age_hours)
+    rows = []
+    for arm in sorted(set(arms.values())):
+        mine = [p for p in posts if arms.get(p["publication_id"]) == arm]
+        rows.append({"arm": arm, "published": sum(1 for a in arms.values() if a == arm), "measured": len(mine),
+                     "reach_mean": round(mean(p["reach"] for p in mine), 1) if mine else None,
+                     "saves_mean": round(mean(p["saves"] for p in mine), 2) if mine else None})
+    return {"target_age_hours": target_age_hours, "arms": rows}
+
+
+def cover_line(comparison: Mapping[str, Any] | None) -> str | None:
+    if not comparison:
+        return None
+    parts = [f"{row['arm']}: {row['measured']}/{row['published']} gönderi"
+             + (f", erişim ort. {row['reach_mean']:g}, kaydetme {row['saves_mean']:g}" if row["measured"] else "")
+             for row in comparison["arms"]]
+    return f"- Kapak denemesi ({comparison['target_age_hours']}. saat): " + "; ".join(parts) + "."

@@ -482,6 +482,21 @@ class InstagramInsightsClient:
         self._raise_for_error(response, payload, "account Insights metric=online_followers", endpoint)
         return OnlineFollowersResponse(days=tuple(parse_online_followers(payload)), api_calls=1, rate_limit_usage=usage)
 
+    def fetch_account_counts(self, account_id: str | None = None) -> dict[str, int]:
+        """``followers_count`` and ``media_count`` of the account (owner 2026-12-18). Read-only GET."""
+        account = _validated_identifier(
+            account_id if account_id is not None else os.environ.get("INSTAGRAM_ACCOUNT_ID"),
+            "INSTAGRAM_ACCOUNT_ID",
+        )
+        endpoint = f"{config.GRAPH_API_BASE_URL}/{account}"
+        response, payload, _ = self._get(endpoint, {"fields": "followers_count,media_count"})
+        self._raise_for_error(response, payload, "account fields followers_count,media_count", endpoint)
+        followers = payload.get("followers_count") if isinstance(payload, dict) else None
+        if not isinstance(followers, int) or isinstance(followers, bool):
+            raise InstagramInsightsError("Meta returned no followers_count for the account")
+        media = payload.get("media_count")
+        return {"followers_count": followers, **({"media_count": media} if isinstance(media, int) else {})}
+
 
 @dataclass(frozen=True)
 class OnlineFollowersResponse:

@@ -167,6 +167,11 @@ def _word_runs(text: str, n: int) -> set[tuple[str, ...]]:
     return {tuple(words[i:i + n]) for i in range(len(words) - n + 1)}
 
 
+# Instagram caps a post at five hashtags since December 2025; more fail or get dropped.
+INSTAGRAM_MAX_HASHTAGS = 5
+HASHTAG_RE = re.compile(r"(?<![\w&])#\w+")
+
+
 def text_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[str]:
     failures: list[str] = []
     artworks = package_artworks(manifest)
@@ -180,6 +185,9 @@ def text_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[str]:
     prose_text = "\n".join([*prose, covers["headline"], covers["kicker"]])
     if SPACED_DASH_RE.search(prose_text):
         failures.append("sentence_dash")
+    hashtags = HASHTAG_RE.findall(caption)
+    if len(hashtags) > INSTAGRAM_MAX_HASHTAGS:
+        failures.append(f"hashtag_limit:{len(hashtags)}")
     if NUMERIC_RANGE_RE.search(prose_text):
         failures.append("numeric_date_range_in_prose")
     low = prose_text.casefold()
@@ -341,7 +349,7 @@ def failure_category(code: str) -> str:
     for prefix, bucket in (("rights_", "rights"), ("cover_", "image"), ("inner_slide", "image"),
                            ("topic_term", "image"), ("image_record", "image"), ("em_dash", "text"), ("sentence_dash", "text"),
                            ("numeric_date", "text"), ("banned_cliche", "text"), ("credit_date", "text"),
-                           ("attribution", "text"), ("copied_from", "text"), ("caption_last_slide", "text"), ("published_within", "repetition"),
+                           ("attribution", "text"), ("copied_from", "text"), ("caption_last_slide", "text"), ("hashtag_limit", "text"), ("published_within", "repetition"),
                            ("already_in_queue", "repetition"),
                            ("caption_hook", "search")):
         if head.startswith(prefix):

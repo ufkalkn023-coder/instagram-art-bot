@@ -1,4 +1,5 @@
 """Reach and saves in the daily and weekly reports (owner decision 2026-12-18)."""
+import json
 from datetime import datetime, timedelta, timezone
 
 from src.audience_summary import audience_line, audience_summary, audience_table
@@ -110,3 +111,21 @@ def test_daily_report_flags_a_schedule_that_is_not_on_the_running_arm():
     switched = build_daily_report(now=NOW, history=[], stock={}, production=None, brake=None,
                                   schedule={"status": "READY", "cadence": "six_hourly_utc17"}, cadence=cadence)
     assert not any("Sıklık denemesi" in p for p in switched["problems"])
+
+
+def test_cover_arms_are_matched_by_artwork_set_and_compared():
+    from src.audience_summary import cover_arms_by_publication, cover_comparison, cover_line
+
+    pubs, snaps = _week()
+    queue = [{"id": f"q-{i}", "content": {"artworks": [{"id": f"aic_{i}"}, {"id": f"met_{i}"}],
+                                          "publication_metadata": {"cover_experiment": {"arm": arm}}}}
+             for i, arm in ((0, "v2"), (1, "control"), (2, "v2"))]
+    queue.append({"id": "q-x", "content": json.dumps({"artworks": [{"id": "other"}]})})
+    arms = cover_arms_by_publication(pubs, queue)
+    assert arms == {"p-0": "v2", "p-1": "control", "p-2": "v2"}
+    result = cover_comparison(pubs, snaps, arms, now=NOW, since=(NOW - timedelta(days=7)).isoformat())
+    by_arm = {row["arm"]: row for row in result["arms"]}
+    assert by_arm["v2"]["measured"] == 2 and by_arm["v2"]["reach_mean"] == 210.0  # 120 and 300
+    assert by_arm["control"]["reach_mean"] == 80.0
+    assert cover_line(result).startswith("- Kapak denemesi (24. saat): control: 1/1 gönderi")
+    assert cover_comparison(pubs, snaps, {}, now=NOW) is None

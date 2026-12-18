@@ -133,32 +133,57 @@ def build_brief(topic: Mapping[str, Any], candidates: Sequence[Mapping[str, Any]
 WRITER_IMAGE_PX = 1200
 
 
-def attach_images(brief: dict[str, Any], images_dir: Path,
-                  local_image: Callable[[Mapping[str, Any]], Path | None]) -> int:
-    """Set ``image_file`` on every candidate card ('' when no image); return how many have one."""
+# Owner decision 2026-12-18: a chunk took 64-93 minutes, mostly fetching candidate images one by
+# one. Museums are fetched in parallel, each museum's images still one at a time (the source's
+# own politeness rules, e.g. the AIC request policy, stay as they are).
+IMAGE_WORKERS = 4
+
+
+def _image_source(card: Mapping[str, Any]) -> str:
+    """The museum a card's image comes from: the canonical id's prefix (``aic_123`` -> ``aic``)."""
+    return str(card.get("canonical_id") or "").split("_", 1)[0] or "unknown"
+
+
+def _attach_one(card: dict[str, Any], images_dir: Path,
+                local_image: Callable[[Mapping[str, Any]], Path | None]) -> bool:
     from PIL import Image
 
+    cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", str(card.get("canonical_id") or ""))
+    target = images_dir / f"{cid}.jpg"
+    if not target.is_file():
+        source = local_image(card)
+        if source is None or not Path(source).is_file():
+            card["image_file"] = ""
+            return False
+        try:
+            with Image.open(source) as im:
+                im = im.convert("RGB")
+                im.thumbnail((WRITER_IMAGE_PX, WRITER_IMAGE_PX))
+                im.save(target, "JPEG", quality=85)
+        except OSError:
+            card["image_file"] = ""
+            return False
+    card["image_file"] = str(target)
+    return True
+
+
+def attach_images(brief: dict[str, Any], images_dir: Path,
+                  local_image: Callable[[Mapping[str, Any]], Path | None], *, workers: int = IMAGE_WORKERS) -> int:
+    """Set ``image_file`` on every candidate card ('' when no image); return how many have one."""
+    from concurrent.futures import ThreadPoolExecutor
+
     images_dir.mkdir(parents=True, exist_ok=True)
-    found = 0
+    by_source: dict[str, list[dict[str, Any]]] = {}
     for card in brief.get("candidates") or []:
-        cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", str(card.get("canonical_id") or ""))
-        target = images_dir / f"{cid}.jpg"
-        if not target.is_file():
-            source = local_image(card)
-            if source is None or not Path(source).is_file():
-                card["image_file"] = ""
-                continue
-            try:
-                with Image.open(source) as im:
-                    im = im.convert("RGB")
-                    im.thumbnail((WRITER_IMAGE_PX, WRITER_IMAGE_PX))
-                    im.save(target, "JPEG", quality=85)
-            except OSError:
-                card["image_file"] = ""
-                continue
-        card["image_file"] = str(target)
-        found += 1
-    return found
+        by_source.setdefault(_image_source(card), []).append(card)
+
+    def one_source(cards: list[dict[str, Any]]) -> int:
+        return sum(_attach_one(card, images_dir, local_image) for card in cards)
+
+    if workers <= 1 or len(by_source) <= 1:
+        return sum(one_source(cards) for cards in by_source.values())
+    with ThreadPoolExecutor(max_workers=min(workers, len(by_source))) as pool:
+        return sum(pool.map(one_source, by_source.values()))
 
 
 # ------------------------------------------------------------------ work-first lane (#298)
@@ -301,6 +326,9 @@ def topic_artist_failures(artworks: Sequence[Mapping[str, Any]], topic: Mapping[
 # Cover headline length: the renderer needs 2+ words and a three-line fit; the editorial
 # gate allows up to 10 words (MAX_HEADLINE_WORDS).
 HEADLINE_WORDS = (2, 10)  # cover fit decides beyond these (owner 2026-12-15)
+# Owner decision 2026-12-18: Instagram shows about the first 125 characters of a caption before
+# "more", so the first sentence is the hook and must fit there.
+HOOK_MAX_CHARS = 125
 KEY_PATTERN = r"[a-z0-9]+(-[a-z0-9]+)*-\d\d"  # also a file name: no dots or slashes
 REQUIRED_KEYS = ("key", "topic_id", "pinned_ids", "copy", "verified", "copy_record")
 
@@ -352,11 +380,22 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     words = len(str(copy.get("headline") or "").split())
     if not HEADLINE_WORDS[0] <= words <= HEADLINE_WORDS[1]:
         failures.append(f"headline_words:{words}")
+    hook = caption_hook(manifest["caption"])
+    if len(hook) > HOOK_MAX_CHARS:
+        failures.append(f"caption_hook_long:{len(hook)}")
     if "#" not in manifest["caption"]:
         failures.append("hashtags_missing")
     if len(manifest["caption"]) > MAX_CAPTION_CHARS:  # Instagram's limit, after the house credits
         failures.append(f"caption_too_long:{len(manifest['caption'])}")
     return failures
+
+
+def caption_hook(caption: str) -> str:
+    """The caption's first sentence: what a reader sees before Instagram's "more"."""
+    first_line = str(caption or "").strip().split("\n", 1)[0]
+    # A single letter before the dot is an initial or "c." (circa), not the end of a sentence.
+    match = re.search(r"(?<!\b\w)[.!?](?=\s|$)", first_line)
+    return first_line[:match.end()] if match else first_line
 
 
 # ------------------------------------------------------------------ nightly run (pure parts)

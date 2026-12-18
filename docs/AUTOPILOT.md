@@ -54,6 +54,14 @@ spec whose artist (the topic's artist, else the key without `-NN`) was packaged 
 counting the last packages in `rotation.json`; ties follow a stable hash of the key. The owner's
 `order` values still come first, and learning selection reorders afterwards. No spec is dropped or
 held. The writer prompts also ask for a caption that does not open with the artist's name.
+The caption's first sentence is the hook Instagram shows before "more": the code floor rejects a
+draft whose first sentence is over 125 characters (`caption_hook_long`, `HOOK_MAX_CHARS`).
+Search (owner decision 2026-12-18): Instagram caps a post at five hashtags since December 2025 and
+its search reads caption words first. The gate refuses more than five (`hashtag_limit`), the
+poster drops any hashtag after the fifth on already queued packages (`limit_hashtags`), the
+writer names the artist in full and one work title in the first two sentences, and a composite
+cover without stored alt text gets one built from the caption's first sentence and the works
+(`cover_alt_text` in `src/feed_content.py`).
 
 A topic the library cannot fill at run time is skipped as "no coverage" for 14 days. That is
 not a gate failure and never counts toward the brake; the daily report lists the skipped
@@ -151,6 +159,20 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
 - A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
 - A Studio started without the queue callback refuses to reject approved packages (409).
 
+## Before a merge: check the waiting specs
+
+Owner decision 2026-12-18. A rule change in the gate or the spec floor also applies to the
+curated specs already waiting; on 2026-12-17 and 12-18 such changes stopped autopilot runs
+in production. From the PR's worktree, against the production data (read-only):
+
+```bash
+.venv/bin/python scripts/spec_writer.py --data-root /Users/ufuk/Developer/instagram-art-bot-push check-pending
+```
+
+It runs the code floor with the branch's rules on every pending spec (specs whose works all sit
+in one Studio package count as packaged) and exits 1 when any would fail, listing why. Add
+`--offline` to skip the R2 repetition lookup.
+
 ## One heavy job at a time
 
 Owner decision 2026-12-18 (`src/heavy_job_lock.py`): the autopilot (`run --apply`), the spec
@@ -162,11 +184,23 @@ out. A job that finds the lock taken logs who holds it and waits (autopilot and 
 scheduled run tries again. The kernel releases the lock when its holder exits or dies, so there
 is nothing to clean up. `ARTFOLIO_HEAVY_JOB_LOCK=off` turns it off; another path moves it.
 
+## Cover experiment (`ARTFOLIO_DESIGN_LIBRARY_V2`)
+
+Owner decision 2026-12-18: curated packages get an arm (`src/cover_experiment.py`); `v2` ones a
+Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. Off unless
+the autopilot plist sets the flag:
+
+```bash
+plutil -insert EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 -string autopilot ~/Library/LaunchAgents/com.artfolio.autopilot.plist   # on
+plutil -remove EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 ~/Library/LaunchAgents/com.artfolio.autopilot.plist                    # off
+```
+
 ## Safety brake
 
 - **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.
 - **2 report days in a row without a publication**: the report job engages the brake and pauses the Feed schedule. This is an operator pause, so auto re-arm never lifts it. A day in which GitHub never ran the publish step (checked through the Actions API) does not count; the report names it as a scheduler problem instead. If that evidence cannot be read, the day counts.
-- **A curated package that cannot be built** stops the run. No other topic is produced in its place. Repeated failures engage the brake.
+- **A curated spec that cannot be built or fails the gate** is skipped (owner decision 2026-12-18) and the run goes on with the next curated spec; no library topic is produced in its place. The skip lasts until the spec file changes (`spec_skipped` in `rotation.json` keeps its content hash), and the daily report lists skipped specs. Three failures in a row still engage the brake.
+- **Infrastructure failures do not count** (owner decision 2026-12-18, `is_infra_failure` in `src/autopilot.py`): an R2 or network timeout, a 5xx, or a queue sync whose write outcome is uncertain (and the stale queue entry it leaves) says nothing about the package. The spec waits for the next run, the brake counter stays as it is, and two such failures in a row end the run without the brake. The daily report counts them on their own line and leaves them out of the pass rate.
 - **Silence**: the report warns when the autopilot has not run for 48 hours.
 
 ### Watchdog (`.github/workflows/feed_watchdog.yml`, every 3 hours)
