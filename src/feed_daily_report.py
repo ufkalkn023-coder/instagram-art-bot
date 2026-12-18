@@ -89,6 +89,10 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     coverage_skips = list(dict.fromkeys(t for r in runs for t in r.get("coverage_skips") or []))
     diversity_holds = sum(len(r.get("diversity_holds") or []) for r in runs)
     diversity_relaxed = sum(len(r.get("diversity_relaxed") or []) for r in runs)
+    # Infrastructure failures (owner decision 2026-12-18) are neither gate failures nor judged.
+    infra = sum(len(r.get("infra_failures") or []) for r in runs)
+    spec_skips = list(dict.fromkeys(k for r in runs for k in r.get("spec_skips") or []))
+    judged = attempts - infra
     problems = list(errors)
     if not published:
         problems.append(f"Son 24 saatte yayın yok (zamanlayıcı: {schedule.get('status', 'UNKNOWN')}).")
@@ -125,9 +129,10 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
         "ready_count": stock.get("ready_count"),
         "production": {"runs": len(runs), "attempts": attempts, "approved": len(approved),
                        "approved_titles": [a.get("title") for a in approved], "gate_failures": failures,
-                       "pass_rate": round((attempts - failures) / attempts, 3) if attempts else None,
+                       "pass_rate": round((judged - failures) / judged, 3) if judged > 0 else None,
                        "failure_reasons": dict(reasons), "coverage_skips": coverage_skips,
-                       "diversity_holds": diversity_holds, "diversity_relaxed": diversity_relaxed},
+                       "diversity_holds": diversity_holds, "diversity_relaxed": diversity_relaxed,
+                       "infra_failures": infra, "spec_skips": spec_skips},
         "brake": dict(brake or {"engaged": False}),
         "library": library_summary(library),
         "spec_writer": writer,
@@ -210,7 +215,7 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
     days = report.get("stock_days")
     lines.append(f"- Kuyruk: {days if days is not None else '?'} günlük onaylı stok ({report.get('ready_count') or 0} paket).")
     production = report["production"]
-    if production["attempts"]:
+    if production["attempts"] and production["pass_rate"] is not None:
         reasons = ", ".join(f"{REASON_LABELS_TR.get(k, k)} {v}" for k, v in sorted(production["failure_reasons"].items()))
         lines.append(f"- Üretim: {production['approved']} paket onaylandı, kalite kapısından {production['gate_failures']} "
                      f"paket düştü (geçme oranı %{round(production['pass_rate'] * 100)})" + (f"; sebepler: {reasons}." if reasons else "."))
@@ -220,6 +225,13 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
     if skips:
         lines.append(f"- Kapsam yok, atlandı ({len(skips)}): " + ", ".join(skips[:8])
                      + (" ..." if len(skips) > 8 else "") + ".")
+    if production.get("infra_failures"):
+        lines.append(f"- Altyapı: {production['infra_failures']} deneme R2/ağ hatasıyla yarım kaldı; frene sayılmadı, "
+                     "sonraki çalışma yeniden dener.")
+    spec_skips = production.get("spec_skips") or []
+    if spec_skips:
+        lines.append(f"- Atlanan spec ({len(spec_skips)}, dosyası değişene kadar denenmez): " + ", ".join(spec_skips[:8])
+                     + (" ..." if len(spec_skips) > 8 else "") + ".")
     holds, relaxed = production.get("diversity_holds") or 0, production.get("diversity_relaxed") or 0
     if holds:
         lines.append(f"- Çeşitlilik: {holds} paket müze/tür payı sınırı yüzünden bekletildi"

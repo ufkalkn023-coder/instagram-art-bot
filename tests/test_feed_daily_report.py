@@ -224,3 +224,15 @@ def test_spec_writer_skip_and_absence():
     assert "- Spec yazarı: stok yeterli, bu gece yazılmadı." in render_daily_markdown(_report(spec_writer=skipped))
     report = _report()  # never installed: no line, no problem
     assert "Spec yazarı" not in render_daily_markdown(report) and report["problems"] == []
+
+
+def test_infra_failures_and_spec_skips_have_their_own_lines_and_leave_the_pass_rate():
+    production = {"last_run_at": "2026-12-18T06:00:00+00:00", "runs": [
+        {"started_at": "2026-12-18T06:00:00+00:00", "attempts": 5, "gate_failures": 1,
+         "failure_reasons": {"production_error": 1}, "approved": [{"title": "X"}, {"title": "Y"}],
+         "infra_failures": ["fragonard-01", "gauguin-01"], "spec_skips": ["cassatt-02"]}]}
+    report = _report(production=production)
+    text = render_daily_markdown(report)
+    assert report["production"]["pass_rate"] == 0.667  # 2 of the 3 judged attempts
+    assert "Altyapı: 2 deneme R2/ağ hatasıyla yarım kaldı; frene sayılmadı" in text
+    assert "Atlanan spec (1, dosyası değişene kadar denenmez): cassatt-02." in text

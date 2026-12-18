@@ -248,6 +248,30 @@ def topic_artist(topic: Mapping[str, Any]) -> str:
     return topic_artist_key(topic)
 
 
+# Owner decision 2026-12-18: an infrastructure failure (an R2 or network timeout, a 5xx, a queue
+# sync whose write outcome is uncertain, or the stale queue entry such a sync leaves) says nothing
+# about the package, so it never counts toward the gate-failure brake. Two in a row end the run;
+# the next scheduled run retries the same specs.
+INFRA_MARKERS = ("Queue approval sync failed", "write outcome is uncertain", "ReadTimeout",
+                 "ConnectTimeout", "EndpointConnectionError", "timed out")
+MAX_INFRA_FAILURES_IN_A_ROW = 2
+
+
+def spec_sha(spec: Mapping[str, Any]) -> str:
+    """Content hash of a curated spec: a skipped spec comes back once its file changes."""
+    return hashlib.sha256(json.dumps(spec, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def is_infra_failure(error: BaseException) -> bool:
+    status = getattr(error, "status", None)
+    if isinstance(status, int) and status >= 500:
+        return True
+    if isinstance(error, (TimeoutError, ConnectionError)):
+        return True
+    text = f"{type(error).__name__} {error}"
+    return any(marker in text for marker in INFRA_MARKERS)
+
+
 def _coverage(topic: Mapping[str, Any]) -> int:
     value = topic.get("library_coverage")
     return value if isinstance(value, int) else 0
@@ -346,10 +370,15 @@ class RunReport:
     diversity_relaxed: list[str] = field(default_factory=list)
     diversity_shares: dict[str, Any] = field(default_factory=dict)
     learning: dict[str, Any] | None = None
+    infra_failures: list[str] = field(default_factory=list)
+    spec_skips: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         # A package held for diversity passed the gate: it is neither approved nor a gate failure.
-        failed = [a for a in self.attempts if not a["passed"] and not a.get("diversity_hold")]
+        # An infrastructure failure says nothing about the package: not a gate failure either.
+        failed = [a for a in self.attempts
+                  if not a["passed"] and not a.get("diversity_hold") and not a.get("infra")]
+        judged = [a for a in self.attempts if not a.get("infra")]
         return {
             "started_at": self.started_at,
             "action": self.action,
@@ -359,8 +388,10 @@ class RunReport:
             "attempts": len(self.attempts),
             "gate_failures": len(failed),
             "failure_reasons": dict(Counter(failure_category(c) for a in failed for c in a["failures"])),
-            "pass_rate": round(len(self.approved) / len(self.attempts), 3) if self.attempts else None,
+            "pass_rate": round(len(self.approved) / len(judged), 3) if judged else None,
             "brake": self.brake,
+            "infra_failures": self.infra_failures,
+            "spec_skips": self.spec_skips,
             "notes": self.notes,
             "coverage_skips": self.coverage_skips,
             "diversity_holds": self.diversity_holds,
@@ -398,6 +429,9 @@ class Autopilot:
         self.store = store
         self.state_dir = Path(state_dir)
         self.curated = list(curated)
+        self._run_deferred: set[str] = set()
+        self._infra_in_a_row = 0
+        self._library_left = 0
         self.safe_composition_ids = safe_composition_ids
         self.brief_text = brief_text
         self.use_model = use_model
@@ -478,6 +512,9 @@ class Autopilot:
         report.action = "produced"
         queued = set(stock.get("excluded_artwork_ids") or [])
         self.window = self._diversity_window(queued, now)
+        self._run_deferred: set[str] = set()  # infrastructure failures: retried by the next run
+        self._infra_in_a_row = 0
+        self._library_left = model_needed  # a deferred or skipped spec never opens a library slot
         if self.learning is not None:
             self._learning_order_curated(state, now)
         for _ in range(report.needed):
@@ -494,13 +531,19 @@ class Autopilot:
         return self._finish(report, now)
 
     def _pending_curated_specs(self, state: Mapping[str, Any], now: datetime) -> list[Mapping[str, Any]]:
-        """Curated specs ``next_topic`` would still pick (topic in the pool, not used)."""
+        """Curated specs ``next_topic`` would still pick (topic in the pool, not used, not skipped)."""
         used = used_topics(state, now, self.config.coverage_skip_days, self.config.diversity_skip_days)
         by_id = {str(t.get("topic_id")): t for t in self.pool}
-        return [spec for spec in self.curated
+        return [spec for spec in self._buildable_curated(state)
                 if (topic := by_id.get(str(spec.get("topic_id")))) is not None
                 and spec["topic_id"] not in used and spec.get("key") not in used
                 and rotation_eligible(topic)]
+
+    def _buildable_curated(self, state: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+        """Curated specs minus those skipped as unbuildable whose file has not changed since."""
+        skipped = state.get("spec_skipped") or {}
+        return [spec for spec in self.curated
+                if (skipped.get(str(spec.get("key"))) or {}).get("sha") != spec_sha(spec)]
 
     def _pending_curated(self, state: Mapping[str, Any], now: datetime) -> int:
         return len(self._pending_curated_specs(state, now))
@@ -551,6 +594,8 @@ class Autopilot:
         state["last_series"] = topic_lane(topic, self.config.lane_topics)
         state["last_artist"] = topic_artist(topic) or None
         state["consecutive_gate_failures"] = 0
+        if not spec:
+            self._library_left -= 1
         report.approved.append({"package_id": attempt["package_id"], "topic_id": topic_id,
                                 "title": manifest.get("theme_title") or topic.get("title_en"),
                                 "series": topic_series(topic)})
@@ -593,7 +638,12 @@ class Autopilot:
         attempts = 0
         held: list[dict[str, Any]] = []
         while attempts < self.config.max_attempts_per_package:
-            topic, spec = next_topic(state, self.pool, curated=self.curated, rotation=self.config.rotation,
+            buildable = self._buildable_curated(state)
+            # A skipped spec's topic is not produced from the library in its place either.
+            blocked = self._run_deferred | {str(s.get("topic_id")) for s in self.curated if s not in buildable}
+            topic, spec = next_topic(state, [t for t in self.pool if str(t.get("topic_id")) not in blocked],
+                                     curated=[s for s in buildable if s.get("key") not in self._run_deferred],
+                                     rotation=self.config.rotation,
                                      lane_topics=self.config.lane_topics, now=self.now_fn(),
                                      skip_days=self.config.coverage_skip_days,
                                      diversity_days=self.config.diversity_skip_days,
@@ -601,7 +651,7 @@ class Autopilot:
             if topic is None:
                 report.notes.append("no eligible topic left")
                 return self._settle_held(state, queued, report, held)
-            if spec is None and self.config.curated_only:
+            if spec is None and (self.config.curated_only or self._library_left <= 0):
                 report.notes.append("curated specs used up; waiting for the spec writer")
                 return self._settle_held(state, queued, report, held)
             topic_id = str(topic["topic_id"])
@@ -667,9 +717,12 @@ class Autopilot:
                 attempt["failures"] = attempt["failures"] or [f"production_error:{code}"]
                 attempt["error"] = str(error)[:300]
                 attempt["passed"] = False
+                if is_infra_failure(error):
+                    attempt["infra"] = True
             report.attempts.append(attempt)
             self._log(attempt)
             if attempt["passed"]:
+                self._infra_in_a_row = 0
                 for item in held:  # a package within the limits wins over every held one
                     self._reject_held(item, report, "autopilot: diversity, a package within the limits was chosen")
                 self._accept(state, queued, report, {"topic": topic, "spec": spec, "attempt": attempt,
@@ -680,6 +733,20 @@ class Autopilot:
                     self.studio.reject(attempt["package_id"], "autopilot gate: " + ", ".join(attempt["failures"][:6]))
                 except Exception as error:  # the package stays a draft; never approved
                     report.notes.append(f"reject failed for {attempt['package_id']}: {type(error).__name__}")
+            if attempt.get("infra"):
+                # Not about the package: no brake count, no topic failure. Try the next topic
+                # in this run; after two in a row stop and leave it all to the next run.
+                report.infra_failures.append(spec["key"] if spec else topic_id)
+                self._run_deferred.update({topic_id, *([spec["key"]] if spec else [])})
+                self._infra_in_a_row += 1
+                if self._infra_in_a_row >= MAX_INFRA_FAILURES_IN_A_ROW:
+                    report.notes.append(f"{self._infra_in_a_row} infrastructure failures in a row "
+                                        f"({attempt.get('error', '')[:120]}); run stopped, the next run retries")
+                    for item in held:  # approving now would hit the same failing service
+                        self._reject_held(item, report, "autopilot: infrastructure failures, run stopped")
+                    return False
+                continue
+            self._infra_in_a_row = 0
             failures = state.setdefault("topic_failures", {})
             failures[topic_id] = int(failures.get(topic_id, 0)) + 1
             if not spec and failures[topic_id] >= self.config.max_failures_per_topic:
@@ -694,10 +761,18 @@ class Autopilot:
                     self._reject_held(item, report, "autopilot: brake engaged")
                 return False
             if spec:
-                # A curated package is fixed content: never fall through to another topic in
-                # its place. Stop this run; repeated failures engage the brake and the report.
-                report.notes.append(f"curated package {spec['key']} failed: {', '.join(attempt['failures'][:3])}")
-                return self._settle_held(state, queued, report, held)
+                # Owner decision 2026-12-18: a curated spec that cannot be built is skipped until
+                # its file changes (``spec_skipped`` keeps its content hash), and the run goes on
+                # with the next curated spec, so one bad spec no longer holds every spec behind
+                # it. No library topic takes its place. Three failures in a row still engage the
+                # brake above.
+                state.setdefault("spec_skipped", {})[spec["key"]] = {
+                    "sha": spec_sha(spec), "at": iso(self.now_fn()), "failures": attempt["failures"][:6]}
+                report.spec_skips.append(spec["key"])
+                report.notes.append(f"curated spec {spec['key']} skipped: {', '.join(attempt['failures'][:3])}")
+                if not self._pending_curated_specs(state, now):
+                    return self._settle_held(state, queued, report, held)
+                continue
         return self._settle_held(state, queued, report, held)
 
     # -------------------------------------------------------------- summary
