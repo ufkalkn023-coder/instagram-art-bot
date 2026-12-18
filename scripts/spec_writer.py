@@ -67,6 +67,7 @@ def _paths(data_root: Path, args=None) -> dict[str, Path]:
         "runs": data / "autopilot" / "spec_runs",
         "skips": data / "autopilot" / "state" / "spec_writer_skips.json",
         "work_first_used": data / "autopilot" / "state" / "work_first_used.json",
+        "studio": data / "studio",
         "skill": data_root / ".agents" / "skills" / "artfolio-carousel-editorial" / "SKILL.md",
         "pool_images": data / "pool" / "images",
         "image_cache": data_root / "output" / "image_cache",
@@ -127,6 +128,14 @@ def _blocked_ids(offline: bool) -> tuple[set[str], set[str], str]:
     return recent, queued, "r2"
 
 
+def _studio_used(paths: dict) -> set[str]:
+    """Works of local draft and approved Studio packages, cover included: the set
+    StudioService.generate() refuses, so a pinned spec must not name one of them."""
+    from src.studio.service import manifest_artwork_ids
+
+    return manifest_artwork_ids(paths["studio"]) if paths.get("studio") else set()
+
+
 def _facts_fn(db: Path):
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
@@ -183,6 +192,7 @@ def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[l
         append_log(planner.decisions, now=datetime.now(timezone.utc), source="spec_writer")
     candidates, _ = _library(paths["db"])
     recent, queued, repetition = _blocked_ids(offline)
+    queued |= _studio_used(paths)
     # Works pinned by a pending spec are not offered again (one pending spec per work).
     pending = set(pending_pinned_ids(_all_curated(paths["curated"]), state))
     facts = _facts_fn(paths["db"])
@@ -232,6 +242,7 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
     pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
     _, records = _library(paths["db"])
     recent, queued, repetition = _blocked_ids(offline)
+    queued |= _studio_used(paths)
     curated = _all_curated(paths["curated"])
     taken = {str(s.get("topic_id")) for s in curated}
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
@@ -403,6 +414,7 @@ def run_work_first(paths: dict, run_dir: Path, *, briefs: Path, drafts: Path, re
     used_rows = json.loads(used_path.read_text(encoding="utf-8")) if used_path.is_file() else []
     used = {(str(r["field"]), str(r["value"])) for r in used_rows}
     recent, queued, _ = _blocked_ids(offline)
+    queued |= _studio_used(paths)
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
     blocked = recent | queued | set(pending_pinned_ids(_all_curated(paths["curated"]), state))
     chosen = library_groups(paths["db"], count=WORK_FIRST_GROUPS_PER_NIGHT, seed=int(now.strftime("%Y%m%d")),

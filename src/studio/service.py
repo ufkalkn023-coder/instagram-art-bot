@@ -11,7 +11,7 @@ import os
 import shutil
 import logging
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -204,6 +204,37 @@ def _record_model_copy(manifest: dict[str, Any], *, used_model: bool, requested:
     audit["copy_origin"] = "existing_gemini" if used_model else "offline_template"
 
 # A hand-picked draft (Artfolio Studio app): cover plus inner works.
+def used_artwork_ids(packages: Iterable[Mapping[str, Any]]) -> set[str]:
+    """Works a new package may not reuse: every work of a draft or approved package, cover included.
+
+    The spec writer reads the same set, so a pinned spec never names a work that generate()
+    would refuse (422 pinned_selection_failed stops the whole autopilot run).
+    """
+    seen: set[str] = set()
+    for pkg in packages:
+        if pkg.get("status") not in {"draft", "approved"}:
+            continue
+        items = list(pkg.get("artworks") or [])
+        if isinstance(pkg.get("cover_artwork"), dict):
+            items.append(pkg["cover_artwork"])
+        for art in items:
+            for key in ("id", "canonical_id", "artwork_id"):
+                if art.get(key) and str(art[key]).strip():
+                    seen.add(str(art[key]).strip())
+    return seen
+
+
+def manifest_artwork_ids(studio_dir: Path | str) -> set[str]:
+    """used_artwork_ids() over the manifests on disk, without starting a StudioService."""
+    found = []
+    for path in sorted((Path(studio_dir) / "packages").glob("*/manifest.json")):
+        try:
+            found.append(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return used_artwork_ids(found)
+
+
 PINNED_MIN = 4
 PINNED_MAX = MAX_TOTAL_SLIDES  # cover + featured works, the Instagram API carousel ceiling
 
@@ -1048,17 +1079,7 @@ class CarouselStudioService:
             if dupes:
                 raise StudioError(400, f"pinned_ids repeats a work: {', '.join(dupes)}")
         with self._lock:
-            seen_ids: set[str] = set()
-            for pkg in self.list_packages():
-                if pkg.get("status") not in {"draft", "approved"}:
-                    continue
-                pkg_items = list(pkg.get("artworks", []))
-                if isinstance(pkg.get("cover_artwork"), dict):
-                    pkg_items.append(pkg["cover_artwork"])
-                for art in pkg_items:
-                    for key in ("id", "canonical_id", "artwork_id"):
-                        if art.get(key) and str(art[key]).strip():
-                            seen_ids.add(str(art[key]).strip())
+            seen_ids = used_artwork_ids(self.list_packages())
             generated: list[dict[str, Any]] = []
             for _ in range(count):
                 _start_model_package()

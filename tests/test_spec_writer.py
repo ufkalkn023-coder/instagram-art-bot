@@ -294,6 +294,46 @@ def test_check_drafts_rejects_a_second_draft_reusing_a_work(tmp_path, monkeypatc
     assert "pinned_in_pending_spec:nga_1:painter-01" in by_file["painter-02.json"]
 
 
+def _studio_package(studio, package_id, status, cover, works):
+    folder = studio / "packages" / package_id
+    folder.mkdir(parents=True)
+    manifest = {"id": package_id, "status": status, "cover_artwork": {"id": cover, "canonical_id": cover},
+                "artworks": [{"id": w, "canonical_id": w} for w in works]}
+    (folder / "manifest.json").write_text(_json.dumps(manifest))
+
+
+def test_used_artwork_ids_counts_covers_of_drafts_and_approved_packages_only(tmp_path):
+    from src.studio.service import manifest_artwork_ids
+
+    _studio_package(tmp_path, "pkg-a", "approved", "nga_1", ["nga_2"])
+    _studio_package(tmp_path, "pkg-b", "draft", "nga_3", ["nga_4"])
+    _studio_package(tmp_path, "pkg-c", "rejected", "nga_5", ["nga_6"])
+    assert manifest_artwork_ids(tmp_path) == {"nga_1", "nga_2", "nga_3", "nga_4"}
+
+
+def test_check_drafts_rejects_a_work_that_is_the_cover_of_a_studio_package(tmp_path, monkeypatch):
+    """2026-12-18: cassatt-02 pinned the cover of a queued package; Studio refused it with 422
+    pinned_selection_failed, which stopped the autopilot run."""
+    import scripts.spec_writer as cli
+
+    monkeypatch.setattr(cli, "_pool", lambda overlay, pool: [TOPIC])
+    monkeypatch.setattr(cli, "_library", lambda db: (None, RECORDS))
+    monkeypatch.setattr(cli, "_blocked_ids", lambda offline: (set(), set(), "offline"))
+    curated = tmp_path / "curated"
+    (curated / "auto").mkdir(parents=True)
+    studio = tmp_path / "studio"
+    _studio_package(studio, "pkg-old", "draft", "nga_3", ["nga_7"])
+    paths = {"overlay": tmp_path / "o.json", "pool": tmp_path / "p.json", "db": tmp_path / "db",
+             "curated": curated, "state": tmp_path / "state.json", "briefs_root": tmp_path / "briefs",
+             "studio": studio}
+    drafts = tmp_path / "drafts"
+    drafts.mkdir()
+    (drafts / "painter-01.json").write_text(_json.dumps(_spec()))
+    results, _ = cli.check_drafts(paths, drafts, None, offline=True)
+    assert results[0]["failures"], "a work already used by a Studio package must fail the code floor"
+    assert any("nga_3" in f for f in results[0]["failures"])
+
+
 # Backlog #298: in an artist topic every pinned work must be by the topic's artist.
 def _with_artists(*artists):
     records = dict(RECORDS)
