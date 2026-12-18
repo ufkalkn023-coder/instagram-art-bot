@@ -1,4 +1,5 @@
 """Reach and saves in the daily and weekly reports (owner decision 2026-12-18)."""
+import json
 from datetime import datetime, timedelta, timezone
 
 from src.audience_summary import audience_line, audience_summary, audience_table
@@ -66,3 +67,65 @@ def test_post_without_theme_shows_its_time_and_link():
     pub = {**_pub(0, 30, ""), "permalink": "https://www.instagram.com/p/X/"}
     summary = audience_summary([pub], [_snap(pub, 10, 0)], now=NOW)
     assert summary["best"][0]["title"] == "[2026-12-16 23:00 UTC](https://www.instagram.com/p/X/)"
+
+
+def test_cadence_comparison_reports_each_arm_and_marks_the_running_one():
+    from src.audience_summary import cadence_comparison, cadence_line
+
+    pubs, snaps = _week()
+    experiment = {"name": "t", "arms": [
+        {"name": "1/gün", "posts_per_day": 1, "start": (NOW - timedelta(days=3)).isoformat(),
+         "end": (NOW - timedelta(hours=60)).isoformat()},
+        {"name": "4/gün", "posts_per_day": 4, "start": (NOW - timedelta(hours=60)).isoformat(),
+         "end": (NOW + timedelta(days=4)).isoformat()},
+        {"name": "later", "start": (NOW + timedelta(days=5)).isoformat(), "end": (NOW + timedelta(days=9)).isoformat()}]}
+    result = cadence_comparison(pubs, snaps, now=NOW, experiment=experiment)
+    first, second = result["arms"]
+    assert [a["name"] for a in result["arms"]] == ["1/gün", "4/gün"]  # the future arm is left out
+    assert (first["published"], first["measured"], first["running"]) == (1, 1, False)  # the 66 h old post
+    assert (second["published"], second["running"]) == (3, True) and second["reach_mean"] == 166.7
+    line = cadence_line(result)
+    assert line.startswith("- Sıklık denemesi (24. saat): 1/gün: 1/1 gönderi") and "4/gün (sürüyor)" in line
+
+
+def test_no_experiment_before_it_starts():
+    from src.audience_summary import cadence_comparison, cadence_line
+
+    future = {"arms": [{"name": "x", "start": (NOW + timedelta(days=1)).isoformat(),
+                        "end": (NOW + timedelta(days=2)).isoformat()}]}
+    assert cadence_comparison([], [], now=NOW, experiment=future) is None and cadence_line(None) is None
+
+
+def test_daily_report_flags_a_schedule_that_is_not_on_the_running_arm():
+    from src.audience_summary import cadence_comparison
+
+    experiment = {"arms": [
+        {"name": "1/gün", "cadence": "daily_once_utc1717", "start": (NOW - timedelta(days=8)).isoformat(),
+         "end": (NOW - timedelta(days=1)).isoformat()},
+        {"name": "4/gün", "cadence": "six_hourly_utc17", "start": (NOW - timedelta(days=1)).isoformat(),
+         "end": (NOW + timedelta(days=6)).isoformat()}]}
+    cadence = cadence_comparison([], [], now=NOW, experiment=experiment)
+    stale = build_daily_report(now=NOW, history=[], stock={}, production=None, brake=None,
+                               schedule={"status": "READY", "cadence": "daily_once_utc1717"}, cadence=cadence)
+    assert any("'4/gün' kolunda (six_hourly_utc17)" in p for p in stale["problems"])
+    switched = build_daily_report(now=NOW, history=[], stock={}, production=None, brake=None,
+                                  schedule={"status": "READY", "cadence": "six_hourly_utc17"}, cadence=cadence)
+    assert not any("Sıklık denemesi" in p for p in switched["problems"])
+
+
+def test_cover_arms_are_matched_by_artwork_set_and_compared():
+    from src.audience_summary import cover_arms_by_publication, cover_comparison, cover_line
+
+    pubs, snaps = _week()
+    queue = [{"id": f"q-{i}", "content": {"artworks": [{"id": f"aic_{i}"}, {"id": f"met_{i}"}],
+                                          "publication_metadata": {"cover_experiment": {"arm": arm}}}}
+             for i, arm in ((0, "v2"), (1, "control"), (2, "v2"))]
+    queue.append({"id": "q-x", "content": json.dumps({"artworks": [{"id": "other"}]})})
+    arms = cover_arms_by_publication(pubs, queue)
+    assert arms == {"p-0": "v2", "p-1": "control", "p-2": "v2"}
+    result = cover_comparison(pubs, snaps, arms, now=NOW, since=(NOW - timedelta(days=7)).isoformat())
+    by_arm = {row["arm"]: row for row in result["arms"]}
+    assert by_arm["v2"]["measured"] == 2 and by_arm["v2"]["reach_mean"] == 210.0  # 120 and 300
+    assert by_arm["control"]["reach_mean"] == 80.0
+    assert cover_line(result).startswith("- Kapak denemesi (24. saat): control: 1/1 gönderi")
+    assert cover_comparison(pubs, snaps, {}, now=NOW) is None

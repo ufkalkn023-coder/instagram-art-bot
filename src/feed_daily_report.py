@@ -76,7 +76,10 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        library: Mapping[str, Any] | None = None,
                        spec_writer: Mapping[str, Any] | None = None,
                        backup: Mapping[str, Any] | None = None,
-                       audience: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                       audience: Mapping[str, Any] | None = None,
+                       cadence: Mapping[str, Any] | None = None,
+                       cover: Mapping[str, Any] | None = None,
+                       followers: Mapping[str, Any] | None = None) -> dict[str, Any]:
     since = now - timedelta(hours=24)
     published = publications_since(history, since)
     runs = _runs_since(production, since)
@@ -95,6 +98,11 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     spec_skips = list(dict.fromkeys(k for r in runs for k in r.get("spec_skips") or []))
     judged = attempts - infra
     problems = list(errors)
+    from src.audience_summary import cadence_mismatch
+
+    mismatch = cadence_mismatch(cadence, schedule.get("cadence"))
+    if mismatch:
+        problems.append(mismatch)
     if not published:
         problems.append(f"Son 24 saatte yayın yok (zamanlayıcı: {schedule.get('status', 'UNKNOWN')}).")
     last_run = _parse((production or {}).get("last_run_at"))
@@ -136,6 +144,9 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        "infra_failures": infra, "spec_skips": spec_skips},
         "brake": dict(brake or {"engaged": False}),
         "audience": dict(audience) if audience else None,
+        "cadence": dict(cadence) if cadence else None,
+        "cover": dict(cover) if cover else None,
+        "followers": dict(followers) if followers else None,
         "library": library_summary(library),
         "spec_writer": writer,
         "schedule_status": schedule.get("status"),
@@ -216,11 +227,14 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
         lines.append("- Son 24 saatte yayımlanan gönderi yok.")
     days = report.get("stock_days")
     lines.append(f"- Kuyruk: {days if days is not None else '?'} günlük onaylı stok ({report.get('ready_count') or 0} paket).")
-    from src.audience_summary import audience_line
+    from src.audience_summary import audience_line, cadence_line, cover_line
 
-    audience = audience_line(report.get("audience"))
-    if audience:
-        lines.append(audience)
+    from src.follower_count import follower_line
+
+    for line in (follower_line(report.get("followers")), audience_line(report.get("audience")),
+                 cadence_line(report.get("cadence")), cover_line(report.get("cover"))):
+        if line:
+            lines.append(line)
     production = report["production"]
     if production["attempts"] and production["pass_rate"] is not None:
         reasons = ", ".join(f"{REASON_LABELS_TR.get(k, k)} {v}" for k, v in sorted(production["failure_reasons"].items()))

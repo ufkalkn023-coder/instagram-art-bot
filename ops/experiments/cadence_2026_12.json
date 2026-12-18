@@ -1,0 +1,13 @@
+{
+ "name": "cadence_2026_12",
+ "decided": "2026-12-18, owner (\"hepsini teker teker yap\")",
+ "question": "Does one post a day reach more people per post than four a day?",
+ "measure": "reach, saves and follows per post at the 24-hour Insights window, and reach per day",
+ "arms": [
+  {"name": "1/gün", "cadence": "daily_once_utc1717", "posts_per_day": 1,
+   "start": "2026-12-18T12:40:00Z", "end": "2026-12-25T18:00:00Z"},
+  {"name": "4/gün", "cadence": "six_hourly_utc17", "posts_per_day": 4,
+   "start": "2026-12-25T18:00:00Z", "end": "2027-01-01T18:00:00Z"}
+ ],
+ "notes": "Both weeks fall in the holidays, so the comparison is descriptive, not causal. The switch back to six_hourly_utc17 on 2026-12-25 after the 17:17 UTC post is an operator step (scripts/manage_feed_schedule.py enable-continuous)."
+}

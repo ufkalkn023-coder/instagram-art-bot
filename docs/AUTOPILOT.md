@@ -2,7 +2,11 @@
 
 Owner decision, 2026-12-11. Topic choice, artwork choice, copy, cover, approval and
 publishing run without manual steps. The owner receives only a daily report (05:00 UTC), which since 2026-12-18 also has an
-"İzleyici" line: reach, saves and follows of the last 7 days' posts at their 24-hour Insights window. This
+"İzleyici" line: reach, saves and follows of the last 7 days' posts at their 24-hour Insights window.
+While the cadence experiment runs (`ops/experiments/cadence_2026_12.json`: one post a day from
+2026-12-18, four a day from 2026-12-25 18:00 UTC to 2027-01-01) a "Sıklık denemesi" line shows
+each arm at the same 24-hour age. Stock days still divide by `FEED_POSTS_PER_DAY` (4), so they read
+low during the one-a-day week. This
 replaces the manual-only decision of 2026-12-07 and PREF-011 (now PREF-026). The decision
 is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` section 4.
 
