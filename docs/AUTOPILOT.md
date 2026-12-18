@@ -47,6 +47,14 @@ slot; if none fits, the one that breaks the limits least is approved and the res
 publishing never stops for diversity alone. Below 24 works in the window nothing is judged.
 Holds are not gate failures and never count toward the brake; the report counts them.
 
+Subject spread (owner decision 2026-12-18, `spread_curated` in `src/autopilot.py`): curated specs
+that share an `order` value (every spec-writer spec does) used to be packaged by file name, so the
+feed ran through the artists alphabetically. Each run now orders them so that every slot takes the
+spec whose artist (the topic's artist, else the key without `-NN`) was packaged least recently,
+counting the last packages in `rotation.json`; ties follow a stable hash of the key. The owner's
+`order` values still come first, and learning selection reorders afterwards. No spec is dropped or
+held. The writer prompts also ask for a caption that does not open with the artist's name.
+
 A topic the library cannot fill at run time is skipped as "no coverage" for 14 days. That is
 not a gate failure and never counts toward the brake; the daily report lists the skipped
 topics on one line.
@@ -142,6 +150,17 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
 - A package that is not in a queue is a no-op. Rejecting a draft does not touch the queue.
 - A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
 - A Studio started without the queue callback refuses to reject approved packages (409).
+
+## One heavy job at a time
+
+Owner decision 2026-12-18 (`src/heavy_job_lock.py`): the autopilot (`run --apply`), the spec
+writer (`run --apply`, the nightly job and any manual chunk) and the nightly library job hold one
+lock, `~/Library/Application Support/ArtfolioStudio/heavy-job.lock`, for their whole run. On
+2026-12-18 the spec writer and the autopilot ran together, the line saturated and R2 writes timed
+out. A job that finds the lock taken logs who holds it and waits (autopilot and spec writer up to
+4 h, library job up to 2 h); when the wait runs out it prints `busy` and exits 0, and the next
+scheduled run tries again. The kernel releases the lock when its holder exits or dies, so there
+is nothing to clean up. `ARTFOLIO_HEAVY_JOB_LOCK=off` turns it off; another path moves it.
 
 ## Safety brake
 
