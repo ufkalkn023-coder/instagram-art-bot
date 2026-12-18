@@ -799,6 +799,16 @@ def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham"
     return out
 
 
+def _commons_answer(params, licences=None):
+    """A Commons API answer for the requested files; ``licences`` maps a file name to its extmetadata."""
+    pages = []
+    for title in params["titles"].split("|"):
+        meta = (licences or {}).get(title.removeprefix("File:"), {"License": "pd", "LicenseShortName": "Public domain",
+                                                                  "Copyrighted": "False"})
+        pages.append({"title": title, "imageinfo": [{"extmetadata": {k: {"value": v} for k, v in meta.items()}}]})
+    return {"query": {"pages": pages}}
+
+
 def test_wikidata_painter_citizenship_gives_the_region() -> None:
     from src.library_collectors import normalize_wikidata_painting
 
@@ -820,8 +830,8 @@ def test_wikidata_painting_row_matches_the_existing_wikidata_rows() -> None:
     assert row["title"] == "Aunt Rhoda" and row["creation_date"] == "1844" and row["classification"] == "Painting"
     assert row["image_url"] == ("https://commons.wikimedia.org/wiki/Special:FilePath/"
                                 "Aunt%20Rhoda%20MET%20APS6875.jpg?width=1600")
-    assert (row["image_license"], row["rights_state"], row["work_copyright_status"]) == \
-        ("PDM-1.0", "verified_open_usable", "public_domain")
+    # The painter's death year is not a licence: rights stay fail-closed until the Commons file is read.
+    assert (row["image_license"], row["rights_state"]) == ("", "unverified")
     assert row["museum_record_url"] == "https://www.wikidata.org/wiki/Q20172252"
 
 
@@ -849,6 +859,8 @@ def test_wikidata_qlever_pages_by_offset() -> None:
     class Client:
         def __init__(self): self.calls = []
         def get_json(self, url, *, params=None, headers=None, timeout=45.0):
+            if "titles" in params:
+                return _commons_answer(params)
             self.calls.append(params["query"])
             n = 2 if len(self.calls) == 1 else 1
             return {"results": {"bindings": [_wd_binding(qid=f"Q{len(self.calls)}{i}") for i in range(n)]}}
@@ -876,9 +888,12 @@ class _WdqsClient:
     """Answers the collection list query, then per-collection pages from ``pages``."""
 
     def __init__(self, collections, pages):
-        self.collections, self.pages, self.calls = collections, pages, []
+        self.collections, self.pages, self.calls, self.commons_calls = collections, pages, [], []
 
     def get_json(self, url, *, params=None, headers=None, timeout=45.0):
+        if "titles" in params:   # the Commons licence lookup of a page's files
+            self.commons_calls.append(params["titles"])
+            return _commons_answer(params)
         query = params["query"]
         self.calls.append((url, query))
         if "HAVING" in query:
@@ -927,7 +942,7 @@ def test_wikidata_wdqs_retries_a_passing_server_error() -> None:
             self.slept.append(seconds)
 
         def get_json(self, url, **kw):
-            if "HAVING" not in kw["params"]["query"] and self.failures:
+            if "HAVING" not in kw["params"].get("query", "HAVING") and self.failures:
                 self.failures.pop(0)
                 self.calls.append((url, kw["params"]["query"]))
                 raise SourceBlocked("API_ERROR", 502)

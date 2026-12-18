@@ -1404,8 +1404,44 @@ def _commons_thumb_url(commons_file_uri: str, width: int = 1600) -> str | None:
     return None
 
 
+def apply_commons_licences(rows: list[dict[str, Any]], *, session: Any = None,
+                           sleep: Any = time.sleep) -> list[dict[str, Any]]:
+    """Replace each Wikidata row's rights with the licence its Commons file states (src/commons_licence.py).
+
+    The painter's death year only narrows the query; it is not a licence. Rows whose file could not be read
+    (network error, refusal, API error) are dropped from this run instead of being written with an assumed
+    licence. Rows whose file is not CC0 / public domain keep their real licence and a rights_state that the
+    promotion line never accepts.
+    """
+    from src import commons_licence as cl
+
+    session = session or requests.Session()
+    titles = list(dict.fromkeys(t for t in (cl.commons_title(r.get("image_url") or "") for r in rows) if t))
+    infos: dict[str, Any] = {}
+    for start in range(0, len(titles), cl.BATCH):
+        chunk = titles[start:start + cl.BATCH]
+        if start:
+            sleep(1.0)
+        try:
+            resp = session.get(cl.COMMONS_API, params=cl.imageinfo_params(chunk),
+                               headers={"User-Agent": cl.USER_AGENT}, timeout=60)
+            payload = resp.json() if resp.status_code == 200 else None
+        except (requests.RequestException, ValueError):
+            payload = None
+        if not payload or payload.get("error"):
+            break  # the rest of the files stay unread: their rows are dropped below
+        infos.update(cl.parse_imageinfo(payload, chunk))
+    out = []
+    for row in rows:
+        title = cl.commons_title(row.get("image_url") or "") or ""
+        if title not in infos:
+            continue
+        out.append({**row, **cl.licence_rights(cl.file_licence(infos[title], museum_name=row.get("museum_name") or ""))})
+    return out
+
+
 def fetch_wikidata_century_paintings(limit_per_slice: int = 2200) -> list[dict[str, Any]]:
-    """Fetch strictly public-domain museum paintings worldwide by century slices via Wikidata SPARQL."""
+    """Fetch museum paintings worldwide by century slices via Wikidata SPARQL; licences from Commons."""
     slices = (
         (1400, 1499),
         (1500, 1599),
@@ -1499,7 +1535,7 @@ def fetch_wikidata_century_paintings(limit_per_slice: int = 2200) -> list[dict[s
                 }
             )
         time.sleep(0.8)
-    return rows
+    return apply_commons_licences(rows)
 
 
 def fetch_louvre_masterpieces(limit: int = 1200) -> list[dict[str, Any]]:
@@ -1514,7 +1550,7 @@ def fetch_wikidata_pd_masterpieces(
     limit_per_museum: int = 450,
     collections: tuple[tuple[str, str], ...] = WIKIDATA_MUSEUM_COLLECTIONS,
 ) -> list[dict[str, Any]]:
-    """Fetch strictly public-domain paintings (artist died <= 1950) from major museums via Wikidata SPARQL."""
+    """Fetch paintings (artist died <= 1950) from major museums via Wikidata SPARQL; licences from Commons."""
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     headers = {
@@ -1595,7 +1631,7 @@ def fetch_wikidata_pd_masterpieces(
                 }
             )
         time.sleep(0.5)
-    return rows
+    return apply_commons_licences(rows)
 
 
 def load_local_pool_rows(pool_index_path: Path) -> list[dict[str, Any]]:

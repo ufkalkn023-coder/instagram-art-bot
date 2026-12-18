@@ -28,6 +28,7 @@ from typing import Any, Callable, Mapping
 
 import requests
 
+from src import commons_licence as cl
 from src.aic_image_policy import aic_request_headers
 from src.museums.rijksmuseum import (
     MAX_RESOLUTION_ATTEMPTS,
@@ -79,6 +80,7 @@ NGA_EXCLUDED_CLASSIFICATIONS = frozenset({"index of american design"})
 HOST_INTERVALS = {
     "qlever.dev": 20.0,  # shared public endpoint; answered 429 at one request per second
     "query.wikidata.org": 30.0,  # WDQS allows 60 s of query time a minute; 429 after 9 pages at 10 s
+    "commons.wikimedia.org": 1.0,  # file licences, 50 titles per request (src/commons_licence.py)
     "openaccess-api.clevelandart.org": 0.5,
     "api.smk.dk": 0.5,
     "api.artic.edu": 1.1,
@@ -350,7 +352,8 @@ def fetch_cleveland_any(client: PoliteClient, cursor: Mapping[str, Any], *, segm
 # QLever (University of Freiburg) serves the same Wikidata data and answers it in seconds, so the
 # paintings are read from it page by page. Images are Commons files; the promote wikidata phase checks
 # their size through the Commons API. Same rules as the earlier Wikidata rows: a painting with an image,
-# a holding collection, and a creator who died in or before 1950.
+# a holding collection, and a creator who died in or before 1950. That death year only narrows the query:
+# the licence of each row is the one its Commons file states (apply_commons_licences).
 
 QLEVER_WIKIDATA = "https://qlever.dev/api/wikidata"
 _WIKIDATA_PAINTINGS = """PREFIX wd: <http://www.wikidata.org/entity/>
@@ -398,8 +401,8 @@ def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
     year = value("date")[:4] if value("date")[:4].isdigit() else ""
     # The painter's citizenship (P27) is the only place hint Wikidata gives; collect uses it for the region.
     countries = "; ".join(c.strip() for c in value("countries").split("|") if c.strip() and not _QID.match(c.strip()))
+    # Rights stay fail-closed here; apply_commons_licences sets them from the Commons file page.
     row = _row(
-        **open_rights("PDM-1.0"),  # the creator died in or before 1950 (query filter)
         canonical_id=f"wikidata_{qid}", museum_code="wikidata", source_object_id=qid, museum_name=museum,
         museum_record_url=f"https://www.wikidata.org/wiki/{qid}", title=title, artist_name=artist,
         creation_date=year, origin_place=countries, artistic_technique_json=json.dumps(["Painting"]),
@@ -408,6 +411,32 @@ def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
     )
     return Candidate(row=row, raw={k: value(k) for k in binding}, raw_ref=f"https://www.wikidata.org/wiki/{qid}",
                      type_hint="Painting | painting")
+
+
+def apply_commons_licences(client: PoliteClient, cands: list[Candidate]) -> list[Candidate]:
+    """Give each Wikidata candidate the licence its Commons file states (50 files per request).
+
+    A refused or failed request raises ``SourceBlocked`` (the stream pauses and the page is read again
+    later); a candidate is never kept with an assumed licence. Rows that are not CC0 / public domain keep
+    their real licence and are then rejected by ``classify_candidate`` as rights_unverified.
+    """
+    titles = list(dict.fromkeys(t for t in (cl.commons_title(c.row.get("image_url", "")) for c in cands) if t))
+    infos: dict[str, dict[str, Any] | None] = {}
+    for start in range(0, len(titles), cl.BATCH):
+        chunk = titles[start:start + cl.BATCH]
+        payload = client.get_json(cl.COMMONS_API, params=cl.imageinfo_params(chunk),
+                                  headers={"User-Agent": cl.USER_AGENT}, timeout=60.0)
+        if (payload or {}).get("error"):  # maxlag or another API error: try the page again later
+            raise SourceBlocked("API_ERROR")
+        infos.update(cl.parse_imageinfo(payload, chunk))
+    for cand in cands:
+        title = cl.commons_title(cand.row.get("image_url", "")) or ""
+        fl = cl.file_licence(infos.get(title), museum_name=str(cand.row.get("museum_name") or ""))
+        cand.row.update(cl.licence_rights(fl))
+        if isinstance(cand.raw, dict):
+            cand.raw["commons_licence"] = {"file": title, "verdict": fl.verdict, "licence": fl.licence,
+                                           "evidence": dict(fl.evidence), "notes": list(fl.notes)}
+    return cands
 
 
 def fetch_wikidata_qlever(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str,
@@ -420,7 +449,7 @@ def fetch_wikidata_qlever(client: PoliteClient, cursor: Mapping[str, Any], *, se
                                                        .replace("{offset}", str(offset))},
                               headers={"Accept": "application/sparql-results+json"}, timeout=120.0)
     bindings = ((payload or {}).get("results") or {}).get("bindings") or []
-    cands = [c for c in (normalize_wikidata_painting(b) for b in bindings) if c]
+    cands = apply_commons_licences(client, [c for c in (normalize_wikidata_painting(b) for b in bindings) if c])
     return PageResult(cands, {"offset": offset + len(bindings)}, exhausted=len(bindings) < page_size,
                       scanned=len(bindings))
 
@@ -469,7 +498,7 @@ def fetch_wikidata_wdqs(client: PoliteClient, cursor: Mapping[str, Any], *, segm
         return PageResult([], {"collections": collections, "index": index, "offset": 0}, exhausted=True, scanned=0)
     bindings = _wdqs(client, _WDQS_COLLECTION_PAINTINGS.replace("{museum}", collections[index])
                      .replace("{limit}", str(page_size)).replace("{offset}", str(offset)))
-    cands = [c for c in (normalize_wikidata_painting(b) for b in bindings) if c]
+    cands = apply_commons_licences(client, [c for c in (normalize_wikidata_painting(b) for b in bindings) if c])
     if len(bindings) < page_size:
         index, offset = index + 1, 0
     else:

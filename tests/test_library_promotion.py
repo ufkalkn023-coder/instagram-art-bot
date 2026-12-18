@@ -171,7 +171,8 @@ def test_wikidata_needs_attribution_and_date(conn):
          url="https://commons.wikimedia.org/wiki/Special:FilePath/x.jpg")
     out = lp.promote(conn, phases=("wikidata",), limit=5, probe=_ok(), sleep=lambda s: None)
     assert out["promoted"] == 0
-    assert set(_log(conn, "wd_1")[1]) == {"attribution_missing", "date_missing"}
+    # A stubbed probe carries no Commons licence: the wikidata phase fails closed on it too.
+    assert set(_log(conn, "wd_1")[1]) == {"attribution_missing", "date_missing", "commons_licence:unchecked"}
 
 
 def test_wikidata_not_in_default_phases(conn):
@@ -434,9 +435,22 @@ def _wd_url(name, width=1600):
     return f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(name)}?width={width}"
 
 
-def _add_wd(conn, cid, name):
+def _add_wd(conn, cid, name, museum_name="wikidata"):
     _add(conn, cid, museum="wikidata", url=_wd_url(name), licence="PDM-1.0", artist="Francisco de Zurbarán",
          title=f"Still Life {cid}", date="1633")
+    if museum_name != "wikidata":
+        conn.execute("UPDATE normalized_artworks SET museum_name=? WHERE canonical_id=?", (museum_name, cid))
+        conn.commit()
+
+
+def _meta(licence="pd", short="Public domain", copyrighted="False", **extra):
+    fields = {"License": licence, "LicenseShortName": short, "Copyrighted": copyrighted, **extra}
+    return {"extmetadata": {k: {"value": v} for k, v in fields.items()}}
+
+
+def _commons(w, h, mime="image/jpeg", **meta):
+    """A Commons answer for one file: size, MIME type and (by default) a public-domain licence."""
+    return lp.commons_result(w, h, mime, _meta(**meta))
 
 
 def test_commons_title_from_filepath_url():
@@ -455,7 +469,7 @@ def test_wikidata_phase_judges_commons_sizes_without_downloading_images(conn, mo
 
     def lookup(titles):
         asked.append(list(titles))
-        return {t: lp.commons_result(*sizes[t]) if t in sizes else lp.commons_result(None, None, None)
+        return {t: _commons(*sizes[t]) if t in sizes else lp.commons_result(None, None, None)
                 for t in titles}
 
     out = lp.promote(conn, phases=("wikidata",), limit=10, sleep=lambda s: None, commons_lookup=lookup)
@@ -512,7 +526,7 @@ def test_wikidata_phase_asks_commons_only_for_the_rows_it_can_check(conn):
 
     def lookup(titles):
         asked.extend(titles)
-        return {t: lp.commons_result(3000, 4000, "image/jpeg") for t in titles}
+        return {t: _commons(3000, 4000) for t in titles}
 
     out = lp.promote(conn, phases=("wikidata",), limit=3, sleep=lambda s: None, commons_lookup=lookup)
     assert out["checked"] == 3 and len(asked) == 3
@@ -527,7 +541,7 @@ def _image_url(conn, cid):
 
 def _promote_wd(conn, sizes):
     return lp.promote(conn, phases=("wikidata",), limit=20, sleep=lambda s: None,
-                      commons_lookup=lambda ts: {t: lp.commons_result(*sizes[t]) for t in ts})
+                      commons_lookup=lambda ts: {t: _commons(*sizes[t]) for t in ts})
 
 
 def test_landscape_painting_is_requested_at_2560(conn):

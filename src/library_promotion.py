@@ -6,7 +6,8 @@ so ``library_collection.verify`` never sees them. This line probes their images 
 the publish rules that already exist elsewhere; it adds no new acceptance rule:
 
 - licence: ``OPEN_LICENSES`` (CC0-1.0 / PDM-1.0) and ``rights_state='verified_open_usable'``;
-  V&A and Mauritshuis never; sources whose licence is still under review are skipped.
+  V&A and Mauritshuis never; sources whose licence is still under review are skipped. Wikidata rows
+  also need the Commons file itself to state CC0 or public domain (``src/commons_licence.py``).
 - measured short edge >= ``MIN_CAROUSEL_HIGH_RES_SHORT_EDGE`` (1080 px).
 - aspect ratio within ``artwork_intelligence`` bounds (0.32 .. 3.2).
 - curator score >= ``QUALITY_FLOOR``.
@@ -31,12 +32,13 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, urlparse
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import requests
 
+from src import commons_licence as cl
 from src import library_collection as lc
 
 PROMOTION_SCHEMA_SQL = """
@@ -136,7 +138,7 @@ _BASE_WHERE = (
     "AND NOT EXISTS (SELECT 1 FROM collection_items c WHERE c.canonical_id = n.canonical_id AND c.verify_status IS NULL "
     f"AND NOT ({lc.PROMOTION_OWNED_ITEMS_SQL}))"
 )
-_COLS = ("canonical_id, museum_code, image_url, image_width, image_height, image_license, rights_state, "
+_COLS = ("canonical_id, museum_code, museum_name, image_url, image_width, image_height, image_license, rights_state, "
          "curator_score, classification, artistic_technique_json, title, artist_name, creation_date, dedup_key")
 
 
@@ -196,8 +198,12 @@ def wikidata_metadata_reasons(row: Mapping[str, Any]) -> list[str]:
 
 
 def judge(row: Mapping[str, Any], probe: Mapping[str, Any], *, phase: str,
-          duplicate_of: str | None = None) -> Judgement:
-    """Pure decision for one probed row (no DB, no network)."""
+          duplicate_of: str | None = None, licence: cl.FileLicence | None = None) -> Judgement:
+    """Pure decision for one probed row (no DB, no network).
+
+    ``licence``: the Commons file licence of a wikidata-phase row. That phase fails closed: a row without a
+    checked CC0 / public-domain file licence is rejected (the painter's death year is not a licence).
+    """
     if not probe.get("ok"):
         status = probe.get("status")
         if status in (403, 429):
@@ -226,6 +232,8 @@ def judge(row: Mapping[str, Any], probe: Mapping[str, Any], *, phase: str,
     if duplicate_of:
         reasons.append(f"duplicate_of:{duplicate_of}")
     if phase == "wikidata":
+        if licence is None or not licence.publishable:
+            reasons.append(f"commons_licence:{licence.licence if licence else 'unchecked'}")
         reasons += wikidata_metadata_reasons(row)
     return Judgement("rejected" if reasons else "promoted", tuple(reasons), w, h)
 
@@ -279,30 +287,27 @@ def _apply(conn: sqlite3.Connection, row: Mapping[str, Any], phase: str, j: Judg
 
 
 # ----------------------------------------------------------------------------- Wikidata: Commons API sizes
-# Commons answers 429 when many ?width= thumbnails are rendered one by one. Its API returns the size and
-# MIME type of 50 files per request without touching the images, so the wikidata phase reads those.
+# Commons answers 429 when many ?width= thumbnails are rendered one by one. Its API returns the size, MIME
+# type and licence fields (extmetadata) of 50 files per request without touching the images, so the
+# wikidata phase reads those. The file's own licence decides (src/commons_licence.py).
 
-COMMONS_API = "https://commons.wikimedia.org/w/api.php"
-COMMONS_BATCH = 50
-
-
-def commons_title(url: str) -> str | None:
-    """``File:...`` title of a ``commons.wikimedia.org/wiki/Special:FilePath/<name>`` image URL."""
-    parsed = urlparse(str(url or ""))
-    marker = "/wiki/Special:FilePath/"
-    if (parsed.hostname or "").lower() != "commons.wikimedia.org" or marker not in parsed.path:
-        return None
-    name = unquote(parsed.path.split(marker, 1)[1]).replace("_", " ").strip()
-    return f"File:{name}" if name else None
+COMMONS_API = cl.COMMONS_API
+COMMONS_BATCH = cl.BATCH
+commons_title = cl.commons_title
 
 
-def commons_result(width: int | None, height: int | None, mime: str | None) -> dict[str, Any]:
-    """A probe-shaped result for one Commons file (``None`` sizes: the file does not exist)."""
+def commons_result(width: int | None, height: int | None, mime: str | None,
+                   info: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """A probe-shaped result for one Commons file (``None`` sizes: the file does not exist).
+
+    ``info``: the file's ``imageinfo`` entry, kept so the licence can be judged with the row's museum.
+    """
     if not (width and height):
         return {"ok": False, "reason": "commons_file_missing", "status": 404, "transient": False, "bytes": 0}
     if not str(mime or "").startswith("image/") or "svg" in str(mime):
         return {"ok": False, "reason": f"not_a_raster_image:{mime}", "status": None, "transient": False, "bytes": 0}
-    return {"ok": True, "reason": "ok", "width": int(width), "height": int(height), "bytes": 0}
+    return {"ok": True, "reason": "ok", "width": int(width), "height": int(height), "bytes": 0,
+            "commons_info": dict(info) if info is not None else None}
 
 
 def commons_image_sizes(titles: Sequence[str], *, session: Any, sleep: Callable[[float], None] = time.sleep,
@@ -317,10 +322,8 @@ def commons_image_sizes(titles: Sequence[str], *, session: Any, sleep: Callable[
     for start in range(0, len(titles), batch):
         chunk = titles[start:start + batch]
         try:
-            resp = session.get(COMMONS_API, params={
-                "action": "query", "format": "json", "formatversion": "2", "prop": "imageinfo",
-                "iiprop": "size|mime", "redirects": "1", "maxlag": "5", "titles": "|".join(chunk),
-            }, headers={"User-Agent": lc.USER_AGENT}, timeout=(5, 30))
+            resp = session.get(COMMONS_API, params=cl.imageinfo_params(chunk, size=True),
+                               headers={"User-Agent": cl.USER_AGENT}, timeout=(5, 60))
         except requests.RequestException as error:
             for t in titles[start:]:
                 out[t] = {"ok": False, "reason": f"net_{type(error).__name__}", "transient": True, "bytes": 0}
@@ -337,15 +340,9 @@ def commons_image_sizes(titles: Sequence[str], *, session: Any, sleep: Callable[
                 out[t] = {"ok": False, "reason": f"api_{data['error'].get('code', 'error')}", "transient": True,
                           "bytes": 0}
             break
-        query = data.get("query") or {}
-        alias = {m["from"]: m["to"] for m in [*(query.get("normalized") or []), *(query.get("redirects") or [])]}
-        pages = {p.get("title"): p for p in query.get("pages") or []}
-        for t in chunk:
-            name = t
-            for _ in range(3):
-                name = alias.get(name, name)
-            info = ((pages.get(name) or {}).get("imageinfo") or [{}])[0]
-            out[t] = commons_result(info.get("width"), info.get("height"), info.get("mime"))
+        for t, info in cl.parse_imageinfo(data, chunk).items():
+            info = info or {}
+            out[t] = commons_result(info.get("width"), info.get("height"), info.get("mime"), info)
         if start + batch < len(titles):
             sleep(1.0)
     return out
@@ -566,7 +563,12 @@ def promote(
                     stats[f"host:{host}:transient"] += 1
                     stats[f"transient:{result.get('reason')}"] += 1
                 dup = dedup.get(row.get("dedup_key") or "")
-                j = judge(row, result, phase=phase, duplicate_of=dup if dup and dup != cid else None)
+                licence = None
+                if phase == "wikidata" and result.get("ok") and result.get("commons_info") is not None:
+                    licence = cl.file_licence(result["commons_info"], museum_name=str(row.get("museum_name") or ""))
+                    stats[f"commons_licence:{licence.verdict}"] += 1
+                j = judge(row, result, phase=phase, duplicate_of=dup if dup and dup != cid else None,
+                          licence=licence)
                 if j.verdict in ("host_refused", "retry"):
                     budget.give()
                     lc.record_failure(conn, f"promote:{museum}", cid, "promote", j.reasons[0])
@@ -577,6 +579,9 @@ def promote(
                         stats["transient_failures"] += 1
                     continue
                 _apply(conn, row, phase, j, image_url=result.get("image_url"))
+                if licence is not None:
+                    with conn:
+                        cl.apply_to_row(conn, cid, commons_title(row["image_url"]) or "", licence)
                 remaining -= 1
                 if remaining <= 0:
                     budget.close()  # workers still holding rows stop instead of waiting for a token
