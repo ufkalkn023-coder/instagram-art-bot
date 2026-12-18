@@ -69,6 +69,19 @@ def _stage_images(ids: Sequence[str], target: Path, image_dirs: Sequence[Path]) 
                 break
 
 
+def _render_in_thread_browser(jobs: Sequence[Any]) -> dict[str, dict]:
+    """Render with the Chromium Studio already runs in this thread.
+
+    Playwright's sync API allows one driver per thread, so a second one fails with
+    "Sync API inside the asyncio loop" whenever Studio has rendered a cover before.
+    """
+    from src.design_library_v2.render import render
+    from src.studio.editorial_inner import thread_browser
+
+    with thread_browser() as browser:
+        return render(jobs, browser=browser)
+
+
 def render_v2_cover(spec: Mapping[str, Any], out: Path, *, recent_designs: Sequence[str] = (),
                     db_path: Path = DB_PATH, image_dirs: Sequence[Path] = IMAGE_DIRS,
                     aic_cache: Path | None = AIC_CACHE, render_fn: Any = None) -> dict[str, Any]:
@@ -76,7 +89,7 @@ def render_v2_cover(spec: Mapping[str, Any], out: Path, *, recent_designs: Seque
     from PIL import Image
 
     from src.design_library_v2.loader import load_post
-    from src.design_library_v2.render import Job, render
+    from src.design_library_v2.render import Job
 
     key = str(spec.get("key") or "")
     with tempfile.TemporaryDirectory(prefix="artfolio-v2-") as staging:
@@ -91,7 +104,7 @@ def render_v2_cover(spec: Mapping[str, Any], out: Path, *, recent_designs: Seque
         if design_id is None:
             return {"applied": False, "reason": "no_design_offered"}
         try:
-            result = (render_fn or render)([Job(design_id, post, Path(out))])[str(out)]
+            result = (render_fn or _render_in_thread_browser)([Job(design_id, post, Path(out))])[str(out)]
         except Exception as error:  # noqa: BLE001 - a failed render keeps the Studio cover
             return {"applied": False, "reason": f"render_error:{type(error).__name__}", "design_id": design_id}
     issues = list(result.get("qa_issues") or [])

@@ -92,3 +92,30 @@ def test_render_reports_missing_cover_work(tmp_path, monkeypatch):
     monkeypatch.setattr(loader, "load_post", lambda *a, **k: (None, Report()))
     result = ce.render_v2_cover({"key": "k-01", "pinned_ids": ["a"]}, tmp_path / "x.jpg", image_dirs=[tmp_path])
     assert result == {"applied": False, "reason": "cover_work_not_loaded", "missing_images": ["a"], "missing_records": []}
+
+
+def test_v2_render_borrows_the_thread_browser(tmp_path, monkeypatch):
+    """Studio already runs a Playwright driver in this thread; a second one cannot start."""
+    import src.design_library_v2.loader as loader
+    import src.design_library_v2.render as v2_render
+    from src.cover_lab import renderer as cover_renderer
+
+    class Browser:
+        def is_connected(self):
+            return True
+
+    state = {"pw": None, "browser": Browser(), "refs": 1, "closed": False}
+    monkeypatch.setattr(cover_renderer._THREAD_BROWSER, "state", state, raising=False)
+    monkeypatch.setattr(loader, "load_post", lambda *a, **k: (object(), None))
+    monkeypatch.setattr(ce, "offered_covers", lambda post: ["V04"])
+    seen = []
+
+    def fake_render(jobs, *, browser=None, **_):
+        seen.append((browser, state["refs"]))
+        Image.new("RGB", ce.COVER_SIZE).save(jobs[0].out)
+        return {str(jobs[0].out): {"qa_issues": []}}
+
+    monkeypatch.setattr(v2_render, "render", fake_render)
+    result = ce.render_v2_cover({"key": "k-01", "pinned_ids": []}, tmp_path / "x.jpg", image_dirs=[tmp_path])
+    assert result["applied"] and seen == [(state["browser"], 2)]
+    assert state["refs"] == 1 and not state["closed"]  # Studio's browser stays open
