@@ -159,7 +159,20 @@ def r2_inputs(expected_sha: str | None, now: datetime) -> tuple[dict, object, ob
         "spec_writer": store.read(SPEC_WRITER_KEY)[0],
         "backup": store.read(BACKUP_KEY)[0],
         "schedule": schedule,
+        "audience": _audience(history, now),
     }, store, manager
+
+
+def _audience(history: list, now: datetime) -> dict | None:
+    """Reach and saves of the last 7 days (read-only); unreadable Insights leave the line out."""
+    try:
+        from src.audience_summary import audience_summary
+        from src.insights_storage import InsightsStorage
+
+        return audience_summary(history, InsightsStorage().load_all_snapshots(), now=now)
+    except Exception as error:  # noqa: BLE001 - optional line, never fails the report
+        print(f"Insights unavailable for the audience line ({type(error).__name__})", file=sys.stderr)
+        return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -180,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
             inputs, store, manager = r2_inputs(args.expected_sha, now)
         except Exception as error:  # the report must still arrive and name the failure
             inputs = {"history": [], "stock": {}, "production": None, "brake": None, "schedule": {"status": "UNKNOWN"},
-                      "library": None, "spec_writer": None, "backup": None}
+                      "library": None, "spec_writer": None, "backup": None, "audience": None}
             errors.append(f"Durum okunamadı ({type(error).__name__}); Actions kaydına bakın.")
     else:
         parser.error("choose --r2 or --sample")

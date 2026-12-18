@@ -523,8 +523,26 @@ def run_work_first(paths: dict, run_dir: Path, *, briefs: Path, drafts: Path, re
             "state": result.get("state"), **{k: result.get(k) for k in ("seconds", "output_tokens")}}
 
 
+# Heavy jobs take turns (src/heavy_job_lock.py): the 04:10 run may wait for the nightly library job.
+WRITER_LOCK_WAIT_SECONDS = 4 * 3600
+
+
 def cmd_run(args) -> int:
     """plan -> prepare -> write -> code floor -> review -> promote -> record (owner design 2026-12-14)."""
+    if not args.apply:
+        return _cmd_run(args)
+    from src.heavy_job_lock import HeavyJobBusy, heavy_job
+
+    try:
+        with heavy_job("spec-writer", wait_seconds=WRITER_LOCK_WAIT_SECONDS,
+                       log=lambda line: print(line, file=sys.stderr)):
+            return _cmd_run(args)
+    except HeavyJobBusy as busy:  # not a failure: the next night tries again
+        print(json.dumps({"state": "busy", "detail": str(busy)}, indent=1))
+        return 0
+
+
+def _cmd_run(args) -> int:
     from scripts.autopilot import _r2_queue
     from src.autopilot import SPEC_WRITER_KEY, R2StateStore
 

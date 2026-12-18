@@ -115,7 +115,8 @@ def test_shared_loader_can_skip_media_reads_for_reports(monkeypatch,tmp_path):
 def test_weekly_workflow_is_main_read_only_and_artifact_only():
     workflow=yaml.safe_load((ROOT/'.github/workflows/feed_weekly_report.yml').read_text())
     assert workflow['on']['schedule']==[{'cron':'23 6 * * 1'}]
-    assert workflow['permissions']=={'contents':'read'}
+    # issues: write only to post the short weekly summary on the Daily Feed report issue (2026-12-18)
+    assert workflow['permissions']=={'contents':'read','issues':'write'}
     job=workflow['jobs']['report']
     assert "github.ref == 'refs/heads/main'" in job['if']
     run=next(s for s in job['steps'] if 'report_feed_weekly.py' in s.get('run',''))
@@ -123,6 +124,8 @@ def test_weekly_workflow_is_main_read_only_and_artifact_only():
     assert not any('INSTAGRAM' in key or 'GEMINI' in key for key in run['env'])
     assert any('upload-artifact@' in s.get('uses','') for s in job['steps'])
     assert any('GITHUB_STEP_SUMMARY' in s.get('run','') for s in job['steps'])
+    post=next(s for s in job['steps'] if 'gh issue comment' in s.get('run',''))
+    assert 'report-summary.md' in post['run'] and set(post['env'])=={'GH_TOKEN','GH_REPO'}
 
 
 def test_existing_json_sidecar_blocks_all_output_without_overwriting(tmp_path):

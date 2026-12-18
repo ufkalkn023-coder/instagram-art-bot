@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from src.autopilot import Autopilot, AutopilotConfig, LocalStateStore, next_topic
+from src.autopilot import Autopilot, AutopilotConfig, LocalStateStore, next_topic, spec_subject, spread_curated
 from src.autopilot_simulation import SimulatedStudio
 from src.engagement_learning import EngagementModel, FeatureEstimate
 from src.feed_weekly_report import _learning_lines, summarize_learning_week
@@ -164,13 +164,16 @@ def _pilot(tmp_path, curated, learning=None):
 
 def _specs():
     return [_spec("owner-1", "series_barok_01", 1), _spec("auto-a", "series_renk_01", 999, ["w_plain"]),
-            _spec("auto-b", "series_barok_02", 999, ["w_star"]), _spec("auto-c", "series_renk_02", 999, ["w_plain"])]
+            _spec("auto-learned", "series_barok_02", 999, ["w_star"]), _spec("auto-c", "series_renk_02", 999, ["w_plain"])]
 
 
 def test_autopilot_flag_off_summary_and_state_are_unchanged(tmp_path):
     summary = _pilot(tmp_path, _specs()).run()
     assert "learning" not in summary
-    assert [a["topic_id"] for a in summary["approved"]] == [s["topic_id"] for s in _specs()]
+    # Without learning the order is the subject spread (owner order first, src.autopilot.spread_curated)
+    spread = spread_curated(_specs(), spec_subject)
+    assert [a["topic_id"] for a in summary["approved"]] == [s["topic_id"] for s in spread]
+    assert spread[0]["key"] == "owner-1"
     assert not (tmp_path / "state" / "learning_selection.jsonl").exists()
 
 
@@ -181,16 +184,17 @@ def test_autopilot_learning_reorders_only_within_owner_order_and_never_touches_t
                            works=lambda ids: [works[i] for i in ids if i in works], context="autopilot")
     off = _pilot(tmp_path / "off", _specs()).run()
     on = _pilot(tmp_path / "on", _specs(), learning=planner).run()
-    # owner order 1 stays first; the learned spec jumps the spec-writer group
-    assert [a["topic_id"] for a in on["approved"]] == [
-        "series_barok_01", "series_barok_02", "series_renk_01", "series_renk_02"]
+    # owner order 1 stays first; the learned spec (second in the spread) jumps the spec-writer
+    # group, the rest keep the spread
+    rest = [s["topic_id"] for s in spread_curated(_specs(), spec_subject)[1:] if s["key"] != "auto-learned"]
+    assert [a["topic_id"] for a in on["approved"]] == ["series_barok_01", "series_barok_02", *rest]
     # same packages pass, same gate outcome: only the order differs
     assert sorted(a["topic_id"] for a in on["approved"]) == sorted(a["topic_id"] for a in off["approved"])
     assert on["gate_failures"] == off["gate_failures"] == 0
     assert on["learning"]["moved"] >= 1 and on["learning"]["model"]["carousel_confidence"] == 0.8
     logged = load_log(tmp_path / "on" / "state" / "learning_selection.jsonl")
     assert {row["source"] for row in logged} == {"autopilot"}
-    assert any(row["item_id"] == "auto-b" and row["kind"] == "exploit" for row in logged)
+    assert any(row["item_id"] == "auto-learned" and row["kind"] == "exploit" for row in logged)
 
 
 # ---------------------------------------------------------------- script wiring
