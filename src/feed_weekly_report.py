@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from src.feed_analytics import build_feed_analytics_report
 from src.feed_operations import build_feed_operations
 from src.feed_experiment_report import build_experiment_report
+from src.audience_summary import audience_summary, audience_table
 from src.insights_storage import parse_aware_timestamp, utc_timestamp
 
 
@@ -41,6 +42,7 @@ def build_weekly_report(schedule, queue, history, snapshots, *, now: datetime, l
             'operations': build_feed_operations(schedule, queue, history, snapshots, now=timestamp),
             'learning': summarize_learning_week(learning_log or (), start=start, end=timestamp,
                                                 runs=learning_runs),
+            'audience': audience_summary(history['publications'], snapshots, now=timestamp, days=7),
             'winner': None, 'auto_promote': False}
 
 
@@ -117,6 +119,15 @@ def _learning_lines(learning: dict | None) -> list[str]:
     return lines
 
 
+def render_weekly_summary(report: dict, run_url: str = '') -> str:
+    """Short weekly comment for the "Daily Feed report" issue: who saw what, then the full report link."""
+    lines = [f"## Artfolio haftalık özet · {report['period']['end'][:10]}", '',
+             *audience_table(report.get('audience'))[2:]]
+    if run_url:
+        lines += ['', f'Tam rapor: {run_url}']
+    return '\n'.join(lines) + '\n'
+
+
 def render_weekly_markdown(report: dict) -> str:
     analytics, operations = report['analytics'], report['operations']
     summary = analytics['summary']
@@ -125,6 +136,7 @@ def render_weekly_markdown(report: dict) -> str:
              f"Rapor zamanı: {report['generated_at']}", '',
              f"Yayın: **{summary['feed_publications']}** · Tekli: {report['publication_counts']['single']} · Carousel: {report['publication_counts']['carousel']}",
              'Her parent gönderi bir yayındır; sayfalar veya ölçüm saatleri yayın sayısını artırmaz.', '',
+             *audience_table(report.get('audience')), '',
              '## Ölçüm kapsamı', '',
              f"Tamamlanan: {summary['complete_windows']} · Kısmi: {summary['partial_windows']} · Kaçırılan: {summary['missed_windows']} · Vadesi gelen: {summary['due_windows']} · Bekleyen: {summary['pending_windows']}",
              'Kaçırılan pencere eksik ölçümdür, kaçırılmış yayın değildir. Yeni gönderilerin ileriki ölçüm saatleri henüz beklemede olabilir.', '',
