@@ -43,6 +43,7 @@ DEFAULT_QUEUE = ROOT / "data" / "feed_queue" / "queue.json"
 REQUEST_GAP_S = 3.0
 MAXLAG_RETRIES = 3
 RATE_LIMIT_RETRIES = 3     # a 429 is waited out (Retry-After, at least 60 s) this many times, then the run stops
+NETWORK_RETRIES = 3        # a timeout or dropped connection is retried after 30 s this many times (slow home link)
 
 
 def select_rows(conn: sqlite3.Connection, *, recheck: bool = False, limit: int | None = None) -> list[dict[str, Any]]:
@@ -70,12 +71,16 @@ def fetch_infos(titles: Iterable[str], *, get: Callable[[Mapping[str, str]], Any
         if start:
             sleep(REQUEST_GAP_S)
         payload, problem = None, None
-        for attempt in range(max(MAXLAG_RETRIES, RATE_LIMIT_RETRIES) + 1):
+        for attempt in range(max(MAXLAG_RETRIES, RATE_LIMIT_RETRIES, NETWORK_RETRIES) + 1):
             try:
                 resp = get(cl.imageinfo_params(chunk))
             except requests.RequestException as error:
                 problem = f"network:{type(error).__name__}"
-                break
+                if attempt >= NETWORK_RETRIES:
+                    break
+                print(f"  {problem}: retrying in 30 s", file=sys.stderr, flush=True)
+                sleep(30.0)
+                continue
             if resp.status_code == 429 and attempt < RATE_LIMIT_RETRIES:
                 retry = str(getattr(resp, "headers", {}).get("Retry-After", ""))
                 wait = max(60.0, float(retry) if retry.isdigit() else 0.0)

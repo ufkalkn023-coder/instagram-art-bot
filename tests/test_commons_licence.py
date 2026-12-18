@@ -333,3 +333,16 @@ def test_backfill_waits_on_maxlag_then_continues():
     slept = []
     infos, stop = chk.fetch_infos(["File:A.jpg"], get=lambda p: Resp(answers.pop(0)), sleep=slept.append)
     assert stop is None and infos["File:A.jpg"] and slept == [10.0]
+
+
+def test_backfill_retries_a_network_error_then_gives_up():
+    import requests
+
+    from scripts import check_wikidata_licences as chk
+
+    def get(params):
+        raise requests.ReadTimeout("slow")
+
+    slept = []
+    infos, stop = chk.fetch_infos(["File:A.jpg"], get=get, sleep=slept.append)
+    assert stop == "network:ReadTimeout" and infos == {} and slept == [30.0] * chk.NETWORK_RETRIES
