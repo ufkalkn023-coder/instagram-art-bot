@@ -7,6 +7,7 @@ name: Weekly Feed report
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: artfolio-weekly-feed-report
@@ -35,7 +36,22 @@ jobs:
           CLOUDFLARE_STATE_R2_BUCKET_NAME: ${{ secrets.CLOUDFLARE_STATE_R2_BUCKET_NAME }}
           CLOUDFLARE_STATE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_STATE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
+          ARTFOLIO_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python scripts/report_feed_weekly.py --r2 --expected-sha "$GITHUB_SHA" --output "$RUNNER_TEMP/weekly-feed/report.md"
+      # Owner decision 2026-12-18: the weekly summary (best and worst posts) reaches the owner on
+      # the "Daily Feed report" issue, like the daily report; the full report stays an artifact.
+      - name: Post the weekly summary on the Daily Feed report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          number="$(gh issue list --state open --search 'in:title "Daily Feed report"' --json number,title \
+            --jq '[.[] | select(.title == "Daily Feed report")][0].number // empty')"
+          if [ -z "$number" ]; then
+            echo "No open Daily Feed report issue; summary stays in the job summary"
+            exit 0
+          fi
+          gh issue comment "$number" --body-file "$RUNNER_TEMP/weekly-feed/report-summary.md"
       - name: Attach report to job summary
         run: cat "$RUNNER_TEMP/weekly-feed/report.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
