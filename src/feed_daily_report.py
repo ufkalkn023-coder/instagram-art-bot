@@ -77,7 +77,8 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        spec_writer: Mapping[str, Any] | None = None,
                        backup: Mapping[str, Any] | None = None,
                        audience: Mapping[str, Any] | None = None,
-                       cadence: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                       cadence: Mapping[str, Any] | None = None,
+                       cover: Mapping[str, Any] | None = None) -> dict[str, Any]:
     since = now - timedelta(hours=24)
     published = publications_since(history, since)
     runs = _runs_since(production, since)
@@ -138,6 +139,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
         "brake": dict(brake or {"engaged": False}),
         "audience": dict(audience) if audience else None,
         "cadence": dict(cadence) if cadence else None,
+        "cover": dict(cover) if cover else None,
         "library": library_summary(library),
         "spec_writer": writer,
         "schedule_status": schedule.get("status"),
@@ -218,9 +220,10 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
         lines.append("- Son 24 saatte yayımlanan gönderi yok.")
     days = report.get("stock_days")
     lines.append(f"- Kuyruk: {days if days is not None else '?'} günlük onaylı stok ({report.get('ready_count') or 0} paket).")
-    from src.audience_summary import audience_line, cadence_line
+    from src.audience_summary import audience_line, cadence_line, cover_line
 
-    for line in (audience_line(report.get("audience")), cadence_line(report.get("cadence"))):
+    for line in (audience_line(report.get("audience")), cadence_line(report.get("cadence")),
+                 cover_line(report.get("cover"))):
         if line:
             lines.append(line)
     production = report["production"]

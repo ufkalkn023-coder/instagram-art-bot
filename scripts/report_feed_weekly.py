@@ -51,6 +51,19 @@ def _r2_snapshots() -> list:
         return []
 
 
+def _r2_queue_packages() -> list:
+    """Raw queue entries (read-only) for the cover experiment arms; empty on a read failure."""
+    try:
+        import tempfile
+
+        from src.r2_feed_queue import R2PreparedFeedQueue
+
+        return R2PreparedFeedQueue(Path(tempfile.mkdtemp(prefix='artfolio-weekly-q-')))._read_manifest()[0].get('packages') or []
+    except Exception as error:  # noqa: BLE001 - optional evidence
+        print(f'Queue unavailable for the cover arms ({type(error).__name__})', file=sys.stderr)
+        return []
+
+
 def run(argv=None) -> int:
     args, now = parse_dashboard_args(argv)
     try:
@@ -60,7 +73,8 @@ def run(argv=None) -> int:
         schedule, queue, history, snapshots, _ = load_dashboard_inputs(args, now=now, include_thumbnails=False)
         if args.r2 and not snapshots:
             snapshots = _r2_snapshots()
-        report = build_weekly_report(schedule, queue, history, snapshots, now=now, **_learning_inputs(args))
+        report = build_weekly_report(schedule, queue, history, snapshots, now=now, **_learning_inputs(args),
+                                     queue_packages=_r2_queue_packages() if args.r2 else ())
         markdown = render_weekly_markdown(report)
         summary_path = markdown_path.with_name(markdown_path.stem + '-summary.md')
         encoded = json.dumps(report, ensure_ascii=False, indent=2)

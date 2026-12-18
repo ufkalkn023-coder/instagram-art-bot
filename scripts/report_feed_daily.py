@@ -159,23 +159,27 @@ def r2_inputs(expected_sha: str | None, now: datetime) -> tuple[dict, object, ob
         "spec_writer": store.read(SPEC_WRITER_KEY)[0],
         "backup": store.read(BACKUP_KEY)[0],
         "schedule": schedule,
-        **_audience(history, now),
+        **_audience(history, now, queue),
     }, store, manager
 
 
-def _audience(history: list, now: datetime) -> dict:
+def _audience(history: list, now: datetime, queue=None) -> dict:
     """Reach and saves of the last 7 days and the cadence experiment (read-only); unreadable
     Insights leave both lines out."""
     try:
-        from src.audience_summary import audience_summary, cadence_comparison
+        from src.audience_summary import (audience_summary, cadence_comparison, cover_arms_by_publication,
+                                          cover_comparison)
         from src.insights_storage import InsightsStorage
 
         snapshots = InsightsStorage().load_all_snapshots()
+        packages = queue._read_manifest()[0].get("packages") or [] if queue is not None else []
+        arms = cover_arms_by_publication(history, packages)
         return {"audience": audience_summary(history, snapshots, now=now),
-                "cadence": cadence_comparison(history, snapshots, now=now)}
+                "cadence": cadence_comparison(history, snapshots, now=now),
+                "cover": cover_comparison(history, snapshots, arms, now=now)}
     except Exception as error:  # noqa: BLE001 - optional lines, never fail the report
         print(f"Insights unavailable for the audience lines ({type(error).__name__})", file=sys.stderr)
-        return {"audience": None, "cadence": None}
+        return {"audience": None, "cadence": None, "cover": None}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -197,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as error:  # the report must still arrive and name the failure
             inputs = {"history": [], "stock": {}, "production": None, "brake": None, "schedule": {"status": "UNKNOWN"},
                       "library": None, "spec_writer": None, "backup": None, "audience": None,
-                      "cadence": None}
+                      "cadence": None, "cover": None}
             errors.append(f"Durum okunamadı ({type(error).__name__}); Actions kaydına bakın.")
     else:
         parser.error("choose --r2 or --sample")
