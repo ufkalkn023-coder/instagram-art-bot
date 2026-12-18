@@ -60,6 +60,8 @@ FONT_TABLE: dict[str, list[tuple[str, str, str]]] = {
     "Karla": [("Karla-Variable.ttf", "200 800", "normal"), ("Karla-Italic-Variable.ttf", "200 800", "italic")],
     "Bitter": [("Bitter-Variable.ttf", "100 900", "normal"), ("Bitter-Italic-Variable.ttf", "100 900", "italic")],
     "Sorts Mill Goudy": [("SortsMillGoudy-Regular.ttf", "400", "normal"), ("SortsMillGoudy-Italic.ttf", "400", "italic")],
+    "Bebas Neue": [("BebasNeue-Regular.ttf", "400", "normal")],
+    "Space Grotesk": [("SpaceGrotesk-Variable.ttf", "300 700", "normal")],
 }
 
 MONO = "'IBM Plex Mono', monospace"

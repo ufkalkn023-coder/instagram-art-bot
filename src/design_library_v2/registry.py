@@ -1,4 +1,4 @@
-"""The 30 V2 designs, their roles and the data each one needs.
+"""The V2 designs (30 from 2026-12-14, four poster covers from 2026-12-18), their roles and data needs.
 
 Owner decisions (2026-12-14): all 30 designs from the canvas review join the system;
 topic-specific designs run only on data from a person-written design spec (never model
@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from src.design_library_v2 import covers, slides
+from src.design_library_v2 import covers, covers_poster, slides
 from src.design_library_v2.model import PostData
 
 COVER, INNER = "cover", "inner"
@@ -31,6 +31,7 @@ class DesignSpec:
     builder: Callable
     check: Callable[[PostData], list[str]]
     spec_data: tuple[str, ...] = ()  # design-spec keys this design reads
+    experiment: bool = True  # offered to the running cover experiment (src/cover_experiment.py)
 
     @property
     def needs_spec(self) -> bool:
@@ -142,6 +143,19 @@ def chk_tabs(p):
     return ([] if 3 <= n <= 7 else ["needs 3 to 7 year tabs"]) + ([] if p.span() else ["no dated works"])
 
 
+def chk_ruler(p):
+    f = p.cover.facts
+    return [] if f.height_cm and f.width_cm else ["cover size in cm"]
+
+
+def chk_table(p):
+    w = p.cover
+    out = [] if w.artist and w.short_date else ["cover artist and date"]
+    if not (w.facts.medium or w.dims):
+        out.append("cover medium or size")
+    return out
+
+
 def chk_age_bars(p):
     return ([] if p.life else ["artist life years"]) + ([] if p.distinct_years() >= 3 else ["needs works from 3 different years"])
 
@@ -246,6 +260,12 @@ _SPECS = (
     DesignSpec("V13", "Field notebook", COVER, WORK, covers.c13_notebook, chk_notebook, ("notes",)),
     DesignSpec("V14", "Fan print", COVER, WORK, covers.c14_fan, chk_fan),
     DesignSpec("V15", "Divider tabs", COVER, POST, covers.c15_tabs, chk_tabs),
+    # Owner picks from the poster concept canvas (2026-12-18): dry run only, kept out of the
+    # cover experiment until its first comparison is read.
+    DesignSpec("V37", "Ruler", COVER, WORK, covers_poster.c37_ruler, chk_ruler, experiment=False),
+    DesignSpec("V39", "Slice and table", COVER, WORK, covers_poster.c39_slice_table, chk_table, experiment=False),
+    DesignSpec("V40", "Loupe", COVER, WORK, covers_poster.c40_loupe, chk_none, experiment=False),
+    DesignSpec("V42", "Nine tiles", COVER, WORK, covers_poster.c42_nine_tiles, chk_none, experiment=False),
     DesignSpec("V16", "Age at each work", INNER, POST, slides.s16_age_bars, chk_age_bars),
     DesignSpec("V17", "The road", INNER, POST, slides.s17_route, chk_route, ("route",)),
     DesignSpec("V18", "Station stamps", INNER, POST, slides.s18_stamps, chk_stamps, ("stamps",)),

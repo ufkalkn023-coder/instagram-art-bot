@@ -48,7 +48,7 @@ def offered_covers(post: Any) -> list[str]:
     from src.design_library_v2 import registry
 
     return [did for did, design in registry.DESIGNS.items()
-            if design.role == registry.COVER and not registry.missing(did, post)]
+            if design.role == registry.COVER and design.experiment and not registry.missing(did, post)]
 
 
 def choose_design(key: str, offered: Sequence[str], recent: Sequence[str] = ()) -> str | None:
