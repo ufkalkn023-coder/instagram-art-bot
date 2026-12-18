@@ -350,3 +350,32 @@ def test_backfill_retries_a_network_error_then_gives_up():
     slept = []
     infos, stop = chk.fetch_infos(["File:A.jpg"], get=get, sleep=slept.append)
     assert stop == "network:ReadTimeout" and infos == {} and slept == [30.0] * chk.NETWORK_RETRIES
+
+
+def test_backfill_saves_results_while_it_reads(tmp_path, monkeypatch):
+    from scripts import check_wikidata_licences as chk
+
+    monkeypatch.setattr(chk, "SAVE_EVERY", 2)
+    rows = [{"canonical_id": f"wikidata_Q{i}", "image_url": _wd_url(f"F{i}.jpg"), "archive_tier": "publish_ready",
+             "museum_name": "Museo del Prado"} for i in range(4)]
+    path = tmp_path / "results.jsonl"
+    path.write_text('{"canonical_id": "wikidata_Q99"}\n')
+
+    class Resp:
+        status_code = 200
+        def __init__(self, titles): self.titles = titles
+        def json(self):
+            return {"query": {"pages": [{"title": t, "imageinfo": [_info()]} for t in self.titles]}}
+
+    calls = []
+
+    def get(params):
+        calls.append(params)
+        if len(calls) == 2:
+            raise KeyboardInterrupt   # the process is stopped during the second part
+        return Resp(params["titles"].split("|"))
+
+    with pytest.raises(KeyboardInterrupt):
+        chk.read_rows(rows, path, get=get, sleep=lambda s: None)
+    saved = [json.loads(line)["canonical_id"] for line in path.read_text().splitlines()]
+    assert saved == ["wikidata_Q99", "wikidata_Q0", "wikidata_Q1"]

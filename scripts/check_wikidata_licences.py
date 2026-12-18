@@ -41,6 +41,7 @@ DEFAULT_DB = ROOT / "data" / "knowledge_engine_v1_4_1" / "artfolio_knowledge_v1_
 DEFAULT_QUEUE = ROOT / "data" / "feed_queue" / "queue.json"
 # Commons answered 429 after ~33 extmetadata batches at a 1 s gap (2026-12-18); 3 s keeps the run polite.
 REQUEST_GAP_S = 3.0
+SAVE_EVERY = 500           # rows between writes of the results file
 MAXLAG_RETRIES = 3
 RATE_LIMIT_RETRIES = 3     # a 429 is waited out (Retry-After, at least 60 s) this many times, then the run stops
 NETWORK_RETRIES = 3        # a timeout or dropped connection is retried after 30 s this many times (slow home link)
@@ -53,7 +54,8 @@ def select_rows(conn: sqlite3.Connection, *, recheck: bool = False, limit: int |
     if has_table and not recheck:
         where += " AND NOT EXISTS (SELECT 1 FROM commons_licence_check k WHERE k.canonical_id = n.canonical_id)"
     sql = (f"SELECT n.canonical_id, n.image_url, n.archive_tier, n.museum_name, n.image_license, n.rights_state "
-           f"FROM normalized_artworks n WHERE {where} ORDER BY n.canonical_id")
+           f"FROM normalized_artworks n WHERE {where} "
+           "ORDER BY n.archive_tier != 'publish_ready', n.canonical_id")
     if limit:
         sql += f" LIMIT {int(limit)}"
     keys = ("canonical_id", "image_url", "archive_tier", "museum_name", "image_license", "rights_state")
@@ -105,8 +107,6 @@ def fetch_infos(titles: Iterable[str], *, get: Callable[[Mapping[str, str]], Any
         if problem and (payload is None or payload.get("error")):
             return out, problem
         out.update(cl.parse_imageinfo(payload, chunk))
-        if (start // cl.BATCH) % 20 == 19:
-            print(f"  ... {start + len(chunk)}/{len(titles)} files read", file=sys.stderr, flush=True)
     return out, None
 
 
@@ -123,6 +123,26 @@ def check(rows: list[dict[str, Any]], infos: Mapping[str, Any]) -> list[dict[str
                         "verdict": fl.verdict, "licence": fl.licence, "evidence": dict(fl.evidence),
                         "notes": list(fl.notes)})
     return results
+
+
+def read_rows(rows: list[dict[str, Any]], path: Path, *, get: Callable[[Mapping[str, str]], Any],
+              sleep: Callable[[float], None] = time.sleep) -> tuple[list[dict[str, Any]], str | None]:
+    """Check ``rows`` and append the results to ``path`` every SAVE_EVERY rows, so a killed run loses little."""
+    results: list[dict[str, Any]] = []
+    for start in range(0, len(rows), SAVE_EVERY):
+        part = rows[start:start + SAVE_EVERY]
+        if start:
+            sleep(REQUEST_GAP_S)
+        infos, stop_reason = fetch_infos([t for t in (cl.commons_title(r["image_url"]) for r in part) if t],
+                                         get=get, sleep=sleep)
+        found = check(part, infos)
+        with path.open("a", encoding="utf-8") as out:
+            out.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in found)
+        results += found
+        print(f"  ... {start + len(part)}/{len(rows)} rows read and saved", file=sys.stderr, flush=True)
+        if stop_reason:
+            return results, stop_reason
+    return results, None
 
 
 def queue_hits(queue_path: Path, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -247,13 +267,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"resume: {len(earlier)} results kept, {len(rows)} of {selected} rows left", file=sys.stderr)
     session = requests.Session()
     session.headers["User-Agent"] = cl.USER_AGENT
-    titles = [t for t in (cl.commons_title(r["image_url"]) for r in rows) if t]
-    print(f"{len(rows)} rows, {len(set(titles))} distinct Commons files", file=sys.stderr, flush=True)
-    infos, stop_reason = fetch_infos(titles, get=lambda params: session.get(cl.COMMONS_API, params=params,
-                                                                             timeout=(10, 90)))
-    results = earlier + check(rows, infos)
     args.results.parent.mkdir(parents=True, exist_ok=True)
-    args.results.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8")
+    if not args.resume:
+        args.results.write_text("", encoding="utf-8")
+    print(f"{len(rows)} rows to read", file=sys.stderr, flush=True)
+    found, stop_reason = read_rows(rows, args.results,
+                                   get=lambda params: session.get(cl.COMMONS_API, params=params, timeout=(10, 90)))
+    results = earlier + found
     out = report(results, selected=len(rows) + len(earlier), stop_reason=stop_reason,
                  hits=queue_hits(args.queue, results))
     print(json.dumps(out, indent=1, ensure_ascii=False))
