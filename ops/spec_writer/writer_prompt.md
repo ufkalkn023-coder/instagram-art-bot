@@ -63,7 +63,9 @@ For each topic, one file `{DRAFTS}/<key>.json`:
   visible, and choose and order the works so the caption follows them.
 - Natural English. No em dash and no dash used as punctuation. Write date ranges in words in
   the prose ("around 1882 to 1885"). No cliches ("timeless", "masterpiece", "window into").
-  Name the topic in the caption's first sentence.
+  Name the topic within the caption's first two sentences, but do not open with the
+  artist's name: open with a work, a detail, a place, a date or the question the works
+  answer, so that posts in a row do not all start the same way.
   Never refer to "the last slide": a single-artist post may end with a timeline slide of
   the artist's life, added after the works.
 - Keep attribution words from the record ("Attributed to", "circa", "workshop of").
