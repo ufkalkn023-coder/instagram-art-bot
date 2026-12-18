@@ -118,6 +118,9 @@ def cadence_comparison(publications: Sequence[Mapping[str, Any]], snapshots: Seq
             return None
         experiment = json.loads(CADENCE_EXPERIMENT.read_text(encoding="utf-8"))
     arms = []
+    active = next((arm for arm in experiment.get("arms") or ()
+                   if (s := parse_aware_timestamp(arm["start"])) is not None
+                   and (e := parse_aware_timestamp(arm["end"])) is not None and s <= now < e), None)
     for arm in experiment.get("arms") or ():
         start, end = parse_aware_timestamp(arm["start"]), parse_aware_timestamp(arm["end"])
         if start is None or end is None or start >= now:
@@ -131,7 +134,21 @@ def cadence_comparison(publications: Sequence[Mapping[str, Any]], snapshots: Seq
                      "saves_mean": round(mean(p["saves"] for p in posts), 2) if posts else None,
                      "follows": sum(p["follows"] for p in posts),
                      "reach_per_day": round(sum(p["reach"] for p in posts) / days, 1) if posts else None})
-    return {"name": experiment.get("name"), "target_age_hours": target_age_hours, "arms": arms} if arms else None
+    return ({"name": experiment.get("name"), "target_age_hours": target_age_hours, "arms": arms,
+             "active_arm": active.get("name") if active else None,
+             "active_cadence": active.get("cadence") if active else None} if arms else None)
+
+
+def cadence_mismatch(comparison: Mapping[str, Any] | None, schedule_cadence: str | None) -> str | None:
+    """A problem line when the Feed schedule is not on the running arm's cadence (the switch
+    between arms is an operator step, so the daily report is what reminds the owner)."""
+    if not comparison or not comparison.get("active_cadence") or not schedule_cadence:
+        return None
+    if schedule_cadence == comparison["active_cadence"]:
+        return None
+    return (f"Sıklık denemesi şu an '{comparison['active_arm']}' kolunda ({comparison['active_cadence']}), "
+            f"yayın takvimi {schedule_cadence}; geçiş için Claude'a söyleyin "
+            "(scripts/manage_feed_schedule.py enable-continuous).")
 
 
 def cadence_line(comparison: Mapping[str, Any] | None) -> str | None:

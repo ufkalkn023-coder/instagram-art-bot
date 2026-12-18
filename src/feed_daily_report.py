@@ -92,6 +92,11 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     diversity_holds = sum(len(r.get("diversity_holds") or []) for r in runs)
     diversity_relaxed = sum(len(r.get("diversity_relaxed") or []) for r in runs)
     problems = list(errors)
+    from src.audience_summary import cadence_mismatch
+
+    mismatch = cadence_mismatch(cadence, schedule.get("cadence"))
+    if mismatch:
+        problems.append(mismatch)
     if not published:
         problems.append(f"Son 24 saatte yayın yok (zamanlayıcı: {schedule.get('status', 'UNKNOWN')}).")
     last_run = _parse((production or {}).get("last_run_at"))

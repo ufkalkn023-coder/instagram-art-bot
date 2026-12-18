@@ -93,3 +93,20 @@ def test_no_experiment_before_it_starts():
     future = {"arms": [{"name": "x", "start": (NOW + timedelta(days=1)).isoformat(),
                         "end": (NOW + timedelta(days=2)).isoformat()}]}
     assert cadence_comparison([], [], now=NOW, experiment=future) is None and cadence_line(None) is None
+
+
+def test_daily_report_flags_a_schedule_that_is_not_on_the_running_arm():
+    from src.audience_summary import cadence_comparison
+
+    experiment = {"arms": [
+        {"name": "1/gün", "cadence": "daily_once_utc1717", "start": (NOW - timedelta(days=8)).isoformat(),
+         "end": (NOW - timedelta(days=1)).isoformat()},
+        {"name": "4/gün", "cadence": "six_hourly_utc17", "start": (NOW - timedelta(days=1)).isoformat(),
+         "end": (NOW + timedelta(days=6)).isoformat()}]}
+    cadence = cadence_comparison([], [], now=NOW, experiment=experiment)
+    stale = build_daily_report(now=NOW, history=[], stock={}, production=None, brake=None,
+                               schedule={"status": "READY", "cadence": "daily_once_utc1717"}, cadence=cadence)
+    assert any("'4/gün' kolunda (six_hourly_utc17)" in p for p in stale["problems"])
+    switched = build_daily_report(now=NOW, history=[], stock={}, production=None, brake=None,
+                                  schedule={"status": "READY", "cadence": "six_hourly_utc17"}, cadence=cadence)
+    assert not any("Sıklık denemesi" in p for p in switched["problems"])
