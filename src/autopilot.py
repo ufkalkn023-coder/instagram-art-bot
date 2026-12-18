@@ -248,6 +248,48 @@ def topic_artist(topic: Mapping[str, Any]) -> str:
     return topic_artist_key(topic)
 
 
+# Owner decision 2026-12-18: specs that share an ``order`` value (every spec-writer spec does)
+# were packaged by file name, so the feed ran through the artists alphabetically. Packaging
+# order is queue order, so the spread below is what the feed shows.
+SPREAD_RECENT = 8  # last packages that count as recent for the spread
+
+
+def spec_subject(spec: Mapping[str, Any], topic: Mapping[str, Any] | None = None) -> str:
+    """Who a curated spec is about: its topic's artist, else its key without the ``-NN`` suffix."""
+    artist = topic_artist(topic) if topic else ""
+    if artist:
+        return artist
+    key = str(spec.get("key") or spec.get("topic_id") or "")
+    stem, _, suffix = key.rpartition("-")
+    return stem if stem and suffix.isdigit() else key
+
+
+def spread_curated(specs: Sequence[Mapping[str, Any]], subject: Callable[[Mapping[str, Any]], str], *,
+                   recent: Sequence[str] = ()) -> list[Mapping[str, Any]]:
+    """Reorder specs inside each ``order`` value so that neighbours are about different subjects.
+
+    Inside a group the start order is a stable hash of the key, not the alphabet. Each slot then
+    takes the spec whose subject was seen least recently (never seen first), counting ``recent``
+    (the subjects packaged last, oldest first); ties keep the hash order. Every spec is placed:
+    the spread never drops or holds one.
+    """
+    groups: dict[int, list[Mapping[str, Any]]] = {}
+    for spec in specs:
+        groups.setdefault(int(spec.get("order") or 999), []).append(spec)
+    last_seen = {name: position for position, name in enumerate(recent)}
+    position = len(recent)
+    ordered: list[Mapping[str, Any]] = []
+    for order in sorted(groups):
+        remaining = sorted(groups[order], key=lambda s: hashlib.sha256(str(s.get("key")).encode()).hexdigest())
+        while remaining:
+            index = min(range(len(remaining)), key=lambda i: (last_seen.get(subject(remaining[i]), -1), i))
+            pick = remaining.pop(index)
+            ordered.append(pick)
+            last_seen[subject(pick)] = position
+            position += 1
+    return ordered
+
+
 # Owner decision 2026-12-18: an infrastructure failure (an R2 or network timeout, a 5xx, a queue
 # sync whose write outcome is uncertain, or the stale queue entry such a sync leaves) says nothing
 # about the package, so it never counts toward the gate-failure brake. Two in a row end the run;
@@ -512,6 +554,7 @@ class Autopilot:
         report.action = "produced"
         queued = set(stock.get("excluded_artwork_ids") or [])
         self.window = self._diversity_window(queued, now)
+        self._spread_curated(state)
         self._run_deferred: set[str] = set()  # infrastructure failures: retried by the next run
         self._infra_in_a_row = 0
         self._library_left = model_needed  # a deferred or skipped spec never opens a library slot
@@ -547,6 +590,27 @@ class Autopilot:
 
     def _pending_curated(self, state: Mapping[str, Any], now: datetime) -> int:
         return len(self._pending_curated_specs(state, now))
+
+    def _spread_curated(self, state: Mapping[str, Any]) -> None:
+        """Spread the curated specs by subject, starting after the last packaged ones.
+
+        Learning selection runs afterwards; without a proven topic it keeps this order.
+        """
+        by_id = {str(t.get("topic_id")): t for t in self.pool}
+        by_key = {str(s.get("key")): s for s in self.curated}
+
+        def subject(spec: Mapping[str, Any]) -> str:
+            return spec_subject(spec, by_id.get(str(spec.get("topic_id"))))
+
+        recent = []
+        for done in list(state.get("done") or {})[-SPREAD_RECENT:]:  # insertion order is packaging order
+            if done in by_key:
+                recent.append(subject(by_key[done]))
+            elif done in by_id:
+                recent.append(topic_artist(by_id[done]) or done)
+            else:
+                recent.append(spec_subject({"key": done}))
+        self.curated = spread_curated(self.curated, subject, recent=recent)
 
     def _learning_order_curated(self, state: Mapping[str, Any], now: datetime) -> None:
         """Reorder pending curated specs by learned effect; packaging order is queue order.
