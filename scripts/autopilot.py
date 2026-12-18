@@ -213,7 +213,25 @@ def enable_model_from_keychain(environ=None, *, reader=None) -> str:
     return "enabled"
 
 
+# Heavy jobs take turns (src/heavy_job_lock.py): the 07:15 run may wait for a long nightly job.
+AUTOPILOT_LOCK_WAIT_SECONDS = 4 * 3600
+
+
 def cmd_run(args) -> int:
+    if not args.apply:
+        return _cmd_run(args)
+    from src.heavy_job_lock import HeavyJobBusy, heavy_job
+
+    try:
+        with heavy_job("autopilot", wait_seconds=AUTOPILOT_LOCK_WAIT_SECONDS,
+                       log=lambda line: print(line, file=sys.stderr)):
+            return _cmd_run(args)
+    except HeavyJobBusy as busy:  # not a failure: the next scheduled run tries again
+        print(json.dumps({"action": "busy", "detail": str(busy)}, indent=2))
+        return 0
+
+
+def _cmd_run(args) -> int:
     os.environ[CONTAIN_ONLY_ENV] = "1"
     model_state = enable_model_from_keychain()
     if model_state == "key_missing":

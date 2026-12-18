@@ -75,7 +75,8 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        schedule: Mapping[str, Any], errors: Sequence[str] = (),
                        library: Mapping[str, Any] | None = None,
                        spec_writer: Mapping[str, Any] | None = None,
-                       backup: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                       backup: Mapping[str, Any] | None = None,
+                       audience: Mapping[str, Any] | None = None) -> dict[str, Any]:
     since = now - timedelta(hours=24)
     published = publications_since(history, since)
     runs = _runs_since(production, since)
@@ -129,6 +130,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        "failure_reasons": dict(reasons), "coverage_skips": coverage_skips,
                        "diversity_holds": diversity_holds, "diversity_relaxed": diversity_relaxed},
         "brake": dict(brake or {"engaged": False}),
+        "audience": dict(audience) if audience else None,
         "library": library_summary(library),
         "spec_writer": writer,
         "schedule_status": schedule.get("status"),
@@ -209,6 +211,11 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
         lines.append("- Son 24 saatte yayımlanan gönderi yok.")
     days = report.get("stock_days")
     lines.append(f"- Kuyruk: {days if days is not None else '?'} günlük onaylı stok ({report.get('ready_count') or 0} paket).")
+    from src.audience_summary import audience_line
+
+    audience = audience_line(report.get("audience"))
+    if audience:
+        lines.append(audience)
     production = report["production"]
     if production["attempts"]:
         reasons = ", ".join(f"{REASON_LABELS_TR.get(k, k)} {v}" for k, v in sorted(production["failure_reasons"].items()))
