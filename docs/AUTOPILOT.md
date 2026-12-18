@@ -162,6 +162,17 @@ out. A job that finds the lock taken logs who holds it and waits (autopilot and 
 scheduled run tries again. The kernel releases the lock when its holder exits or dies, so there
 is nothing to clean up. `ARTFOLIO_HEAVY_JOB_LOCK=off` turns it off; another path moves it.
 
+## Cover experiment (`ARTFOLIO_DESIGN_LIBRARY_V2`)
+
+Owner decision 2026-12-18: curated packages get an arm (`src/cover_experiment.py`); `v2` ones a
+Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. Off unless
+the autopilot plist sets the flag:
+
+```bash
+plutil -insert EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 -string autopilot ~/Library/LaunchAgents/com.artfolio.autopilot.plist   # on
+plutil -remove EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 ~/Library/LaunchAgents/com.artfolio.autopilot.plist                    # off
+```
+
 ## Safety brake
 
 - **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.

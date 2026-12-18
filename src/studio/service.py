@@ -1801,6 +1801,45 @@ class CarouselStudioService:
         with self._lock:
             return copy.deepcopy(self._load_manifest(package_id))
 
+    def apply_cover_experiment(self, package_id: str, spec: dict[str, Any], *,
+                               recent_designs: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
+        """Cover experiment arm for an autopilot draft (src/cover_experiment.py, owner 2026-12-18).
+
+        ``control`` keeps the Studio cover. ``v2`` replaces the cover slide with a Design Library
+        V2 cover when one renders and passes its QA; otherwise the Studio cover stays and the arm
+        is ``v2_fallback``. The record goes to ``cover_experiment`` on the manifest; the gate is
+        recomputed by the caller's recheck. Drafts only.
+        """
+        from src import cover_experiment
+
+        arm = cover_experiment.arm_for(str(spec.get("key") or package_id))
+        record: dict[str, Any] = {"experiment": cover_experiment.EXPERIMENT, "arm": arm}
+        with self._lock:
+            manifest = self._load_manifest(package_id)
+            if manifest.get("status") != "draft":
+                raise StudioError(409, "Only a draft can join the cover experiment.")
+            slides = list(manifest.get("slides") or [])
+            if arm == "v2" and slides:
+                cover_path = self.package_slides_dir(package_id) / slides[0]
+                staged = cover_path.with_name(f".v2_cover_{uuid4().hex[:8]}.jpg")
+                try:
+                    result = cover_experiment.render_v2_cover(spec, staged, recent_designs=recent_designs)
+                    if result.get("applied"):
+                        staged.replace(cover_path)
+                        record["design_id"] = result["design_id"]
+                        manifest["cover_design"] = {"engine": cover_experiment.ENGINE,
+                                                    "design_id": result["design_id"],
+                                                    "replaced": manifest.get("cover_design")}
+                    else:
+                        record["arm"] = "v2_fallback"
+                        record["fallback"] = {k: v for k, v in result.items() if k != "applied"}
+                finally:
+                    staged.unlink(missing_ok=True)
+            manifest["cover_experiment"] = record
+            manifest["updated_at"] = _utc_now_iso()
+            _atomic_write_json(self._manifest_path(package_id), manifest)
+            return copy.deepcopy(record)
+
     def annotate_production(self, package_id: str, production: dict[str, Any]) -> dict[str, Any]:
         """Attach the autonomous production record (stages, readiness) to a package manifest."""
         with self._lock:

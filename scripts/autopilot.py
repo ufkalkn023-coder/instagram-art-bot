@@ -43,6 +43,7 @@ from src.autopilot import (  # noqa: E402
     with_house_credits,
 )
 from src.contain_policy import CONTAIN_ONLY_ENV  # noqa: E402
+from src.cover_experiment import enabled as cover_experiment_enabled  # noqa: E402
 from src.curatorial_topics import load_topic_pool  # noqa: E402
 from src.library_coverage import apply_coverage_overlay  # noqa: E402
 from src.series_catalog import load_metadata  # noqa: E402
@@ -80,6 +81,9 @@ class StudioAdapter:
         self.service.regenerate_package(package_id, {
             "mode": "edit_copy", "revision": manifest.get("revision", 1),
             "headline": copy_spec["headline"], "caption": caption})
+
+    def cover_experiment(self, package_id: str, spec, *, recent_designs) -> dict:
+        return self.service.apply_cover_experiment(package_id, dict(spec), recent_designs=list(recent_designs))
 
     def recheck(self, package_id: str) -> None:
         self.service.recheck_package(package_id)
@@ -148,6 +152,7 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
                              max_packages_per_run=args.max_packages, rotation=tuple(metadata["rotation"]),
                              # No model: curated specs only (Claude spec writer), never a template caption.
                              curated_only=not model_enabled(),
+                             cover_experiment=cover_experiment_enabled(),
                              lane_topics={lane: tuple(ids) for lane, ids in
                                           (metadata.get("lane_topics") or {}).items()})
     curated = load_curated_specs(args.curated_dir)

@@ -1260,6 +1260,8 @@ def build_studio_on_approve(
             "studio_package_id": manifest.get("id"),
             "cover_template": manifest.get("cover_template"),
             "palette": manifest.get("palette"),
+            # Cover experiment arm (src/cover_experiment.py): lets reach be compared by arm later.
+            **({"cover_experiment": manifest["cover_experiment"]} if manifest.get("cover_experiment") else {}),
         }
         try:
             from src.info_slides import entries_from_manifest
