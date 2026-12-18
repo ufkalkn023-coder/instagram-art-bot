@@ -183,12 +183,19 @@ def backup(db: Path) -> Path:
 
 
 def apply(conn: sqlite3.Connection, results: list[dict[str, Any]]) -> dict[str, Any]:
-    """Write every result whose row still has the same image file, in one transaction."""
+    """Write every result whose row still has the same image file, in one transaction.
+
+    Rows that already have a check are skipped, so applying a later, larger results file after a partial
+    apply never overwrites the recorded previous values with the already-corrected ones."""
     changes: Counter = Counter()
-    skipped = 0
+    skipped = already = 0
     with conn:
         cl.ensure_schema(conn)
+        checked = {cid for (cid,) in conn.execute("SELECT canonical_id FROM commons_licence_check")}
         for r in results:
+            if r["canonical_id"] in checked:
+                already += 1
+                continue
             row = conn.execute("SELECT image_url FROM normalized_artworks WHERE canonical_id = ?",
                                (r["canonical_id"],)).fetchone()
             if row is None or row[0] != r["image_url"]:
@@ -196,7 +203,7 @@ def apply(conn: sqlite3.Connection, results: list[dict[str, Any]]) -> dict[str, 
                 continue
             fl = cl.FileLicence(r["verdict"], r["licence"], r["evidence"], tuple(r["notes"]))
             changes[cl.apply_to_row(conn, r["canonical_id"], r["file_title"], fl)] += 1
-    return {"written": sum(changes.values()), "skipped_changed_rows": skipped,
+    return {"written": sum(changes.values()), "skipped_changed_rows": skipped, "skipped_already_checked": already,
             "tier_changes": dict(changes.most_common())}
 
 

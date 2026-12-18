@@ -295,6 +295,10 @@ def test_backfill_dry_run_then_apply(conn, tmp_path):
     out = chk.apply(conn, results)
     assert out["skipped_changed_rows"] == 1 and out["tier_changes"] == {"publish_ready->licence_excluded": 1}
     assert _row(conn, "wikidata_Q2")[0] == "licence_excluded"
+    again = chk.apply(conn, results)   # a later apply of a larger file keeps the first record
+    assert again["written"] == 0 and again["skipped_already_checked"] == 1
+    assert conn.execute("SELECT previous_archive_tier FROM commons_licence_check WHERE canonical_id = 'wikidata_Q2'"
+                        ).fetchone()[0] == "publish_ready"
     assert [r["canonical_id"] for r in chk.select_rows(conn)] == ["wikidata_Q1", "wikidata_Q3"]
 
 
