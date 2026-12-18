@@ -170,6 +170,21 @@ def _collect_follower_activity(storage: InsightsStorage, client: InstagramInsigh
             f"new_days={result.get('new_days', 0)} api_calls={result['api_calls']}")
 
 
+def _collect_follower_count(storage: InsightsStorage, client: InstagramInsightsClient | None) -> str:
+    """Followers and media count once a day (owner 2026-12-18); never fails the media collection."""
+    from src import follower_count
+
+    if client is None:
+        return "[insights] followers_count=skipped"
+    try:
+        result = follower_count.collect(storage, client, datetime.now(timezone.utc))
+    except (InsightsStorageError, InstagramInsightsError) as exc:
+        logging.getLogger(__name__).warning("[insights] followers_count=unavailable reason=%s", exc)
+        return "[insights] followers_count=unavailable"
+    return (f"[insights] followers_count={result['status']}"
+            + (f" value={result['followers']}" if "followers" in result else "") + f" api_calls={result['api_calls']}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Collect due Instagram media Insights snapshots")
     parser.add_argument("--reels-root", type=Path, default=_default_reels_root(), help="Path to the Artfolio Reels repository")
@@ -224,6 +239,7 @@ def main() -> int:
     rendered_summary = format_summary(summary)
     if not args.dry_run:
         rendered_summary += "\n" + _collect_follower_activity(storage, client)
+        rendered_summary += "\n" + _collect_follower_count(storage, client)
     print(rendered_summary)
     if args.log_file is not None:
         logging.getLogger(__name__).info("\n%s", rendered_summary)
