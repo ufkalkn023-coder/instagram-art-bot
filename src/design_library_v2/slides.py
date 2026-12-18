@@ -86,13 +86,13 @@ def s16_age_bars(p: PostData):
 def s17_route(p: PostData):
     rd = p.data["route"]
     stops = rd["stops"][:3]
-    css = f"""
-.hl{{left:72px;top:64px;width:936px;height:140px;font:600 64px/1.02 'Spectral';color:#2B2418;overflow:hidden}}
-.sub{{left:72px;top:214px;width:936px;height:80px;font:italic 400 26px/1.35 'Spectral';color:#3F372B;overflow:hidden}}
-.road{{top:330px;width:4px;height:870px;background:#2B2418}}
-.dot{{left:182px;width:32px;height:32px;border-radius:50%;background:#B23A2C}}
-.st{{display:flex;flex-direction:column;gap:6px;overflow:hidden}}
-.nm{{font:600 36px/1.1 'Spectral';color:#2B2418}} .tx{{font:400 25px/1.35 'Spectral';color:#2B2418}}
+    css = """
+.hl{left:72px;top:64px;width:936px;height:140px;font:600 64px/1.02 'Spectral';color:#2B2418;overflow:hidden}
+.sub{left:72px;top:214px;width:936px;height:80px;font:italic 400 26px/1.35 'Spectral';color:#3F372B;overflow:hidden}
+.road{top:330px;width:4px;height:870px;background:#2B2418}
+.dot{left:182px;width:32px;height:32px;border-radius:50%;background:#B23A2C}
+.st{display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.nm{font:600 36px/1.1 'Spectral';color:#2B2418} .tx{font:400 25px/1.35 'Spectral';color:#2B2418}
 """
     out = []
     ys = [300, 600, 900][: len(stops)]
@@ -233,7 +233,7 @@ def s21_specimen(p: PostData):
 <span class="abs cap">{esc(sp.get('caption') or 'Fig. A detail, enlarged')}</span>
 {crop(w, box, focus=focus, zoom=zoom, style='border:2px solid #2A2118')}
 <svg class="abs" style="left:0;top:0" width="1080" height="1350" aria-hidden="true"><line x1="{px + 6:.0f}" y1="{py - 130:.0f}" x2="{px:.0f}" y2="{py:.0f}" stroke="#4A4A4A" stroke-width="4" stroke-linecap="round"/><circle cx="{px + 6:.0f}" cy="{py - 134:.0f}" r="14" fill="#B8322A"/></svg>
-<div class="abs label">{''.join(f'<span>{l}</span>' for l in lines)}</div>
+<div class="abs label">{''.join(f'<span>{line}</span>' for line in lines)}</div>
 {plate(w, Rect(rb.x, 690, rb.w, rb.h))}
 <span class="abs" style="left:{rb.x:.0f}px;top:{690 + rb.h + 10:.0f}px;width:340px;font:400 24px 'Courier Prime';color:#2A2118">The whole work.</span>
 <p class="abs note" data-fit data-min="28">{esc(sp.get('note') or '')}</p>
@@ -320,7 +320,7 @@ def s25_dictionary(p: PostData):
 <p class="abs def" data-fit data-min="30"><span style="font-weight:700;color:#B8322A">1.</span> {esc(g['definition'])}</p>
 <p class="abs ex" data-fit data-min="24">{esc(g.get('note') or '')}</p>
 {plate(w, r)}
-<div class="abs cr">{''.join(f'<span>{esc(l)}</span>' for l in lines)}<span style="margin-top:14px;font-weight:500;letter-spacing:0.2em;color:#1D1B18">{BRAND}</span></div>"""
+<div class="abs cr">{''.join(f'<span>{esc(line)}</span>' for line in lines)}<span style="margin-top:14px;font-weight:500;letter-spacing:0.2em;color:#1D1B18">{BRAND}</span></div>"""
     return css, body, "#FFFFFF"
 
 
@@ -342,9 +342,9 @@ def s26_turn(p: PostData):
         iw, ih = long_side, long_side / w.aspect
     else:
         ih, iw = short_side, short_side * w.aspect
-    css = f"""
-.cue{{left:72px;top:30px;height:56px;display:flex;align-items:center;gap:16px;font:600 26px 'Sora';color:#E9EEF0}}
-.cap{{left:-495px;top:620px;width:1150px;height:110px;transform:rotate(90deg);display:flex;flex-direction:column;justify-content:center;gap:6px;color:#E9EEF0}}
+    css = """
+.cue{left:72px;top:30px;height:56px;display:flex;align-items:center;gap:16px;font:600 26px 'Sora';color:#E9EEF0}
+.cap{left:-495px;top:620px;width:1150px;height:110px;transform:rotate(90deg);display:flex;flex-direction:column;justify-content:center;gap:6px;color:#E9EEF0}
 """
     body = f"""<div class="abs cue"><svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="13" y="6" width="18" height="30" rx="3" fill="none" stroke="#E9EEF0" stroke-width="2.5"/><path d="M36 30 A16 16 0 0 0 30 10 M30 10 L36 11 M30 10 L31 16" fill="none" stroke="#E9EEF0" stroke-width="2.5" stroke-linecap="round"/></svg><span>{esc(td.get('cue') or 'Turn your phone for this one')}</span></div>
 <img class="art" src="{esc(w.uri)}" alt="{esc(w.short)}, turned sideways" style="left:{540 - iw / 2:.0f}px;top:{675 - ih / 2:.0f}px;width:{iw:.0f}px;height:{ih:.0f}px;transform:rotate(90deg)">

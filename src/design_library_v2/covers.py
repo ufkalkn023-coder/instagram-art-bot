@@ -346,7 +346,7 @@ def c08_strips(p: PostData):
 """
     museums = p.museums
     body = f"""<span class="abs top">{esc(p.headline)}</span>
-<h1 class="abs hl" data-fit data-min="48">{'<br>'.join(esc(l) for l in lines)}</h1>
+<h1 class="abs hl" data-fit data-min="48">{'<br>'.join(esc(line) for line in lines)}</h1>
 {''.join(strips)}{lab}
 <div class="abs foot"><span style="font-weight:500;letter-spacing:0.24em">{BRAND}</span><span>{esc(museums[0] if len(museums) == 1 else f'{len(museums)} museums')}</span></div>"""
     return css, body, "#E2DFEE"
