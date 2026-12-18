@@ -133,32 +133,57 @@ def build_brief(topic: Mapping[str, Any], candidates: Sequence[Mapping[str, Any]
 WRITER_IMAGE_PX = 1200
 
 
-def attach_images(brief: dict[str, Any], images_dir: Path,
-                  local_image: Callable[[Mapping[str, Any]], Path | None]) -> int:
-    """Set ``image_file`` on every candidate card ('' when no image); return how many have one."""
+# Owner decision 2026-12-18: a chunk took 64-93 minutes, mostly fetching candidate images one by
+# one. Museums are fetched in parallel, each museum's images still one at a time (the source's
+# own politeness rules, e.g. the AIC request policy, stay as they are).
+IMAGE_WORKERS = 4
+
+
+def _image_source(card: Mapping[str, Any]) -> str:
+    """The museum a card's image comes from: the canonical id's prefix (``aic_123`` -> ``aic``)."""
+    return str(card.get("canonical_id") or "").split("_", 1)[0] or "unknown"
+
+
+def _attach_one(card: dict[str, Any], images_dir: Path,
+                local_image: Callable[[Mapping[str, Any]], Path | None]) -> bool:
     from PIL import Image
 
+    cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", str(card.get("canonical_id") or ""))
+    target = images_dir / f"{cid}.jpg"
+    if not target.is_file():
+        source = local_image(card)
+        if source is None or not Path(source).is_file():
+            card["image_file"] = ""
+            return False
+        try:
+            with Image.open(source) as im:
+                im = im.convert("RGB")
+                im.thumbnail((WRITER_IMAGE_PX, WRITER_IMAGE_PX))
+                im.save(target, "JPEG", quality=85)
+        except OSError:
+            card["image_file"] = ""
+            return False
+    card["image_file"] = str(target)
+    return True
+
+
+def attach_images(brief: dict[str, Any], images_dir: Path,
+                  local_image: Callable[[Mapping[str, Any]], Path | None], *, workers: int = IMAGE_WORKERS) -> int:
+    """Set ``image_file`` on every candidate card ('' when no image); return how many have one."""
+    from concurrent.futures import ThreadPoolExecutor
+
     images_dir.mkdir(parents=True, exist_ok=True)
-    found = 0
+    by_source: dict[str, list[dict[str, Any]]] = {}
     for card in brief.get("candidates") or []:
-        cid = re.sub(r"[^a-zA-Z0-9_.-]+", "_", str(card.get("canonical_id") or ""))
-        target = images_dir / f"{cid}.jpg"
-        if not target.is_file():
-            source = local_image(card)
-            if source is None or not Path(source).is_file():
-                card["image_file"] = ""
-                continue
-            try:
-                with Image.open(source) as im:
-                    im = im.convert("RGB")
-                    im.thumbnail((WRITER_IMAGE_PX, WRITER_IMAGE_PX))
-                    im.save(target, "JPEG", quality=85)
-            except OSError:
-                card["image_file"] = ""
-                continue
-        card["image_file"] = str(target)
-        found += 1
-    return found
+        by_source.setdefault(_image_source(card), []).append(card)
+
+    def one_source(cards: list[dict[str, Any]]) -> int:
+        return sum(_attach_one(card, images_dir, local_image) for card in cards)
+
+    if workers <= 1 or len(by_source) <= 1:
+        return sum(one_source(cards) for cards in by_source.values())
+    with ThreadPoolExecutor(max_workers=min(workers, len(by_source))) as pool:
+        return sum(pool.map(one_source, by_source.values()))
 
 
 # ------------------------------------------------------------------ work-first lane (#298)

@@ -119,7 +119,9 @@ def test_curated_package_goes_first_and_failure_never_falls_through(tmp_path):
     pilot, _, _ = _pilot(tmp_path, studio, curated=[spec])
     summary = pilot.run()
     assert summary["approved"] == [] and summary["attempts"] == 1
-    assert "curated package barok-01 failed" in summary["notes"][0]
+    assert "curated spec barok-01 skipped" in summary["notes"][0] and summary["spec_skips"] == ["barok-01"]
+    again = pilot.run()  # unchanged file: neither the spec nor its topic is tried again
+    assert "series_barok_01" not in [a["topic_id"] for a in again["approved"]] and not again["spec_skips"]
     spec["copy"]["caption"] = ("Barok returns to one subject across four rooms.\n\n"
                                "Barok Painter, Study, 1650. National Gallery of Art\n\n#arthistory")
     assert pilot.run()["approved"][0]["topic_id"] == "series_barok_01"
@@ -171,6 +173,8 @@ def test_seven_day_simulation_publishes_every_day(tmp_path):
 
 
 @pytest.mark.parametrize("reason", ["CLAIMED_PRESENT", "QUARANTINED_PRESENT"])
+
+
 def test_queue_not_ready_waits(tmp_path, reason):
     studio = SimulatedStudio(fault_every=0)
     pilot, _, _ = _pilot(tmp_path, studio)
@@ -247,6 +251,8 @@ def test_credit_block_is_not_found_in_prose_paragraphs():
     ("true", None, "key_missing", "false"),
     ("false", "k-123", "disabled", "false"),
 ])
+
+
 def test_model_key_comes_only_from_the_autopilot_keychain_profile(flag, stored, state, final_flag):
     from scripts.autopilot import enable_model_from_keychain
 
@@ -275,6 +281,8 @@ def test_launchd_template_keeps_the_model_off_and_no_key_in_the_file():
 
 
 # ------------------------------------------------------------------ artist return (2026-12-14)
+
+
 def test_artist_topic_returns_after_ninety_days():
     state = {"done": {"artist_focus_x": "pkg-1", "series_y_01": "pkg-2"},
              "artist_done_at": {"artist_focus_x": (NOW - timedelta(days=91)).isoformat()}}
@@ -307,6 +315,8 @@ def test_accept_records_artist_done_time(tmp_path):
 
 
 # ------------------------------------------------------------------ curated only (2026-12-14)
+
+
 def test_curated_only_waits_for_specs_instead_of_library_topics(tmp_path):
     studio = SimulatedStudio(fault_every=0)
     config = AutopilotConfig(rotation=ROTATION, curated_only=True)
@@ -386,3 +396,43 @@ def test_run_packages_same_order_specs_without_neighbouring_artists(tmp_path):
     by_topic = {s["topic_id"]: s["key"] for s in specs}
     packaged = [by_topic[a["topic_id"]].split("-")[0] for a in summary["approved"]]
     assert len(packaged) == 4 and all(a != b for a, b in zip(packaged, packaged[1:]))
+
+
+class _InfraStudio(SimulatedStudio):
+    """Approval fails like today's R2 timeouts for the listed topics."""
+
+    def __init__(self, failing):
+        super().__init__(fault_every=0)
+        self.failing = set(failing)
+
+    def approve(self, package_id):
+        if self.manifests[package_id]["topic"].get("topic_id") in self.failing:
+            raise RuntimeError("Queue approval sync failed: Prepared R2 write outcome is uncertain; do not retry")
+        return super().approve(package_id)
+
+
+def test_infra_failure_never_counts_toward_the_brake_and_the_run_goes_on(tmp_path):
+    from src.autopilot import is_infra_failure
+
+    assert is_infra_failure(TimeoutError()) and not is_infra_failure(ValueError("pinned_selection_failed"))
+    specs = [_good_spec(f"s-{i}", tid, i) for i, tid in enumerate(
+        ["series_barok_01", "series_renk_01", "series_goya_01"], start=1)]
+    studio = _InfraStudio({"series_barok_01"})
+    pilot, store, _ = _pilot(tmp_path, studio, stock_days=20, curated=specs)
+    summary = pilot.run()
+    assert summary["infra_failures"] == ["s-1"] and summary["gate_failures"] == 0 and summary["brake"] is None
+    assert [a["topic_id"] for a in summary["approved"]] == ["series_renk_01", "series_goya_01"]
+    assert pilot.load_state()["consecutive_gate_failures"] == 0
+    studio.failing.clear()  # the network is back: the next run retries the deferred spec
+    assert [a["topic_id"] for a in pilot.run()["approved"]] == ["series_barok_01"]
+
+
+def test_two_infra_failures_in_a_row_stop_the_run_without_the_brake(tmp_path):
+    specs = [_good_spec(f"s-{i}", tid, i) for i, tid in enumerate(
+        ["series_barok_01", "series_renk_01", "series_goya_01"], start=1)]
+    studio = _InfraStudio({"series_barok_01", "series_renk_01", "series_goya_01"})
+    pilot, store, _ = _pilot(tmp_path, studio, stock_days=20, curated=specs)
+    summary = pilot.run()
+    assert summary["infra_failures"] == ["s-1", "s-2"] and summary["brake"] is None
+    assert "run stopped" in summary["notes"][-1]
+    assert not brake_status(store)["engaged"]

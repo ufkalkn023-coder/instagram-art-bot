@@ -1,5 +1,6 @@
 from typing import Any, Callable, Optional, Sequence
 import logging
+import re
 import time
 from urllib.parse import quote
 
@@ -406,7 +407,7 @@ def post_to_instagram_graph_api(
         account_id, access_token
     )
 
-    payload = {"caption": caption}
+    payload = {"caption": limit_hashtags(caption)}
     if media_type == "REELS":
         payload.update({"video_url": media_url, "media_type": "REELS"})
     else:
@@ -491,6 +492,31 @@ def get_instagram_permalink(media_id: str, access_token: str) -> str | None:
     return permalink if isinstance(permalink, str) else None
 
 
+def limit_hashtags(caption: str, limit: int = 5) -> str:
+    """Keep the first ``limit`` hashtags (Instagram's cap since December 2025) and drop the rest.
+
+    Owner decision 2026-12-18. The gate now refuses more than five, but packages approved
+    before that are still queued; dropping the extra tags at send time is safer than an API
+    error on an approved post. Only hashtags after the limit are removed, with the space
+    before them; nothing else in the caption changes.
+    """
+    if not isinstance(caption, str):
+        return caption
+    # Same pattern as src/autonomous_gate.HASHTAG_RE; kept local so the publish path imports nothing new.
+    matches = list(re.finditer(r"(?<![\w&])#\w+", caption))
+    if len(matches) <= limit:
+        return caption
+    out, last = [], 0
+    for match in matches[limit:]:
+        start = match.start()
+        while start > last and caption[start - 1] == " ":
+            start -= 1
+        out.append(caption[last:start])
+        last = match.end()
+    out.append(caption[last:])
+    return "".join(out)
+
+
 def _clean_alt_text(alt_text: Optional[str]) -> Optional[str]:
     """Return alt text Meta accepts (single line, at most 1000 characters) or None."""
     if not isinstance(alt_text, str):
@@ -556,7 +582,8 @@ def post_carousel_to_instagram_graph_api(
         _wait_until_finished(child_id, access_token)
         child_container_ids.append(child_id)
 
-    parent_payload = {"media_type": "CAROUSEL", "children": ",".join(child_container_ids), "caption": caption}
+    parent_payload = {"media_type": "CAROUSEL", "children": ",".join(child_container_ids),
+                      "caption": limit_hashtags(caption)}
 
     def create_parent(payload: dict[str, str]) -> str:
         container_id = _create_container(account_id, access_token, payload, "carousel container creation")

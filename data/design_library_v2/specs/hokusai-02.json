@@ -1,0 +1,138 @@
+{
+  "key": "hokusai-02",
+  "verified": "2026-12-14: copy from the hokusai-02 curated caption (owner verified, AIC records checked 2026-12-13); Great Wave title, date and size from AIC 24645 (accession 1925.3245) in the local AIC API cache; ages are year minus the life dates in the AIC records; image points checked by eye on the cached images.",
+  "cover": "aic_81212",
+  "works": {
+    "aic_81212": {"focal": [0.4, 0.35]},
+    "aic_47398": {"focal": [0.6, 0.35]},
+    "aic_3652": {"label": "Togetsu Bridge at Arashiyama"},
+    "aic_23650": {"label": "Fujieda station on the Tokaido"}
+  },
+  "absent": {
+    "title": "Under the Wave off Kanagawa, also known as The Great Wave",
+    "label": "The Great Wave",
+    "board": "GREAT WAVE",
+    "redact": "Wave",
+    "year": 1830,
+    "date": "1830/33",
+    "height_cm": 25.4,
+    "width_cm": 37.6,
+    "source": "Art Institute of Chicago, 1925.3245",
+    "note": "Redacted: the Wave, 1830 to 33. This post shows the prints on either side of it.",
+    "footnote": "The Great Wave belongs to a series he began in 1830, when he was seventy. It is not shown in this post.",
+    "colophon": "The Great Wave, from the series he began in 1830, is left out on purpose."
+  },
+  "noun": "prints",
+  "statement": ["Seven prints.", "Thirty-nine years.", "One Wave left out."],
+  "age_line": "In 1835, at about seventy-five, Hokusai pictures himself as an old fisherman.",
+  "notes": [
+    "1835. He is about 75.",
+    "Red jacket, red leggings, a long rod.",
+    "The Wave series began five years earlier.",
+    "Metallic pigments, says the museum."
+  ],
+  "lookbook": {
+    "text": "Red jacket, red leggings, a long jointed rod. In 1835 Hokusai pictures himself as an old fisherman.",
+    "focus": [0.45, 0.6],
+    "zoom": 1.6
+  },
+  "board_labels": {
+    "aic_23650": "Fujieda",
+    "aic_2885": "Nihonbashi",
+    "aic_2906": "Odawara",
+    "aic_47398": "Kohada Koheiji",
+    "aic_25110": "Horsefly",
+    "aic_3652": "Togetsu Bridge",
+    "aic_81212": "The fisherman"
+  },
+  "route": {
+    "title": "Three stops on the Tokaido road",
+    "subtitle": "The road ran from Edo toward Kyoto. Hokusai drew it around 1796, and again around 1806.",
+    "stops": [
+      {"work": "aic_2885", "name": "Nihonbashi, Edo", "text": "c. 1806. The bridge crowded with people carrying loads."},
+      {"work": "aic_2906", "name": "Odawara", "text": "c. 1806. From the same set of the road's fifty-three stations."},
+      {"work": "aic_23650", "name": "Fujieda", "text": "c. 1796. A surimono, about ten years earlier."}
+    ],
+    "end_label": "toward Kyoto"
+  },
+  "stamps": {
+    "title": "Collected along the road",
+    "subtitle": "Three stations of the Tokaido, stamped like a traveller's book.",
+    "items": [
+      {"work": "aic_2885", "ring": "Nihonbashi · Edo · c. 1806 ·"},
+      {"work": "aic_2906", "ring": "Odawara · Tokaido · c. 1806 ·"},
+      {"work": "aic_23650", "ring": "Fujieda · surimono · c. 1796 ·"}
+    ],
+    "note": "Nihonbashi and Odawara come from a set of the road's fifty-three stations, around 1806. Fujieda is a surimono from about 1796."
+  },
+  "playbill": {
+    "work": "aic_47398",
+    "series": "From One Hundred Ghost Tales",
+    "title": "Kohada Koheiji",
+    "tagline": "Starring a skeleton ghost and a mosquito net",
+    "story": "In the story, the actor Kohada Koheiji was drowned by his wife's lover and came back to haunt them."
+  },
+  "specimen": {
+    "work": "aic_25110",
+    "focus": [0.23, 0.28],
+    "zoom": 4.3,
+    "name": "Horsefly",
+    "sub": "over chrysanthemums",
+    "note": "A horsefly hovers over chrysanthemums, a speck against a whole field of flowers."
+  },
+  "find": {"work": "aic_25110", "question": "Can you find the horsefly?", "focus_x": 0.2},
+  "spotlight": {
+    "work": "aic_47398",
+    "point": [0.556, 0.317],
+    "title": "Lights out.",
+    "text": "A skeleton ghost pulls down the mosquito net to stare at a sleeping couple."
+  },
+  "panels": {
+    "work": "aic_47398",
+    "title": "The ghost, in three panels",
+    "items": [
+      {"focus": [0.6, 0.3], "zoom": 1.39, "caption": "The net comes down."},
+      {"focus": [0.62, 0.33], "zoom": 3.9, "caption": "An eye looks in."},
+      {"focus": [0.62, 0.55], "zoom": 3.5, "caption": "Bony fingers grip the edge."}
+    ],
+    "note": "All three come from one print: Kohada Koheiji, from One Hundred Ghost Tales, 1831 to 32."
+  },
+  "glossary": {
+    "work": "aic_23650",
+    "term": "surimono",
+    "syllables": "su·ri·mo·no",
+    "pos": "noun",
+    "definition": "A privately commissioned print.",
+    "note": "The earliest print in this post is one, set at Fujieda station on the Tokaido road, about 1796. So is the self-portrait on the cover, from 1835."
+  },
+  "turn": {
+    "work": "aic_3652",
+    "text": "Travellers cross the long Togetsu Bridge at Arashiyama.",
+    "cue": "Turn your phone for the bridge"
+  },
+  "pins": {
+    "work": "aic_3652",
+    "title": "Four things to look for",
+    "points": [
+      {"x": 0.33, "y": 0.12, "label": "Rounded green hills stacked in bands."},
+      {"x": 0.5, "y": 0.45, "label": "Flowering trees along the bank."},
+      {"x": 0.15, "y": 0.7, "label": "Travellers on the long bridge."},
+      {"x": 0.6, "y": 0.69, "label": "Figures poling rafts on the river."}
+    ]
+  },
+  "compare": {
+    "a": "aic_2885",
+    "b": "aic_3652",
+    "title": "Two bridges",
+    "number": "27",
+    "unit": "years apart, roughly",
+    "a_text": "Crowded with people carrying loads.",
+    "b_text": "Travellers cross its long deck.",
+    "note": "The first is from his road series of around 1806. The second comes from the busy years around the Wave."
+  },
+  "overlay": {
+    "work": "aic_25110",
+    "title": "Almost the same sheet as the Wave",
+    "sub": "Drawn at the same scale, the Great Wave would nearly cover this print."
+  }
+}

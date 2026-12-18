@@ -640,3 +640,28 @@ def test_run_work_first_rebuilds_a_topic_the_writer_forged_and_records_it(tmp_pa
     assert done["topic"]["selection_criteria"]["search_queries"] == ["boat"]  # the runner's, not the writer's
     assert done["topic"]["library_coverage"] == 40 and out["topics"] == {"work_first_sky-01": done["topic"]}
     assert _json.loads((run_dir / "work_first_topics.json").read_text()) == out["topics"]
+
+
+def test_check_pending_skips_packaged_specs_and_flags_a_conflict(tmp_path, monkeypatch):
+    """2026-12-18: run before a merge, it shows which waiting specs the branch's rules fail."""
+    import scripts.spec_writer as cli
+
+    monkeypatch.setattr(cli, "_pool", lambda overlay, pool: [TOPIC])
+    monkeypatch.setattr(cli, "_library", lambda db: (None, RECORDS))
+    monkeypatch.setattr(cli, "_blocked_ids", lambda offline: (set(), set(), "offline"))
+
+    def run(case, package_cover, package_works):
+        curated = tmp_path / case / "curated"
+        (curated / "auto").mkdir(parents=True)
+        (curated / "auto" / "painter-01.json").write_text(_json.dumps(_spec()))
+        studio = tmp_path / case / "studio"
+        _studio_package(studio, "pkg-x", "approved", package_cover, package_works)
+        paths = {"overlay": tmp_path / "o.json", "pool": tmp_path / "p.json", "db": tmp_path / "db",
+                 "curated": curated, "state": tmp_path / case / "state.json", "briefs_root": tmp_path / "briefs",
+                 "studio": studio}
+        return {r["key"]: r["failures"] for r in cli.check_pending(paths, offline=True)[0]}
+
+    pins = _spec()["pinned_ids"]
+    assert run("own", pins[0], pins[1:]) == {}  # all its works in one package: already packaged
+    clash = run("clash", "nga_3", ["nga_7"])  # another package holds one of its works
+    assert clash["painter-01"] and any("nga_3" in f for f in clash["painter-01"])
