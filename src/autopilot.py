@@ -89,6 +89,9 @@ class AutopilotConfig:
     # museum/type shares is held while up to this many other topics are tried in its slot.
     max_diversity_holds: int = 2
     diversity_skip_days: int = 7
+    # Cover experiment (src/cover_experiment.py, owner decision 2026-12-18): curated packages
+    # get an arm; "v2" ones a Design Library V2 cover. ARTFOLIO_DESIGN_LIBRARY_V2=autopilot.
+    cover_experiment: bool = False
 
 
 class CoverageMissing(Exception):
@@ -104,6 +107,8 @@ class StudioPort(Protocol):
     def approve(self, package_id: str) -> None: ...
     def reject(self, package_id: str, note: str) -> None: ...
     def annotate(self, package_id: str, record: Mapping[str, Any]) -> None: ...
+    def cover_experiment(self, package_id: str, spec: Mapping[str, Any], *,
+                         recent_designs: Sequence[str]) -> dict[str, Any]: ...
 
 
 class StateStore(Protocol):
@@ -633,6 +638,12 @@ class Autopilot:
                     # The edit marks the copy as manual; the gate accepts it only when the
                     # curated record is already on the manifest, so attach it before gating.
                     self.studio.annotate(package_id, {"curated_copy": spec.get("copy_record")})
+                    if self.config.cover_experiment:
+                        recent = list(state.get("cover_v2_recent") or [])
+                        record = self.studio.cover_experiment(package_id, spec, recent_designs=recent)
+                        attempt["cover_experiment"] = record
+                        if record.get("design_id"):
+                            state["cover_v2_recent"] = [*recent, record["design_id"]][-20:]
                 self.studio.recheck(package_id)
                 manifest = self.studio.manifest(package_id)
                 ctx = self._gate_context(topic, {**stock, "excluded_artwork_ids": sorted(queued)}, now)

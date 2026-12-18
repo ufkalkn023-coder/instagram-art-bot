@@ -6,7 +6,18 @@ parametric HTML pages and rendered with the editorial library's local-only Chrom
 Code: `src/design_library_v2/`. Tests: `tests/test_design_library_v2.py`.
 Design specs: `data/design_library_v2/specs/<curated key>.json`.
 
-## Status: dry run only
+## Status: covers live as an experiment arm (2026-12-18)
+
+Owner decision 2026-12-18: the fifteen covers (V01 to V15) run as the `v2` arm of a cover
+experiment (`src/cover_experiment.py`, `ARTFOLIO_DESIGN_LIBRARY_V2=autopilot` in the autopilot
+plist). Half of the curated specs (stable hash of the key) get a V2 cover after their copy is
+applied; the other half keep the Studio cover. A V2 cover is used only when the post has the
+records its design needs and the render passes V2 QA at 1080 x 1350; otherwise the Studio cover
+stays (`v2_fallback`). The arm rides in the manifest (`cover_experiment`) and in the queue's
+`publication_metadata`. The autonomous gate judges every package as before. Inner slides
+(V16 to V30) stay off until the credit question below is solved.
+
+Before the experiment (2026-12-14):
 
 Owner decisions (2026-12-14):
 

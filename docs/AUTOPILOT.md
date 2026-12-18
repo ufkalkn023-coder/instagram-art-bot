@@ -136,6 +136,17 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
 - A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
 - A Studio started without the queue callback refuses to reject approved packages (409).
 
+## Cover experiment (`ARTFOLIO_DESIGN_LIBRARY_V2`)
+
+Owner decision 2026-12-18: curated packages get an arm (`src/cover_experiment.py`); `v2` ones a
+Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. Off unless
+the autopilot plist sets the flag:
+
+```bash
+plutil -insert EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 -string autopilot ~/Library/LaunchAgents/com.artfolio.autopilot.plist   # on
+plutil -remove EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 ~/Library/LaunchAgents/com.artfolio.autopilot.plist                    # off
+```
+
 ## Safety brake
 
 - **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.
