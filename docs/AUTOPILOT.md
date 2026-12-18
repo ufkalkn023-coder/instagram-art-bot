@@ -144,6 +144,17 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
 - A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
 - A Studio started without the queue callback refuses to reject approved packages (409).
 
+## One heavy job at a time
+
+Owner decision 2026-12-18 (`src/heavy_job_lock.py`): the autopilot (`run --apply`), the spec
+writer (`run --apply`, the nightly job and any manual chunk) and the nightly library job hold one
+lock, `~/Library/Application Support/ArtfolioStudio/heavy-job.lock`, for their whole run. On
+2026-12-18 the spec writer and the autopilot ran together, the line saturated and R2 writes timed
+out. A job that finds the lock taken logs who holds it and waits (autopilot and spec writer up to
+4 h, library job up to 2 h); when the wait runs out it prints `busy` and exits 0, and the next
+scheduled run tries again. The kernel releases the lock when its holder exits or dies, so there
+is nothing to clean up. `ARTFOLIO_HEAVY_JOB_LOCK=off` turns it off; another path moves it.
+
 ## Safety brake
 
 - **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.
