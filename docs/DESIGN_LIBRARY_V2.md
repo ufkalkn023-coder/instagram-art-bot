@@ -18,9 +18,10 @@ stays (`v2_fallback`). The arm rides in the manifest (`cover_experiment`) and in
 `publication_metadata`. The autonomous gate judges every package as before. Inner slides
 (V16 to V30) stay off until the credit question below is solved.
 
-Since 2026-12-19 the experiment offers only the seven covers that show the whole cover work with
-nothing over it: V01, V03, V04, V07, V10, V11 and V15 (`WHOLE_WORK_V2_COVERS` in
-`src/contain_policy.py`, the owner's contain-only rule of 2026-12-11). V02, V05, V08, V09 and V14
+Since 2026-12-19 the experiment offers six covers: V01, V04, V07, V10, V11 and V15. Seven show the
+whole cover work with nothing over it (`WHOLE_WORK_V2_COVERS` in `src/contain_policy.py`, the
+owner's contain-only rule of 2026-12-11). The seventh, V03, is out by the owner's choice
+(`experiment=False`, 2026-12-19): the work is small and half the page is empty. V02, V05, V08, V09 and V14
 crop the work, V06 and V13 cover part of it, and V12 can render without it. The gate refuses them
 too. Before this, the gate accepted Cover Lab covers only and refused every V2 cover.
 

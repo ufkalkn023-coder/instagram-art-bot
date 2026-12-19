@@ -25,11 +25,11 @@ def test_arms_are_stable_and_roughly_half():
 
 
 def test_design_pick_is_stable_and_avoids_recent_ones():
-    offered = ["V03", "V04", "V06", "V10"]
+    offered = ["V01", "V04", "V07", "V10"]
     first = ce.choose_design("monet-03", offered)
     assert first == ce.choose_design("monet-03", list(reversed(offered)))
     assert ce.choose_design("monet-03", offered, recent=[first]) != first
-    assert ce.choose_design("monet-03", ["V03"], recent=["V03"]) == "V03"  # only one: still used
+    assert ce.choose_design("monet-03", ["V10"], recent=["V10"]) == "V10"  # only one: still used
     assert ce.choose_design("x-01", []) is None
 
 
@@ -132,7 +132,7 @@ def test_every_offered_cover_passes_the_contain_gate_once_applied(tmp_path, monk
     monkeypatch.setattr(registry, "missing", lambda design_id, post: [])
     monkeypatch.setattr(ce, "arm_for", lambda key: "v2")
     offered = ce.offered_covers(object())
-    assert offered == ["V01", "V03", "V04", "V07", "V10", "V11", "V15"]
+    assert offered == ["V01", "V04", "V07", "V10", "V11", "V15"]  # V03 is out (owner, 2026-12-19)
     for design_id in offered:
         service, pkg = _service_with_draft(tmp_path / design_id)
 

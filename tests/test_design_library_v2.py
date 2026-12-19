@@ -118,7 +118,7 @@ def test_poster_covers_need_no_spec_and_stay_out_of_the_experiment(tmp_path):
     post = _post(tmp_path, data={})
     poster = {"V37", "V39", "V40", "V42"}
     assert poster <= set(registry.available(post, registry.COVER))
-    assert {d.id for d in registry.DESIGNS.values() if not d.experiment} == poster
+    assert {d.id for d in registry.DESIGNS.values() if not d.experiment} == poster | {"V03"}
     assert poster.isdisjoint(offered_covers(post))
 
 
