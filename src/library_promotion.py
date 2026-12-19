@@ -116,12 +116,8 @@ def allowed_hosts(phase: str, museum: str = "") -> tuple[str, ...]:
 
 def _probe_with_hosts(url: str, hosts: tuple[str, ...], session: requests.Session | None,
                       timeout: float | tuple[float, float] = 20) -> dict[str, Any]:
-    saved = lc.IMAGE_HOST_ALLOWLIST
-    lc.IMAGE_HOST_ALLOWLIST = hosts
-    try:
-        return lc.probe_image(url, session=session, timeout=timeout)
-    finally:
-        lc.IMAGE_HOST_ALLOWLIST = saved
+    # Passed per call, never through the module global: host workers probe at the same time.
+    return lc.probe_image(url, session=session, timeout=timeout, hosts=hosts)
 
 
 # ----------------------------------------------------------------------------- selection

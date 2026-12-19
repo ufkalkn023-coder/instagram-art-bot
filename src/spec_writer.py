@@ -26,11 +26,20 @@ from src.autonomous_gate import (
     GateContext,
     rights_failures,
     repetition_failures,
+    search_failures,
     text_failures,
     topic_terms,
 )
 from src.artist_aliases import artist_alias
-from src.autopilot import is_infra_failure, next_topic, topic_artist, topic_lane, with_house_credits
+from src.autopilot import (
+    is_infra_failure,
+    next_topic,
+    returned_artists,
+    spec_sha,
+    topic_artist,
+    topic_lane,
+    with_house_credits,
+)
 from src.carousel_caption import MAX_CAPTION_CHARS
 from src.learning_selection import LearningPlanner
 from src.library_clusters import _PARTICLES, artist_key, topic_artist_key
@@ -56,6 +65,30 @@ ARTWORK_FIELDS = (
 )
 
 
+def _topic_done(spec: Mapping[str, Any], state: Mapping[str, Any], now: datetime | None) -> bool:
+    """The spec's topic was packaged and has not come back yet (``returned_artists``)."""
+    topic_id = str(spec.get("topic_id"))
+    return (topic_id in ((state or {}).get("done") or {})
+            and topic_id not in returned_artists(state, now or datetime.now(timezone.utc)))
+
+
+def is_packaged(spec: Mapping[str, Any], state: Mapping[str, Any], now: datetime | None = None) -> bool:
+    return spec.get("key") in ((state or {}).get("done") or {}) or _topic_done(spec, state, now)
+
+
+def is_pending(spec: Mapping[str, Any], state: Mapping[str, Any], now: datetime | None = None) -> bool:
+    """The autopilot would still package this spec: not packaged, not skipped with this content."""
+    skipped = ((state or {}).get("spec_skipped") or {}).get(str(spec.get("key"))) or {}
+    return not is_packaged(spec, state, now) and skipped.get("sha") != spec_sha(spec)
+
+
+def taken_topics(specs: Sequence[Mapping[str, Any]], state: Mapping[str, Any], now: datetime | None = None) -> set[str]:
+    """Topics a new spec may not use. A packaged artist topic is free again once it has returned; the
+    topic of a skipped spec is not, because the autopilot holds that topic until the file changes."""
+    done = (state or {}).get("done") or {}
+    return {str(s.get("topic_id")) for s in specs if s.get("key") not in done or _topic_done(s, state, now)}
+
+
 def pick_topics(state: Mapping[str, Any], pool: Sequence[Mapping[str, Any]], *, count: int,
                 curated: Sequence[Mapping[str, Any]], rotation: Sequence[str],
                 lane_topics: Mapping[str, Sequence[str]] | None, now: datetime,
@@ -67,7 +100,7 @@ def pick_topics(state: Mapping[str, Any], pool: Sequence[Mapping[str, Any]], *, 
     same lane alternation the autopilot keeps one package at a time. ``planner`` (learning
     selection, off by default) only reorders the topics inside the lane the rotation chose.
     """
-    taken = set(exclude) | {str(s.get("topic_id")) for s in curated}
+    taken = set(exclude) | taken_topics(curated, state, now)
     if artist_only:  # owner decision 2026-12-14: artist topics first; thematic matching is a later task
         pool = [t for t in pool if (t.get("selection_criteria") or {}).get("artist")]
     sim = {**state, "done": dict(state.get("done") or {})}
@@ -370,6 +403,7 @@ def check_spec(spec: Mapping[str, Any], *, records: Mapping[str, Mapping[str, An
     # Style codes are the review's call (owner decision 2026-12-15); the full gate passes
     # them to the reviewer as notes, so the floor keeps only the hard ones.
     failures += [f for f in text_failures(manifest, ctx) if not f.startswith(REVIEW_JUDGED_PREFIXES)]
+    failures += search_failures(manifest)
     failures += rights_failures(artworks)
     failures += topic_artist_failures(artworks, topic)
     failures += repetition_failures(manifest, ctx)
@@ -419,16 +453,14 @@ def topics_needed(stock_days: int, pending_specs: int, *, posts_per_day: int,
 
 
 def pending_spec_count(specs: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> int:
-    done = set((state or {}).get("done") or {})
-    return sum(1 for s in specs if s.get("key") not in done and str(s.get("topic_id")) not in done)
+    return sum(1 for s in specs if is_pending(s, state))
 
 
 def pending_pinned_ids(specs: Sequence[Mapping[str, Any]], state: Mapping[str, Any]) -> dict[str, str]:
     """Work id -> key of the pending (not yet packaged) spec that pins it."""
-    done = set((state or {}).get("done") or {})
     owners: dict[str, str] = {}
     for spec in specs:
-        if spec.get("key") in done or str(spec.get("topic_id")) in done:
+        if not is_pending(spec, state):
             continue
         for work in spec.get("pinned_ids") or []:
             owners.setdefault(str(work), str(spec.get("key")))

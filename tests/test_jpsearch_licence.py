@@ -186,7 +186,7 @@ def test_unranged_probe_sends_no_range_header_and_reports_status(monkeypatch):
             seen.update(headers)
             return Resp()
 
-    monkeypatch.setattr(lc, "_host_allowed", lambda host, resolve=None: True)
+    monkeypatch.setattr(lc, "_host_allowed", lambda host, *_: True)
     out = lc.probe_image("https://www.dl.ndl.go.jp/x.jpg", session=Session(), ranged=False)
     assert "Range" not in seen and out["status"] == 200 and (out["width"], out["height"]) == (1200, 1100)
     lc.probe_image("https://www.dl.ndl.go.jp/x.jpg", session=Session())
@@ -272,7 +272,7 @@ def test_probe_reports_retry_after_on_429(monkeypatch):
         def get(self, url, headers, **kw):
             return Resp()
 
-    monkeypatch.setattr(lc, "_host_allowed", lambda host, resolve=None: True)
+    monkeypatch.setattr(lc, "_host_allowed", lambda host, *_: True)
     out = lc.probe_image("https://www.dl.ndl.go.jp/x.jpg", session=Session(), ranged=False)
     assert out["status"] == 429 and out["retry_after"] == 120.0 and out["transient"] is True
 

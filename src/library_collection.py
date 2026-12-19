@@ -1205,12 +1205,13 @@ def _is_local_host(host: str) -> bool:
     return not ip.is_global
 
 
-def _host_allowed(host: str, resolve: Callable[[str], list[str]] | None = None) -> bool:
+def _host_allowed(host: str, resolve: Callable[[str], list[str]] | None = None,
+                  hosts: tuple[str, ...] | None = None) -> bool:
     """Allowlisted museum host whose every resolved address is public (blocks DNS names pointing inward)."""
     host = str(host or "").lower().rstrip(".")
     if not host or _is_local_host(host):
         return False
-    if not any(host == d or host.endswith("." + d) for d in IMAGE_HOST_ALLOWLIST):
+    if not any(host == d or host.endswith("." + d) for d in (IMAGE_HOST_ALLOWLIST if hosts is None else hosts)):
         return False
     try:
         addresses = (resolve or _resolve_host)(host)
@@ -1226,12 +1227,12 @@ def _resolve_host(host: str) -> list[str]:
 
 def probe_image(url: str, *, session: requests.Session | None = None, max_bytes: int = 262_144,
                 resolve: Callable[[str], list[str]] | None = None, ranged: bool = True,
-                timeout: float | tuple[float, float] = 20) -> dict[str, Any]:
+                timeout: float | tuple[float, float] = 20, hosts: tuple[str, ...] | None = None) -> dict[str, Any]:
     """Read of the image head: status, MIME and real pixel size. Nothing is stored.
 
     ``ranged`` asks for the first ``max_bytes`` only (200 or 206 accepted). ``ranged=False``
     sends a plain GET, so the caller can require a 200; the stream is still closed after the
-    header bytes, never downloaded in full.
+    header bytes, never downloaded in full. ``hosts`` replaces ``IMAGE_HOST_ALLOWLIST`` for this call.
     """
     from PIL import ImageFile
 
@@ -1239,7 +1240,7 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
     resp = None
     for _hop in range(4):  # follow redirects by hand so every hop is checked
         parsed = urlparse(str(url or ""))
-        if parsed.scheme != "https" or not _host_allowed(parsed.hostname or "", resolve):
+        if parsed.scheme != "https" or not _host_allowed(parsed.hostname or "", resolve, hosts):
             if resp is not None:
                 resp.close()
             return {"ok": False, "reason": "url_not_allowed", "transient": False, "bytes": 0, "status": None}

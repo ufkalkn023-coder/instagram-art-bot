@@ -241,7 +241,7 @@ plutil -remove EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 ~/Library/LaunchA
 - **2 report days in a row without a publication**: the report job engages the brake and pauses the Feed schedule, also while it waits out a failed attempt or its approved SHA is behind `main`. While the condition lasts, each report checks again, so a pause that failed, or a brake already engaged by failed packages, does not leave publishing on. The report says "duraklatılmıştır" only when the schedule is paused. This is an operator pause, so auto re-arm never lifts it. A day in which GitHub never ran the publish step (checked through the Actions API) does not count; the report names it as a scheduler problem instead. If that evidence cannot be read, the day counts.
 - **A curated spec that cannot be built or fails the gate** is skipped (owner decision 2026-12-18) and the run goes on with the next curated spec; no library topic is produced in its place. The skip lasts until the spec file changes (`spec_skipped` in `rotation.json` keeps its content hash), and the daily report lists skipped specs. Three failures in a row still engage the brake.
 - **Infrastructure failures do not count** (owner decision 2026-12-18, `is_infra_failure` in `src/autopilot.py`): an R2 or network timeout, a 5xx, or a queue sync whose write outcome is uncertain says nothing about the package. The spec waits for the next run, the brake counter stays as it is, and two such failures in a row end the run without the brake. The daily report counts them on their own line and leaves them out of the pass rate.
-- **Silence**: the report warns when the autopilot has not run for 48 hours. A run that crashed, or gave up waiting for the heavy job lock, leaves a short record, and the report names it.
+- **Silence**: the report warns when the autopilot has not run for 48 hours. A run that crashed, or gave up waiting for the heavy job lock, leaves a short record, and the report names it. The spec writer does the same when it crashes; every writer run that did not end well is a problem line in the report.
 
 ### Watchdog (`.github/workflows/feed_watchdog.yml`, every 3 hours)
 
@@ -314,7 +314,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.offsite-bac
 Without the key a backup cannot be opened, and the Keychain copy dies with the Mac. On
 another Mac, `verify` reads the key from `ARTFOLIO_BACKUP_KEY` or a hidden prompt. Each run
 writes its result to `feed-queue/v1/autopilot/offsite_backup.json`; after the first run the
-daily report names a failed backup, or one older than 8 days. Secrets (`.env`, tokens) are
+daily report names a failed backup, one without the R2 state (`partial`; it never pushes out an
+older backup), or one older than 8 days. Secrets (`.env`, tokens) are
 never in the backup.
 
 ### Feed overview for the Studio app

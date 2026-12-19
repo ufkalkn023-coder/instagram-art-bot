@@ -358,11 +358,25 @@ def fetch_cleveland_any(client: PoliteClient, cursor: Mapping[str, Any], *, segm
 QLEVER_WIKIDATA = "https://qlever.dev/api/wikidata"
 _WIKIDATA_PAINTINGS = """PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX psv: <http://www.wikidata.org/prop/statement/value/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+PREFIX pqv: <http://www.wikidata.org/prop/qualifier/value/>
+PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?item (SAMPLE(?title) AS ?itemLabel) (SAMPLE(?cname) AS ?creatorLabel) (SAMPLE(?image) AS ?img)
-       (MIN(?inception) AS ?date) (GROUP_CONCAT(DISTINCT ?mname; SEPARATOR="|") AS ?museums)
+       (MIN(?inception) AS ?date) (MAX(?inception) AS ?dateLast) (MIN(?precision) AS ?datePrecision)
+       (SAMPLE(?circumstance) AS ?dateCirca) (MIN(?from) AS ?dateEarliest) (MAX(?to) AS ?dateLatest)
+       (GROUP_CONCAT(DISTINCT ?mname; SEPARATOR="|") AS ?museums)
        (GROUP_CONCAT(DISTINCT ?country; SEPARATOR="|") AS ?countries) WHERE {
-  ?item wdt:P31 wd:Q3305213 ; wdt:P18 ?image ; wdt:P170 ?creator ; wdt:P195 ?museum ; wdt:P571 ?inception .
+  ?item wdt:P31 wd:Q3305213 ; wdt:P18 ?image ; wdt:P170 ?creator ; wdt:P195 ?museum ; p:P571 ?dated .
+  ?dated a wikibase:BestRank ; psv:P571 ?dateValue .
+  ?dateValue wikibase:timeValue ?inception ; wikibase:timePrecision ?precision .
+  OPTIONAL { ?dated pq:P1480 ?circumstance }
+  OPTIONAL { ?dated pqv:P1319 ?fromValue . ?fromValue wikibase:timeValue ?from ; wikibase:timePrecision ?fromPrecision .
+             FILTER(?fromPrecision >= 9) }
+  OPTIONAL { ?dated pqv:P1326 ?toValue . ?toValue wikibase:timeValue ?to ; wikibase:timePrecision ?toPrecision .
+             FILTER(?toPrecision >= 9) }
   ?creator wdt:P570 ?death . FILTER(YEAR(?death) <= 1950)
   ?item rdfs:label ?title . FILTER(LANG(?title) = "en")
   ?creator rdfs:label ?cname . FILTER(LANG(?cname) = "en")
@@ -386,6 +400,38 @@ def _wikidata_museum(names: str) -> str:
     return good[0] if good else ""
 
 
+def _wikidata_year(value: str) -> int | None:
+    return int(value[:4]) if value[:4].isdigit() else None
+
+
+def _wikidata_date(value: Callable[[str], str]) -> str:
+    """The date as firmly as Wikidata states it: '1650', 'c. 1650', '1626-1628', '1650s', '17th century' or ''.
+
+    A time value is always a full timestamp ("17th century" is stored as 1700-01-01), so without its
+    precision (9 = year, 8 = decade, 7 = century) the year means nothing and is left out. Earliest and
+    latest dates, and statements that name different years, give a range; any sourcing circumstance
+    (circa, presumably, possibly) gives "c.".
+    """
+    first, last = _wikidata_year(value("date")), _wikidata_year(value("dateLast"))
+    if first is None or not value("datePrecision").isdigit():
+        return ""
+    last, level = last or first, int(value("datePrecision"))
+    earliest, latest = _wikidata_year(value("dateEarliest")), _wikidata_year(value("dateLatest"))
+    if level >= 9:
+        low, high = min(first, earliest or first), max(last, latest or last)
+    elif earliest and latest:
+        low, high = earliest, latest
+    elif level == 8 and first // 10 == last // 10:
+        return f"{first // 10 * 10}s"
+    elif level == 7 and (first + 99) // 100 == (last + 99) // 100:
+        century = (first + 99) // 100
+        suffix = "th" if 10 < century % 100 < 14 else {1: "st", 2: "nd", 3: "rd"}.get(century % 10, "th")
+        return f"{century}{suffix} century"
+    else:
+        return ""
+    return ("c. " if value("dateCirca") else "") + (str(low) if low == high else f"{low}-{high}")
+
+
 def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
     def value(key: str) -> str:
         return str((binding.get(key) or {}).get("value") or "").strip()
@@ -398,14 +444,13 @@ def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
     if "Special:FilePath/" not in image:
         return None
     filename = unquote(image.split("Special:FilePath/", 1)[1])
-    year = value("date")[:4] if value("date")[:4].isdigit() else ""
     # The painter's citizenship (P27) is the only place hint Wikidata gives; collect uses it for the region.
     countries = "; ".join(c.strip() for c in value("countries").split("|") if c.strip() and not _QID.match(c.strip()))
     # Rights stay fail-closed here; apply_commons_licences sets them from the Commons file page.
     row = _row(
         canonical_id=f"wikidata_{qid}", museum_code="wikidata", source_object_id=qid, museum_name=museum,
         museum_record_url=f"https://www.wikidata.org/wiki/{qid}", title=title, artist_name=artist,
-        creation_date=year, origin_place=countries, artistic_technique_json=json.dumps(["Painting"]),
+        creation_date=_wikidata_date(value), origin_place=countries, artistic_technique_json=json.dumps(["Painting"]),
         subjects_json=json.dumps([museum], ensure_ascii=False), classification="Painting",
         image_url=f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(filename)}?width=1600",
     )
