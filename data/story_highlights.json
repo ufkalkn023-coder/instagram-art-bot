@@ -1,0 +1,23 @@
+{
+ "default": "More",
+ "archive_reminder": {"enabled": true, "days": 7},
+ "categories": [
+  {"name": "East Asian",
+   "regions": ["east_asia"],
+   "terms": ["japan", "japanese", "china", "chinese", "korea", "korean", "ukiyo-e"],
+   "hint_techniques": ["hanging scroll", "handscroll", "folding screen", "color woodblock"]},
+  {"name": "Byzantine",
+   "terms": ["byzantine", "byzantium"],
+   "hint_terms": ["post-byzantine", "italo-byzantine", "orthodox eastern"]},
+  {"name": "Miniature",
+   "classifications": ["miniature painting", "portrait miniature", "miniatures", "manuscript", "manuscripts"],
+   "techniques": ["miniature on", "ink and pigments on", "ink, tempera"],
+   "terms": ["islamic", "persian", "persia", "iran", "mughal", "ottoman", "pahari", "rajput", "rajasthan", "deccan"],
+   "terms_need": ["painting", "drawing", "album", "folio"]},
+  {"name": "Baroque",
+   "terms": ["baroque"],
+   "years": [1600, 1700],
+   "year_regions": ["europe"],
+   "conflicts": ["mannerism", "mannerist", "renaissance", "gothic"]}
+ ]
+}

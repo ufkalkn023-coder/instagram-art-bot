@@ -262,7 +262,12 @@ def main(argv: list[str] | None = None) -> int:
             errors.append("Cloudflare Worker tick kaydı okunamadı (Actions API); Actions kaydına bakın.")
     report = build_daily_report(now=now, errors=errors, **inputs)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(render_daily_markdown(report), encoding="utf-8")
+    text = render_daily_markdown(report)
+    if args.r2:
+        from src.story_highlights import daily_section
+
+        text += daily_section(now)
+    args.output.write_text(text, encoding="utf-8")
     args.output.with_suffix(".json").write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str),
                                                 encoding="utf-8")
     return 0
