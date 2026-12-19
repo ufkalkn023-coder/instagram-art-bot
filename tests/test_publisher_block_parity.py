@@ -35,7 +35,7 @@ def test_gate_refuses_inner_works_and_covers_the_publisher_blocks():
     failures = repetition_failures(manifest, ctx)
     assert sorted(failures) == ["published_within_90_days:aic_recent", "publisher_blocks:aic_old",
                                 "publisher_blocks:met_1"]
-    assert failure_category("publisher_blocks:met_1") == "repetition"
+    assert failure_category("publisher_blocks:met_1") == "publisher_block"
 
 
 def test_embargo_constant_is_the_one_the_safety_state_is_validated_against():
@@ -68,7 +68,7 @@ def test_autopilot_refuses_a_blocked_spec_once_and_packages_the_next(tmp_path):
 
     studio.recheck = block_first
     summary = pilot.run()
-    assert summary["spec_skips"] == ["s-1"] and summary["failure_reasons"] == {"repetition": 1}
+    assert summary["spec_skips"] == ["s-1"] and summary["failure_reasons"] == {"publisher_block": 1}
     assert [a["topic_id"] for a in summary["approved"]] == ["series_renk_01"]
     assert len(reads) == 1  # one R2 read for the run, not one per package
 
@@ -177,3 +177,74 @@ def test_studio_replacement_never_suggests_an_embargoed_work(monkeypatch, tmp_pa
     replace = studio_cli.build_studio_replacement_provider(tmp_path, library_db=tmp_path / "library.sqlite3")
     replace(topic={}, current_ids=set(), excluded_ids=set())
     assert offered[0] == ["aic_1"]
+
+
+# ---------------------------------------------------------------- review findings, 2026-12-19
+
+def test_unreadable_publication_state_during_the_gate_is_infrastructure():
+    error = publication_state.StateValidationError(
+        "Required durable state object is unreadable: publication_safety_state.v2.json")
+    assert is_infra_failure(error)
+    assert not is_infra_failure(publication_state.StateValidationError("Production recovery source embargo is incomplete"))
+
+
+def test_daily_report_names_the_publisher_block():
+    from src.feed_daily_report import REASON_LABELS_TR
+
+    assert "Met" in REASON_LABELS_TR[failure_category("publisher_blocks:met_1")]
+
+
+def _pool(directory: Path, *ids: str) -> None:
+    import json
+
+    from PIL import Image
+
+    (directory / "images").mkdir(parents=True)
+    rows = []
+    for cid in ids:
+        path = directory / "images" / f"{cid}.jpg"
+        Image.new("RGB", (1200, 1500), "navy").save(path)
+        rows.append({"id": cid, "canonical_id": cid, "title": f"Moonlight {cid}", "artist": "Known artist",
+                     "image_path": str(path), "is_public_domain": True, "license": "CC0-1.0"})
+    (directory / "pool_index.json").write_text(json.dumps({"artworks": rows}), encoding="utf-8")
+
+
+def test_studio_fallback_rows_and_topic_list_leave_embargoed_works_out(tmp_path):
+    """The service asks this provider when the replacement provider found nothing."""
+    import scripts.studio as studio_cli
+
+    _pool(tmp_path / "pool", "met_1", "aic_1")
+    service = studio_cli.build_studio_service(studio_cli.parse_args([
+        "--studio-dir", str(tmp_path / "studio"), "--pool-dir", str(tmp_path / "pool"), "--offline",
+        "--library-db", str(tmp_path / "missing.sqlite3"), "--queue-dir", str(tmp_path / "queue"), "--no-review-memory"]))
+    assert [r["id"] for r in service._local_artworks_provider()] == ["aic_1"]
+
+
+def test_local_pool_drafts_leave_embargoed_works_out(tmp_path, monkeypatch):
+    import scripts.studio as studio_cli
+
+    _pool(tmp_path / "pool", *(f"met_{n}" for n in range(8)))
+    generate = studio_cli.build_studio_draft_generator(
+        tmp_path / "pool", allow_image_download=False,
+        fetcher=lambda *a, **k: pytest.fail("offline"))
+    with pytest.raises(StudioError, match="0/"):
+        generate(use_gemini=False)
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_sync_script_never_uploads_a_package_the_publisher_would_drop(tmp_path, monkeypatch, capsys, apply):
+    import scripts.sync_studio_queue_to_r2 as sync
+    from tests.test_feed_queue_sync import _queues, _remote
+
+    local, client, ids = _queues(tmp_path, "blocked", "fine")  # works aic_1-n and aic_2-n
+    monkeypatch.setattr(sync, "load_keychain_credentials", lambda profile: {"CLOUDFLARE_X": True})
+    monkeypatch.setattr("src.history_tracker.get_posted_ids", lambda: ProtectedArtworkIds({"aic_1-3"}, {"met"}))
+    remote = _remote(tmp_path / "r2", client)
+    uploaded = []
+    monkeypatch.setattr("src.r2_feed_queue.R2PreparedFeedQueue", lambda path: remote)
+    monkeypatch.setattr(remote, "enqueue_package", lambda queue, package_id: uploaded.append(package_id))
+    monkeypatch.setattr(remote, "stock_status", dict)
+    monkeypatch.setattr("sys.argv", ["sync", "--queue-dir", str(local.directory), *(["--apply"] if apply else [])])
+    assert sync.main() == 0
+    assert uploaded == ([ids["fine"]] if apply else [])
+    assert f"refused {ids['blocked']}  studio=blocked  publisher blocks: aic_1-3" in capsys.readouterr().out

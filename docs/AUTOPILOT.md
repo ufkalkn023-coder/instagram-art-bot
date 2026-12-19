@@ -173,7 +173,8 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   running). A package that reached R2 after its approval was rolled back is withdrawn there, and
   so is one Studio rejected more than an hour after it was queued.
 - **Works the publisher blocks** (published before, or from the Met or the Smithsonian) are
-  refused at approval with their ids. The publisher would drop the package when its turn comes.
+  refused at approval with their ids, and `scripts/sync_studio_queue_to_r2.py` never uploads
+  them. The publisher would drop the package when its turn comes.
 - **An approved package that is not in R2** is never dropped. The daily report ("Kuyruk
   eşitleme") names it, along with approved packages that left R2 unpublished (with the
   publisher's reason), released and withdrawn packages, and a sync that failed. While the sync

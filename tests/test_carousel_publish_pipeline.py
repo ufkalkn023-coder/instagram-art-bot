@@ -804,13 +804,13 @@ def test_end_to_end_studio_composite_3_work_4_slide_to_queue_publish_and_history
         PILImage.new("RGB", (1200, 1500), color=(40 * idx, 90, 140)).save(img_path, format="JPEG", quality=92)
         pool_rows.append(
             {
-                "canonical_id": f"met_comp_{idx}",
-                "source": "met",
+                "canonical_id": f"aic_comp_{idx}",
+                "source": "aic",
                 "title": f"The Moon over the Harbor {idx}",  # on topic for a pool motif
                 "artist": f"Artist {idx}",
                 "date": f"189{idx}",
                 "medium": "Oil on canvas",
-                "institution": "The Metropolitan Museum of Art",
+                "institution": "Art Institute of Chicago",
                 "rights_status": "CONFIRMED_PUBLIC_DOMAIN",
                 "image_path": str(img_path),
                 "width": 1200,
@@ -854,7 +854,7 @@ def test_end_to_end_studio_composite_3_work_4_slide_to_queue_publish_and_history
     assert outcome.media_id == "ig-media-comp-1"
     assert len(published_urls[0]) == 4
     assert len(store_doc["publications"]) == 1
-    assert store_doc["publications"][0]["artwork_ids"] == ["met_comp_1", "met_comp_2", "met_comp_3"]
+    assert store_doc["publications"][0]["artwork_ids"] == ["aic_comp_1", "aic_comp_2", "aic_comp_3"]
     assert all(row["status"] == "PUBLISHED" for row in store_doc["posted_artworks"])
     assert outcome.archive_dir is not None
     assert len(list(outcome.archive_dir.glob("slide_*.jpg"))) == 4

@@ -1074,7 +1074,7 @@ def build_studio_draft_generator(
         if library_only:
             raise StudioError(422, "publish_ready kütüphanesi bu paket için yeterli değil (library_only).",
                               payload={"status": "library_insufficient", "reason": source_fallback_reason})
-        candidates = _load_local_pool_candidates(pool_dir)
+        candidates = _publishable(_load_local_pool_candidates(pool_dir))
         eligible = [c for c in candidates if c.get("id") and c["id"] not in blocked_ids]
 
         if len(eligible) < MIN_CAROUSEL_ARTWORKS:
@@ -1091,13 +1091,13 @@ def build_studio_draft_generator(
                     target_count=max(len(candidates) + 12, MIN_CAROUSEL_ARTWORKS + 6),
                 )
                 fetched_rows = fetched.get("artworks", []) if isinstance(fetched, dict) else []
-                candidates = [
+                candidates = _publishable(
                     _normalize_studio_artwork({**item, "library_origin": item.get("library_origin") or "local_pool"})
                     for item in fetched_rows
                     if isinstance(item, dict)
                     and item.get("image_path")
                     and Path(str(item["image_path"])).is_file()
-                ]
+                )
                 eligible = [c for c in candidates if c.get("id") and c["id"] not in blocked_ids]
             except Exception as error:
                 if len(eligible) < MIN_CAROUSEL_ARTWORKS:
@@ -1538,9 +1538,7 @@ def build_studio_service(args: argparse.Namespace, *,
 
     def _local_artworks_provider() -> list[dict[str, Any]]:
         archive_rows, _ = _load_archive_candidates(args.library_db, cache_dirs=cache_dirs)
-        if archive_rows:
-            return archive_rows
-        return _load_local_pool_candidates(args.pool_dir)
+        return _publishable(archive_rows or _load_local_pool_candidates(args.pool_dir))
 
     return CarouselStudioService(
         args.studio_dir,

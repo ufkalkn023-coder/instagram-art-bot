@@ -355,7 +355,7 @@ def failure_category(code: str) -> str:
                            ("topic_term", "image"), ("image_record", "image"), ("em_dash", "text"), ("sentence_dash", "text"),
                            ("numeric_date", "text"), ("banned_cliche", "text"), ("credit_date", "text"),
                            ("attribution", "text"), ("copied_from", "text"), ("caption_last_slide", "text"), ("hashtag_limit", "text"), ("published_within", "repetition"),
-                           ("already_in_queue", "repetition"), ("publisher_blocks", "repetition"),
+                           ("already_in_queue", "repetition"), ("publisher_blocks", "publisher_block"),
                            ("caption_hook", "search")):
         if head.startswith(prefix):
             return bucket

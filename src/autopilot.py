@@ -300,7 +300,8 @@ def spread_curated(specs: Sequence[Mapping[str, Any]], subject: Callable[[Mappin
 # about the package, so it never counts toward the gate-failure brake. Two in a row end the run;
 # the next scheduled run retries the same specs.
 INFRA_MARKERS = ("Queue approval sync failed", "write outcome is uncertain", "ReadTimeout",
-                 "ConnectTimeout", "EndpointConnectionError", "timed out")
+                 "ConnectTimeout", "EndpointConnectionError", "timed out",
+                 "Required durable state object is unreadable")  # publication state read (publication_state)
 MAX_INFRA_FAILURES_IN_A_ROW = 2
 
 
