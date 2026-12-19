@@ -787,7 +787,7 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
 
 def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",
                 museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z",
-                countries=None, precision="9"):
+                countries=None, precision="9", **more):
     def lit(v):
         return {"type": "literal", "value": v}
 
@@ -797,7 +797,7 @@ def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham"
            "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
     if countries is not None:
         out["countries"] = lit(countries)
-    return out
+    return {**out, **{name: lit(v) for name, v in more.items()}}
 
 
 def _commons_answer(params, licences=None):
@@ -967,11 +967,36 @@ def test_wikidata_date_is_only_as_precise_as_its_statement(date, precision, expe
     assert normalize_wikidata_painting(_wd_binding(date=date, precision=precision)).row["creation_date"] == expected
 
 
-def test_wikidata_queries_ask_for_the_date_precision():
+def _year(value):
+    return f"{value}-01-01T00:00:00Z"
+
+
+CIRCA = "http://www.wikidata.org/entity/Q5727902"
+
+
+@pytest.mark.parametrize(("year", "precision", "more", "expected"), [
+    (1650, "9", {"dateCirca": CIRCA}, "c. 1650"),
+    (1626, "9", {"dateEarliest": _year(1626), "dateLatest": _year(1628)}, "1626-1628"),
+    (1548, "9", {"dateEarliest": _year(1548), "dateLatest": _year(1548)}, "1548"),
+    (1808, "9", {"dateLatest": _year(1812)}, "1808-1812"),
+    (1634, "9", {"dateLast": _year(1635)}, "1634-1635"),
+    (1907, "8", {"dateEarliest": _year(1907), "dateLatest": _year(1908)}, "1907-1908"),
+    (1730, "7", {"dateCirca": CIRCA, "dateEarliest": _year(1728), "dateLatest": _year(1732)}, "c. 1728-1732"),
+    (1650, "8", {"dateCirca": CIRCA}, "1650s"), (1650, "8", {"dateLast": _year(1675)}, ""),
+    (1650, "7", {"dateLast": _year(1700)}, "17th century"), (1650, "7", {"dateLast": _year(1750)}, "")])
+def test_wikidata_circa_ranges_and_conflicting_years_are_kept(year, precision, more, expected):
+    from src.library_collectors import normalize_wikidata_painting
+
+    row = normalize_wikidata_painting(_wd_binding(date=_year(year), precision=precision, **more)).row
+    assert row["creation_date"] == expected
+
+
+def test_wikidata_queries_ask_for_everything_the_date_needs():
     from src import library_collectors as collectors
 
     for query in (collectors._WIKIDATA_PAINTINGS, collectors._WDQS_COLLECTION_PAINTINGS):
-        assert "wikibase:timePrecision ?precision" in query and "AS ?datePrecision" in query
+        for name in ("date", "dateLast", "datePrecision", "dateCirca", "dateEarliest", "dateLatest"):
+            assert f"AS ?{name})" in query
 
 
 def test_probe_hosts_apply_to_one_call_only():
