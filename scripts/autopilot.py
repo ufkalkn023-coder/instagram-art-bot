@@ -135,6 +135,13 @@ def _history(queue=None) -> list[dict]:
     return list(history.get("publications", []))
 
 
+def _protected_ids():
+    """Works the publisher refuses (ever published, or an embargoed source): its own block list."""
+    from src import history_tracker
+
+    return history_tracker.get_posted_ids()
+
+
 def _diversity_profile():
     """Museum and art type of a work, from the library DB (publish-side diversity limits)."""
     from scripts.build_artwork_library import DEFAULT_DB_PATH
@@ -160,7 +167,7 @@ def _queue_sync(queue, service, queue_dir: Path):
     return lambda: reconcile_local_queue(PreparedFeedQueue(queue_dir), queue, studio_status=studio_status)
 
 
-def _build_pilot(args, *, store, studio, stock, history, sync_queue=None) -> Autopilot:
+def _build_pilot(args, *, store, studio, stock, history, sync_queue=None, protected=None) -> Autopilot:
     from src.cover_lab.design_system import CoverDesignSystem
     from src.research_briefs import brief_text_for_gate
 
@@ -180,7 +187,7 @@ def _build_pilot(args, *, store, studio, stock, history, sync_queue=None) -> Aut
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
                      brief_text=brief_text_for_gate, use_model=model_enabled(),
                      profile=_diversity_profile(), learning=_learning_planner(pool, state_dir=args.state_dir),
-                     sync_queue=sync_queue)
+                     sync_queue=sync_queue, protected=protected)
 
 
 def _learning_planner(pool, environ=None, *, load_model=None, state_dir=None):
@@ -270,7 +277,8 @@ def _cmd_run(args) -> int:
     service = studio_cli.build_studio_service(studio_args)
     pilot = _build_pilot(args, store=store, studio=StudioAdapter(service),
                          stock=lambda: queue.stock_status(min_stock_days=args.min_stock_days),
-                         history=_history, sync_queue=_queue_sync(queue, service, studio_args.queue_dir))
+                         history=_history, sync_queue=_queue_sync(queue, service, studio_args.queue_dir),
+                         protected=_protected_ids)
     summary = {**pilot.run(), "model": model_state}
     print(json.dumps(summary, indent=2, ensure_ascii=False), flush=True)
     return 3 if summary["action"] == "braked" else 0

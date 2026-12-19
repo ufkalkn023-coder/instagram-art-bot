@@ -42,7 +42,8 @@ def library_candidates_fn(library_db: Path):
     rows, error = studio._load_archive_candidates(library_db, cache_dirs=cache_dirs)
     if error:
         raise SystemExit(f"library unavailable: {error}")
-    ready = [r for r in rows if r.get("id")]
+    # A topic is not covered by works the publisher refuses (Met, Smithsonian).
+    ready = studio._publishable(r for r in rows if r.get("id"))
 
     def candidates(topic):
         found = studio.topic_archive_candidates(topic, ready, library_db=library_db, cache_dirs=cache_dirs)

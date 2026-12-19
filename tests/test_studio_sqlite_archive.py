@@ -380,11 +380,11 @@ def test_studio_safe_fallback_to_local_pool_when_sqlite_missing(tmp_path: Path) 
     pool_dir.mkdir()
     rows = []
     for idx in range(1, 7):
-        img = _make_valid_image(pool_dir / "images" / f"met_pool_{idx}.jpg", (30 * idx, 80, 130))
+        img = _make_valid_image(pool_dir / "images" / f"aic_pool_{idx}.jpg", (30 * idx, 80, 130))
         rows.append(
             {
-                "canonical_id": f"met_pool_{idx}",
-                "source": "met",
+                "canonical_id": f"aic_pool_{idx}",
+                "source": "aic",
                 "title": f"Moonlight Study {idx}",
                 "artist": f"Local Artist {idx}",
                 "date": f"188{idx}",

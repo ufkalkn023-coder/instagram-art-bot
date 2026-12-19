@@ -744,8 +744,8 @@ def test_scripts_studio_real_generator_offline_and_on_approve_queue_wiring(tmp_p
         img_path = _make_source_image(pool_dir / f"pool_{idx}.jpg", (40 * idx, 80, 120), size=(1200, 1500))
         artworks_rows.append(
             {
-                "canonical_id": f"met_studio_{idx}",
-                "source": "met",
+                "canonical_id": f"aic_studio_{idx}",
+                "source": "aic",
                 "title": f"The Moon over the Harbor {idx}",  # on topic for a pool motif
                 "artist": f"Artist {idx}",
                 "date": f"188{idx}",

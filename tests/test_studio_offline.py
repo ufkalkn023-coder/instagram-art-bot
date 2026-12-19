@@ -33,12 +33,12 @@ def _sample_local_pool_rows(pool_dir: Path, count: int = 6) -> list[dict[str, An
     rows: list[dict[str, Any]] = []
     for idx in range(1, count + 1):
         img = _make_valid_image(
-            pool_dir / "images" / f"met_offline_{idx}.jpg",
+            pool_dir / "images" / f"aic_offline_{idx}.jpg",
             (25 * idx, 70, 130),
         )
         rows.append(
             {
-                "canonical_id": f"met_offline_{idx}",
+                "canonical_id": f"aic_offline_{idx}",
                 "source": "met",
                 "title": f"Nocturne Study {idx}",
                 "artist": f"Local Artist {idx}",
@@ -169,15 +169,15 @@ def test_offline_replacement_provider_uses_local_pool_only(tmp_path: Path) -> No
 
     replacement = replace_fn(
         topic={"topic_id": "moon_night", "title_en": "Moonlight", "selection_criteria": {"search_queries": ["moon"]}},
-        current_ids={"met_offline_1"},
+        current_ids={"aic_offline_1"},
         excluded_ids=set(),
     )
     assert replacement is not None
-    assert replacement["id"] == "met_offline_2"
+    assert replacement["id"] == "aic_offline_2"
 
     exhausted = replace_fn(
         topic={"topic_id": "moon_night", "title_en": "Moonlight", "selection_criteria": {"search_queries": ["moon"]}},
-        current_ids={"met_offline_1", "met_offline_2"},
+        current_ids={"aic_offline_1", "aic_offline_2"},
         excluded_ids=set(),
     )
     assert exhausted is None

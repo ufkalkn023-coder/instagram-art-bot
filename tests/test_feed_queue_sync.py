@@ -58,7 +58,8 @@ def approve(tmp_path, monkeypatch):
     monkeypatch.setattr("src.publish_gate.approval_blockers", lambda manifest: [])
     client = FlakyS3()
     on_approve = studio_cli.build_studio_on_approve(
-        tmp_path / "queue", use_r2=True, r2_queue_factory=lambda path: _remote(path, client))
+        tmp_path / "queue", use_r2=True, r2_queue_factory=lambda path: _remote(path, client),
+        protected_ids=lambda: run.protected())
 
     def run(studio_id: str, index: int) -> None:
         slides = tmp_path / studio_id / "slides"
@@ -73,6 +74,7 @@ def approve(tmp_path, monkeypatch):
                     "caption": "Museum art credits"}, tmp_path / studio_id)
 
     run.client, run.local = client, PreparedFeedQueue(tmp_path / "queue")
+    run.protected = set
     return run
 
 
@@ -300,7 +302,8 @@ def test_works_published_before_are_refused_at_approval_with_the_reason(approve,
     claim = remote.claim_approved_or_fallback(protected_ids=set(), owner="run:1")
     remote.finish(claim.package_id, owner="run:1", successful=True)
     reconcile_local_queue(approve.local, remote, studio_status=lambda _: "approved")
-    with pytest.raises(StudioError, match="already published.*aic_1-0") as error:
+    approve.protected = lambda: set(claim.content.publication_ids)  # publication history
+    with pytest.raises(StudioError, match="publisher blocks.*aic_1-0") as error:
         approve("pkg-2", 1)
     assert not is_infra_failure(error.value)  # the spec is skipped and reported, not retried forever
     approve("pkg-3", 2)

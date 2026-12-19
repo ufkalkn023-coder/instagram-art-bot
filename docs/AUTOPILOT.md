@@ -137,7 +137,7 @@ A package is approved only when every check passes. A package that fails is reje
   - The cover composition is contain-only (`ARTFOLIO_CONTAIN_ONLY=1`, `src/contain_policy.py`), and no inner design crops.
   - The cover artwork is not repeated inside.
   - The topic term appears in the cover headline, kicker or credit.
-- **Repetition.** No work published in the last 90 days, and no work already in the queue.
+- **Repetition.** No work published in the last 90 days, no work already in the queue, and no work the publisher blocks (`publisher_blocks`, inner works and cover). The publisher refuses every work it ever published, and every Met and Smithsonian work: sixteen posts from before 2026-09-23 could not be traced to a work and may come from those two (`EMBARGOED_SOURCES` in `src/publication_state.py`). The gate, the spec writer and the Studio approval read the publisher's own list (`history_tracker.get_posted_ids`), so such a package is refused here and not dropped at publishing time.
 - **Work-first topics** (`category: work_first`, owner decision 2026-12-16, backlog #298). The writer titles these after looking at the works, so the topic-fit checks that look for title words in museum records (`topic_interest`, `cover_topic_relevance`, `narrative_coherence`, off-topic `artwork_topic_relevance`, and the pinned selector's title-derived checks) are the spec review's call and appear as `review_judged:` warnings. Every other check stays hard, and such a package fails (`work_first_without_review`) unless the review promoted it.
 
 Every attempt goes to `data/autopilot/state/gate_log.jsonl` (local). The pass rate and
@@ -172,8 +172,9 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   draft, rejected or gone, and older than an hour (a younger one may be an approval still
   running). A package that reached R2 after its approval was rolled back is withdrawn there, and
   so is one Studio rejected more than an hour after it was queued.
-- **Works that were published** are refused at approval ("works already published"). The
-  publisher would drop such a package without a word when its turn comes.
+- **Works the publisher blocks** (published before, or from the Met or the Smithsonian) are
+  refused at approval with their ids, and `scripts/sync_studio_queue_to_r2.py` never uploads
+  them. The publisher would drop the package when its turn comes.
 - **An approved package that is not in R2** is never dropped. The daily report ("Kuyruk
   eşitleme") names it, along with approved packages that left R2 unpublished (with the
   publisher's reason), released and withdrawn packages, and a sync that failed. While the sync

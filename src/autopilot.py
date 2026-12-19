@@ -29,7 +29,7 @@ import hashlib
 import json
 import os
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -300,7 +300,8 @@ def spread_curated(specs: Sequence[Mapping[str, Any]], subject: Callable[[Mappin
 # about the package, so it never counts toward the gate-failure brake. Two in a row end the run;
 # the next scheduled run retries the same specs.
 INFRA_MARKERS = ("Queue approval sync failed", "write outcome is uncertain", "ReadTimeout",
-                 "ConnectTimeout", "EndpointConnectionError", "timed out")
+                 "ConnectTimeout", "EndpointConnectionError", "timed out",
+                 "Required durable state object is unreadable")  # publication state read (publication_state)
 MAX_INFRA_FAILURES_IN_A_ROW = 2
 
 
@@ -470,6 +471,7 @@ class Autopilot:
         profile: Profile | None = None,
         learning: LearningPlanner | None = None,
         sync_queue: Callable[[], Mapping[str, Any]] | None = None,
+        protected: Callable[[], Container[str]] | None = None,
     ):
         self.config = config
         self.studio = studio
@@ -492,6 +494,10 @@ class Autopilot:
         self.learning = learning
         # Local queue against R2 (src/feed_queue_sync.py): None in tests and the simulation.
         self.sync_queue = sync_queue
+        # Works the publisher refuses, read once per run. A read failure stops the run: an empty
+        # set would approve packages the publisher then drops.
+        self.protected = protected
+        self._protected: Container[str] = frozenset()
 
     # -------------------------------------------------------------- local state
     @property
@@ -526,6 +532,7 @@ class Autopilot:
         return GateContext(
             recent_published_ids=frozenset(recent),
             queued_ids=frozenset(str(i) for i in stock.get("excluded_artwork_ids") or []),
+            protected_ids=self._protected,
             safe_composition_ids=self.safe_composition_ids,
             research_brief_text=self.brief_text(topic),
         )
@@ -571,6 +578,8 @@ class Autopilot:
         report.needed = max(model_needed, curated_pending)
         report.action = "produced"
         queued = set(stock.get("excluded_artwork_ids") or [])
+        if self.protected is not None:
+            self._protected = self.protected()
         self.window = self._diversity_window(queued, now)
         self._spread_curated(state)
         self._run_deferred: set[str] = set()  # infrastructure failures: retried by the next run

@@ -1,6 +1,8 @@
 """Copy Studio-approved packages from the local PreparedFeedQueue into the private R2 queue.
 
-Default is read-only: prints what R2 holds and what would be copied. --apply writes.
+Default is read-only: prints what R2 holds and what would be copied. --apply writes. A package
+the publisher would drop (a work published before, or from the Met or the Smithsonian) is
+named and never uploaded.
 Credentials come from the macOS Keychain (collector profile), as the other local tools do.
 """
 from __future__ import annotations
@@ -9,6 +11,7 @@ import argparse
 import json
 import sys
 import tempfile
+from collections.abc import Container
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +23,11 @@ from src.local_credentials import COLLECTOR_PROFILE, load_keychain_credentials  
 
 def _studio_id(item: dict) -> str | None:
     return (item.get("content", {}).get("publication_metadata") or {}).get("studio_package_id")
+
+
+def blocked_works(package: dict, protected: Container[str]) -> list[str]:
+    """Works of a queue entry the publisher refuses (history_tracker.get_posted_ids)."""
+    return [str(art.get("id")) for art in package.get("content", {}).get("artworks", []) if art.get("id") in protected]
 
 
 def main() -> int:
@@ -34,8 +42,10 @@ def main() -> int:
         print("Keychain credentials missing:", ", ".join(missing))
         return 2
 
+    from src import history_tracker
     from src.r2_feed_queue import R2PreparedFeedQueue
 
+    protected = history_tracker.get_posted_ids()
     local = PreparedFeedQueue(args.queue_dir)
     local_ready = sorted(
         (p for p in local._load().get("packages", []) if p.get("state") == "READY"),
@@ -48,10 +58,15 @@ def main() -> int:
         for item in remote_items:
             print(f"  {item.get('id')}  state={item.get('state')}  studio={_studio_id(item)}  expires={item.get('expires_at')}")
         remote_ids = {item.get("id") for item in remote_items}
-        todo = [p for p in local_ready if p["id"] not in remote_ids]
+        missing_in_r2 = [p for p in local_ready if p["id"] not in remote_ids]
+        refused = {p["id"]: works for p in missing_in_r2 if (works := blocked_works(p, protected))}
+        todo = [p for p in missing_in_r2 if p["id"] not in refused]
         print(f"\nLocal READY packages not yet in R2: {len(todo)}")
         for p in todo:
             print(f"  {p['id']}  studio={_studio_id(p)}  expires={p.get('expires_at')}")
+        for p in missing_in_r2:
+            if p["id"] in refused:
+                print(f"  refused {p['id']}  studio={_studio_id(p)}  publisher blocks: {', '.join(refused[p['id']])}")
         if not args.apply:
             print("\nRead-only run. Re-run with --apply to upload.")
             return 0

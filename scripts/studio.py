@@ -9,7 +9,7 @@ import logging
 import os
 import sys
 import webbrowser
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from collections.abc import MutableMapping
@@ -67,6 +67,7 @@ from src.museum_pool import (  # noqa: E402
     VERIFIED_RIGHTS_STATUSES,
     fetch_verified_museum_pool,
 )
+from src.publication_state import source_embargoed  # noqa: E402
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
 from src.text_folding import fold_diacritics  # noqa: E402
 from src.studio.cover_lab_adapter import (  # noqa: E402
@@ -435,6 +436,11 @@ def _selection_judge_review(
         }
 
 
+def _publishable(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rows whose source the publisher accepts (src/publication_state.py, EMBARGOED_SOURCES)."""
+    return [r for r in rows if not source_embargoed(r.get("canonical_id") or r.get("id") or "")]
+
+
 def topic_archive_candidates(
     topic: Mapping[str, Any],
     archive_eligible: Sequence[dict[str, Any]],
@@ -728,6 +734,9 @@ def build_studio_draft_generator(
         download: bool,
         pinned_ids: Sequence[str] | None = None,
     ):
+        if pinned_ids is None:  # a pinned work keeps its place: the gate names it as blocked
+            candidates = _publishable(candidates)
+
         def _run(blocked: set[str]):
             return select_artworks_for_topic(
                 topic,
@@ -1065,7 +1074,7 @@ def build_studio_draft_generator(
         if library_only:
             raise StudioError(422, "publish_ready kütüphanesi bu paket için yeterli değil (library_only).",
                               payload={"status": "library_insufficient", "reason": source_fallback_reason})
-        candidates = _load_local_pool_candidates(pool_dir)
+        candidates = _publishable(_load_local_pool_candidates(pool_dir))
         eligible = [c for c in candidates if c.get("id") and c["id"] not in blocked_ids]
 
         if len(eligible) < MIN_CAROUSEL_ARTWORKS:
@@ -1082,13 +1091,13 @@ def build_studio_draft_generator(
                     target_count=max(len(candidates) + 12, MIN_CAROUSEL_ARTWORKS + 6),
                 )
                 fetched_rows = fetched.get("artworks", []) if isinstance(fetched, dict) else []
-                candidates = [
+                candidates = _publishable(
                     _normalize_studio_artwork({**item, "library_origin": item.get("library_origin") or "local_pool"})
                     for item in fetched_rows
                     if isinstance(item, dict)
                     and item.get("image_path")
                     and Path(str(item["image_path"])).is_file()
-                ]
+                )
                 eligible = [c for c in candidates if c.get("id") and c["id"] not in blocked_ids]
             except Exception as error:
                 if len(eligible) < MIN_CAROUSEL_ARTWORKS:
@@ -1194,6 +1203,7 @@ def build_studio_replacement_provider(
     ) -> dict[str, Any] | None:
         if library_db is not None:
             archive_rows, _ = _load_archive_candidates(library_db, cache_dirs=cache_dirs)
+            archive_rows = _publishable(archive_rows)
             if archive_rows:
                 suggested = suggest_replacement_artwork(
                     topic,
@@ -1213,7 +1223,7 @@ def build_studio_replacement_provider(
                     if ok:
                         return _normalize_studio_artwork(suggested)
 
-        candidates = _load_local_pool_candidates(pool_dir)
+        candidates = _publishable(_load_local_pool_candidates(pool_dir))
         suggested = suggest_replacement_artwork(
             topic,
             current_ids=current_ids,
@@ -1253,8 +1263,26 @@ def build_studio_on_approve(
     *,
     use_r2: bool = False,
     r2_queue_factory: Callable[[Path], R2PreparedFeedQueue] | None = None,
+    protected_ids: Callable[[], Container[str]] | None = None,
 ):
-    """Build an on_approve callback writing approved Studio carousels into PreparedFeedQueue (and R2 if enabled)."""
+    """Build an on_approve callback writing approved Studio carousels into PreparedFeedQueue (and R2 if enabled).
+
+    With R2 a package is refused when the publisher would drop it: ``protected_ids`` is the
+    publisher's block list (default ``history_tracker.get_posted_ids``).
+    """
+
+    def _refuse_blocked_works(content: PreparedFeedContent) -> None:
+        from src import history_tracker
+
+        try:
+            protected = (protected_ids or history_tracker.get_posted_ids)()
+        except Exception as error:  # botocore read errors share no base class with the state errors
+            raise StudioError(422, "Queue approval sync failed: publication history is unreadable "
+                                   f"({type(error).__name__}).") from error
+        blocked = [cid for cid in content.publication_ids if cid in protected]
+        if blocked:
+            raise StudioError(422, "Queue approval refused: the publisher blocks these works (already published, "
+                                   f"or a Met or Smithsonian work): {', '.join(blocked)}.")
 
     def _on_approve(manifest: dict[str, Any], package_dir: Path) -> None:
         # Defense in depth: only a package whose fresh publish gate passed may be queued
@@ -1299,11 +1327,9 @@ def build_studio_on_approve(
                 carousel_format=manifest.get("carousel_format"),
                 info_slides=entries_from_manifest(manifest),  # #99 timeline: a slide with no artwork
             )
+            if use_r2:
+                _refuse_blocked_works(content)
             local_queue = PreparedFeedQueue(queue_dir)
-            # The publisher refuses these too, but silently and only when the package's turn comes.
-            published = sorted(local_queue.published_artwork_ids().intersection(content.publication_ids))
-            if published:
-                raise StudioError(422, f"Queue approval refused: works already published ({', '.join(published)}).")
             queue_pkg_id = local_queue.enqueue_package(content)
             if use_r2:
                 remote = (
@@ -1512,9 +1538,7 @@ def build_studio_service(args: argparse.Namespace, *,
 
     def _local_artworks_provider() -> list[dict[str, Any]]:
         archive_rows, _ = _load_archive_candidates(args.library_db, cache_dirs=cache_dirs)
-        if archive_rows:
-            return archive_rows
-        return _load_local_pool_candidates(args.pool_dir)
+        return _publishable(archive_rows or _load_local_pool_candidates(args.pool_dir))
 
     return CarouselStudioService(
         args.studio_dir,

@@ -25,6 +25,7 @@ REASON_LABELS_TR = {
     "text": "metin kuralı",
     "image": "görsel (kırpma, kapak, konu terimi, yanlış görsel)",
     "repetition": "tekrar (90 gün / kuyruk)",
+    "publisher_block": "yayıncının engellediği eser (eski yayın, Met, Smithsonian)",
     "search": "caption girişinde konu terimi yok",
     "editorial_quality_failed": "editoryal kalite kapısı",
     "caption_fact_errors": "olgu kontrolü",

@@ -18,7 +18,8 @@ import re
 import shutil
 import sqlite3
 import sys
-from datetime import datetime, timedelta, timezone
+from collections.abc import Container
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,9 +52,6 @@ from src.spec_writer import (  # noqa: E402
     web_allowlist,
     work_first_enabled,
 )
-
-
-REPEAT_DAYS = 90
 
 
 def _paths(data_root: Path, args=None) -> dict[str, Path]:
@@ -108,24 +106,22 @@ def _all_curated(curated_dir: Path) -> list[dict]:
     return load_curated_specs(curated_dir)
 
 
-def _blocked_ids(offline: bool) -> tuple[set[str], set[str], str]:
-    """(published within 90 days, queued) artwork IDs, read-only from R2."""
-    if offline:
-        return set(), set(), "offline: repetition not checked"
-    from scripts.autopilot import _history, _r2_queue
+def _blocked_ids(offline: bool) -> tuple[Container[str], set[str], str]:
+    """(works the publisher refuses, queued works), read-only from R2.
 
-    queue = _r2_queue()
+    The first is the publisher's own block list: every work ever published and every work of an
+    embargoed source. Only ``in`` works on it; a set operation would lose the embargo.
+    """
+    from src.history_tracker import ProtectedArtworkIds
+    from src.publication_state import EMBARGOED_SOURCES
+
+    if offline:
+        return ProtectedArtworkIds((), EMBARGOED_SOURCES), set(), "offline: repetition not checked"
+    from scripts.autopilot import _protected_ids, _r2_queue
+
+    queue = _r2_queue()  # loads the Keychain credentials the block list needs too
     queued = set(queue.stock_status().get("excluded_artwork_ids") or [])
-    horizon = datetime.now(timezone.utc) - timedelta(days=REPEAT_DAYS)
-    recent: set[str] = set()
-    for row in _history():
-        try:
-            posted = datetime.fromisoformat(str(row.get("posted_at")).replace("Z", "+00:00"))
-        except ValueError:
-            continue
-        if posted >= horizon:
-            recent.update(str(i) for i in row.get("artwork_ids") or [])
-    return recent, queued, "r2"
+    return _protected_ids(), queued, "r2"
 
 
 def _studio_used(paths: dict) -> set[str]:
@@ -191,7 +187,7 @@ def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[l
             encoding="utf-8")
         append_log(planner.decisions, now=datetime.now(timezone.utc), source="spec_writer")
     candidates, _ = _library(paths["db"])
-    recent, queued, repetition = _blocked_ids(offline)
+    protected, queued, repetition = _blocked_ids(offline)
     queued |= _studio_used(paths)
     # Works pinned by a pending spec are not offered again (one pending spec per work).
     pending = set(pending_pinned_ids(_all_curated(paths["curated"]), state))
@@ -205,7 +201,7 @@ def prepare_briefs(paths: dict, count: int, out: Path, offline: bool) -> tuple[l
         result = select(dict(topic), candidates=list(found), min_works=1, target_works=40, download_images=False,
                         fetch_live=False, prefer_cached=False, validate_local_images=False)
         brief = build_brief(topic, result.selected, facts, research_brief=load_brief(topic, paths["briefs_root"]),
-                            blocked_ids=recent | queued | pending)
+                            blocked_ids=queued | pending, protected_ids=protected)
         if len(brief["candidates"]) < brief["works_to_pick"][0]:
             continue
         attach_images(brief, out.parent / "images", local_image_fn(paths, offline))
@@ -241,7 +237,7 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
 
     pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
     _, records = _library(paths["db"])
-    recent, queued, repetition = _blocked_ids(offline)
+    protected, queued, repetition = _blocked_ids(offline)
     queued |= _studio_used(paths)
     curated = _all_curated(paths["curated"])
     taken = {str(s.get("topic_id")) for s in curated}
@@ -255,7 +251,7 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
             results.append({"file": path.name, "failures": [f"invalid_json:{error}"]})
             continue
         topic = pool_by_id.get(str(spec.get("topic_id"))) or (trusted_topics or {}).get(str(spec.get("topic_id"))) or {}
-        ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
+        ctx = GateContext(protected_ids=protected, queued_ids=frozenset(queued),
                           research_brief_text=brief_text_for_gate(topic, paths["briefs_root"]) if topic else "")
         failures = check_spec(spec, records=records, pool_by_id=pool_by_id, ctx=ctx, taken_topics=taken,
                               pending_owners=owners, trusted_topics=trusted_topics)
@@ -286,7 +282,7 @@ def check_pending(paths: dict, offline: bool) -> tuple[list[dict], str]:
 
     pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
     _, records = _library(paths["db"])
-    recent, queued, repetition = _blocked_ids(offline)
+    protected, queued, repetition = _blocked_ids(offline)
     queued |= _studio_used(paths)
     curated = _all_curated(paths["curated"])
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
@@ -307,7 +303,7 @@ def check_pending(paths: dict, offline: bool) -> tuple[list[dict], str]:
         if pins and any(pins <= package for package in packages):
             continue
         topic = pool_by_id.get(str(spec.get("topic_id"))) or trusted.get(str(spec.get("topic_id"))) or {}
-        ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
+        ctx = GateContext(protected_ids=protected, queued_ids=frozenset(queued),
                           research_brief_text=brief_text_for_gate(topic, paths["briefs_root"]) if topic else "")
         taken = {str(s.get("topic_id")) for s in curated if s is not spec}
         failures = [f for f in check_spec(spec, records=records, pool_by_id=pool_by_id, ctx=ctx, taken_topics=taken,
@@ -399,7 +395,7 @@ def studio_gate_builder(paths: dict, run_dir: Path, offline: bool = False, trust
     adapter = StudioAdapter(studio_cli.build_studio_service(
         args, extra_topics=lambda: [*studio_cli.curated_spec_topics(), *trusted.values()]))
     pool_by_id = {str(t["topic_id"]): t for t in _pool(paths["overlay"], paths["pool"])}
-    recent, queued, _ = _blocked_ids(offline)
+    protected, queued, _ = _blocked_ids(offline)
     safe = CoverDesignSystem.load().contain_safe_composition_ids()
 
     notes_dir = run_dir / "gate_notes"
@@ -417,7 +413,7 @@ def studio_gate_builder(paths: dict, run_dir: Path, offline: bool = False, trust
             adapter.annotate(package_id, {"curated_copy": spec.get("copy_record")})
             adapter.recheck(package_id)
             manifest = adapter.manifest(package_id)
-            ctx = GateContext(recent_published_ids=frozenset(recent), queued_ids=frozenset(queued),
+            ctx = GateContext(protected_ids=protected, queued_ids=frozenset(queued),
                               safe_composition_ids=safe, research_brief_text=brief_text_for_gate(topic))
             result = evaluate_autonomous_gate(manifest, ctx, review_judged=True)
         facts = [{"code": f.code, "detail": f.detail, "excerpt": getattr(f, "excerpt", "")}
@@ -464,12 +460,13 @@ def run_work_first(paths: dict, run_dir: Path, *, briefs: Path, drafts: Path, re
     used_path = paths["work_first_used"]
     used_rows = json.loads(used_path.read_text(encoding="utf-8")) if used_path.is_file() else []
     used = {(str(r["field"]), str(r["value"])) for r in used_rows}
-    recent, queued, _ = _blocked_ids(offline)
+    protected, queued, _ = _blocked_ids(offline)
     queued |= _studio_used(paths)
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
-    blocked = recent | queued | set(pending_pinned_ids(_all_curated(paths["curated"]), state))
+    blocked = queued | set(pending_pinned_ids(_all_curated(paths["curated"]), state))
     chosen = library_groups(paths["db"], count=WORK_FIRST_GROUPS_PER_NIGHT, seed=int(now.strftime("%Y%m%d")),
-                            max_per_field=WORK_FIRST_MAX_PER_FIELD, used=used, blocked=blocked)["groups"]
+                            max_per_field=WORK_FIRST_MAX_PER_FIELD, used=used, blocked=blocked,
+                            protected=protected)["groups"]
     if not chosen:
         return {"groups": [], "state": "no_group"}
     _, records = _library(paths["db"])
