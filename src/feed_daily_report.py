@@ -312,9 +312,15 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
     lines.append(f"- Hata: {problems[0]}" if len(problems) == 1 else
                  "- Hata: " + " · ".join(problems) if problems else "- Bugün sorun yok.")
     if (report.get("brake") or {}).get("engaged"):
-        lines += ["", "Fren devredeyken autopilot üretmez ve zamanlayıcı duraklatılmıştır. Sebebi giderdikten sonra: "
-                  "`python scripts/autopilot.py release-brake --apply --reason \"...\"`, ardından "
-                  "`python scripts/manage_feed_schedule.py enable-continuous ...` (docs/AUTOPILOT.md)."]
+        release = "`python scripts/autopilot.py release-brake --apply --reason \"...\"`"
+        if report.get("schedule_status") == "PAUSED":
+            lines += ["", "Fren devredeyken autopilot üretmez ve zamanlayıcı duraklatılmıştır. Sebebi giderdikten sonra: "
+                      f"{release}, ardından "
+                      "`python scripts/manage_feed_schedule.py enable-continuous ...` (docs/AUTOPILOT.md)."]
+        else:
+            lines += ["", "Fren devredeyken autopilot üretmez; zamanlayıcı duraklatılmadı "
+                      f"(durumu: {report.get('schedule_status') or 'UNKNOWN'}). Sebebi giderdikten sonra: "
+                      f"{release} (docs/AUTOPILOT.md)."]
     return "\n".join(lines) + "\n"
 
 

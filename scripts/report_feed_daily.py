@@ -41,7 +41,9 @@ from src.feed_daily_report import (  # noqa: E402
 )
 
 STREAK_KEY = f"{STATE_PREFIX}/publication_streak.json"
-PUBLISHING_STATES = {"READY", "WAITING_WINDOW"}
+# Every state from which the schedule goes on to publish by itself. A failed attempt waits out
+# WAITING_FAILURE_BACKOFF: 24 hours once a day, so the morning report always finds it there.
+PUBLISHING_STATES = frozenset({"READY", "WAITING_WINDOW", "WAITING_COOLDOWN", "WAITING_FAILURE_BACKOFF"})
 BRAKE_PAUSE_REASON = "AUTOPILOT_BRAKE_NO_PUBLICATION_2_DAYS"
 PUBLISH_WORKFLOW = "instagram_bot.yml"
 PUBLISH_STEP = "Fetch artwork, process image, and post to Instagram"
@@ -163,6 +165,20 @@ def r2_inputs(expected_sha: str | None, now: datetime) -> tuple[dict, object, ob
     }, store, manager
 
 
+def pause_publishing(manager, *, now: datetime) -> str:
+    """Pause the schedule if it would publish by itself; returns the status it is in afterwards.
+
+    Reads the status without an expected SHA: SHA_MISMATCH hides the real state, and the auto
+    re-arm would lift it at the next merge. An attempt that is still open (ATTEMPT_ACTIVE,
+    BLOCKED) publishes nothing now, and the next report looks again.
+    """
+    schedule = manager.status(now=now)
+    if schedule["status"] not in PUBLISHING_STATES:
+        return schedule["status"]
+    manager.pause(expected_generation=schedule["generation"], reason=BRAKE_PAUSE_REASON, now=now)
+    return "PAUSED"
+
+
 def _audience(history: list, now: datetime, queue=None) -> dict:
     """Reach and saves of the last 7 days and the cadence experiment (read-only); unreadable
     Insights leave both lines out."""
@@ -221,17 +237,20 @@ def main(argv: list[str] | None = None) -> int:
                           "bu gün frene sayılmadı.")
         if streak != streak_doc:
             store.write(STREAK_KEY, streak, etag)
-        if publication_brake_needed(streak) and not (inputs["brake"] or {}).get("engaged"):
+        if publication_brake_needed(streak):
             if args.apply_brake:
+                # Keeps an engaged brake as it is: after a gate failure it stops production only,
+                # and a pause that failed or came too early yesterday is made up for here.
                 inputs["brake"] = engage_brake(
                     store, reason="NO_PUBLICATION_2_DAYS",
                     detail=f"{streak['days_without_publication']} report days without a publication",
                     by="daily_report", now=now)
-                schedule = inputs["schedule"]
-                if schedule.get("status") in PUBLISHING_STATES and schedule.get("generation") is not None:
-                    manager.pause(expected_generation=schedule["generation"], reason=BRAKE_PAUSE_REASON, now=now)
-                    inputs["schedule"] = {**schedule, "status": "PAUSED"}
-            else:
+                try:
+                    inputs["schedule"] = {**inputs["schedule"], "status": pause_publishing(manager, now=now)}
+                except Exception as error:  # the report must still arrive and say it
+                    errors.append(f"Fren devrede ama yayın duraklatılamadı ({type(error).__name__}); "
+                                  "yarınki rapor yeniden dener.")
+            elif not (inputs["brake"] or {}).get("engaged"):
                 errors.append("Fren koşulu oluştu (2 gün yayın yok) ama --apply-brake verilmedi.")
     if args.r2:
         ticks = worker_ticks_since(now - timedelta(hours=24))
