@@ -10,7 +10,8 @@ Only covers: a V2 cover replaces the cover slide (credited as ``Cover:`` like an
 inner-slide credit question of docs/DESIGN_LIBRARY_V2.md does not arise. A V2 cover is used
 only when the post has every record its design needs and the render passes V2 QA at the legacy
 cover's size; otherwise the package keeps its Studio cover and is labelled ``v2_fallback``.
-The autopilot's gate then judges the package as usual.
+The autopilot's gate then judges the package as usual. Autonomous packages show whole works
+only (``src/contain_policy.py``), so designs that crop or cover the work are never offered.
 
 ``ARTFOLIO_DESIGN_LIBRARY_V2=autopilot`` turns it on (default ``off``), in the autopilot plist.
 """
@@ -23,10 +24,12 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from src.contain_policy import V2_COVER_ENGINE, WHOLE_WORK_V2_COVERS
+
 ROOT = Path(__file__).resolve().parents[1]
 EXPERIMENT = "cover_v2_2026_12"
 FLAG_ENV = "ARTFOLIO_DESIGN_LIBRARY_V2"
-ENGINE = "design_library_v2"
+ENGINE = V2_COVER_ENGINE
 COVER_SIZE = (1080, 1350)
 RECENT_DESIGNS = 5  # a design does not come back within this many V2 covers
 DB_PATH = ROOT / "data" / "knowledge_engine_v1_4_1" / "artfolio_knowledge_v1_4_1.sqlite3"
@@ -45,10 +48,12 @@ def arm_for(key: str) -> str:
 
 
 def offered_covers(post: Any) -> list[str]:
+    """Experiment covers this post has the records for, without those the gate would refuse."""
     from src.design_library_v2 import registry
 
     return [did for did, design in registry.DESIGNS.items()
-            if design.role == registry.COVER and design.experiment and not registry.missing(did, post)]
+            if design.role == registry.COVER and design.experiment and did in WHOLE_WORK_V2_COVERS
+            and not registry.missing(did, post)]
 
 
 def choose_design(key: str, offered: Sequence[str], recent: Sequence[str] = ()) -> str | None:
@@ -114,4 +119,7 @@ def render_v2_cover(spec: Mapping[str, Any], out: Path, *, recent_designs: Seque
                 issues.append(f"size:{image.size[0]}x{image.size[1]}")
     if issues:
         return {"applied": False, "reason": "qa_failed", "design_id": design_id, "qa_issues": issues}
-    return {"applied": True, "design_id": design_id, "offered": offered}
+    # What the cover shows, for the gate's text and topic checks.
+    shown = [str(t.get("t") or "") for t in result.get("texts") or [] if not t.get("deco")]
+    return {"applied": True, "design_id": design_id, "offered": offered,
+            "headline": post.headline, "subline": " ".join(shown)}

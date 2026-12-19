@@ -1829,6 +1829,9 @@ class CarouselStudioService:
                         record["design_id"] = result["design_id"]
                         manifest["cover_design"] = {"engine": cover_experiment.ENGINE,
                                                     "design_id": result["design_id"],
+                                                    "qa_passed": True,  # applied only after V2 QA
+                                                    "headline": result.get("headline"),
+                                                    "subline": result.get("subline"),
                                                     "replaced": manifest.get("cover_design")}
                     else:
                         record["arm"] = "v2_fallback"
