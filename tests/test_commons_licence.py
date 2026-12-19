@@ -197,7 +197,7 @@ def _binding(qid, img):
         return {"type": "literal", "value": v}
     return {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(f"Work {qid}"),
             "creatorLabel": lit("Charles C. Ingham"), "museums": lit("Metropolitan Museum of Art"),
-            "date": lit("1844-01-01T00:00:00Z"),
+            "date": lit("1844-01-01T00:00:00Z"), "datePrecision": lit("9"),
             "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{quote(img)}"}}
 
 
@@ -379,3 +379,21 @@ def test_backfill_saves_results_while_it_reads(tmp_path, monkeypatch):
         chk.read_rows(rows, path, get=get, sleep=lambda s: None)
     saved = [json.loads(line)["canonical_id"] for line in path.read_text().splitlines()]
     assert saved == ["wikidata_Q99", "wikidata_Q0", "wikidata_Q1"]
+
+
+def test_recheck_writes_a_changed_licence_and_keeps_the_first_previous_values(conn):
+    from scripts import check_wikidata_licences as chk
+
+    _add(conn, "wikidata_Q1")
+    first = chk.check(chk.select_rows(conn), {"File:wikidata Q1.jpg": _info()})
+    assert chk.apply(conn, first)["written"] == 1 and _row(conn, "wikidata_Q1")[0] == "publish_ready"
+    before = conn.execute("SELECT previous_archive_tier, previous_image_license, previous_rights_state "
+                          "FROM commons_licence_check").fetchone()
+    changed = chk.check(chk.select_rows(conn, recheck=True),
+                        {"File:wikidata Q1.jpg": _info("cc-by-sa-4.0", "CC BY-SA 4.0", "True")})
+    out = chk.apply(conn, changed)
+    assert out["tier_changes"] == {"publish_ready->licence_excluded": 1}
+    assert _row(conn, "wikidata_Q1")[0] == "licence_excluded"
+    assert conn.execute("SELECT previous_archive_tier, previous_image_license, previous_rights_state "
+                        "FROM commons_licence_check").fetchone() == before
+    assert chk.apply(conn, changed)["skipped_already_checked"] == 1

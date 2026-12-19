@@ -1,6 +1,8 @@
 """Artist life timeline slide: museum-stated dates only, no slide on doubt (#99, 2026-12-15)."""
 import json
 
+import pytest
+
 from src.artist_timeline import (
     LifeDates,
     build_timeline,
@@ -81,3 +83,11 @@ def test_slide_renders_and_passes_slide_qa(tmp_path):
     probe = render_timeline_slide(build_timeline("Caravaggio", WORKS, LIFE), tmp_path / "timeline.jpg")
     assert probe["size"] == [1080, 1350]
     assert [i for i in probe["qa_issues"] if not i.startswith("phone_")] == []
+
+
+@pytest.mark.parametrize(("date", "label"), [
+    ("1597", "1597"), ("c. 1597", "c. 1597"), ("ca. 1597", "c. 1597"), ("1597–98", "c. 1597"), ("1597-1600", "c. 1597"),
+    ("1590s", None), ("after 1597", None), ("before 1597", None), ("probably 1597", None), ("possibly c. 1597", None)])
+def test_a_date_that_is_not_one_year_is_never_shown_as_exact(date, label):
+    event = work_event(_art("The Musicians", date))
+    assert (event and event.label) == label

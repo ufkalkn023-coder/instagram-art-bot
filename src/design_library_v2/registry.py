@@ -140,7 +140,11 @@ def chk_fan(p):
 
 def chk_tabs(p):
     n = len(covers.tab_entries(p))
-    return ([] if 3 <= n <= 7 else ["needs 3 to 7 year tabs"]) + ([] if p.span() else ["no dated works"])
+    out = ([] if 3 <= n <= 7 else ["needs 3 to 7 year tabs"]) + ([] if p.span() else ["no dated works"])
+    # A tab is a plain year: "c. 1597", "after 1620" or "1610s" would be shown as exact or left out.
+    if any(not re.fullmatch(r"\d{4}", w.date_text.strip()) for w in p.all_works):
+        out.append("a work without an exact year")
+    return out
 
 
 def chk_ruler(p):

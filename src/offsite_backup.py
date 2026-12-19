@@ -277,7 +277,7 @@ def prune(dest: Path, keep: int) -> list[Path]:
 
 def run_backup(sources: Iterable[Source], dest: Path, master: bytes, *, keep: int = 4,
                now: datetime | None = None, workdir: Path | None = None) -> dict[str, Any]:
-    """Snapshot, archive, encrypt, verify by decrypting, then prune. Returns a summary."""
+    """Snapshot, archive, encrypt, verify by decrypting, then prune (``keep=0``: prune nothing). Returns a summary."""
     now = now or datetime.now(timezone.utc)
     if not dest.is_dir():
         raise BackupError(f"Backup destination is not a folder: {dest}")
@@ -289,13 +289,15 @@ def run_backup(sources: Iterable[Source], dest: Path, master: bytes, *, keep: in
             write_archive(snapshot, handle, created_at=now)
         final = dest / backup_name(now)
         partial = final.with_suffix(".partial")
-        with archive_path.open("rb") as plain, partial.open("wb") as sealed:
-            plain_sha = encrypt_stream(plain, sealed, master)
-        with partial.open("rb") as sealed:
-            if decrypt_stream(sealed, None, master) != plain_sha:
-                partial.unlink()
-                raise BackupError("Encrypted backup does not decrypt to the archive just written")
-        os.replace(partial, final)
+        try:
+            with archive_path.open("rb") as plain, partial.open("wb") as sealed:
+                plain_sha = encrypt_stream(plain, sealed, master)
+            with partial.open("rb") as sealed:
+                if decrypt_stream(sealed, None, master) != plain_sha:
+                    raise BackupError("Encrypted backup does not decrypt to the archive just written")
+            os.replace(partial, final)
+        finally:
+            partial.unlink(missing_ok=True)  # a failed write (full disk) must not stay behind
         size = final.stat().st_size
     removed = prune(dest, keep)
     return {"path": str(final), "bytes": size, "files": len(snapshot.files), "skipped": snapshot.skipped,

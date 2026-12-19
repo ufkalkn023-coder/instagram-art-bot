@@ -31,6 +31,7 @@ from src import offsite_backup as ob  # noqa: E402
 from src.cover_lab.paths import _detect_git_common_parent, resolve_cover_lab_home  # noqa: E402
 
 SECURITY = "/usr/bin/security"
+R2_UNAVAILABLE = "r2-state/UNAVAILABLE.json"
 
 
 def shared_root() -> Path:
@@ -81,7 +82,7 @@ def default_sources(*, r2_state: bool) -> list[ob.Source]:
             sources += r2_sources()
         except (Exception, SystemExit) as error:  # local data still gets backed up; the gap is recorded
             print(f"R2 state not backed up: {type(error).__name__}", file=sys.stderr)
-            sources.append(ob.Source("r2-state/UNAVAILABLE.json", "json", document={"error": type(error).__name__}))
+            sources.append(ob.Source(R2_UNAVAILABLE, "json", document={"error": type(error).__name__}))
     return sources
 
 
@@ -154,12 +155,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run":
             try:
                 master = master_key(interactive=False)
-                summary = ob.run_backup(default_sources(r2_state=not args.no_r2_state), args.dest.expanduser(),
-                                        master, keep=args.keep)
-            except ob.BackupError as error:
-                report_status({"state": "failed", "error": str(error)}, enabled=not args.no_r2_state)
-                raise
-            report_status({"state": "ok", "bytes": summary["bytes"], "files": summary["files"],
+                sources = default_sources(r2_state=not args.no_r2_state)
+                partial = any(source.name == R2_UNAVAILABLE for source in sources)
+                # A backup without the R2 state never pushes out an older one that has it.
+                summary = ob.run_backup(sources, args.dest.expanduser(), master, keep=0 if partial else args.keep)
+            except (ob.BackupError, OSError) as error:
+                # An OSError message can hold a local path; the report is a GitHub issue.
+                failure = error if isinstance(error, ob.BackupError) else ob.BackupError(
+                    f"{type(error).__name__}: {error.strerror or 'no detail'}")
+                report_status({"state": "failed", "error": str(failure)}, enabled=not args.no_r2_state)
+                raise failure from error
+            report_status({"state": "partial" if partial else "ok", "bytes": summary["bytes"], "files": summary["files"],
                            "skipped": summary["skipped"]}, enabled=not args.no_r2_state)
         else:
             if args.extract_to is not None and args.extract_to.exists() and any(args.extract_to.iterdir()):

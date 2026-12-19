@@ -104,10 +104,19 @@ def _post(tmp: Path, data: dict | None = None) -> PostData:
                     data=copy.deepcopy(json.loads(SPEC.read_text())) if data is None else data)
 
 
+def _post_for(design_id: str, tmp: Path) -> PostData:
+    """The sample post; the divider tabs (V15) need exact years, and most sample dates are circa."""
+    post = _post(tmp)
+    if design_id == "V15":
+        for work in post.all_works:
+            work.date_text = str(work.year)
+    return post
+
+
 # ---------------------------------------------------------------- gates and builders
 def test_full_spec_offers_every_design(tmp_path):
-    post = _post(tmp_path)
-    assert {d: registry.missing(d, post) for d in registry.DESIGNS if registry.missing(d, post)} == {}
+    assert {d: lack for d in registry.DESIGNS if (lack := registry.missing(d, _post_for(d, tmp_path)))} == {}
+    assert registry.missing("V15", _post(tmp_path)) == ["a work without an exact year"]
     assert len(registry.DESIGNS) == 34
     assert sum(1 for d in registry.DESIGNS.values() if d.role == registry.COVER) == 19
 
@@ -183,7 +192,7 @@ def test_broadsheet_prints_a_year_range_only_when_there_is_one(tmp_path):
 
 @pytest.mark.parametrize("design_id", sorted(registry.DESIGNS))
 def test_builder_html_is_local_and_house_punctuated(tmp_path, design_id):
-    doc = build_html(design_id, _post(tmp_path))
+    doc = build_html(design_id, _post_for(design_id, tmp_path))
     text = re.sub(r"<[^>]+>", " ", doc.split("<body>", 1)[1])
     assert "—" not in text
     assert "http://" not in doc and "https://" not in doc
@@ -214,7 +223,7 @@ def test_render_passes_qa(tmp_path):
 # ---------------------------------------------------------------- whole-work covers (src/contain_policy.py)
 @pytest.mark.parametrize("design_id", sorted(WHOLE_WORK_V2_COVERS))
 def test_whole_work_covers_place_the_uncropped_cover(tmp_path, design_id):
-    post = _post(tmp_path)
+    post = _post_for(design_id, tmp_path)
     body = build_html(design_id, post).split("<body>", 1)[1]
     assert 'class="clip' not in body and "clip-path" not in body  # page.crop() and masks
     plates = re.findall(r'<img class="art" src="([^"]+)"[^>]*width:([\d.]+)px;height:([\d.]+)px', body)
@@ -233,13 +242,25 @@ def test_nothing_is_drawn_over_the_work_on_whole_work_covers(tmp_path):
         const top = document.elementFromPoint(r.x + r.width * (a + .5) / 25, r.y + r.height * (b + .5) / 25);
         if (top !== i) bad++;
       } return bad; })"""
-    post, found = _post(tmp_path), {}
+    found = {}
     try:
         with Renderer(tmp_path / "cache") as renderer:
             for design_id in [*sorted(WHOLE_WORK_V2_COVERS), "V06"]:
-                renderer.render_html(build_html(design_id, post), tmp_path / f"{design_id}.jpg")
+                renderer.render_html(build_html(design_id, _post_for(design_id, tmp_path)), tmp_path / f"{design_id}.jpg")
                 found[design_id] = renderer.page.evaluate(covered)
     except Exception as error:  # no Chromium on this machine
         pytest.skip(f"renderer unavailable: {type(error).__name__}")
     assert found.pop("V06")[0] > 0  # the check itself sees the tissue sheet
     assert found == {design_id: [0] for design_id in sorted(WHOLE_WORK_V2_COVERS)}
+
+
+def _dated(*dates):
+    works = [Work(cid=str(i), title=f"Work {i}", artist="A", date_text=d, museum="M", image=Path("/none"))
+             for i, d in enumerate(dates)]
+    return PostData("k", "h", "k", "", works[0], works[1:])
+
+
+def test_divider_tabs_need_an_exact_year_for_every_work():
+    assert registry.missing("V15", _dated("1597", "1610", "1620")) == []
+    for loose in ("c. 1597", "1590s", "after 1597", "1597/98", ""):
+        assert "a work without an exact year" in registry.missing("V15", _dated("1605", "1610", "1620", loose))

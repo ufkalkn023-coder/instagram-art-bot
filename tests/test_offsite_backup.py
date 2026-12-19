@@ -185,3 +185,48 @@ def test_daily_report_flags_failed_or_stale_backup_only_after_first_run():
     assert backup_problems({"state": "ok", "finished_at": (NOW - timedelta(days=7)).isoformat()}, NOW) == []
     assert "8 gündür" in backup_problems({"state": "ok", "finished_at": (NOW - timedelta(days=9)).isoformat()}, NOW)[0]
     assert "başarısız" in backup_problems({"state": "failed", "error": "disk"}, NOW)[0]
+
+
+def test_interrupted_write_leaves_no_partial_file(tmp_path, monkeypatch):
+    dest = tmp_path / "dest"
+    dest.mkdir()
+
+    def full_disk(source, target, master):
+        target.write(b"half")
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(ob, "encrypt_stream", full_disk)
+    with pytest.raises(OSError):
+        ob.run_backup(_sources(tmp_path), dest, KEY, now=NOW, workdir=tmp_path)
+    assert list(dest.iterdir()) == []
+
+
+def _run_cli(monkeypatch, tmp_path, sources):
+    reported = []
+    monkeypatch.setattr(cli, "master_key", lambda *, interactive: KEY)
+    monkeypatch.setattr(cli, "default_sources", lambda *, r2_state: sources)
+    monkeypatch.setattr(cli, "report_status", lambda document, *, enabled: reported.append(document))
+    dest = tmp_path / "dest"
+    dest.mkdir(exist_ok=True)
+    return cli.main(["run", "--dest", str(dest), "--keep", "1"]), reported[-1], dest
+
+
+def test_backup_without_r2_state_is_partial_and_prunes_nothing(tmp_path, monkeypatch):
+    (tmp_path / "dest").mkdir()
+    full = tmp_path / "dest" / "artfolio-backup-20201201-103000.afbk"
+    full.write_bytes(b"older backup with the R2 state")
+    sources = [*_sources(tmp_path), ob.Source(cli.R2_UNAVAILABLE, "json", document={"error": "X"})]
+    code, status, dest = _run_cli(monkeypatch, tmp_path, sources)
+    assert code == 0 and status["state"] == "partial" and full.exists() and len(list(dest.iterdir())) == 2
+    assert "eksik" in backup_problems({**status, "finished_at": NOW.isoformat()}, NOW)[0]
+    code, status, dest = _run_cli(monkeypatch, tmp_path, sources[:-1])  # complete again: pruning resumes
+    assert code == 0 and status["state"] == "ok" and not full.exists()
+
+
+def test_os_error_is_reported_as_failed_without_the_local_path(tmp_path, monkeypatch):
+    def full_disk(*args, **kwargs):
+        raise OSError(28, "No space left on device", "/Users/someone/private")
+
+    monkeypatch.setattr(ob, "run_backup", full_disk)
+    code, status, _ = _run_cli(monkeypatch, tmp_path, [])
+    assert code == 1 and status == {"state": "failed", "error": "OSError: No space left on device"}
