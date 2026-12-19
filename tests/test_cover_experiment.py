@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -106,16 +107,41 @@ def test_v2_render_borrows_the_thread_browser(tmp_path, monkeypatch):
 
     state = {"pw": None, "browser": Browser(), "refs": 1, "closed": False}
     monkeypatch.setattr(cover_renderer._THREAD_BROWSER, "state", state, raising=False)
-    monkeypatch.setattr(loader, "load_post", lambda *a, **k: (object(), None))
+    monkeypatch.setattr(loader, "load_post", lambda *a, **k: (SimpleNamespace(headline="Monet at Vetheuil"), None))
     monkeypatch.setattr(ce, "offered_covers", lambda post: ["V04"])
     seen = []
 
     def fake_render(jobs, *, browser=None, **_):
         seen.append((browser, state["refs"]))
         Image.new("RGB", ce.COVER_SIZE).save(jobs[0].out)
-        return {str(jobs[0].out): {"qa_issues": []}}
+        return {str(jobs[0].out): {"qa_issues": [], "texts": [{"t": "Monet at Vetheuil"}, {"t": "7", "deco": True},
+                                                              {"t": "Claude Monet, 1880"}]}}
 
     monkeypatch.setattr(v2_render, "render", fake_render)
     result = ce.render_v2_cover({"key": "k-01", "pinned_ids": []}, tmp_path / "x.jpg", image_dirs=[tmp_path])
     assert result["applied"] and seen == [(state["browser"], 2)]
+    assert (result["headline"], result["subline"]) == ("Monet at Vetheuil", "Monet at Vetheuil Claude Monet, 1880")
     assert state["refs"] == 1 and not state["closed"]  # Studio's browser stays open
+
+
+def test_every_offered_cover_passes_the_contain_gate_once_applied(tmp_path, monkeypatch):
+    """2026-12-19: the gate knew only Cover Lab, so every rendered V2 cover was refused and its spec skipped."""
+    from src.contain_policy import manifest_contain_violations
+    from src.design_library_v2 import registry
+
+    monkeypatch.setattr(registry, "missing", lambda design_id, post: [])
+    monkeypatch.setattr(ce, "arm_for", lambda key: "v2")
+    offered = ce.offered_covers(object())
+    assert offered == ["V01", "V03", "V04", "V07", "V10", "V11", "V15"]
+    for design_id in offered:
+        service, pkg = _service_with_draft(tmp_path / design_id)
+
+        def fake_render(spec, out, *, recent_designs=(), design_id=design_id):
+            Image.new("RGB", ce.COVER_SIZE).save(out)
+            return {"applied": True, "design_id": design_id, "headline": "Monet at Vetheuil", "subline": "Claude Monet"}
+
+        monkeypatch.setattr(ce, "render_v2_cover", fake_render)
+        service.apply_cover_experiment("pkg-1", {"key": "k-01"})
+        manifest = {**json.loads((pkg / "manifest.json").read_text()), "inner_slides": {"slides": []}}
+        assert manifest_contain_violations(manifest, safe_composition_ids={"qe_monograph_plate"}) == []
+        assert manifest["cover_design"]["headline"] == "Monet at Vetheuil"

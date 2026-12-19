@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from src.contain_policy import WHOLE_WORK_V2_COVERS
 from src.design_library_v2 import imagefx, registry
 from src.design_library_v2.model import PostData, Work, short_title, viewer_date, viewer_text
 from src.design_library_v2.page import missing_font_files
@@ -200,3 +201,37 @@ def test_render_passes_qa(tmp_path):
         pytest.skip(f"renderer unavailable: {type(error).__name__}")
     assert {Path(k).stem: v["qa_issues"] for k, v in results.items()} == {
         d: [] for d in ("V03", "V19", "V30", "V37", "V39", "V40", "V42")}
+
+
+# ---------------------------------------------------------------- whole-work covers (src/contain_policy.py)
+@pytest.mark.parametrize("design_id", sorted(WHOLE_WORK_V2_COVERS))
+def test_whole_work_covers_place_the_uncropped_cover(tmp_path, design_id):
+    post = _post(tmp_path)
+    body = build_html(design_id, post).split("<body>", 1)[1]
+    assert 'class="clip' not in body and "clip-path" not in body  # page.crop() and masks
+    plates = re.findall(r'<img class="art" src="([^"]+)"[^>]*width:([\d.]+)px;height:([\d.]+)px', body)
+    assert [src for src, _, _ in plates] == [post.cover.uri]
+    assert float(plates[0][1]) / float(plates[0][2]) == pytest.approx(post.cover.aspect, rel=0.01)
+
+
+def test_nothing_is_drawn_over_the_work_on_whole_work_covers(tmp_path):
+    """In the browser, the work is the top element across its whole plate, inside the canvas."""
+    pytest.importorskip("playwright.sync_api")
+    from src.editorial_slides.engine import Renderer
+
+    covered = """() => [...document.querySelectorAll('img.art')].map(i => {
+      const r = i.getBoundingClientRect(); let bad = 0;
+      for (let a = 0; a < 25; a++) for (let b = 0; b < 25; b++) {
+        const top = document.elementFromPoint(r.x + r.width * (a + .5) / 25, r.y + r.height * (b + .5) / 25);
+        if (top !== i) bad++;
+      } return bad; })"""
+    post, found = _post(tmp_path), {}
+    try:
+        with Renderer(tmp_path / "cache") as renderer:
+            for design_id in [*sorted(WHOLE_WORK_V2_COVERS), "V06"]:
+                renderer.render_html(build_html(design_id, post), tmp_path / f"{design_id}.jpg")
+                found[design_id] = renderer.page.evaluate(covered)
+    except Exception as error:  # no Chromium on this machine
+        pytest.skip(f"renderer unavailable: {type(error).__name__}")
+    assert found.pop("V06")[0] > 0  # the check itself sees the tissue sheet
+    assert found == {design_id: [0] for design_id in sorted(WHOLE_WORK_V2_COVERS)}

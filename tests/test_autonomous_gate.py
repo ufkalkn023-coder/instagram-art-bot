@@ -95,6 +95,29 @@ def test_each_owner_rule_blocks_approval(path, value, code):
     assert any(f.startswith(code) for f in result.failures), result.failures
 
 
+def _v2_cover(**changes):
+    return {"engine": "design_library_v2", "design_id": "V03", "qa_passed": True,
+            "headline": "A song that left Rome", "subline": "Caravaggio, The Musicians, 1597", **changes}
+
+
+def test_v2_cover_that_shows_the_whole_work_passes():
+    result = _gate(_mutate(("cover_design",), _v2_cover()))
+    assert result.passed, result.failures
+
+
+@pytest.mark.parametrize("changes,code", [
+    ({"design_id": "V06"}, "cover_design_not_contain_safe:V06"),  # tissue over the work
+    ({"design_id": "V08"}, "cover_design_not_contain_safe:V08"),  # strips cut from the works
+    ({"design_id": "V99"}, "cover_design_not_contain_safe:V99"),
+    ({"design_id": None}, "cover_design_not_contain_safe:unknown"),
+    ({"qa_passed": None}, "cover_v2_qa_not_passed"),
+    ({"subline": "", "headline": "A song that left Rome"}, "topic_term_not_on_cover"),
+])
+def test_v2_cover_rules_block_approval(changes, code):
+    result = _gate(_mutate(("cover_design",), _v2_cover(**changes)))
+    assert not result.passed and code in result.failures, result.failures
+
+
 @pytest.mark.parametrize("bad_line,code", [
     ("Caravaggio painted light — and shadow.", "em_dash"),
     ("Caravaggio painted light - and shadow.", "sentence_dash"),

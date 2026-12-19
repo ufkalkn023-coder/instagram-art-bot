@@ -28,6 +28,12 @@ OVERLAY_COMPONENTS = frozenset({"registration_crosshairs"})
 # Inner-slide designs that crop the work: bleed crops and detail loupes or strips.
 CROPPING_INNER_DESIGNS = frozenset({"A05", "A06", "B06", "B09", "C10"})
 
+# Design Library V2 covers (the cover experiment) that show the whole cover work with nothing
+# over it. An allowlist: a new design stays out until it is checked. The others crop the work
+# (V02, V05, V08, V09, V14), cover part of it (V06 tissue, V13 tape) or can render without it (V12).
+V2_COVER_ENGINE = "design_library_v2"
+WHOLE_WORK_V2_COVERS = frozenset({"V01", "V03", "V04", "V07", "V10", "V11", "V15"})
+
 
 def contain_only_enabled() -> bool:
     return os.environ.get(CONTAIN_ONLY_ENV, "").strip().lower() in {"1", "true", "yes"}
@@ -54,7 +60,13 @@ def manifest_contain_violations(manifest: Mapping[str, Any], *, safe_composition
     """
     issues: list[str] = []
     cover = manifest.get("cover_design") if isinstance(manifest.get("cover_design"), Mapping) else None
-    if not cover or cover.get("engine") != "cover_lab":
+    if cover and cover.get("engine") == V2_COVER_ENGINE:
+        design = str(cover.get("design_id") or "")
+        if design not in WHOLE_WORK_V2_COVERS:
+            issues.append(f"cover_design_not_contain_safe:{design or 'unknown'}")
+        if cover.get("qa_passed") is not True:
+            issues.append("cover_v2_qa_not_passed")
+    elif not cover or cover.get("engine") != "cover_lab":
         # The legacy Pillow cover fills the canvas with ImageOps.fit, which crops the work.
         issues.append("cover_not_contain_engine")
     else:
