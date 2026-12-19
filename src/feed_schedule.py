@@ -34,6 +34,8 @@ FEED_REPOSITORY = "ufkalkn023-coder/instagram-art-bot"
 FEED_WORKFLOW = ".github/workflows/instagram_bot.yml"
 COOLDOWN = timedelta(hours=48)
 FAILURE_BACKOFF = timedelta(hours=24)
+# In a six-hour window the window itself bounds the attempts, so the next one only waits this long.
+WINDOW_BACKOFF = timedelta(hours=1)
 
 
 class FeedScheduleError(RuntimeError):
@@ -169,7 +171,7 @@ def attempt_backoff(control: FeedScheduleControl) -> datetime | None:
     """Return the latest durable clock from a safely closed failed attempt."""
     failures = [
         parse_receipt_occurrence(permit.outcome.recorded_at)
-        + (timedelta(hours=1) if permit.cadence == SIX_HOURLY else FAILURE_BACKOFF)
+        + (WINDOW_BACKOFF if permit.cadence in (SIX_HOURLY, DAILY_ONCE) else FAILURE_BACKOFF)
         for permit in control.permits
         if permit.status == "DEFINITIVE_FAILURE"
         and permit.outcome is not None
@@ -575,7 +577,7 @@ class FeedScheduleManager:
         if latest is not None and latest.owner_run_id is not None and (
             parse_receipt_occurrence(latest.slot_at) == slot
             or slot < parse_receipt_occurrence(latest.expires_at)
-        ):
+        ) and not control.window_retry_allowed(latest):
             next_attempt = next_window_at_or_after(max(due_at, expiry), cadence)
             base.update(
                 status="WAITING_WINDOW", reason="SLOT_ALREADY_CONSUMED",
@@ -722,7 +724,7 @@ class FeedScheduleManager:
         if control.permits:
             prior = control.permits[-1]
             if prior.owner_run_id is not None and (
-                slot < parse_receipt_occurrence(prior.expires_at)
+                slot < parse_receipt_occurrence(prior.expires_at) and not control.window_retry_allowed(prior)
                 or not safe_completed_attempt(prior) and prior.acknowledgement is None
             ):
                 raise FeedScheduleError("CONTINUOUS_PREVIOUS_ATTEMPT_UNRESOLVED")

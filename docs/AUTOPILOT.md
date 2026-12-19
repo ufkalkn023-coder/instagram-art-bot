@@ -186,6 +186,13 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   can be on Instagram. The reservation expires at once, so the next window publishes the next
   package. A container Meta already reports as `PUBLISHED` is the exception: it becomes `AMBIGUOUS`
   with its container id, and only the media-id recovery command can close it.
+- **Once a day (`daily_once_utc1717`) a failed window gets one more attempt**, an hour later and with
+  the next package (owner decision 2026-12-19, `window_retry_allowed` in `src/models.py`). Only a
+  safely closed failure counts, so nothing can have been published; there is never a third. At four
+  a day there is no retry: the next window is six hours away. A retry adds a second permit for its
+  window to the durable state, and code from before 2026-12-19 refuses to load that state. Do not
+  roll back past this change; turn the rule off in `window_retry_allowed` for new permits instead,
+  and keep accepting the stored ones.
 - **The queue entry** becomes `QUARANTINED` with `not_published` only when the publication history
   proves it. Without proof it stays `unverified_outcome`. Either way its works are never packaged again.
 - **Production goes on** beside such a package, and beside a claim that was never closed: only its

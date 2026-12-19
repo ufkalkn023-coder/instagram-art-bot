@@ -650,6 +650,24 @@ class FeedScheduleControl(_StrictStateModel):
             raise ValueError("schedule version must be an integer")
         return value
 
+    def window_retry_allowed(self, permit: FeedSchedulePermit) -> bool:
+        """One more attempt in the same window, only once a day (owner decision 2026-12-19).
+
+        The window's first attempt failed and is safely closed, so nothing was published. At one
+        post a day that failure cost the whole day; at four a day the next window is six hours
+        away, and a retry would only use up a second package.
+        """
+        first = next((p for p in self.permits if p.owner_run_id is not None and p.slot_at == permit.slot_at), None)
+        return (first is not None and first.permit_id == permit.permit_id
+                and permit.cadence == "daily_once_utc1717" and permit.status == "DEFINITIVE_FAILURE"
+                and permit.outcome is not None and not permit.outcome.cleanup_pending
+                and not permit.outcome.reconciliation_pending)
+
+    def is_window_retry(self, prior: FeedSchedulePermit, following: FeedSchedulePermit) -> bool:
+        return (following.owner_run_id is not None and following.continuous_approval_id is not None
+                and (following.slot_at, following.expires_at, following.cadence)
+                == (prior.slot_at, prior.expires_at, prior.cadence) and self.window_retry_allowed(prior))
+
     @model_validator(mode="after")
     def consistent_control(self):
         FeedScheduleOutcome.utc_timestamp(self.latest_successful_feed_at)
@@ -696,11 +714,16 @@ class FeedScheduleControl(_StrictStateModel):
                 )
             ):
                 raise ValueError("continuous permit lacks matching live approval")
-        owned_slots = [permit.slot_at for permit in self.permits if permit.owner_run_id is not None]
-        if len(owned_slots) != len(set(owned_slots)):
+        owned = [permit for permit in self.permits if permit.owner_run_id is not None]
+        repeated = len(owned) - len({permit.slot_at for permit in owned})
+        retries = sum(self.is_window_retry(a, b) for a, b in zip(self.permits, self.permits[1:]))
+        if repeated != retries:
             raise ValueError("continuous schedule slot already consumed")
         for prior, following in zip(self.permits, self.permits[1:]):
-            if following.continuous_approval_id is None:
+            if self.is_window_retry(prior, following):
+                eligible = (parse_receipt_occurrence(following.created_at)
+                            >= parse_receipt_occurrence(prior.outcome.recorded_at))
+            elif following.continuous_approval_id is None:
                 eligible = (
                     prior.acknowledgement is not None
                     and parse_receipt_occurrence(following.created_at)
