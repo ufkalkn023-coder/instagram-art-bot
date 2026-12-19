@@ -153,7 +153,9 @@ def queue_hits(queue_path: Path, results: list[dict[str, Any]]) -> list[dict[str
     document = json.loads(queue_path.read_text(encoding="utf-8"))
     hits = []
     for package in document.get("packages") or []:
-        for artwork in (package.get("content") or {}).get("artworks") or []:
+        content = package.get("content") or {}
+        cover = (content.get("publication_metadata") or {}).get("cover_artwork")
+        for artwork in [*(content.get("artworks") or []), *([cover] if cover else [])]:
             r = failing.get(str(artwork.get("id") or ""))
             if r:
                 hits.append({"package_id": package.get("id"), "state": package.get("state"),

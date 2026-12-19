@@ -507,7 +507,7 @@ class FeedScheduleManager:
             not safe_completed_attempt(latest) and latest.acknowledgement is None
         ):
             base.update(
-                status="ATTEMPT_ACTIVE", reason="PREVIOUS_ATTEMPT_UNRESOLVED",
+                status="ATTEMPT_ACTIVE", reason="PREVIOUS_ATTEMPT_UNRESOLVED", attempt_since=latest.admitted_at,
                 next_attempt_at=None, next_check_at=None,
             )
             return base

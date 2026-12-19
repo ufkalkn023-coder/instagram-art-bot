@@ -36,7 +36,8 @@ def revalidate_source_rights(content: PreparedFeedContent, *,
     # A human-approved package keeps its verified stored rights when the live source
     # is missing or cannot answer; a live answer that denies public domain still rejects.
     stored_fallback = _approved(content)
-    for artwork in content.artworks:
+    cover = content.cover_artwork  # shown like any other work, so its rights are checked again too
+    for artwork in (*content.artworks, *([cover] if cover else [])):
         identifier = artwork["id"]
         source = identifier.split("_", 1)[0]
         if is_non_commercial_artwork(artwork):

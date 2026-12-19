@@ -265,3 +265,20 @@ def test_open_outcomes_and_a_stalled_autopilot_are_problems():
     assert "yayın sonucu belirsiz 1 paket var (pkg-1)" in text
     assert "kuyruk durumunu okuyamadığı için üretim yapmadı: queue not ready for additions: X" in text
     assert "bugün yeni paket gerekmedi" not in text and "Bugün sorun yok" not in text
+
+
+def _days_runs(*actions):
+    return {"last_run_at": "2026-12-18T06:00:00+00:00", "runs": [
+        {"started_at": f"2026-12-18T0{i}:00:00+00:00", "action": a, "attempts": 0, "gate_failures": 0,
+         "approved": [], "notes": ["ReadTimeoutError"]} for i, a in enumerate(actions, start=4)]}
+
+
+def test_idle_production_names_its_real_reason():
+    def text(*actions):
+        return render_daily_markdown(_report(production=_days_runs(*actions)))
+    crashed = text("stock_ok", "crashed")
+    assert "1 kez yarıda çöktü, son neden: ReadTimeoutError" in crashed and "Üretim: son çalışma yarıda çöktü." in crashed
+    assert "yarıda çöktü" in text("crashed", "stock_ok") and "bugün yeni paket gerekmedi" in text("crashed", "stock_ok")
+    assert "başka bir ağır iş kilidi tutuyordu" in text("busy", "busy")
+    assert "ağır iş kilidi" not in text("busy", "stock_ok")
+    assert "sırada hazır spec yok" in text("waiting_for_specs") and text("stock_ok").rstrip().endswith("Bugün sorun yok.")

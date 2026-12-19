@@ -4,6 +4,7 @@ import sys
 import logging
 import inspect
 import tempfile
+import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from enum import Enum
@@ -1851,6 +1852,33 @@ def run_scheduled_carousel_publish(
     )
 
 
+# Waits before another try to record an attempt's outcome (R2 timeouts pass within seconds).
+OUTCOME_RETRY_SECONDS = (5, 20)
+
+
+def _record_schedule_outcome(authorization, *, interrupted: str | None) -> bool:
+    """Close this run's attempt; an unrecorded outcome keeps the Feed locked until an operator acts.
+
+    Each try reads the state again, so a write that landed although its answer was lost shows up
+    as already recorded. Nothing here can publish.
+    """
+    for attempt in range(len(OUTCOME_RETRY_SECONDS) + 1):
+        if attempt:
+            time.sleep(OUTCOME_RETRY_SECONDS[attempt - 1])
+        try:
+            feed_schedule.FeedScheduleManager().record_outcome(authorization, interrupted=interrupted)
+            return True
+        except feed_schedule.FeedScheduleError as error:
+            if attempt and str(error) == "SCHEDULE_OUTCOME_ALREADY_RECORDED":
+                return True
+            logger.exception("schedule_outcome_refused attempt_lock_retained")
+            return False  # a rule refused it: trying again changes nothing
+        except Exception:
+            logger.exception("schedule_outcome_persistence_failed try=%s", attempt + 1)
+    logger.error("schedule_outcome_persistence_failed attempt_lock_retained")
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Instagram Art Museum Automation Bot")
     parser.add_argument('--content-mode', choices=('automatic', 'legacy'),
@@ -2099,12 +2127,7 @@ def main(argv: list[str] | None = None) -> int:
         result = 1
     finally:
         if admitted_schedule:
-            try:
-                feed_schedule.FeedScheduleManager().record_outcome(
-                    authorization, interrupted=schedule_interrupted,
-                )
-            except Exception:
-                logger.exception("schedule_outcome_persistence_failed attempt_lock_retained")
+            if not _record_schedule_outcome(authorization, interrupted=schedule_interrupted):
                 result = 1
         if existing_artifacts is not None:
             _cleanup_new_generated_artifacts(existing_artifacts)

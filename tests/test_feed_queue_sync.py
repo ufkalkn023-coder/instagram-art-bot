@@ -61,7 +61,7 @@ def approve(tmp_path, monkeypatch):
         tmp_path / "queue", use_r2=True, r2_queue_factory=lambda path: _remote(path, client),
         protected_ids=lambda: run.protected())
 
-    def run(studio_id: str, index: int) -> None:
+    def run(studio_id: str, index: int, **manifest) -> None:
         slides = tmp_path / studio_id / "slides"
         slides.mkdir(parents=True, exist_ok=True)
         names = [f"slide-{n}.jpg" for n in range(6)]
@@ -71,7 +71,7 @@ def approve(tmp_path, monkeypatch):
                      "is_public_domain": True, "rights_status": "CONFIRMED_PUBLIC_DOMAIN", "source": "aic"}
                     for n in range(5)]
         on_approve({"id": studio_id, "publish_gate": {"passed": True}, "slides": names, "artworks": artworks,
-                    "caption": "Museum art credits"}, tmp_path / studio_id)
+                    "caption": "Museum art credits", **manifest}, tmp_path / studio_id)
 
     run.client, run.local = client, PreparedFeedQueue(tmp_path / "queue")
     run.protected = set

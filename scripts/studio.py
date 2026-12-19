@@ -60,7 +60,12 @@ from src.curatorial_selector import (  # noqa: E402
 from src.curatorial_relevance import build_topic_profile, suggest_alternative_topics  # noqa: E402
 from src.curatorial_topics import discover_topics, load_topic_pool  # noqa: E402
 from src.feed_content import PreparedFeedContent  # noqa: E402
-from src.feed_queue import APPROVED_APPROVAL_STATUS, PreparedFeedQueue, QueueWithdrawRefused  # noqa: E402
+from src.feed_queue import (  # noqa: E402
+    APPROVED_APPROVAL_STATUS,
+    ARTWORK_FIELDS,
+    PreparedFeedQueue,
+    QueueWithdrawRefused,
+)
 from src.feed_queue_sync import landed_in_r2  # noqa: E402
 from src.models import CONFIRMED_RIGHTS_STATUSES, normalize_artwork_id  # noqa: E402
 from src.museum_pool import (  # noqa: E402
@@ -68,6 +73,7 @@ from src.museum_pool import (  # noqa: E402
     fetch_verified_museum_pool,
 )
 from src.publication_state import source_embargoed  # noqa: E402
+from src.rights_policy import is_non_commercial_artwork  # noqa: E402
 from src.r2_feed_queue import R2PreparedFeedQueue  # noqa: E402
 from src.text_folding import fold_diacritics  # noqa: E402
 from src.studio.cover_lab_adapter import (  # noqa: E402
@@ -437,8 +443,10 @@ def _selection_judge_review(
 
 
 def _publishable(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Rows whose source the publisher accepts (src/publication_state.py, EMBARGOED_SOURCES)."""
-    return [r for r in rows if not source_embargoed(r.get("canonical_id") or r.get("id") or "")]
+    """Rows the publisher accepts: no embargoed source (src/publication_state.py, EMBARGOED_SOURCES)
+    and no non-commercial institution, also when an aggregator such as Wikidata lists the work."""
+    return [r for r in rows if not source_embargoed(r.get("canonical_id") or r.get("id") or "")
+            and not is_non_commercial_artwork(r)]
 
 
 def topic_archive_candidates(
@@ -1279,7 +1287,8 @@ def build_studio_on_approve(
         except Exception as error:  # botocore read errors share no base class with the state errors
             raise StudioError(422, "Queue approval sync failed: publication history is unreadable "
                                    f"({type(error).__name__}).") from error
-        blocked = [cid for cid in content.publication_ids if cid in protected]
+        shown = [*content.publication_ids, *([content.cover_artwork["id"]] if content.cover_artwork else [])]
+        blocked = [cid for cid in shown if cid in protected]
         if blocked:
             raise StudioError(422, "Queue approval refused: the publisher blocks these works (already published, "
                                    f"or a Met or Smithsonian work): {', '.join(blocked)}.")
@@ -1305,6 +1314,12 @@ def build_studio_on_approve(
         slides_dir = package_dir / "slides"
         slide_paths = tuple(str(slides_dir / name) for name in manifest.get("slides", []))
         artworks = tuple(_normalize_studio_artwork(art) for art in manifest.get("artworks", []))
+        cover = _normalize_studio_artwork(manifest["cover_artwork"]) if manifest.get("cover_artwork") else {}
+        # Owner rule 2026-12-11: never, whoever approves and whatever licence an aggregator reports.
+        refused = [str(art.get("id")) for art in (*artworks, cover) if art and is_non_commercial_artwork(art)]
+        if refused:
+            raise StudioError(422, "Queue approval refused: these works belong to an institution whose images are "
+                                   f"for non-commercial use only: {', '.join(refused)}.")
         metadata = {
             "approval_status": APPROVED_APPROVAL_STATUS,
             "studio_package_id": manifest.get("id"),
@@ -1312,6 +1327,8 @@ def build_studio_on_approve(
             "palette": manifest.get("palette"),
             # Cover experiment arm (src/cover_experiment.py): lets reach be compared by arm later.
             **({"cover_experiment": manifest["cover_experiment"]} if manifest.get("cover_experiment") else {}),
+            # The publisher checks the cover's rights again (src/feed_queue_rights.py).
+            **({"cover_artwork": {k: v for k, v in cover.items() if k in ARTWORK_FIELDS}} if cover.get("id") else {}),
         }
         try:
             from src.info_slides import entries_from_manifest

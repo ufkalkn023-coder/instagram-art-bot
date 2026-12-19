@@ -39,11 +39,54 @@ def test_env_points_the_lock_elsewhere_or_turns_it_off(monkeypatch, tmp_path):
         assert held is None
 
 
-def test_busy_autopilot_run_is_not_a_failure(monkeypatch, tmp_path, capsys):
+@pytest.fixture
+def recorded(monkeypatch, tmp_path):
+    """The production record in a local store: no Keychain, no R2."""
+    import scripts.autopilot as autopilot_cli
+    from src.autopilot import PRODUCTION_KEY, LocalStateStore
+
+    store = LocalStateStore(tmp_path / "state")
+    monkeypatch.setattr(autopilot_cli, "_r2_queue", lambda: None)
+    monkeypatch.setattr(autopilot_cli, "R2StateStore", lambda queue: store)
+    return lambda: (store.read(PRODUCTION_KEY)[0] or {}).get("runs", [])
+
+
+def _apply():
+    return type("Args", (), {"apply": True})()
+
+
+def test_busy_autopilot_run_is_not_a_failure(monkeypatch, capsys, recorded):
     import scripts.autopilot as autopilot_cli
 
     monkeypatch.setattr(autopilot_cli, "AUTOPILOT_LOCK_WAIT_SECONDS", 0)
     monkeypatch.setattr(autopilot_cli, "_cmd_run", lambda args: pytest.fail("ran without the lock"))
     with heavy_job("spec-writer", wait_seconds=0):
-        code = autopilot_cli.cmd_run(type("Args", (), {"apply": True})())
+        code = autopilot_cli.cmd_run(_apply())
     assert code == 0 and json.loads(capsys.readouterr().out)["action"] == "busy"
+    assert [r["action"] for r in recorded()] == ["busy"]
+
+
+def test_crashed_autopilot_run_leaves_a_record_without_the_message(monkeypatch, recorded):
+    import scripts.autopilot as autopilot_cli
+
+    def crash(args):
+        raise RuntimeError("secret-bearing request data")
+    monkeypatch.setattr(autopilot_cli, "_cmd_run", crash)
+    with pytest.raises(RuntimeError):
+        autopilot_cli.cmd_run(_apply())
+    assert [(r["action"], r["notes"]) for r in recorded()] == [("crashed", ["RuntimeError"])]
+
+
+def test_a_crash_is_never_hidden_by_a_record_that_cannot_be_written(monkeypatch, capsys):
+    import scripts.autopilot as autopilot_cli
+
+    def no_keychain():
+        raise SystemExit("Keychain credentials missing")
+
+    def crash(args):
+        raise ValueError("the real cause")
+    monkeypatch.setattr(autopilot_cli, "_r2_queue", no_keychain)
+    monkeypatch.setattr(autopilot_cli, "_cmd_run", crash)
+    with pytest.raises(ValueError, match="the real cause"):
+        autopilot_cli.cmd_run(_apply())
+    assert "unfinished run not recorded: SystemExit" in capsys.readouterr().err

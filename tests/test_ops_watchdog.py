@@ -55,6 +55,14 @@ def test_publishing_states_are_quiet_and_stops_alarm():
     assert codes(wd.schedule_alarms(now=NOW, schedule={}, head_committed_at=None)) == ["SCHEDULE_UNKNOWN"]
 
 
+def test_an_attempt_that_never_closed_alarms_after_an_hour():
+    def alarms(minutes):
+        since = (NOW - timedelta(minutes=minutes)).isoformat()
+        return codes(wd.schedule_alarms(now=NOW, schedule={"status": "ATTEMPT_ACTIVE", "attempt_since": since},
+                                        head_committed_at=None))
+    assert alarms(44) == [] and alarms(61) == ["SCHEDULE_ATTEMPT_STUCK"]
+
+
 def test_paused_by_brake_names_the_brake():
     alarms = wd.schedule_alarms(now=NOW, schedule={"status": "PAUSED"}, head_committed_at=None, brake_engaged=True)
     assert codes(alarms) == ["SCHEDULE_PAUSED"]

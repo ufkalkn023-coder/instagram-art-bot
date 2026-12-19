@@ -193,6 +193,11 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
 - **Every autopilot run** settles open packages (`src/feed_queue_sync.py`): `unverified_outcome`,
   and claims older than three hours. `publication_outcome` must prove the result; the daily report
   names what was settled and lists what is still open as a problem.
+- **A merge while a run prepares**: the approval moves to the new commit at once, also while a run
+  on the old commit is still testing. That run stops before it takes a package, and a later tick in
+  the same window publishes.
+- **The outcome of an attempt** is written up to three times. If every try fails, the schedule stays
+  `ATTEMPT_ACTIVE`, and the watchdog alarms after an hour.
 
 ## Before a merge: check the waiting specs
 
@@ -232,11 +237,11 @@ plutil -remove EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 ~/Library/LaunchA
 
 ## Safety brake
 
-- **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.
+- **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts. `release-brake` also resets the count, so the next failure is the first again.
 - **2 report days in a row without a publication**: the report job engages the brake and pauses the Feed schedule, also while it waits out a failed attempt or its approved SHA is behind `main`. While the condition lasts, each report checks again, so a pause that failed, or a brake already engaged by failed packages, does not leave publishing on. The report says "duraklatılmıştır" only when the schedule is paused. This is an operator pause, so auto re-arm never lifts it. A day in which GitHub never ran the publish step (checked through the Actions API) does not count; the report names it as a scheduler problem instead. If that evidence cannot be read, the day counts.
 - **A curated spec that cannot be built or fails the gate** is skipped (owner decision 2026-12-18) and the run goes on with the next curated spec; no library topic is produced in its place. The skip lasts until the spec file changes (`spec_skipped` in `rotation.json` keeps its content hash), and the daily report lists skipped specs. Three failures in a row still engage the brake.
 - **Infrastructure failures do not count** (owner decision 2026-12-18, `is_infra_failure` in `src/autopilot.py`): an R2 or network timeout, a 5xx, or a queue sync whose write outcome is uncertain says nothing about the package. The spec waits for the next run, the brake counter stays as it is, and two such failures in a row end the run without the brake. The daily report counts them on their own line and leaves them out of the pass rate.
-- **Silence**: the report warns when the autopilot has not run for 48 hours.
+- **Silence**: the report warns when the autopilot has not run for 48 hours. A run that crashed, or gave up waiting for the heavy job lock, leaves a short record, and the report names it.
 
 ### Watchdog (`.github/workflows/feed_watchdog.yml`, every 3 hours)
 
@@ -245,7 +250,8 @@ the "Daily Feed report" issue (GitHub emails the owner) when there has been no p
 26 hours, a Feed workflow is disabled (`instagram_bot`, `auto_rearm_feed_schedule`,
 `feed_daily_report`, `instagram_insights`; GitHub disables scheduled workflows after 60 days
 without repository activity), the schedule is not publishing (`SHA_MISMATCH` two hours after
-the merge, so the re-arm has had its chance; `BLOCKED`, `PAUSED`, `UNINITIALIZED`), or the
+the merge, so the re-arm has had its chance; `BLOCKED`, `PAUSED`, `UNINITIALIZED`; an attempt
+open for more than an hour), or the
 Instagram token is invalid, not a Page token, missing a permission, or within 14 days of an
 expiry or data-access expiry (`debug_token`, the token inspecting itself; no paid call). The
 same alarm set is posted once a day; a new set at once. Checks: `src/ops_watchdog.py`.

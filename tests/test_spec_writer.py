@@ -4,6 +4,7 @@ from pathlib import Path
 
 from src.autonomous_gate import GateContext
 from src.spec_writer import (
+    topics_to_skip,
     FACTS_PER_FIELD,
     build_brief,
     check_spec,
@@ -102,6 +103,22 @@ def test_classify_claude_run():
     assert classify_claude_run(1, None, "Not logged in. Please run /login") == "not_logged_in"
     assert classify_claude_run(0, {"is_error": True, "result": "Claude usage limit reached"}, "") == "usage_limit"
     assert classify_claude_run(2, None, "boom") == "claude_error"
+    for message in ("5-hour limit reached ∙ resets 9pm", "You've hit your 5-hour limit · resets 9:30pm",
+                    "You've hit your weekly limit, resets Dec 19 at 5am", "You've reached your Opus limit"):
+        assert classify_claude_run(1, {"is_error": True, "result": message}, "") == "usage_limit", message
+    for message in ("The caption is over the 2200 character limit", "The caption exceeded the 2200 character limit",
+                    "file exceeds the size limit", "Reached the turn limit"):
+        assert classify_claude_run(1, {"is_error": True, "result": message}, "") == "claude_error", message
+
+
+def test_only_topics_the_run_decided_against_wait_thirty_days():
+    drafts = {"ok-01": "approved", "bad-01": "refused", "open-01": "unjudged", "half-01": "floor"}
+    topics = ["approved", "refused", "unjudged", "floor", "gave_up", "never_reached"]
+    skip = topics_to_skip(topics, finished={"approved", "refused", "unjudged", "gave_up"}, drafts=drafts,
+                          promoted=["ok-01"], undecided=["open-01"])
+    assert skip == ["refused", "floor", "gave_up"]
+    # 2026-12-18: the limit came before any verdict, and every topic was skipped anyway.
+    assert topics_to_skip(["a", "b"], finished=set(), drafts={"a-01": "a"}, promoted=[], undecided=["a-01"]) == []
 
 
 def test_promote_reviewed_moves_only_promoted(tmp_path):

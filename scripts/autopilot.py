@@ -37,8 +37,10 @@ from src.autopilot import (  # noqa: E402
     LocalStateStore,
     R2StateStore,
     brake_status,
+    iso,
     load_curated_specs,
     model_enabled,
+    record_production_run,
     release_brake,
     with_house_credits,
 )
@@ -247,18 +249,34 @@ def enable_model_from_keychain(environ=None, *, reader=None) -> str:
 AUTOPILOT_LOCK_WAIT_SECONDS = 4 * 3600
 
 
+def _record_unfinished_run(action: str, started: datetime, detail: str) -> None:
+    """Leave a short record of a run that never reached its summary; the daily report names it."""
+    try:
+        record_production_run(R2StateStore(_r2_queue()),
+                              {"started_at": iso(started), "action": action, "attempts": 0, "gate_failures": 0,
+                               "approved": [], "notes": [detail]}, now=datetime.now(timezone.utc))
+    except (Exception, SystemExit) as error:  # R2 or the Keychain is the cause: the log has the rest
+        print(f"unfinished run not recorded: {type(error).__name__}", file=sys.stderr)
+
+
 def cmd_run(args) -> int:
     if not args.apply:
         return _cmd_run(args)
     from src.heavy_job_lock import HeavyJobBusy, heavy_job
 
+    started = datetime.now(timezone.utc)
     try:
         with heavy_job("autopilot", wait_seconds=AUTOPILOT_LOCK_WAIT_SECONDS,
                        log=lambda line: print(line, file=sys.stderr)):
             return _cmd_run(args)
     except HeavyJobBusy as busy:  # not a failure: the next scheduled run tries again
+        _record_unfinished_run("busy", started, str(busy)[:200])
         print(json.dumps({"action": "busy", "detail": str(busy)}, indent=2))
         return 0
+    except Exception as error:
+        # The type only: the report goes to a GitHub issue and messages can carry request data.
+        _record_unfinished_run("crashed", started, type(error).__name__)
+        raise
 
 
 def _cmd_run(args) -> int:
