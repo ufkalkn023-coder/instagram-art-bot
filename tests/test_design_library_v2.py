@@ -173,6 +173,14 @@ def test_single_year_sets_drop_time_designs(tmp_path):
         assert registry.missing(did, post), did
 
 
+def test_broadsheet_prints_a_year_range_only_when_there_is_one(tmp_path):
+    post = _post(tmp_path, data={})
+    assert "Seven works, 1796 to 1835<" in build_html("V10", post)
+    for w in [post.cover, *post.works]:
+        w.date_text = "c. 1575/1590s"
+    assert "<span>Seven works</span>" in build_html("V10", post)
+
+
 @pytest.mark.parametrize("design_id", sorted(registry.DESIGNS))
 def test_builder_html_is_local_and_house_punctuated(tmp_path, design_id):
     doc = build_html(design_id, _post(tmp_path))
