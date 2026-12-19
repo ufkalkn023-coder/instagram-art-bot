@@ -118,7 +118,7 @@ def test_poster_covers_need_no_spec_and_stay_out_of_the_experiment(tmp_path):
     post = _post(tmp_path, data={})
     poster = {"V37", "V39", "V40", "V42"}
     assert poster <= set(registry.available(post, registry.COVER))
-    assert {d.id for d in registry.DESIGNS.values() if not d.experiment} == poster
+    assert {d.id for d in registry.DESIGNS.values() if not d.experiment} == poster | {"V03"}
     assert poster.isdisjoint(offered_covers(post))
 
 
@@ -171,6 +171,14 @@ def test_single_year_sets_drop_time_designs(tmp_path):
         w.date_text = "1815"
     for did in ("V05", "V08", "V16"):
         assert registry.missing(did, post), did
+
+
+def test_broadsheet_prints_a_year_range_only_when_there_is_one(tmp_path):
+    post = _post(tmp_path, data={})
+    assert "Seven works, 1796 to 1835<" in build_html("V10", post)
+    for w in [post.cover, *post.works]:
+        w.date_text = "c. 1575/1590s"
+    assert "<span>Seven works</span>" in build_html("V10", post)
 
 
 @pytest.mark.parametrize("design_id", sorted(registry.DESIGNS))

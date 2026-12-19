@@ -375,7 +375,9 @@ def c10_broadsheet(p: PostData):
     sur = _surname(p.artist)
     museums = p.museums
     left = f"{sur} edition" if sur else "Artfolio edition"
-    mid = f"{_cap(numbers_to_words(len(p.works) + 1))} works" + (f", {span[0]} to {span[1]}" if span else "")
+    mid = f"{_cap(numbers_to_words(len(p.works) + 1))} works"
+    if span and span[1] > span[0]:  # a single year is no range, and the credit gives its exact date
+        mid += f", {span[0]} to {span[1]}"
     right = museums[0] if len(museums) == 1 else f"{len(museums)} museums"
     r = contain(p.cover, Rect(64, 470, 560, 690))
     css = """

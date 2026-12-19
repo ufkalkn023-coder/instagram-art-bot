@@ -247,7 +247,9 @@ def chk_colophon(p):
 _SPECS = (
     DesignSpec("V01", "Redacted headline", COVER, POST, covers.c01_redacted, chk_redacted, ("absent",)),
     DesignSpec("V02", "Before and after slider", COVER, POST, covers.c02_slider, chk_slider, ("absent",)),
-    DesignSpec("V03", "Contents page", COVER, POST, covers.c03_contents, chk_contents),
+    # Out of the cover experiment (owner decision 2026-12-19): the work is small, half the page is
+    # empty and the list says little when the works are numbered plates.
+    DesignSpec("V03", "Contents page", COVER, POST, covers.c03_contents, chk_contents, experiment=False),
     DesignSpec("V04", "Accession number", COVER, WORK, covers.c04_accession, chk_accession),
     DesignSpec("V05", "A dot for every year", COVER, POST, covers.c05_year_dots, chk_year_dots),
     DesignSpec("V06", "Tissue guard", COVER, WORK, covers.c06_tissue, chk_none),
