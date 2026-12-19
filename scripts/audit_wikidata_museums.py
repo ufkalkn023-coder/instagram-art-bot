@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the museum and date of the library's Wikidata rows with the items' statements; correct the museums.
+"""Compare the museum and date of the library's Wikidata rows with the items' statements, and correct them.
 
 Rows were written with whichever collection the importer walked first, so a work listed by two collections
 could name the wrong one ("Ophelia": National Gallery instead of Tate). This reads each item's statements and
@@ -10,23 +10,23 @@ Two steps, so the rows the owner approves are the rows written:
     # 1. dry run: reads the DB read-only, asks Wikidata, writes <out>/results.jsonl and report.json
     python3 scripts/audit_wikidata_museums.py --out <dir>
 
-    # 2. after the owner's yes: backs up the DB, then writes exactly the museum changes of that results file
-    python3 scripts/audit_wikidata_museums.py --out <dir> --apply
+    # 2. after the owner's yes: backs up the DB, then writes exactly the changes of that results file
+    python3 scripts/audit_wikidata_museums.py --out <dir> --apply museum,exclude,date
 
-The statements are kept in <out>/claims.jsonl; a stopped run continues from there (10 requests a minute, about
-25 minutes for 15,000 rows). Every row gets one museum verdict:
+What Wikidata said is kept in <out>/claims.jsonl and places.json, and a later run starts from there (10 requests
+a minute, about 35 minutes for 15,000 rows). Every row gets one museum verdict:
 
 * same: the row names a current holder, or a part or parent of it
 * rename: the right collection under a wrong name (Tate shown as "Tate Britain")
 * change: the row's museum is no current holder, only owns the work (a state collection, a dealer), or passed
   its works on to the museum where Wikidata locates this one (``TRANSFERRED``)
 * exclude: the row or a current collection names a museum whose images are never published
-  (src/rights_policy.py); reported, not written, so that name is never replaced by another
+  (src/rights_policy.py). Written as its own field: the row gets that name and moves to licence_excluded
 * review: Wikidata names no current museum, only an owner, or several museums; reported, not written. With two
   current museums the work is often on deposit (Velazquez's Mariana: Thyssen, shown at the MNAC in Barcelona),
   so the row is not wrong
 
-Dates are compared and reported only. ``--queue`` and ``--specs`` list waiting packages and curated specs that
+A date is written only when Wikidata states a usable one that differs; a row is never left undated. ``--queue`` and ``--specs`` list waiting packages and curated specs that
 hold an affected work; they are never changed here.
 """
 
@@ -50,6 +50,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.build_artwork_library import _extract_century  # noqa: E402
 from src import wikidata_claims as wc  # noqa: E402
 from src.artwork_enrichment import register_sql_functions  # noqa: E402
 from src.library_collection import refresh_fts  # noqa: E402
@@ -69,7 +70,13 @@ PROPS = ("P195", "P276", "P571")
 
 CORRECTION_TABLE = ("CREATE TABLE IF NOT EXISTS wikidata_museum_correction (canonical_id TEXT PRIMARY KEY, "
                     "previous_museum_name TEXT NOT NULL, previous_subjects_json TEXT NOT NULL, "
+                    "previous_archive_tier TEXT, previous_rights_state TEXT, "
                     "new_museum_name TEXT NOT NULL, verdict TEXT NOT NULL, reason TEXT NOT NULL, corrected_at TEXT NOT NULL)")
+
+# Same table as the correction of 2026-12-19, which applied the importer's rules of that day.
+DATE_TABLE = ("CREATE TABLE IF NOT EXISTS wikidata_date_correction (canonical_id TEXT PRIMARY KEY, "
+              "previous_creation_date TEXT, previous_century INTEGER, new_creation_date TEXT NOT NULL, "
+              "new_century INTEGER, corrected_at TEXT NOT NULL)")
 
 
 def select_rows(conn: sqlite3.Connection, tiers: Iterable[str]) -> list[dict[str, Any]]:
@@ -123,6 +130,13 @@ def read_statements(qids: list[str], path: Path, ask: wc.Ask) -> dict[str, Mappi
     return known
 
 
+def load_places(path: Path) -> dict[str, wc.Place]:
+    if not path.is_file():
+        return {}
+    return {q: wc.Place(q, label, tuple(parents))
+            for q, (label, parents) in json.loads(path.read_text(encoding="utf-8")).items()}
+
+
 def names_to_items(places: Mapping[str, wc.Place]) -> dict[str, set[str]]:
     out: dict[str, set[str]] = defaultdict(set)
     for qid, place in places.items():
@@ -170,7 +184,7 @@ def audit(rows: list[dict[str, Any]], claims: Mapping[str, Mapping[str, Any]],
         out.append({"canonical_id": row["canonical_id"], "title": row["title"], "artist": row["artist_name"],
                     "tier": row["archive_tier"], "museum": row["museum_name"], "verdict": verdict,
                     "new_museum": museum, "reason": reason, "date": row["creation_date"] or "",
-                    "wikidata_date": wc.choose_date(statements)})
+                    "wikidata_date": wc.date_of(row["source_object_id"], statements)})
     return out
 
 
@@ -220,29 +234,79 @@ def backup(db: Path) -> Path:
     return target
 
 
-def apply(conn: sqlite3.Connection, results: list[dict[str, Any]]) -> dict[str, int]:
-    """Write the ``change`` and ``rename`` rows that still name the museum the audit saw, in one transaction."""
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def write_museums(conn: sqlite3.Connection, results: list[dict[str, Any]],
+                  verdicts: tuple[str, ...] = ("change", "rename")) -> tuple[list[str], int]:
+    """(ids written, rows skipped because they no longer name the museum the audit saw)."""
+    conn.execute(CORRECTION_TABLE)
     written, skipped = [], 0
+    for r in results:
+        if r["verdict"] not in verdicts:
+            continue
+        row = conn.execute("SELECT museum_name, subjects_json, archive_tier, rights_state FROM normalized_artworks "
+                           "WHERE canonical_id = ?", (r["canonical_id"],)).fetchone()
+        if row is None or row[0] != r["museum"]:
+            skipped += 1
+            continue
+        # The importers also put the museum among the subjects, where the search index reads it.
+        subjects = [r["new_museum"] if s == row[0] else s for s in json.loads(row[1] or "[]")]
+        conn.execute("INSERT OR IGNORE INTO wikidata_museum_correction VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (r["canonical_id"], *row, r["new_museum"], r["verdict"], r["reason"], _now()))
+        conn.execute("UPDATE normalized_artworks SET museum_name = ?, subjects_json = ? WHERE canonical_id = ?",
+                     (r["new_museum"], json.dumps(subjects, ensure_ascii=False), r["canonical_id"]))
+        written.append(r["canonical_id"])
+    return written, skipped
+
+
+def write_exclusions(conn: sqlite3.Connection, results: list[dict[str, Any]]) -> tuple[list[str], int]:
+    """Name the museum that bars publishing and close the row, as src/commons_licence.py does for a "no"."""
+    written, skipped = write_museums(conn, results, ("exclude",))
+    conn.executemany("UPDATE normalized_artworks SET archive_tier = 'licence_excluded', rights_state = 'licence_not_open' "
+                     "WHERE canonical_id = ?", [(cid,) for cid in written])
+    return written, skipped
+
+
+def write_dates(conn: sqlite3.Connection, results: list[dict[str, Any]]) -> tuple[list[str], int]:
+    """(ids written, rows skipped because their date changed since the audit)."""
+    conn.execute(DATE_TABLE)
+    written, skipped = [], 0
+    for r in results:
+        if not r["wikidata_date"] or r["wikidata_date"] == r["date"]:
+            continue
+        row = conn.execute("SELECT creation_date, century FROM normalized_artworks WHERE canonical_id = ?",
+                           (r["canonical_id"],)).fetchone()
+        if row is None or (row[0] or "") != r["date"]:
+            skipped += 1
+            continue
+        named = re.match(r"(\d+)(?:st|nd|rd|th) century", r["wikidata_date"])
+        century = int(named.group(1)) if named else _extract_century(r["wikidata_date"]) or row[1]
+        # The first recorded previous value stays; what is written now replaces the earlier new value.
+        conn.execute("INSERT INTO wikidata_date_correction VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(canonical_id) DO UPDATE "
+                     "SET new_creation_date = excluded.new_creation_date, new_century = excluded.new_century, "
+                     "corrected_at = excluded.corrected_at",
+                     (r["canonical_id"], row[0], row[1], r["wikidata_date"], century, _now()))
+        conn.execute("UPDATE normalized_artworks SET creation_date = ?, century = ? WHERE canonical_id = ?",
+                     (r["wikidata_date"], century, r["canonical_id"]))
+        written.append(r["canonical_id"])
+    return written, skipped
+
+
+WRITERS = {"museum": write_museums, "exclude": write_exclusions, "date": write_dates}
+
+
+def apply(conn: sqlite3.Connection, results: list[dict[str, Any]], fields: Iterable[str]) -> dict[str, dict[str, int]]:
+    """Write the approved fields in one transaction and refresh the search rows."""
+    done, touched = {}, set()
     with conn:
-        conn.execute(CORRECTION_TABLE)
-        for r in results:
-            if r["verdict"] not in ("change", "rename"):
-                continue
-            row = conn.execute("SELECT museum_name, subjects_json FROM normalized_artworks WHERE canonical_id = ?",
-                               (r["canonical_id"],)).fetchone()
-            if row is None or row[0] != r["museum"]:
-                skipped += 1
-                continue
-            # The importers also put the museum among the subjects, where the search index reads it.
-            subjects = [r["new_museum"] if s == row[0] else s for s in json.loads(row[1] or "[]")]
-            conn.execute("INSERT OR IGNORE INTO wikidata_museum_correction VALUES (?, ?, ?, ?, ?, ?, ?)",
-                         (r["canonical_id"], row[0], row[1], r["new_museum"], r["verdict"], r["reason"], now))
-            conn.execute("UPDATE normalized_artworks SET museum_name = ?, subjects_json = ? WHERE canonical_id = ?",
-                         (r["new_museum"], json.dumps(subjects, ensure_ascii=False), r["canonical_id"]))
-            written.append(r["canonical_id"])
-        refresh_fts(conn, written)
-    return {"written": len(written), "skipped_changed_rows": skipped}
+        for name in fields:
+            written, skipped = WRITERS[name](conn, results)
+            touched |= set(written)
+            done[name] = {"written": len(written), "skipped_changed_rows": skipped}
+        refresh_fts(conn, sorted(touched))
+    return done
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -252,11 +316,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tiers", default="publish_ready", help="comma list of archive tiers to audit")
     ap.add_argument("--queue", type=Path, default=DEFAULT_QUEUE, help="local feed queue mirror (queue.json)")
     ap.add_argument("--specs", type=Path, default=DEFAULT_SPECS, help="curated spec folder")
-    ap.add_argument("--apply", action="store_true", help="back up the DB, then write the results file")
+    ap.add_argument("--apply", default="", metavar="FIELDS",
+                    help="back up the DB, then write these parts of the results file: comma list of museum, exclude, date")
     args = ap.parse_args(argv)
+    fields = [f.strip() for f in args.apply.split(",") if f.strip()]
+    if set(fields) - set(WRITERS):
+        ap.error(f"--apply takes a comma list of {', '.join(WRITERS)}")
     results_path = args.out / "results.jsonl"
 
-    if args.apply:
+    if fields:
         if not results_path.is_file():
             raise SystemExit(f"{results_path} not found: run the dry run first")
         results = [json.loads(line) for line in results_path.read_text(encoding="utf-8").splitlines() if line]
@@ -264,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         conn = sqlite3.connect(args.db, timeout=120)
         try:
             register_sql_functions(conn)
-            done = apply(conn, results)
+            done = apply(conn, results, fields)
             integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
         finally:
             conn.close()
@@ -281,8 +349,11 @@ def main(argv: list[str] | None = None) -> int:
     session.headers["User-Agent"] = wc.USER_AGENT
     ask = polite_ask(session)
     claims = read_statements([r["source_object_id"] for r in rows], args.out / "claims.jsonl", ask)
-    places: dict[str, wc.Place] = {}
+    places_path = args.out / "places.json"
+    places = load_places(places_path)
     wc.read_places(claims.values(), ask, places)
+    places_path.write_text(json.dumps({q: (p.label, p.parents) for q, p in places.items()}, ensure_ascii=False),
+                           encoding="utf-8")
     results = audit(rows, claims, places)
     results_path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8")
     out = report(results, waiting_hits(results, args.queue, args.specs))

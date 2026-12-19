@@ -18,8 +18,7 @@ Museum (``choose_museum``): of the collection statements (P195),
 Date (``choose_date``): as firm as the statements are: '1650', 'c. 1650', '1626-1628', '1650s',
 '17th century' or '' when they say nothing usable or contradict each other.
 
-A wrong value that Wikidata itself states (for example 1664 for Vermeer's "The Astronomer") cannot be seen
-from here.
+A wrong value that Wikidata itself states cannot be seen from here; ``KNOWN_DATES`` holds the ones found.
 """
 
 from __future__ import annotations
@@ -49,6 +48,7 @@ MUSEUM_NAMES: dict[str, str] = {
     "Q221092": "Mauritshuis",
     "Q95569": "Kunsthistorisches Museum",
     "Q303139": "Belvedere, Vienna",
+    "Q812285": "Bavarian State Painting Collections",
     "Q154568": "Alte Pinakothek",
     "Q165631": "Gemäldegalerie, Berlin",
     "Q338330": "Gallerie dell'Accademia",
@@ -80,14 +80,21 @@ MUSEUM_NAMES: dict[str, str] = {
     "Q1848918": "Museo Nacional de Bellas Artes, Buenos Aires",
 }
 # Collections that only record where a painting passed through (wartime collecting points, the planned Linz
-# museum, looted art, the Mauerbach holding auctioned in 1996). They are never shown as the museum; a
-# painting with only such collections is skipped.
+# museum, looted art, the Mauerbach holding auctioned in 1996) or who sold it. They are never shown as the
+# museum; a painting with only such collections is skipped.
 PROVENANCE_ONLY = ("führermuseum", "collecting point", "sonderauftrag linz", "mauerbach",
-                   "hermann göring collection", "degenerate art")
+                   "hermann göring collection", "degenerate art", "kunsthandel", "johnny van haeften")
 _MUSEUM_WORDS = ("museum", "gallery", "gallerie", "galleria", "galerie", "museo", "musée", "musee", "museu",
                  "kunsthalle", "kunsthaus", "pinakothek", "pinacoteca", "louvre", "hermitage", "institute of art")
-_OWNER_WORDS = ("collection", "agency", "foundation", "stichting", "dienst", "instituut", "récupération",
-                "recuperation", "heirs", "federal republic", "bequest", "trust", "ministry")
+_LEGAL_STATUS = "récupération"   # Musées Nationaux Récupération: looted art in French state care, not a museum
+_OWNER_WORDS = ("collection", "agency", "foundation", "stichting", "dienst", "instituut", "heirs", "federal republic", "bequest", "trust", "ministry")
+
+
+# Dates Wikidata states wrongly, with the date on the work itself.
+KNOWN_DATES: dict[str, str] = {
+    "Q544315": "1668",   # Vermeer, The Astronomer: inscribed MDCLXVIII; Wikidata says 1664 (read 2026-12-19)
+    "Q11092366": "1739",   # Boucher, Le Déjeuner (Louvre RF 926): signed and dated 1739; Wikidata says 173
+}
 
 
 @dataclass(frozen=True)
@@ -168,6 +175,8 @@ def _same_museum(a: str, b: str, places: Mapping[str, Place]) -> bool:
 def kind(place: Place) -> int:
     """0: a museum, 1: cannot tell, 2: a holding that owns works rather than shows them."""
     name = place.name.lower()
+    if _LEGAL_STATUS in name:
+        return 2
     if place.qid in MUSEUM_NAMES or any(w in name for w in _MUSEUM_WORDS):
         return 0
     return 2 if any(w in name for w in _OWNER_WORDS) else 1
@@ -259,6 +268,10 @@ def choose_date(claims: Mapping[str, Any]) -> str:
     return narrowest[2] if all(v[0] <= narrowest[1] and narrowest[0] <= v[1] for v in vague) else ""
 
 
+def date_of(qid: str, claims: Mapping[str, Any]) -> str:
+    return KNOWN_DATES.get(qid) or choose_date(claims)
+
+
 # ----------------------------------------------------------------------------- reading
 
 Ask = Callable[[Mapping[str, str]], Mapping[str, Any]]   # request parameters -> wbgetentities answer
@@ -311,5 +324,5 @@ def museums_and_dates(qids: Iterable[str], ask: Ask, places: MutableMapping[str,
     claims = read_claims(qids, ask)
     read_places(claims.values(), ask, places)
     chosen = {q: choose_museum(c, places) for q, c in claims.items()}
-    return {q: (choice, choose_date(claims[q])) for q, choice in chosen.items()
+    return {q: (choice, date_of(q, claims[q])) for q, choice in chosen.items()
             if choice and choice.reason != "ambiguous" and not never_published(choice, places)}

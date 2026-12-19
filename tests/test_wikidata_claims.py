@@ -58,12 +58,13 @@ def test_lady_of_shalott_is_at_tate():
     assert museum([item(TATE), item(NG)], [item(TATE), item(TATE_BRITAIN)]).name == "Tate"
 
 
-def test_the_astronomer_keeps_the_year_wikidata_states():
-    """Wikidata itself says 1664 (one statement, no qualifier), so no choice rule can find the Louvre's 1668."""
+def test_the_astronomer_needs_a_known_date():
+    """Wikidata itself says 1664 (one statement, no qualifier), so no choice rule can find the 1668 on the canvas."""
     claims = {"P195": [item(LOUVRE_PAINTINGS, "preferred", P580=when(1982)), item(FUHRERMUSEUM),
                        item(COLLECTING_POINT, P580=when(1945), P582=when(1946))], "P571": [dated(1664)]}
     assert wc.choose_museum(claims, PLACES).name == "Musée du Louvre"
     assert wc.choose_date(claims) == "1664"
+    assert wc.date_of("Q544315", claims) == "1668" and wc.date_of("Q1", claims) == "1664"
 
 
 # ---------------------------------------------------------------- museum rules
@@ -94,6 +95,14 @@ def test_a_museum_beats_the_state_collection_that_owns_the_work():
     choice = museum([item(RCE), item(RIJKS)])
     assert (choice.name, choice.reason) == ("Rijksmuseum", "museum_over_owner")
     assert museum([item(RCE)]).name == "Cultural Heritage Agency of the Netherlands Art Collection"
+
+
+def test_names_that_only_sound_like_a_museum():
+    places = {**PLACES, "Q7": wc.Place("Q7", "Johnny Van Haeften Gallery"),
+              "Q8": wc.Place("Q8", "Musées Nationaux Récupération"), "Q812285": wc.Place("Q812285", "x")}
+    assert wc.choose_museum({"P195": [item("Q7"), item(MANNHEIM)]}, places).name == "Kunsthalle Mannheim"   # a dealer
+    assert wc.choose_museum({"P195": [item("Q7")]}, places) is None
+    assert wc.kind(places["Q8"]) == 2 and wc.kind(places["Q812285"]) == 0
 
 
 def test_a_department_or_a_room_points_to_its_museum():

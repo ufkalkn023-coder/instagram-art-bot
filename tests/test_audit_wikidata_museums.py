@@ -85,16 +85,47 @@ def test_audit_lists_waiting_work_and_apply_writes_only_the_approved_rows(librar
     assert [h["spec"] for h in report["waiting"]["specs"]] == ["auto/millais-01.json"]
 
     results.append({**results[0], "canonical_id": "wikidata_Q11"})   # the row no longer says what the audit saw
-    assert audit.apply(conn, results) == {"written": 1, "skipped_changed_rows": 1}
+    assert audit.apply(conn, results, ["museum"]) == {"museum": {"written": 1, "skipped_changed_rows": 1}}
     assert conn.execute("SELECT museum_name, subjects_json, creation_date FROM normalized_artworks "
                         "WHERE canonical_id = 'wikidata_Q10'").fetchone() == ("Tate", '["Tate", "Romanticism"]', "1851")
     assert conn.execute("SELECT previous_museum_name, new_museum_name FROM wikidata_museum_correction").fetchall() == [
         ("National Gallery, London", "Tate")]
     assert conn.execute("SELECT canonical_id FROM artworks_fts WHERE artworks_fts MATCH 'museum_name:Tate'").fetchall() == [
         ("wikidata_Q10",)]
-    assert audit.apply(conn, results)["written"] == 0   # a second run changes nothing
+    assert audit.apply(conn, results, ["museum"])["museum"]["written"] == 0   # a second run changes nothing
     copy = audit.backup(path)
     assert sqlite3.connect(copy).execute("SELECT COUNT(*) FROM normalized_artworks").fetchone() == (2,)
+
+
+def test_exclusion_closes_the_row_and_names_the_barred_museum(library):
+    _, conn = library
+    claims = {"Q11": {"P195": [item(RIJKS), item(MAURITSHUIS)]}, "Q10": {"P195": [item(NG)]}}
+    results = audit.audit(audit.select_rows(conn, ["publish_ready"]), claims, ALL)
+    assert audit.apply(conn, results, ["museum"])["museum"]["written"] == 0   # never part of the museum corrections
+    assert audit.apply(conn, results, ["exclude"])["exclude"]["written"] == 1
+    assert conn.execute("SELECT canonical_id, museum_name, rights_state FROM normalized_artworks "
+                        "WHERE archive_tier = 'licence_excluded'").fetchall() == [
+        ("wikidata_Q11", "Mauritshuis", "licence_not_open")]
+    assert conn.execute("SELECT previous_museum_name, previous_archive_tier FROM wikidata_museum_correction").fetchall() == [
+        ("Rijksmuseum", "publish_ready")]
+
+
+def test_dates_are_written_only_when_asked_and_never_emptied(library):
+    _, conn = library
+    claims = {"Q10": {"P195": [item(NG)]}, "Q11": {"P195": [item(RIJKS)], "P571": [dated(1700, 7)]}}
+    results = audit.audit(audit.select_rows(conn, ["publish_ready"]), claims, ALL)
+
+    def dates():
+        return conn.execute("SELECT creation_date, century FROM normalized_artworks ORDER BY canonical_id").fetchall()
+
+    audit.apply(conn, results, ["museum"])
+    assert [d for d, _ in dates()] == ["1851", "1700"]
+    assert audit.apply(conn, results, ["date"]) == {"date": {"written": 1, "skipped_changed_rows": 0}}
+    assert dates() == [("1851", None), ("17th century", 17)]   # Q10: Wikidata has no date, the row keeps its own
+    later = [{**results[1], "date": "17th century", "wikidata_date": "1650-1700"}]
+    audit.apply(conn, later, ["date"])
+    assert conn.execute("SELECT previous_creation_date, new_creation_date FROM wikidata_date_correction").fetchall() == [
+        ("1700", "1650-1700")]
 
 
 def test_a_stopped_read_continues_from_the_saved_statements(tmp_path):
