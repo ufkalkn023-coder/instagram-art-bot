@@ -236,3 +236,21 @@ def test_infra_failures_and_spec_skips_have_their_own_lines_and_leave_the_pass_r
     assert report["production"]["pass_rate"] == 0.667  # 2 of the 3 judged attempts
     assert "Altyapı: 2 deneme R2/ağ hatasıyla yarım kaldı; frene sayılmadı" in text
     assert "Atlanan spec (1, dosyası değişene kadar denenmez): cassatt-02." in text
+
+
+def test_queue_sync_line_names_what_was_cleaned_and_stays_quiet_otherwise():
+    def run(**sync):
+        return {"last_run_at": "2026-12-18T06:00:00+00:00", "runs": [
+            {"started_at": "2026-12-18T06:00:00+00:00", "attempts": 0, "gate_failures": 0, "approved": [],
+             "queue_sync": sync}]}
+
+    text = render_daily_markdown(_report(production=run(
+        mirrored=2, released=["pkg-1", "pkg-2"], withdrawn_from_r2=["pkg-3"], approved_not_in_r2=["pkg-4"],
+        dropped_in_r2=["pkg-5: protected_artwork"])))
+    assert ("- Kuyruk eşitleme: R2'ye ulaşmamış 2 yerel kayıt temizlendi (pkg-1, pkg-2); "
+            "reddedilmiş 1 paket yayın kuyruğundan çekildi (pkg-3); "
+            "onaylı 1 paket yayın kuyruğunda yok (pkg-4); "
+            "onaylı 1 paket yayımlanmadan elendi (pkg-5: protected_artwork).") in text
+    assert "- Kuyruk eşitleme: yapılamadı (RuntimeError)" in render_daily_markdown(
+        _report(production=run(error="RuntimeError")))
+    assert "Kuyruk eşitleme" not in render_daily_markdown(_report(production=run(mirrored=3)))

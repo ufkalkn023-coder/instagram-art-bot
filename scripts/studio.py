@@ -61,6 +61,7 @@ from src.curatorial_relevance import build_topic_profile, suggest_alternative_to
 from src.curatorial_topics import discover_topics, load_topic_pool  # noqa: E402
 from src.feed_content import PreparedFeedContent  # noqa: E402
 from src.feed_queue import APPROVED_APPROVAL_STATUS, PreparedFeedQueue, QueueWithdrawRefused  # noqa: E402
+from src.feed_queue_sync import landed_in_r2  # noqa: E402
 from src.models import CONFIRMED_RIGHTS_STATUSES, normalize_artwork_id  # noqa: E402
 from src.museum_pool import (  # noqa: E402
     VERIFIED_RIGHTS_STATUSES,
@@ -1226,6 +1227,27 @@ def build_studio_replacement_provider(
     return _replace
 
 
+def _settle_failed_r2_write(
+    local_queue: PreparedFeedQueue, remote: R2PreparedFeedQueue, queue_id: str, error: Exception
+) -> None:
+    """Return when the package reached R2 after all; else free its works locally and re-raise.
+
+    A timed-out write may still have been stored, and then the package is approved. Otherwise
+    the local entry must go: Studio keeps the package a draft, so nothing would withdraw it and
+    it would refuse every later package with the same works.
+    """
+    landed = landed_in_r2(remote, queue_id)
+    logger.warning("queue_approval_r2_write_failed queue_id=%s landed=%s error_type=%s cause=%s", queue_id, landed,
+                   type(error).__name__, type(error.__cause__).__name__)
+    if landed:
+        return
+    try:
+        local_queue.withdraw(queue_id)
+    except (ValueError, RuntimeError, OSError) as rollback:  # the next autopilot run reconciles it
+        logger.warning("queue_approval_rollback_failed queue_id=%s error_type=%s", queue_id, type(rollback).__name__)
+    raise error
+
+
 def build_studio_on_approve(
     queue_dir: Path,
     *,
@@ -1278,6 +1300,10 @@ def build_studio_on_approve(
                 info_slides=entries_from_manifest(manifest),  # #99 timeline: a slide with no artwork
             )
             local_queue = PreparedFeedQueue(queue_dir)
+            # The publisher refuses these too, but silently and only when the package's turn comes.
+            published = sorted(local_queue.published_artwork_ids().intersection(content.publication_ids))
+            if published:
+                raise StudioError(422, f"Queue approval refused: works already published ({', '.join(published)}).")
             queue_pkg_id = local_queue.enqueue_package(content)
             if use_r2:
                 remote = (
@@ -1285,7 +1311,10 @@ def build_studio_on_approve(
                     if r2_queue_factory is not None
                     else R2PreparedFeedQueue(queue_dir / ".r2-sync")
                 )
-                remote.enqueue_package(local_queue, queue_pkg_id)
+                try:
+                    remote.enqueue_package(local_queue, queue_pkg_id)
+                except (ValueError, RuntimeError, OSError, KeyError) as error:
+                    _settle_failed_r2_write(local_queue, remote, queue_pkg_id, error)
         except (ValueError, RuntimeError, OSError, KeyError) as error:
             raise StudioError(422, f"Queue approval sync failed: {error}") from error
 

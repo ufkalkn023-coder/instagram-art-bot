@@ -419,6 +419,7 @@ class RunReport:
     learning: dict[str, Any] | None = None
     infra_failures: list[str] = field(default_factory=list)
     spec_skips: list[str] = field(default_factory=list)
+    queue_sync: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         # A package held for diversity passed the gate: it is neither approved nor a gate failure.
@@ -446,6 +447,7 @@ class RunReport:
             "diversity_shares": self.diversity_shares,
             # Present only when learning selection is on, so the flag-off summary is unchanged.
             **({"learning": self.learning} if self.learning is not None else {}),
+            **({"queue_sync": self.queue_sync} if self.queue_sync is not None else {}),
         }
 
 
@@ -467,6 +469,7 @@ class Autopilot:
         now_fn: Callable[[], datetime] = utc_now,
         profile: Profile | None = None,
         learning: LearningPlanner | None = None,
+        sync_queue: Callable[[], Mapping[str, Any]] | None = None,
     ):
         self.config = config
         self.studio = studio
@@ -487,6 +490,8 @@ class Autopilot:
         self.window: DiversityWindow | None = None
         # Learning selection (src/learning_selection.py): None keeps today's order exactly.
         self.learning = learning
+        # Local queue against R2 (src/feed_queue_sync.py): None in tests and the simulation.
+        self.sync_queue = sync_queue
 
     # -------------------------------------------------------------- local state
     @property
@@ -529,6 +534,14 @@ class Autopilot:
     def run(self) -> dict[str, Any]:
         now = self.now_fn()
         report = RunReport(started_at=iso(now))
+        # Before the stock read, so released works do not count as queued, and before the brake:
+        # publishing goes on while production is braked.
+        if self.sync_queue is not None:
+            try:
+                report.queue_sync = dict(self.sync_queue())
+            except Exception as error:  # production goes on; the daily report names it
+                report.queue_sync = {"error": type(error).__name__}
+                report.notes.append(f"queue sync failed: {str(error)[:200]}")
         brake = brake_status(self.store)
         if brake.get("engaged"):
             report.action = "braked"
@@ -787,6 +800,12 @@ class Autopilot:
                         continue
                     self.studio.approve(package_id)
                     attempt["passed"] = True
+                elif (report.queue_sync or {}).get("error") and all(
+                        f.startswith("already_in_queue:") for f in result.failures):
+                    # The works may be held by a rolled-back package the sync could not withdraw
+                    # from R2. That is not the spec's fault: the next run settles it first.
+                    attempt["infra"] = True
+                    attempt["error"] = "works held in the queue while the queue sync failed"
             except Exception as error:  # generation or approval refused: a failed attempt
                 code = getattr(error, "status", None) or type(error).__name__
                 attempt["failures"] = attempt["failures"] or [f"production_error:{code}"]

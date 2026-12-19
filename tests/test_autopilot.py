@@ -5,6 +5,7 @@ import pytest
 
 from src.autopilot import (
     BRAKE_KEY,
+    PRODUCTION_KEY,
     Autopilot,
     AutopilotConfig,
     LocalStateStore,
@@ -436,3 +437,63 @@ def test_two_infra_failures_in_a_row_stop_the_run_without_the_brake(tmp_path):
     assert summary["infra_failures"] == ["s-1", "s-2"] and summary["brake"] is None
     assert "run stopped" in summary["notes"][-1]
     assert not brake_status(store)["engaged"]
+
+
+def test_queue_sync_runs_before_the_stock_read_and_its_result_reaches_the_summary(tmp_path):
+    order = []
+    pilot, store, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0), stock_days=20)
+    stock = pilot.stock
+    pilot.stock = lambda: order.append("stock") or stock()
+    pilot.sync_queue = lambda: order.append("sync") or {"released": ["pkg-1"]}
+    assert pilot.run()["queue_sync"] == {"released": ["pkg-1"]}
+    assert order == ["sync", "stock"]  # released works must not count as queued
+    assert store.read(PRODUCTION_KEY)[0]["runs"][-1]["queue_sync"] == {"released": ["pkg-1"]}
+
+
+def test_failed_queue_sync_is_reported_and_never_stops_production(tmp_path):
+    def broken():
+        raise RuntimeError("Prepared R2 object read failed")
+
+    specs = [_good_spec("s-1", "series_barok_01", 1)]
+    pilot, _, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0), stock_days=20, curated=specs)
+    pilot.sync_queue = broken
+    summary = pilot.run()
+    assert summary["queue_sync"] == {"error": "RuntimeError"} and len(summary["approved"]) == 1
+
+
+def test_summary_has_no_queue_sync_without_a_callback(tmp_path):
+    pilot, _, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0), stock_days=20)
+    assert "queue_sync" not in pilot.run()
+
+
+def test_queue_sync_also_runs_under_the_brake(tmp_path):
+    """Publishing goes on during a production brake, so a rejected package must still leave the queue."""
+    pilot, store, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0))
+    engage_brake(store, reason="GATE_FAILED_CONSECUTIVELY", detail="x", by="autopilot", now=NOW)
+    pilot.sync_queue = lambda: {"withdrawn_from_r2": ["pkg-1"]}
+    summary = pilot.run()
+    assert summary["action"] == "braked" and summary["queue_sync"] == {"withdrawn_from_r2": ["pkg-1"]}
+
+
+@pytest.mark.parametrize("sync_error", [True, False])
+def test_works_queued_by_an_unsettled_write_are_not_held_against_the_spec(tmp_path, sync_error):
+    """A rolled-back package may still sit in R2 while the sync cannot reach it."""
+    specs = [_good_spec("s-1", "series_barok_01", 1)]
+    studio = SimulatedStudio(fault_every=0)
+    pilot, _, _ = _pilot(tmp_path, studio, stock_days=20, curated=specs)
+    pilot.sync_queue = lambda: {"error": "RuntimeError"} if sync_error else {}
+    recheck = studio.recheck
+
+    def queued(package_id):
+        recheck(package_id)
+        works = [a["id"] for a in studio.manifests[package_id]["artworks"]]
+        pilot._gate_context = lambda topic, stock, now, real=type(pilot)._gate_context: real(
+            pilot, topic, {**stock, "excluded_artwork_ids": works}, now)
+
+    studio.recheck = queued
+    summary = pilot.run()
+    if sync_error:
+        assert summary["infra_failures"] == ["s-1"] and summary["spec_skips"] == []
+        assert pilot.load_state()["consecutive_gate_failures"] == 0
+    else:
+        assert summary["infra_failures"] == [] and summary["spec_skips"] == ["s-1"]

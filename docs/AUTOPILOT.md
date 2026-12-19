@@ -159,6 +159,26 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
 - A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
 - A Studio started without the queue callback refuses to reject approved packages (409).
 
+## Local queue and R2
+
+Approval writes a package to the local queue (`data/feed_queue/`) and then to R2, the only copy
+that is published. `src/feed_queue_sync.py` keeps the local copy from blocking approvals:
+
+- **A failed R2 write** is settled at once: R2 is read again, and a package that did arrive
+  counts as approved. Otherwise its local entry becomes `withdrawn`, so the spec can be packaged again.
+- **Every autopilot run** starts with a sync, also while the brake is on. Entries that R2 shows as
+  `CONSUMED` or `QUARANTINED` are copied, so published packages free their place under the
+  120-package limit. A `READY` entry that is not in R2 is released when its Studio package is a
+  draft, rejected or gone, and older than an hour (a younger one may be an approval still
+  running). A package that reached R2 after its approval was rolled back is withdrawn there, and
+  so is one Studio rejected more than an hour after it was queued.
+- **Works that were published** are refused at approval ("works already published"). The
+  publisher would drop such a package without a word when its turn comes.
+- **An approved package that is not in R2** is never dropped. The daily report ("Kuyruk
+  eşitleme") names it, along with approved packages that left R2 unpublished (with the
+  publisher's reason), released and withdrawn packages, and a sync that failed. While the sync
+  fails, a spec refused only because its works are queued counts as an infrastructure failure.
+
 ## Before a merge: check the waiting specs
 
 Owner decision 2026-12-18. A rule change in the gate or the spec floor also applies to the
@@ -200,7 +220,7 @@ plutil -remove EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 ~/Library/LaunchA
 - **3 failed packages in a row**: the autopilot stops producing (`feed-queue/v1/autopilot/brake.json`). Publishing continues while the stock lasts.
 - **2 report days in a row without a publication**: the report job engages the brake and pauses the Feed schedule. This is an operator pause, so auto re-arm never lifts it. A day in which GitHub never ran the publish step (checked through the Actions API) does not count; the report names it as a scheduler problem instead. If that evidence cannot be read, the day counts.
 - **A curated spec that cannot be built or fails the gate** is skipped (owner decision 2026-12-18) and the run goes on with the next curated spec; no library topic is produced in its place. The skip lasts until the spec file changes (`spec_skipped` in `rotation.json` keeps its content hash), and the daily report lists skipped specs. Three failures in a row still engage the brake.
-- **Infrastructure failures do not count** (owner decision 2026-12-18, `is_infra_failure` in `src/autopilot.py`): an R2 or network timeout, a 5xx, or a queue sync whose write outcome is uncertain (and the stale queue entry it leaves) says nothing about the package. The spec waits for the next run, the brake counter stays as it is, and two such failures in a row end the run without the brake. The daily report counts them on their own line and leaves them out of the pass rate.
+- **Infrastructure failures do not count** (owner decision 2026-12-18, `is_infra_failure` in `src/autopilot.py`): an R2 or network timeout, a 5xx, or a queue sync whose write outcome is uncertain says nothing about the package. The spec waits for the next run, the brake counter stays as it is, and two such failures in a row end the run without the brake. The daily report counts them on their own line and leaves them out of the pass rate.
 - **Silence**: the report warns when the autopilot has not run for 48 hours.
 
 ### Watchdog (`.github/workflows/feed_watchdog.yml`, every 3 hours)

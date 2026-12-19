@@ -70,6 +70,35 @@ def _runs_since(production: Mapping[str, Any] | None, since: datetime) -> list[M
     return [r for r in (production or {}).get("runs", []) if (_parse(r.get("started_at")) or since) >= since]
 
 
+# Autopilot queue sync (src/feed_queue_sync.py): result key -> report wording.
+QUEUE_SYNC_LABELS_TR = {
+    "released": "R2'ye ulaşmamış {n} yerel kayıt temizlendi",
+    "withdrawn_from_r2": "reddedilmiş {n} paket yayın kuyruğundan çekildi",
+    "approved_not_in_r2": "onaylı {n} paket yayın kuyruğunda yok",
+    "dropped_in_r2": "onaylı {n} paket yayımlanmadan elendi",
+}
+
+
+def _queue_sync_summary(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """What the day's runs cleaned; what is still open (missing packages, an error) from the last run."""
+    syncs = [r["queue_sync"] for r in runs if isinstance(r.get("queue_sync"), Mapping)]
+    out: dict[str, Any] = {key: list(dict.fromkeys(i for s in syncs for i in s.get(key) or []))
+                           for key in QUEUE_SYNC_LABELS_TR}
+    out["approved_not_in_r2"] = list(syncs[-1].get("approved_not_in_r2") or []) if syncs else []
+    out["error"] = syncs[-1].get("error") if syncs else None
+    return out
+
+
+def queue_sync_line(sync: Mapping[str, Any] | None) -> str | None:
+    """One line when the sync changed or found something; a routine mirror says nothing."""
+    sync = sync or {}
+    parts = [label.format(n=len(sync[key])) + f" ({', '.join(sync[key][:5])}{' ...' if len(sync[key]) > 5 else ''})"
+             for key, label in QUEUE_SYNC_LABELS_TR.items() if sync.get(key)]
+    if sync.get("error"):
+        parts.append(f"yapılamadı ({sync['error']}), sonraki çalışma yeniden dener")
+    return f"- Kuyruk eşitleme: {'; '.join(parts)}." if parts else None
+
+
 def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], stock: Mapping[str, Any],
                        production: Mapping[str, Any] | None, brake: Mapping[str, Any] | None,
                        schedule: Mapping[str, Any], errors: Sequence[str] = (),
@@ -97,6 +126,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     infra = sum(len(r.get("infra_failures") or []) for r in runs)
     spec_skips = list(dict.fromkeys(k for r in runs for k in r.get("spec_skips") or []))
     judged = attempts - infra
+    queue_sync = _queue_sync_summary(runs)
     problems = list(errors)
     from src.audience_summary import cadence_mismatch
 
@@ -141,7 +171,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        "pass_rate": round((judged - failures) / judged, 3) if judged > 0 else None,
                        "failure_reasons": dict(reasons), "coverage_skips": coverage_skips,
                        "diversity_holds": diversity_holds, "diversity_relaxed": diversity_relaxed,
-                       "infra_failures": infra, "spec_skips": spec_skips},
+                       "infra_failures": infra, "spec_skips": spec_skips, "queue_sync": queue_sync},
         "brake": dict(brake or {"engaged": False}),
         "audience": dict(audience) if audience else None,
         "cadence": dict(cadence) if cadence else None,
@@ -249,6 +279,9 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
     if production.get("infra_failures"):
         lines.append(f"- Altyapı: {production['infra_failures']} deneme R2/ağ hatasıyla yarım kaldı; frene sayılmadı, "
                      "sonraki çalışma yeniden dener.")
+    sync_line = queue_sync_line(production.get("queue_sync"))
+    if sync_line:
+        lines.append(sync_line)
     spec_skips = production.get("spec_skips") or []
     if spec_skips:
         lines.append(f"- Atlanan spec ({len(spec_skips)}, dosyası değişene kadar denenmez): " + ", ".join(spec_skips[:8])
