@@ -245,10 +245,12 @@ def test_queue_sync_line_names_what_was_cleaned_and_stays_quiet_otherwise():
              "queue_sync": sync}]}
 
     text = render_daily_markdown(_report(production=run(
-        mirrored=2, released=["pkg-1", "pkg-2"], withdrawn_from_r2=["pkg-3"], approved_not_in_r2=["pkg-4"])))
+        mirrored=2, released=["pkg-1", "pkg-2"], withdrawn_from_r2=["pkg-3"], approved_not_in_r2=["pkg-4"],
+        dropped_in_r2=["pkg-5: protected_artwork"])))
     assert ("- Kuyruk eşitleme: R2'ye ulaşmamış 2 yerel kayıt temizlendi (pkg-1, pkg-2); "
             "reddedilmiş 1 paket yayın kuyruğundan çekildi (pkg-3); "
-            "onaylı 1 paket yayın kuyruğunda yok (pkg-4).") in text
+            "onaylı 1 paket yayın kuyruğunda yok (pkg-4); "
+            "onaylı 1 paket yayımlanmadan elendi (pkg-5: protected_artwork).") in text
     assert "- Kuyruk eşitleme: yapılamadı (RuntimeError)" in render_daily_markdown(
         _report(production=run(error="RuntimeError")))
     assert "Kuyruk eşitleme" not in render_daily_markdown(_report(production=run(mirrored=3)))

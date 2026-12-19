@@ -60,12 +60,14 @@ def reconcile_local_queue(
 
     ``studio_status`` gives a Studio package's status, or None when the package is gone. An
     approved package missing from R2 is named in the result and never dropped: the owner may
-    still upload it (``scripts/sync_studio_queue_to_r2.py``). A package Studio rejected while
-    its R2 write landed after all is withdrawn from R2, so a rejected package is not published.
-    Raises when R2 cannot be read; nothing is changed then.
+    still upload it (``scripts/sync_studio_queue_to_r2.py``). So is a package that left R2
+    without being published. A package whose approval was rolled back, or that Studio rejected,
+    is withdrawn from R2 when its write landed after all. Raises when R2 cannot be read, and
+    nothing is changed then; a failed withdrawal only sets ``error`` beside what was done.
     """
     timestamp = _now(now)
-    result: dict[str, Any] = {"mirrored": 0, "released": [], "approved_not_in_r2": [], "withdrawn_from_r2": []}
+    result: dict[str, Any] = {"mirrored": 0, "released": [], "approved_not_in_r2": [],
+                              "dropped_in_r2": [], "withdrawn_from_r2": []}
     remote_items = {item["id"]: item for item in remote._read_manifest()[0]["packages"]}
 
     def settled(item: dict) -> bool:
@@ -73,17 +75,23 @@ def reconcile_local_queue(
         return created is not None and timestamp - created >= RELEASE_AFTER
 
     updates: dict[str, dict[str, Any]] = {}
+    rolled_back: set[str] = set()
     for item in local._load()["packages"]:
+        if item["state"] == "QUARANTINED" and item.get("reason") == WITHDRAWN_REASON:
+            rolled_back.add(item["id"])
         if item["state"] != "READY":
             continue
+        studio_id = manifest_studio_package_id(item)
         upstream = remote_items.get(item["id"])
         if upstream is not None:
             if upstream["state"] in MIRRORED_STATES:
                 updates[item["id"]] = {key: upstream[key] for key in ("state", "reason", "owner", "withdrawn_at")
                                        if key in upstream}
                 result["mirrored"] += 1
+                if upstream["state"] == "QUARANTINED" and studio_id is not None and (
+                        upstream.get("reason") != WITHDRAWN_REASON or studio_status(studio_id) == "approved"):
+                    result["dropped_in_r2"].append(f"{studio_id}: {upstream.get('reason')}")
             continue
-        studio_id = manifest_studio_package_id(item)
         if studio_id is None or not settled(item):
             continue
         if studio_status(studio_id) in NOT_APPROVED:
@@ -101,14 +109,23 @@ def reconcile_local_queue(
 
     for item in remote_items.values():
         studio_id = manifest_studio_package_id(item)
-        if (item["state"] != "READY" or studio_id is None or not settled(item)
-                or studio_status(studio_id) != "rejected"):
+        if item["state"] != "READY" or studio_id is None:
+            continue
+        # A local entry withdrawn while R2 is READY can only be a rolled-back approval: an owner's
+        # withdrawal goes to R2 first, and a new approval gets a new queue id. Without that
+        # evidence a rejected package may be one the owner is approving again right now.
+        if item["id"] not in rolled_back and not (settled(item) and studio_status(studio_id) == "rejected"):
             continue
         try:
-            remote.withdraw(item["id"], now=timestamp)
+            withdrawn = remote.withdraw(item["id"], now=timestamp)["withdrawn"]
+            local.withdraw(item["id"], now=timestamp)
         except QueueWithdrawRefused:  # the publisher claimed it first
-            logger.warning("queue_sync_rejected_package_already_claimed studio_id=%s", studio_id)
+            logger.warning("queue_sync_package_already_claimed studio_id=%s", studio_id)
             continue
-        local.withdraw(item["id"], now=timestamp)
-        result["withdrawn_from_r2"].append(studio_id)
+        except (ValueError, RuntimeError, OSError) as error:  # the next run tries again
+            logger.warning("queue_sync_withdraw_failed studio_id=%s error=%s", studio_id, error)
+            result["error"] = type(error).__name__
+            continue
+        if withdrawn:
+            result["withdrawn_from_r2"].append(studio_id)
     return result

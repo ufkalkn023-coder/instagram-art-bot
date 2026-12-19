@@ -1300,6 +1300,10 @@ def build_studio_on_approve(
                 info_slides=entries_from_manifest(manifest),  # #99 timeline: a slide with no artwork
             )
             local_queue = PreparedFeedQueue(queue_dir)
+            # The publisher refuses these too, but silently and only when the package's turn comes.
+            published = sorted(local_queue.published_artwork_ids().intersection(content.publication_ids))
+            if published:
+                raise StudioError(422, f"Queue approval refused: works already published ({', '.join(published)}).")
             queue_pkg_id = local_queue.enqueue_package(content)
             if use_r2:
                 remote = (

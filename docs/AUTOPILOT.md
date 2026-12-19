@@ -166,13 +166,18 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
 
 - **A failed R2 write** is settled at once: R2 is read again, and a package that did arrive
   counts as approved. Otherwise its local entry becomes `withdrawn`, so the spec can be packaged again.
-- **Every autopilot run** starts with a sync. Entries that R2 shows as `CONSUMED` or
-  `QUARANTINED` are copied, so published packages free their place under the 120-package limit.
-  A `READY` entry that is not in R2 is released when its Studio package is a draft, rejected or
-  gone, and older than an hour (a younger one may be an approval still running). A package
-  Studio rejected that did reach R2 is withdrawn there.
-- **An approved package that is not in R2** is never dropped. The daily report names it
-  ("Kuyruk eşitleme"), as it does released and withdrawn packages and a sync that failed.
+- **Every autopilot run** starts with a sync, also while the brake is on. Entries that R2 shows as
+  `CONSUMED` or `QUARANTINED` are copied, so published packages free their place under the
+  120-package limit. A `READY` entry that is not in R2 is released when its Studio package is a
+  draft, rejected or gone, and older than an hour (a younger one may be an approval still
+  running). A package that reached R2 after its approval was rolled back is withdrawn there, and
+  so is one Studio rejected more than an hour after it was queued.
+- **Works that were published** are refused at approval ("works already published"). The
+  publisher would drop such a package without a word when its turn comes.
+- **An approved package that is not in R2** is never dropped. The daily report ("Kuyruk
+  eşitleme") names it, along with approved packages that left R2 unpublished (with the
+  publisher's reason), released and withdrawn packages, and a sync that failed. While the sync
+  fails, a spec refused only because its works are queued counts as an infrastructure failure.
 
 ## Before a merge: check the waiting specs
 

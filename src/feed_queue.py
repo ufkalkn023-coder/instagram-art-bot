@@ -329,6 +329,14 @@ class PreparedFeedQueue:
                 shutil.rmtree(self.directory / package_id, ignore_errors=True)
                 raise
 
+    def published_artwork_ids(self) -> set[str]:
+        """Works of packages that were published, or whose publication outcome is unknown."""
+        return {require_canonical_artwork_id(art["id"])
+                for item in self._load()["packages"]
+                if item["state"] == "CONSUMED"
+                or (item["state"] == "QUARANTINED" and item.get("reason") == "unverified_outcome")
+                for art in item["content"].get("artworks", [])}
+
     def build(self, *, target: int, first_format: str,
               prepare: Callable[[str, Path, set[str]], PreparedFeedContent],
               now: datetime | None = None, ttl_hours: int = MAX_PACKAGE_AGE_HOURS) -> None:

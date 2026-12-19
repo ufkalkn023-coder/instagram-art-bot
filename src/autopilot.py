@@ -534,16 +534,19 @@ class Autopilot:
     def run(self) -> dict[str, Any]:
         now = self.now_fn()
         report = RunReport(started_at=iso(now))
+        # Before the stock read, so released works do not count as queued, and before the brake:
+        # publishing goes on while production is braked.
+        if self.sync_queue is not None:
+            try:
+                report.queue_sync = dict(self.sync_queue())
+            except Exception as error:  # production goes on; the daily report names it
+                report.queue_sync = {"error": type(error).__name__}
+                report.notes.append(f"queue sync failed: {str(error)[:200]}")
         brake = brake_status(self.store)
         if brake.get("engaged"):
             report.action = "braked"
             report.brake = brake
             return self._finish(report, now)
-        if self.sync_queue is not None:  # before the stock read: released works are not queued
-            try:
-                report.queue_sync = dict(self.sync_queue())
-            except Exception as error:  # production goes on; the daily report names it
-                report.queue_sync = {"error": type(error).__name__}
         stock = dict(self.stock())
         days = stock.get("stock_days")
         report.stock_days_before = days
@@ -797,6 +800,12 @@ class Autopilot:
                         continue
                     self.studio.approve(package_id)
                     attempt["passed"] = True
+                elif (report.queue_sync or {}).get("error") and all(
+                        f.startswith("already_in_queue:") for f in result.failures):
+                    # The works may be held by a rolled-back package the sync could not withdraw
+                    # from R2. That is not the spec's fault: the next run settles it first.
+                    attempt["infra"] = True
+                    attempt["error"] = "works held in the queue while the queue sync failed"
             except Exception as error:  # generation or approval refused: a failed attempt
                 code = getattr(error, "status", None) or type(error).__name__
                 attempt["failures"] = attempt["failures"] or [f"production_error:{code}"]

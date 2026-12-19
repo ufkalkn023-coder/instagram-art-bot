@@ -184,12 +184,11 @@ def test_full_local_queue_accepts_approvals_again_after_the_mirror(tmp_path, mon
     local.enqueue_package(_approved(tmp_path, "c", 3, "c"), now=NOW)
 
 
-def test_rejected_package_whose_write_landed_late_is_withdrawn_from_r2(tmp_path):
+def test_package_studio_rejected_is_withdrawn_from_r2_after_an_hour(tmp_path):
     local, client, ids = _queues(tmp_path, "rejected", "kept")
     remote = _remote(tmp_path / "r2", client)
     for queue_id in ids.values():
         remote.enqueue_package(local, queue_id, now=NOW)
-    local.withdraw("rejected", now=NOW)  # the approval rolled back, then the write arrived
     status = {"rejected": "rejected", "kept": "approved"}
 
     early = reconcile_local_queue(local, remote, studio_status=status.get, now=NOW + timedelta(minutes=5))
@@ -215,7 +214,8 @@ def test_unreadable_r2_changes_nothing(tmp_path):
 def test_missing_local_queue_is_not_created(tmp_path):
     local = PreparedFeedQueue(tmp_path / "queue")
     result = reconcile_local_queue(local, _remote(tmp_path / "r2", MemoryS3()), studio_status=lambda _: None, now=LATER)
-    assert result == {"mirrored": 0, "released": [], "approved_not_in_r2": [], "withdrawn_from_r2": []}
+    assert result == {"mirrored": 0, "released": [], "approved_not_in_r2": [], "dropped_in_r2": [],
+                      "withdrawn_from_r2": []}
     assert not local.manifest.exists()
 
 
@@ -235,3 +235,72 @@ def test_autopilot_callback_reads_the_status_from_studio(tmp_path):
     assert sorted(result["released"]) == ["gone", "rejected"]
     assert sorted(result["approved_not_in_r2"]) == ["approved", "damaged"]
     assert _states(local)[ids["damaged"]] == ("READY", None)
+
+
+# ---------------------------------------------------------------- review findings, 2026-12-19
+
+@pytest.mark.parametrize("status", ["rejected", "draft"])
+def test_rolled_back_package_that_landed_late_is_withdrawn_at_once(tmp_path, status):
+    """The withdrawn local entry proves the rollback: no hour of waiting, whatever Studio says."""
+    local, client, ids = _queues(tmp_path, "late")
+    remote = _remote(tmp_path / "r2", client)
+    remote.enqueue_package(local, ids["late"], now=NOW)
+    local.withdraw("late", now=NOW)
+    result = reconcile_local_queue(local, remote, studio_status=lambda _: status, now=NOW + timedelta(minutes=5))
+    assert result["withdrawn_from_r2"] == ["late"]
+    assert _states(remote)[ids["late"]] == ("QUARANTINED", WITHDRAWN_REASON)
+
+
+def test_failed_withdrawal_keeps_the_rest_of_the_result(tmp_path):
+    local, _, ids = _queues(tmp_path, "left", "first", "second")
+    client = FlakyS3()
+    remote = _remote(tmp_path / "r2", client)
+    for name in ("first", "second"):
+        remote.enqueue_package(local, ids[name], now=NOW)
+        local.withdraw(name, now=NOW)
+    withdraw, calls = remote.withdraw, []
+
+    def flaky(queue_id, **kwargs):
+        calls.append(queue_id)
+        if queue_id == ids["first"]:
+            raise RuntimeError("Prepared R2 write outcome is uncertain; do not retry")
+        return withdraw(queue_id, **kwargs)
+
+    remote.withdraw = flaky
+    result = reconcile_local_queue(local, remote, studio_status=lambda _: "rejected", now=LATER)
+    assert calls == [ids["first"], ids["second"]]
+    assert result["released"] == ["left"] and result["withdrawn_from_r2"] == ["second"]
+    assert result["error"] == "RuntimeError"
+
+
+def test_packages_the_publisher_dropped_are_named(tmp_path):
+    local, client, ids = _queues(tmp_path, "met", "pulled", "owner", "published")
+    remote = _remote(tmp_path / "r2", client)
+    for queue_id in ids.values():
+        remote.enqueue_package(local, queue_id, now=NOW)
+    for name in ("pulled", "owner"):
+        remote.withdraw(name, now=NOW)
+    claim = remote.claim_approved_or_fallback(protected_ids={"aic_1-0"}, owner="run:1", now=NOW)
+    remote.finish(claim.package_id, owner="run:1", successful=True)
+    status = {"met": "approved", "pulled": "approved", "owner": "rejected", "published": "approved"}
+
+    result = reconcile_local_queue(local, remote, studio_status=status.get, now=LATER)
+
+    assert result["mirrored"] == 4
+    # "pulled": the withdrawal was stored but Studio never heard, so it still shows the package as approved.
+    assert sorted(result["dropped_in_r2"]) == ["met: protected_artwork", "pulled: withdrawn"]
+
+
+def test_works_published_before_are_refused_at_approval_with_the_reason(approve, tmp_path):
+    """The publisher would drop the package silently; the mirror must not hide that from the owner."""
+    from src.autopilot import is_infra_failure
+
+    approve("pkg-1", 1)
+    remote = _remote(tmp_path / "runner", approve.client)
+    claim = remote.claim_approved_or_fallback(protected_ids=set(), owner="run:1")
+    remote.finish(claim.package_id, owner="run:1", successful=True)
+    reconcile_local_queue(approve.local, remote, studio_status=lambda _: "approved")
+    with pytest.raises(StudioError, match="already published.*aic_1-0") as error:
+        approve("pkg-2", 1)
+    assert not is_infra_failure(error.value)  # the spec is skipped and reported, not retried forever
+    approve("pkg-3", 2)

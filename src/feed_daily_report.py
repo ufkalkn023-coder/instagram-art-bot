@@ -75,6 +75,7 @@ QUEUE_SYNC_LABELS_TR = {
     "released": "R2'ye ulaşmamış {n} yerel kayıt temizlendi",
     "withdrawn_from_r2": "reddedilmiş {n} paket yayın kuyruğundan çekildi",
     "approved_not_in_r2": "onaylı {n} paket yayın kuyruğunda yok",
+    "dropped_in_r2": "onaylı {n} paket yayımlanmadan elendi",
 }
 
 
