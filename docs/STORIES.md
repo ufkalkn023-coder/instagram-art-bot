@@ -67,7 +67,8 @@ on the production Mac, where the artwork library is, and never posts.
 
 - **Rules:** `data/story_highlights.json`, read top to bottom; the first category with strong
   evidence wins (`high`). Weak evidence or too little metadata gives `More` with `low`, which the
-  report shows as "kontrol et". No model is used.
+  report shows as "kontrol et". No model is used. `19th Century` is a period (1800 to 1900, any
+  region) and comes last, so a Japanese print of 1850 stays in `East Asian`.
 - **Record:** the fields `title`, `highlight_target`, `highlight_confidence`, `highlight_reason`,
   `highlighted` and `highlighted_at` are added to the Story's own `stories/results/<time>.json`.
   Older records have none of them: the daily report and `--sync` fill them in, which is also the

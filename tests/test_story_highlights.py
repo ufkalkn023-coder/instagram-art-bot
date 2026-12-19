@@ -44,7 +44,16 @@ SUNDAY = SATURDAY + timedelta(days=1)
     ({"region": "unknown", "creation_date": "1642"}, "More", "low"),
     ({"region": "europe", "creation_date": "1612", "movement_style": "Mannerism"}, "More", "low"),
     ({"region": "europe", "creation_date": "1480", "style_or_period": "Gothic"}, "More", "high"),
-    ({"region": "europe", "creation_date": "1890"}, "More", "high"),
+    ({"region": "europe", "creation_date": "1890"}, "19th Century", "high"),
+    # A period needs no region, but a hint of an earlier category keeps the Story for a check.
+    ({"region": "unknown", "creation_date": "1881"}, "19th Century", "high"),
+    ({"region": "north_america", "creation_date": "c. 1800"}, "19th Century", "high"),
+    ({"region": "europe", "century": 19}, "19th Century", "high"),
+    ({"region": "unknown", "creation_date": "1850", "artistic_technique_json": '["Hanging scroll"]'}, "More", "low"),
+    ({"style_or_period": "Post-Byzantine", "creation_date": "1820"}, "More", "low"),
+    ({"classification": "Portrait Miniature", "region": "europe", "creation_date": "1810"}, "Miniature", "high"),
+    ({"region": "europe", "creation_date": "1899-1904"}, "More", "high"),
+    ({"region": "europe", "creation_date": "1799"}, "More", "high"),
     ({}, "More", "low"),
 ])
 def test_rules(meta, target, confidence):
@@ -54,7 +63,7 @@ def test_rules(meta, target, confidence):
 
 def test_the_config_holds_the_owners_categories():
     assert {*(category["name"] for category in CONFIG["categories"]), CONFIG["default"]} == {
-        "Baroque", "Byzantine", "East Asian", "Miniature", "More"}
+        "19th Century", "Baroque", "Byzantine", "East Asian", "Miniature", "More"}
 
 
 @pytest.fixture

@@ -101,6 +101,9 @@ def classify(meta: Mapping[str, Any], config: Mapping[str, Any]) -> Highlight:
             conflict = _found(category.get("conflicts"), style)
             if conflict:
                 hint = hint or (name, f"{span[0]}-{span[1]}, but metadata says {conflict}")
+            elif "year_regions" not in category:  # a period, not a style: any region counts
+                if not hint:
+                    return Highlight(name, "high", f"{span[0]}-{span[1]}")
             elif region in category["year_regions"]:
                 return Highlight(name, "high", f"{region}, {span[0]}-{span[1]}")
             elif region == "unknown":

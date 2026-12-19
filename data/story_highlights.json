@@ -18,6 +18,8 @@
    "terms": ["baroque"],
    "years": [1600, 1700],
    "year_regions": ["europe"],
-   "conflicts": ["mannerism", "mannerist", "renaissance", "gothic"]}
+   "conflicts": ["mannerism", "mannerist", "renaissance", "gothic"]},
+  {"name": "19th Century",
+   "years": [1800, 1900]}
  ]
 }
