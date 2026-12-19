@@ -143,7 +143,24 @@ def _diversity_profile():
     return library_profile(DEFAULT_DB_PATH)
 
 
-def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
+def _queue_sync(queue, service, queue_dir: Path):
+    """Callback for the run start: bring the local queue in step with R2 (src/feed_queue_sync.py)."""
+    from src.feed_queue import PreparedFeedQueue
+    from src.feed_queue_sync import reconcile_local_queue
+    from src.studio.common import StudioError
+
+    def studio_status(package_id: str) -> str | None:
+        try:
+            return str(service.load_manifest(package_id).get("status"))
+        except StudioError:  # the package no longer exists
+            return None
+        except ValueError:  # damaged manifest: never a reason to drop a queue entry
+            return "unreadable"
+
+    return lambda: reconcile_local_queue(PreparedFeedQueue(queue_dir), queue, studio_status=studio_status)
+
+
+def _build_pilot(args, *, store, studio, stock, history, sync_queue=None) -> Autopilot:
     from src.cover_lab.design_system import CoverDesignSystem
     from src.research_briefs import brief_text_for_gate
 
@@ -162,7 +179,8 @@ def _build_pilot(args, *, store, studio, stock, history) -> Autopilot:
                      state_dir=args.state_dir, curated=curated,
                      safe_composition_ids=CoverDesignSystem.load().contain_safe_composition_ids(),
                      brief_text=brief_text_for_gate, use_model=model_enabled(),
-                     profile=_diversity_profile(), learning=_learning_planner(pool, state_dir=args.state_dir))
+                     profile=_diversity_profile(), learning=_learning_planner(pool, state_dir=args.state_dir),
+                     sync_queue=sync_queue)
 
 
 def _learning_planner(pool, environ=None, *, load_model=None, state_dir=None):
@@ -252,7 +270,7 @@ def _cmd_run(args) -> int:
     service = studio_cli.build_studio_service(studio_args)
     pilot = _build_pilot(args, store=store, studio=StudioAdapter(service),
                          stock=lambda: queue.stock_status(min_stock_days=args.min_stock_days),
-                         history=_history)
+                         history=_history, sync_queue=_queue_sync(queue, service, studio_args.queue_dir))
     summary = {**pilot.run(), "model": model_state}
     print(json.dumps(summary, indent=2, ensure_ascii=False), flush=True)
     return 3 if summary["action"] == "braked" else 0

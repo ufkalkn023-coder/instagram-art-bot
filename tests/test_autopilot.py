@@ -5,6 +5,7 @@ import pytest
 
 from src.autopilot import (
     BRAKE_KEY,
+    PRODUCTION_KEY,
     Autopilot,
     AutopilotConfig,
     LocalStateStore,
@@ -436,3 +437,30 @@ def test_two_infra_failures_in_a_row_stop_the_run_without_the_brake(tmp_path):
     assert summary["infra_failures"] == ["s-1", "s-2"] and summary["brake"] is None
     assert "run stopped" in summary["notes"][-1]
     assert not brake_status(store)["engaged"]
+
+
+def test_queue_sync_runs_before_the_stock_read_and_its_result_reaches_the_summary(tmp_path):
+    order = []
+    pilot, store, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0), stock_days=20)
+    stock = pilot.stock
+    pilot.stock = lambda: order.append("stock") or stock()
+    pilot.sync_queue = lambda: order.append("sync") or {"released": ["pkg-1"]}
+    assert pilot.run()["queue_sync"] == {"released": ["pkg-1"]}
+    assert order == ["sync", "stock"]  # released works must not count as queued
+    assert store.read(PRODUCTION_KEY)[0]["runs"][-1]["queue_sync"] == {"released": ["pkg-1"]}
+
+
+def test_failed_queue_sync_is_reported_and_never_stops_production(tmp_path):
+    def broken():
+        raise RuntimeError("Prepared R2 object read failed")
+
+    specs = [_good_spec("s-1", "series_barok_01", 1)]
+    pilot, _, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0), stock_days=20, curated=specs)
+    pilot.sync_queue = broken
+    summary = pilot.run()
+    assert summary["queue_sync"] == {"error": "RuntimeError"} and len(summary["approved"]) == 1
+
+
+def test_summary_has_no_queue_sync_without_a_callback(tmp_path):
+    pilot, _, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0), stock_days=20)
+    assert "queue_sync" not in pilot.run()

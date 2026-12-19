@@ -419,6 +419,7 @@ class RunReport:
     learning: dict[str, Any] | None = None
     infra_failures: list[str] = field(default_factory=list)
     spec_skips: list[str] = field(default_factory=list)
+    queue_sync: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         # A package held for diversity passed the gate: it is neither approved nor a gate failure.
@@ -446,6 +447,7 @@ class RunReport:
             "diversity_shares": self.diversity_shares,
             # Present only when learning selection is on, so the flag-off summary is unchanged.
             **({"learning": self.learning} if self.learning is not None else {}),
+            **({"queue_sync": self.queue_sync} if self.queue_sync is not None else {}),
         }
 
 
@@ -467,6 +469,7 @@ class Autopilot:
         now_fn: Callable[[], datetime] = utc_now,
         profile: Profile | None = None,
         learning: LearningPlanner | None = None,
+        sync_queue: Callable[[], Mapping[str, Any]] | None = None,
     ):
         self.config = config
         self.studio = studio
@@ -487,6 +490,8 @@ class Autopilot:
         self.window: DiversityWindow | None = None
         # Learning selection (src/learning_selection.py): None keeps today's order exactly.
         self.learning = learning
+        # Local queue against R2 (src/feed_queue_sync.py): None in tests and the simulation.
+        self.sync_queue = sync_queue
 
     # -------------------------------------------------------------- local state
     @property
@@ -534,6 +539,11 @@ class Autopilot:
             report.action = "braked"
             report.brake = brake
             return self._finish(report, now)
+        if self.sync_queue is not None:  # before the stock read: released works are not queued
+            try:
+                report.queue_sync = dict(self.sync_queue())
+            except Exception as error:  # production goes on; the daily report names it
+                report.queue_sync = {"error": type(error).__name__}
         stock = dict(self.stock())
         days = stock.get("stock_days")
         report.stock_days_before = days
