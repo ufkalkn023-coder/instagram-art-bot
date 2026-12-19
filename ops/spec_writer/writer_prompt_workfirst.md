@@ -84,7 +84,8 @@ For each group with a post, one file `{DRAFTS}/<key>.json`:
   the prose. No cliches ("timeless", "masterpiece", "window into"). Name the topic within the
   caption's first two sentences, and do not open with an artist's name. The first sentence is
   the hook Instagram shows before "more": under 125 characters, one concrete detail, fact or
-  question; no greeting and no "Did you know".
+  question; no greeting and no "Did you know". A main word of your `title_en` must stand in those
+  first 125 characters: the runner rejects a draft without it.
   Name at least one artist in full and one work title within the first two sentences, because
   Instagram search reads caption words.
 - Keep attribution words from the record ("Attributed to", "circa", "workshop of").

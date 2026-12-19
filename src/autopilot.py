@@ -330,15 +330,19 @@ def _coverage(topic: Mapping[str, Any]) -> int:
 ARTIST_RETURN_DAYS = 90
 
 
+def returned_artists(state: Mapping[str, Any], now: datetime, days: int = ARTIST_RETURN_DAYS) -> set[str]:
+    """Artist topics produced more than ``days`` ago: free to be produced again."""
+    return {topic_id for topic_id, at in (state.get("artist_done_at") or {}).items()
+            if (when := _parse_time(at)) is not None and when < now - timedelta(days=days)}
+
+
 def used_topics(state: Mapping[str, Any], now: datetime | None = None, skip_days: int = 14,
                 diversity_days: int = 7, artist_return_days: int = ARTIST_RETURN_DAYS) -> set[str]:
     """Topics done, skipped for gate failures, for coverage within ``skip_days``, or held for
     diversity within ``diversity_days``. A done artist topic (``artist_done_at``) is free again
     after ``artist_return_days``; a done entry without that time stays used."""
     now = now or utc_now()
-    returned = {topic_id for topic_id, at in (state.get("artist_done_at") or {}).items()
-                if (when := _parse_time(at)) is not None and when < now - timedelta(days=artist_return_days)}
-    used = (set(state.get("done", {})) - returned) | set(state.get("skipped", {}))
+    used = (set(state.get("done", {})) - returned_artists(state, now, artist_return_days)) | set(state.get("skipped", {}))
     for key, days in (("coverage_skipped", skip_days), ("diversity_deferred", diversity_days)):
         for topic_id, at in (state.get(key) or {}).items():
             when = _parse_time(at)
@@ -630,20 +634,20 @@ class Autopilot:
         Learning selection runs afterwards; without a proven topic it keeps this order.
         """
         by_id = {str(t.get("topic_id")): t for t in self.pool}
-        by_key = {str(s.get("key")): s for s in self.curated}
 
         def subject(spec: Mapping[str, Any]) -> str:
             return spec_subject(spec, by_id.get(str(spec.get("topic_id"))))
 
-        recent = []
-        for done in list(state.get("done") or {})[-SPREAD_RECENT:]:  # insertion order is packaging order
-            if done in by_key:
-                recent.append(subject(by_key[done]))
-            elif done in by_id:
-                recent.append(topic_artist(by_id[done]) or done)
-            else:
-                recent.append(spec_subject({"key": done}))
-        self.curated = spread_curated(self.curated, subject, recent=recent)
+        self.curated = spread_curated(self.curated, subject, recent=self._recent_subjects(state))
+
+    def _recent_subjects(self, state: Mapping[str, Any]) -> list[str]:
+        """Subjects of the last packages, oldest first. ``done`` cannot tell: its file is key-sorted."""
+        recent = state.get("recent_subjects")
+        if recent is None:  # state from before this list: the artist topics still have their times
+            by_id = {str(t.get("topic_id")): t for t in self.pool}
+            times = state.get("artist_done_at") or {}
+            recent = [topic_artist(by_id[t]) for t in sorted(times, key=times.__getitem__) if t in by_id]
+        return list(recent)[-SPREAD_RECENT:]
 
     def _learning_order_curated(self, state: Mapping[str, Any], now: datetime) -> None:
         """Reorder pending curated specs by learned effect; packaging order is queue order.
@@ -686,6 +690,8 @@ class Autopilot:
         state["done"][spec["key"] if spec else topic_id] = attempt["package_id"]
         if spec:
             state["done"][topic_id] = attempt["package_id"]
+        subject = spec_subject(spec, topic) if spec else topic_artist(topic) or topic_id
+        state["recent_subjects"] = [*self._recent_subjects(state), subject][-SPREAD_RECENT:]
         if topic.get("category") == "artist_focus":
             state.setdefault("artist_done_at", {})[topic_id] = iso(self.now_fn())
         state["last_series"] = topic_lane(topic, self.config.lane_topics)

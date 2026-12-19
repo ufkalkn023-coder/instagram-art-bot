@@ -184,6 +184,9 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
             problems.append("Spec yazarı çalışamadı: bu Mac'te claude oturumu kapalı. Terminalde `claude` açıp /login yapın.")
         elif writer["state"] == "usage_limit":
             problems.append("Spec yazarı Claude kullanım limitine takıldı; yarın gece yeniden dener.")
+        elif writer["state"] not in {"ok", "skipped_stock_ok", "dry_run"}:
+            problems.append(f"Spec yazarının son çalışması hatayla bitti ({writer['state']}); yarın gece yeniden dener "
+                            "(~/Library/Logs/Artfolio/spec-writer.err.log).")
         last_writer = _parse(writer.get("at"))
         if last_writer is None or now - last_writer > timedelta(hours=SPEC_WRITER_SILENT_HOURS):
             problems.append("Spec yazarı 48 saattir çalışmadı; üretim Mac'i kapalı ya da launchd işi durmuş olabilir.")
@@ -220,6 +223,9 @@ def backup_problems(backup: Mapping[str, Any] | None, now: datetime) -> list[str
     """Weekly off-site backup (scripts/offsite_backup.py); silent until its first run reports."""
     if not backup:
         return []
+    if backup.get("state") == "partial":
+        return ["Haftalık şifreli yedek eksik: yerel veriler yedeklendi ama R2'deki yayın durumu okunamadı "
+                "(~/Library/Logs/Artfolio/offsite-backup.err.log)."]
     if backup.get("state") != "ok":
         return [f"Haftalık şifreli yedek başarısız oldu: {backup.get('error') or 'sebep yok'} "
                 "(~/Library/Logs/Artfolio/offsite-backup.err.log)."]

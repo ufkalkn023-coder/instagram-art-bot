@@ -177,13 +177,19 @@ def timeline_title(raw: object) -> str:
     return title
 
 
+# The only date forms a row can show: a bare year, or a year the museum marks circa or gives as a range.
+_WORK_DATE = re.compile(r"(c\.|ca\.|circa|about)?\s*(\d{4})(\s*[/–-]\s*(?:c\.|ca\.|circa)?\s*\d{1,4})?", re.IGNORECASE)
+
+
 def work_event(artwork: Mapping[str, Any]) -> TimelineEvent | None:
+    """The row for one work, or None (no slide) when its date is not a year, circa year or range:
+    "1650s", "after 1650" or "probably 1650" must never be shown as 1650."""
     date = str(artwork.get("date") or artwork.get("creation_date") or artwork.get("year") or "").strip()
-    match = re.search(r"(?<!\d)(\d{4})(?!\d)", date)
+    match = _WORK_DATE.fullmatch(date)
     if not match:
         return None
-    circa = bool(re.match(r"^(c\.|ca\.|circa|about)", date, re.IGNORECASE)) or "/" in date or "-" in date[match.end():]
-    year = int(match.group(1))
+    circa = bool(match.group(1) or match.group(3))
+    year = int(match.group(2))
     title = timeline_title(artwork.get("title"))
     return TimelineEvent(year, f"c. {year}" if circa else str(year), title) if title else None
 

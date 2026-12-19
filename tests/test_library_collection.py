@@ -787,16 +787,17 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
 
 def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",
                 museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z",
-                countries=None):
+                countries=None, precision="9", **more):
     def lit(v):
         return {"type": "literal", "value": v}
 
     out = {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
            "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
+           "datePrecision": lit(precision),
            "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
     if countries is not None:
         out["countries"] = lit(countries)
-    return out
+    return {**out, **{name: lit(v) for name, v in more.items()}}
 
 
 def _commons_answer(params, licences=None):
@@ -954,3 +955,55 @@ def test_wikidata_wdqs_retries_a_passing_server_error() -> None:
     import pytest
     with pytest.raises(SourceBlocked):
         fetch_wikidata_wdqs(Flaky([502, 502, 502]), {}, segment="wdqs", page_size=2)
+
+
+@pytest.mark.parametrize(("date", "precision", "expected"), [
+    ("1650-03-02T00:00:00Z", "11", "1650"), ("1650-01-01T00:00:00Z", "9", "1650"), ("1650-01-01T00:00:00Z", "8", "1650s"),
+    ("1700-01-01T00:00:00Z", "7", "17th century"), ("1601-01-01T00:00:00Z", "7", "17th century"),
+    ("2001-01-01T00:00:00Z", "7", "21st century"), ("1785-01-01T00:00:00Z", "6", ""), ("1650-01-01T00:00:00Z", "", "")])
+def test_wikidata_date_is_only_as_precise_as_its_statement(date, precision, expected):
+    from src.library_collectors import normalize_wikidata_painting
+
+    assert normalize_wikidata_painting(_wd_binding(date=date, precision=precision)).row["creation_date"] == expected
+
+
+def _year(value):
+    return f"{value}-01-01T00:00:00Z"
+
+
+CIRCA = "http://www.wikidata.org/entity/Q5727902"
+
+
+@pytest.mark.parametrize(("year", "precision", "more", "expected"), [
+    (1650, "9", {"dateCirca": CIRCA}, "c. 1650"),
+    (1626, "9", {"dateEarliest": _year(1626), "dateLatest": _year(1628)}, "1626-1628"),
+    (1548, "9", {"dateEarliest": _year(1548), "dateLatest": _year(1548)}, "1548"),
+    (1808, "9", {"dateLatest": _year(1812)}, "1808-1812"),
+    (1634, "9", {"dateLast": _year(1635)}, "1634-1635"),
+    (1907, "8", {"dateEarliest": _year(1907), "dateLatest": _year(1908)}, "1907-1908"),
+    (1730, "7", {"dateCirca": CIRCA, "dateEarliest": _year(1728), "dateLatest": _year(1732)}, "c. 1728-1732"),
+    (1650, "8", {"dateCirca": CIRCA}, "1650s"), (1650, "8", {"dateLast": _year(1675)}, ""),
+    (1650, "7", {"dateLast": _year(1700)}, "17th century"), (1650, "7", {"dateLast": _year(1750)}, "")])
+def test_wikidata_circa_ranges_and_conflicting_years_are_kept(year, precision, more, expected):
+    from src.library_collectors import normalize_wikidata_painting
+
+    row = normalize_wikidata_painting(_wd_binding(date=_year(year), precision=precision, **more)).row
+    assert row["creation_date"] == expected
+
+
+def test_wikidata_queries_ask_for_everything_the_date_needs():
+    from src import library_collectors as collectors
+
+    for query in (collectors._WIKIDATA_PAINTINGS, collectors._WDQS_COLLECTION_PAINTINGS):
+        for name in ("date", "dateLast", "datePrecision", "dateCirca", "dateEarliest", "dateLatest"):
+            assert f"AS ?{name})" in query
+
+
+def test_probe_hosts_apply_to_one_call_only():
+    def ask(url, **kwargs):
+        return lc.probe_image(url, session=_NoNetwork(), resolve=lambda h: ["93.184.216.34"], **kwargs)["reason"]
+
+    before = lc.IMAGE_HOST_ALLOWLIST
+    assert ask("https://api.smk.dk/a.jpg", hosts=("example.org",)) == "url_not_allowed"
+    assert lc._host_allowed("img.example.org", lambda h: ["93.184.216.34"], ("example.org",))
+    assert lc.IMAGE_HOST_ALLOWLIST is before

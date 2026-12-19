@@ -2,6 +2,8 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 from src.feed_daily_report import (
     build_daily_report,
     publication_brake_needed,
@@ -282,3 +284,9 @@ def test_idle_production_names_its_real_reason():
     assert "başka bir ağır iş kilidi tutuyordu" in text("busy", "busy")
     assert "ağır iş kilidi" not in text("busy", "stock_ok")
     assert "sırada hazır spec yok" in text("waiting_for_specs") and text("stock_ok").rstrip().endswith("Bugün sorun yok.")
+
+
+@pytest.mark.parametrize("state", ["claude_error", "timeout", "crashed"])
+def test_any_failed_spec_writer_run_is_a_problem(state):
+    assert any(f"({state})" in p for p in _report(spec_writer=_writer(state=state))["problems"])
+    assert _report(spec_writer=_writer(state="skipped_stock_ok"))["problems"] == []

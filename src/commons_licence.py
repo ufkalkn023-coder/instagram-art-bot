@@ -218,12 +218,15 @@ def apply_to_row(conn: sqlite3.Connection, canonical_id: str, file_title: str, f
     if prev is None:
         return "row_missing"
     tier, licence, rights = prev
+    # A re-check keeps the values from before the first one, so the correction stays reversible.
+    first = conn.execute("SELECT previous_archive_tier, previous_image_license, previous_rights_state "
+                         "FROM commons_licence_check WHERE canonical_id = ?", (canonical_id,)).fetchone()
     conn.execute(
         "INSERT OR REPLACE INTO commons_licence_check (canonical_id, file_title, verdict, licence, evidence_json, "
         "notes_json, previous_archive_tier, previous_image_license, previous_rights_state, checked_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (canonical_id, file_title, fl.verdict, fl.licence, json.dumps(dict(fl.evidence), ensure_ascii=False),
-         json.dumps(list(fl.notes), ensure_ascii=False), tier, licence, rights, utc_now()))
+         json.dumps(list(fl.notes), ensure_ascii=False), *(first or prev), utc_now()))
     new_tier = tier
     if fl.verdict == "ok":
         conn.execute("UPDATE normalized_artworks SET image_license = ?, rights_state = 'verified_open_usable' "
