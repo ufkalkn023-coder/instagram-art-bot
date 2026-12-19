@@ -90,3 +90,23 @@ def test_a_crash_is_never_hidden_by_a_record_that_cannot_be_written(monkeypatch,
     with pytest.raises(ValueError, match="the real cause"):
         autopilot_cli.cmd_run(_apply())
     assert "unfinished run not recorded: SystemExit" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("error", [RuntimeError("secret-bearing request data"), SystemExit("library unavailable")])
+def test_crashed_spec_writer_run_leaves_a_record_without_the_message(monkeypatch, tmp_path, error):
+    import scripts.autopilot as autopilot_cli
+    import scripts.spec_writer as writer_cli
+    import src.autopilot as autopilot
+    from src.autopilot import SPEC_WRITER_KEY, LocalStateStore
+
+    store = LocalStateStore(tmp_path / "writer-r2")
+    monkeypatch.setattr(autopilot_cli, "_r2_queue", lambda: None)
+    monkeypatch.setattr(autopilot, "R2StateStore", lambda queue: store)
+
+    def crash(args):
+        raise error
+    monkeypatch.setattr(writer_cli, "_cmd_run", crash)
+    with pytest.raises(type(error)):
+        writer_cli.cmd_run(_apply())
+    run = store.read(SPEC_WRITER_KEY)[0]["runs"][-1]
+    assert (run["state"], run["error"]) == ("crashed", type(error).__name__)

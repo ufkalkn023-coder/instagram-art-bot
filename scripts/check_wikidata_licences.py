@@ -207,15 +207,16 @@ def backup(db: Path) -> Path:
 def apply(conn: sqlite3.Connection, results: list[dict[str, Any]]) -> dict[str, Any]:
     """Write every result whose row still has the same image file, in one transaction.
 
-    Rows that already have a check are skipped, so applying a later, larger results file after a partial
-    apply never overwrites the recorded previous values with the already-corrected ones."""
+    Rows whose recorded check says the same are skipped, so a later, larger results file can be applied
+    after a partial apply. A changed answer (``--recheck``) is written; the recorded previous values stay."""
     changes: Counter = Counter()
     skipped = already = 0
     with conn:
         cl.ensure_schema(conn)
-        checked = {cid for (cid,) in conn.execute("SELECT canonical_id FROM commons_licence_check")}
+        checked = {cid: (verdict, licence) for cid, verdict, licence in conn.execute(
+            "SELECT canonical_id, verdict, licence FROM commons_licence_check")}
         for r in results:
-            if r["canonical_id"] in checked:
+            if checked.get(r["canonical_id"]) == (r["verdict"], r["licence"]):
                 already += 1
                 continue
             row = conn.execute("SELECT image_url FROM normalized_artworks WHERE canonical_id = ?",

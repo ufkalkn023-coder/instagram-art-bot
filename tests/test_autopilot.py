@@ -530,3 +530,26 @@ def test_a_run_that_dies_keeps_what_it_already_packaged(tmp_path):
     with pytest.raises(KeyboardInterrupt):
         pilot.run()
     assert set(pilot.load_state()["done"]) == {"s-1", "series_barok_01"}
+
+
+def test_spread_starts_after_the_last_packaged_subjects_not_the_alphabet(tmp_path):
+    """2026-12-19: the state file is key-sorted, so the last keys of ``done`` were always V to Z artists."""
+    specs = [{"key": "monet-02", "topic_id": "m2"}, {"key": "zorn-02", "topic_id": "z2"}]
+    pilot, _, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0), curated=specs)
+    pilot._save_state({"done": {"zorn-01": "p1", "monet-01": "p2"}, "recent_subjects": ["zorn", "monet"]})
+    pilot._spread_curated(pilot.load_state())
+    assert [s["key"] for s in pilot.curated] == ["zorn-02", "monet-02"]
+
+
+def test_recent_subjects_continue_from_artist_times_in_an_older_state(tmp_path):
+    from src.autopilot import RunReport, topic_artist
+
+    pilot, _, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0))
+    topics = {name: _topic(f"artist_focus_{name}", category="artist_focus", selection_criteria={"artist": name.title()})
+              for name in ("zorn", "monet", "degas")}
+    pilot.pool, pilot.window = list(topics.values()), None
+    state = {"done": {}, "skipped": {}, "artist_done_at": {"artist_focus_monet": "2026-12-18T00:00:00+00:00",
+                                                           "artist_focus_zorn": "2026-12-16T00:00:00+00:00"}}
+    held = {"topic": topics["degas"], "spec": None, "attempt": {"package_id": "p"}, "manifest": {}}
+    pilot._accept(state, set(), RunReport(started_at=NOW.isoformat()), held)
+    assert state["recent_subjects"] == [topic_artist(topics[n]) for n in ("zorn", "monet", "degas")]

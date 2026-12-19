@@ -41,6 +41,7 @@ from src.spec_writer import (  # noqa: E402
     classify_claude_run,
     fill_prompt,
     gate_drafts,
+    is_packaged,
     pending_pinned_ids,
     pending_spec_count,
     pick_topics,
@@ -49,6 +50,7 @@ from src.spec_writer import (  # noqa: E402
     skip_list_update,
     topics_to_skip,
     skipped_topics,
+    taken_topics,
     topics_needed,
     web_allowlist,
     work_first_enabled,
@@ -241,8 +243,8 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
     protected, queued, repetition = _blocked_ids(offline)
     queued |= _studio_used(paths)
     curated = _all_curated(paths["curated"])
-    taken = {str(s.get("topic_id")) for s in curated}
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
+    taken = taken_topics(curated, state)
     owners = pending_pinned_ids(curated, state)
     results = []
     for path in sorted(drafts.glob("*.json")):
@@ -250,6 +252,9 @@ def check_drafts(paths: dict, drafts: Path, promote_to: Path | None, offline: bo
             spec = json.loads(path.read_text(encoding="utf-8"))
         except ValueError as error:
             results.append({"file": path.name, "failures": [f"invalid_json:{error}"]})
+            continue
+        if not isinstance(spec, dict):
+            results.append({"file": path.name, "failures": ["invalid_shape"]})
             continue
         topic = pool_by_id.get(str(spec.get("topic_id"))) or (trusted_topics or {}).get(str(spec.get("topic_id"))) or {}
         ctx = GateContext(protected_ids=protected, queued_ids=frozenset(queued),
@@ -287,7 +292,6 @@ def check_pending(paths: dict, offline: bool) -> tuple[list[dict], str]:
     queued |= _studio_used(paths)
     curated = _all_curated(paths["curated"])
     state = json.loads(paths["state"].read_text(encoding="utf-8")) if paths["state"].is_file() else {}
-    done = set(state.get("done") or {})
     owners = pending_pinned_ids(curated, state)
     trusted = {str(s.get("topic_id")): s["topic"] for s in curated if isinstance(s.get("topic"), dict)}
     # A running autopilot writes ``done`` only when the run ends: a spec whose works all sit in
@@ -298,7 +302,7 @@ def check_pending(paths: dict, offline: bool) -> tuple[list[dict], str]:
                 for m in sorted(Path(paths["studio"]).glob("packages/*/manifest.json"))] if paths.get("studio") else []
     results = []
     for spec in curated:
-        if spec.get("key") in done or str(spec.get("topic_id")) in done:
+        if is_packaged(spec, state):
             continue
         pins = {str(w) for w in spec.get("pinned_ids") or []}
         if pins and any(pins <= package for package in packages):
@@ -494,7 +498,7 @@ def run_work_first(paths: dict, run_dir: Path, *, briefs: Path, drafts: Path, re
             draft = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
             continue
-        if draft.get("group_id") not in by_id:
+        if not isinstance(draft, dict) or draft.get("group_id") not in by_id:
             continue
         # The key names files (the carried topic id, the review brief): only a well-formed key
         # that matches its own file name is used; anything else is left for the floor to reject.
@@ -525,12 +529,29 @@ def run_work_first(paths: dict, run_dir: Path, *, briefs: Path, drafts: Path, re
 WRITER_LOCK_WAIT_SECONDS = 4 * 3600
 
 
+def _record_crash(started: datetime, error: BaseException) -> None:
+    """Leave a ``crashed`` run for the daily report; the type only, messages can carry request data."""
+    from scripts.autopilot import _r2_queue
+    from src.autopilot import SPEC_WRITER_KEY, R2StateStore
+
+    at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        store = R2StateStore(_r2_queue())
+        document, etag = store.read(SPEC_WRITER_KEY)
+        store.write(SPEC_WRITER_KEY, record_run(document, {
+            "started_at": started.isoformat(timespec="seconds"), "finished_at": at, "state": "crashed",
+            "error": type(error).__name__}), etag)
+    except (Exception, SystemExit) as failure:  # R2 or the Keychain is the cause: the log has the rest
+        print(f"crashed run not recorded: {type(failure).__name__}", file=sys.stderr)
+
+
 def cmd_run(args) -> int:
     """plan -> prepare -> write -> code floor -> review -> promote -> record (owner design 2026-12-14)."""
     if not args.apply:
         return _cmd_run(args)
     from src.heavy_job_lock import HeavyJobBusy, heavy_job
 
+    started = datetime.now(timezone.utc)
     try:
         with heavy_job("spec-writer", wait_seconds=WRITER_LOCK_WAIT_SECONDS,
                        log=lambda line: print(line, file=sys.stderr)):
@@ -538,6 +559,9 @@ def cmd_run(args) -> int:
     except HeavyJobBusy as busy:  # not a failure: the next night tries again
         print(json.dumps({"state": "busy", "detail": str(busy)}, indent=1))
         return 0
+    except (Exception, SystemExit) as error:  # SystemExit: the library or the overlay is unreadable
+        _record_crash(started, error)
+        raise
 
 
 def _draft_topics(drafts: Path) -> dict[str, str]:

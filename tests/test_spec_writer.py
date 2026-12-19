@@ -494,7 +494,8 @@ def test_finish_work_first_draft_carries_an_eligible_topic():
     from src.spec_writer import finish_work_first_draft
 
     group = {"group_id": "wf01", "seed_field": "depicts", "seed_value": "boat", "library_works": 55, "works": []}
-    draft = {**_spec(), "key": "big-sky-01", "group_id": "wf01",
+    caption = _spec()["copy"]["caption"].replace("keeps the window on the left", "keeps the boats low")
+    draft = {**_spec(caption=caption), "key": "big-sky-01", "group_id": "wf01",
              "topic": {"title_en": "Big sky, low boats", "description_en": "Low horizons."}}
     draft.pop("topic_id")
     done = finish_work_first_draft(draft, group)
@@ -682,3 +683,58 @@ def test_check_pending_skips_packaged_specs_and_flags_a_conflict(tmp_path, monke
     assert run("own", pins[0], pins[1:]) == {}  # all its works in one package: already packaged
     clash = run("clash", "nga_3", ["nga_7"])  # another package holds one of its works
     assert clash["painter-01"] and any("nga_3" in f for f in clash["painter-01"])
+
+
+def test_skipped_spec_is_neither_stock_nor_a_lock_until_its_file_changes():
+    from src.autopilot import spec_sha
+    from src.spec_writer import pending_pinned_ids, taken_topics
+
+    spec = {"key": "birds-01", "topic_id": "t1", "pinned_ids": ["nga_1"]}
+    state = {"done": {}, "spec_skipped": {"birds-01": {"sha": spec_sha(spec)}}}
+    assert pending_spec_count([spec], state) == 0 and pending_pinned_ids([spec], state) == {}
+    assert taken_topics([spec], state) == {"t1"}  # the autopilot holds a skipped spec's topic
+    edited = {**spec, "pinned_ids": ["nga_2"]}
+    assert pending_spec_count([edited], state) == 1 and pending_pinned_ids([edited], state) == {"nga_2": "birds-01"}
+
+
+def test_artist_topic_returns_to_the_writer_after_ninety_days():
+    from datetime import datetime, timedelta, timezone
+
+    from src.spec_writer import pick_topics
+
+    now = datetime(2027, 4, 1, tzinfo=timezone.utc)
+    old = {"key": "painter-01", "topic_id": TOPIC["topic_id"]}
+
+    def picked(days):
+        state = {"done": {"painter-01": "p", TOPIC["topic_id"]: "p"},
+                 "artist_done_at": {TOPIC["topic_id"]: (now - timedelta(days=days)).isoformat()}}
+        return [t["topic_id"] for t in pick_topics(state, [TOPIC], count=1, curated=[old], rotation=(),
+                                                   lane_topics=None, now=now)], state
+
+    assert picked(30)[0] == []
+    topics, state = picked(91)
+    assert topics == [TOPIC["topic_id"]]
+    again = {"key": "painter-02", "topic_id": TOPIC["topic_id"]}
+    assert pending_spec_count([old, again], {**state, "artist_done_at": {TOPIC["topic_id"]: "2020-01-01T00:00:00+00:00"}}) == 1
+
+
+def test_topic_term_must_stand_in_the_caption_opening():
+    late = _spec()["copy"]["caption"].replace("Ada Painter keeps the window on the left.", "The window is on the left. " * 5)
+    assert "caption_hook_lacks_topic_term" in _check(_spec(caption=late))
+
+
+def test_a_draft_that_is_not_an_object_is_rejected_alone(tmp_path, monkeypatch):
+    import scripts.spec_writer as cli
+
+    monkeypatch.setattr(cli, "_pool", lambda overlay, pool: [TOPIC])
+    monkeypatch.setattr(cli, "_library", lambda db: (None, RECORDS))
+    monkeypatch.setattr(cli, "_blocked_ids", lambda offline: (set(), set(), "offline"))
+    (tmp_path / "curated" / "auto").mkdir(parents=True)
+    drafts = tmp_path / "drafts"
+    drafts.mkdir()
+    (drafts / "list-01.json").write_text(_json.dumps([_spec()]))
+    (drafts / "painter-01.json").write_text(_json.dumps(_spec()))
+    paths = {"overlay": tmp_path / "o", "pool": tmp_path / "p", "db": tmp_path / "db", "curated": tmp_path / "curated",
+             "state": tmp_path / "state.json", "briefs_root": tmp_path / "briefs"}
+    results, _ = cli.check_drafts(paths, drafts, None, offline=True)
+    assert {r["file"]: r["failures"] for r in results} == {"list-01.json": ["invalid_shape"], "painter-01.json": []}

@@ -622,3 +622,25 @@ def test_collected_wikidata_reject_is_recorded_on_the_collection_item(conn):
     status, reasons = conn.execute("SELECT verify_status, verify_reasons_json FROM collection_items "
                                    "WHERE canonical_id='wikidata_C3'").fetchone()
     assert status == "research_only" and json.loads(reasons) == ["below_1080px"]
+
+
+def test_parallel_probes_do_not_share_their_host_lists(monkeypatch):
+    """2026-12-19: workers swapped one module global, so a probe could run under another row's hosts."""
+    import threading
+
+    both_inside = threading.Barrier(2, timeout=5)
+    seen = {}
+
+    def probe(url, *, hosts, **_):
+        both_inside.wait()
+        seen[url] = (hosts, lc.IMAGE_HOST_ALLOWLIST)
+        return {"ok": True}
+
+    monkeypatch.setattr(lc, "probe_image", probe)
+    before = lc.IMAGE_HOST_ALLOWLIST
+    workers = [threading.Thread(target=lp._probe_with_hosts, args=(name, (name,), None)) for name in ("a", "b")]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join()
+    assert seen == {"a": (("a",), before), "b": (("b",), before)} and lc.IMAGE_HOST_ALLOWLIST is before

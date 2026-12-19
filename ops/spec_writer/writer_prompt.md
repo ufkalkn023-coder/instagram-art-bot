@@ -71,6 +71,8 @@ For each topic, one file `{DRAFTS}/<key>.json`:
   The first sentence is the hook: Instagram shows only about its first 125 characters before
   "more". Keep it under 125 characters and make it one concrete thing: a detail the reader can
   find in the cover image, a surprising fact from the brief, or the question the slides answer.
+  One of the brief's `cover_terms` must stand in those first 125 characters: the runner rejects
+  a draft without it.
   No greeting, no "Did you know", no "In this post".
   Instagram search reads caption words, not hashtags first: give the artist's full name and at
   least one work title within the first two sentences.
