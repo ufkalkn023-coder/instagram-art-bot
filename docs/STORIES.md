@@ -1,7 +1,7 @@
 # Instagram Stories on request
 
 `scripts/story.py` turns one publish-ready library work into a 1080x1920 Story and posts it after
-the owner approves the image. There is no schedule and nothing is posted on its own.
+the owner approves the image. A month of them can be planned, see "Scheduled Stories".
 
 | Command | What it does | Leaves this Mac |
 |---|---|---|
@@ -26,3 +26,28 @@ Rules:
 
 Meta's limits: no music, link, poll or location stickers through the API; post from the phone when
 a Story needs one. Credentials come from the Keychain `collector` profile.
+
+## Scheduled Stories
+
+`scripts/story_schedule.py` stores one approved plan and `.github/workflows/instagram_stories.yml`
+posts it. The hourly `feed-tick` from the Cloudflare Worker (:35) and the Mac (:25) starts it, so a
+Story goes out within about 35 minutes after its time and the Mac can be off.
+
+1. A plan is a folder with `plan.json` (a list of `id`, `at` with UTC offset, `sha256`, `title`)
+   and one `<id>.jpg` per Story. `code <plan.json>` checks it and prints the approval code.
+2. After the owner approves the plan: `upload <plan.json> --confirm <code>`. It stores the images
+   and the plan in the private state bucket under `stories/`; a new upload replaces the plan.
+3. Turn posting on or off:
+
+```bash
+gh variable set ARTFOLIO_STORY_SCHEDULE_ENABLED --body true
+gh variable delete ARTFOLIO_STORY_SCHEDULE_ENABLED
+```
+
+`status` lists what was posted, missed or failed and what is next. `run --dry-run --now <time>`
+shows what a run would post at that time.
+
+- **Never twice:** right before the publish call a run creates `stories/results/<time>.json`
+  (create-only). Whoever finds it there does not post. A failed or unknown Story is not retried.
+- **Never in a burst:** one Story per run, and a Story more than 3 hours late is skipped.
+- **Only the approved image:** its bytes must match the hash in the plan.
