@@ -506,7 +506,7 @@ class PreparedFeedQueue:
         with self._lock():
             document = self._load()
             for package in unsettled_packages(document, timestamp):
-                if package["state"] == "CLAIMED" and package.get("claimed_at") is None:
+                if package["state"] == "CLAIMED" and parse_aware_timestamp(package.get("claimed_at")) is None:
                     continue  # its age is unknown, so a publisher may still hold it
                 result = outcome(tuple(str(art["id"]) for art in package["content"]["artworks"]))
                 if result == "published" and isinstance(package.get("owner"), str):

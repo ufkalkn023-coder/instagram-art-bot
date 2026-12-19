@@ -11,8 +11,8 @@ import requests
 
 import main
 from src import feed_schedule, history_tracker, instagram_poster, r2_media
-from src.feed_queue import CLAIM_ABANDONED_AFTER, NOT_PUBLISHED_REASON, UNVERIFIED_REASON
-from src.feed_queue_sync import settle_open_outcomes
+from src.feed_queue import CLAIM_ABANDONED_AFTER, NOT_PUBLISHED_REASON, UNVERIFIED_REASON, QueueWithdrawRefused
+from src.feed_queue_sync import reconcile_local_queue, settle_open_outcomes
 from src.production_config import ProductionConfigurationError
 from tests._helpers import single_runtime
 from tests.test_carousel_publish_pipeline import _make_carousel_content, _stub_publish_env
@@ -24,6 +24,8 @@ from tests.test_feed_schedule_runtime import runtime
 from tests.test_instagram_poster import FakeResponse
 
 _REAL_CLEANUP = main._cleanup_authoritatively_expired_media  # single_runtime stubs it out
+_REAL_CAROUSEL = main.run_carousel_post
+_REAL_RECONCILE = main.publication_reconciliation.reconcile_publications
 SETTLE_AT = QUEUE_NOW + CLAIM_ABANDONED_AFTER
 
 
@@ -61,7 +63,7 @@ def _content(tmp_path):
     return replace(content, artworks=tuple({**art, "id": f"cleveland_99000{n}"} for n, art in enumerate(content.artworks)))
 
 
-@pytest.fixture(params=["scheduled", "single"])
+@pytest.fixture(params=["scheduled", "fresh", "single"])
 def feed(request, monkeypatch, tmp_path):
     """A continuous schedule around the real publish code; ``feed(phase)`` runs one attempt."""
     if request.param == "single":
@@ -73,8 +75,14 @@ def feed(request, monkeypatch, tmp_path):
         monkeypatch.setenv("INSTAGRAM_ACCESS_TOKEN", "fixture-token")
         monkeypatch.setattr(main.image_processor, "upload_temp_media",
                             lambda path, publication_id: SimpleNamespace(public_url="https://media.example/a.jpg"))
-        monkeypatch.setattr(main, "run_carousel_post", lambda args, authorization:
-                            main._publish_carousel_with_idempotent_retry(_content(tmp_path), authorization=authorization))
+        if request.param == "scheduled":
+            def publish(args, authorization):
+                return main._publish_carousel_with_idempotent_retry(_content(tmp_path), authorization=authorization)
+        else:
+            def publish(args, authorization):
+                content = replace(_content(tmp_path), publication_metadata=None)
+                return _REAL_CAROUSEL(args, authorization, prepared_content=content)
+        monkeypatch.setattr(main, "run_carousel_post", publish)
     monkeypatch.setattr(r2_media, "cleanup_publication_media", lambda *a, **k: SimpleNamespace(complete=True))
     _continuous(store)
 
@@ -101,11 +109,47 @@ def test_failure_before_media_publish_frees_the_schedule(feed, phase):
     assert manager(feed.store).admit(auth(789, created_at=later), now=later)  # nobody had to repair anything
 
 
-@pytest.mark.parametrize("phase,status,calls", [("ambiguous", "AMBIGUOUS", 1), ("published_container", "PENDING", 0)])
+@pytest.mark.parametrize("phase,status,calls", [("ambiguous", "AMBIGUOUS", 1), ("published_container", "AMBIGUOUS", 0)])
 def test_unproven_outcome_still_locks_the_schedule(feed, phase, status, calls):
     code, publishes, statuses, control = feed(phase)
     assert code == 1 and len(publishes) == calls
     assert statuses == {status} and control.paused
+
+
+def test_unexpected_error_before_media_publish_frees_the_schedule(feed, monkeypatch):
+    def broken(*_, **__):
+        raise ValueError("not an Instagram error")
+
+    monkeypatch.setattr(instagram_poster, "_create_container", broken)
+    code, publishes, statuses, control = feed("success")
+    assert code == 1 and publishes == [] and statuses == {"EXPIRED"} and not control.paused
+
+
+def test_published_container_keeps_its_id_and_survives_reconciliation(feed, monkeypatch):
+    """Reconciliation used to expire this unit after two hours as proven not published."""
+    feed("published_container")
+    rows = feed.store.load_safety()[0].active_publication_state.posted_artworks
+    publication_id = feed.store.load_safety()[0].feed_schedule_control.permits[-1].publication_id
+    unit = [row for row in rows if row["publication_id"] == publication_id]
+    assert {row["container_id"] for row in unit} == {"container-1"}
+    monkeypatch.setattr(instagram_poster, "get_container_status", lambda *_: "PUBLISHED")
+    _REAL_RECONCILE(access_token="fixture-token", now=NOW + timedelta(hours=5))
+    rows = feed.store.load_safety()[0].active_publication_state.posted_artworks
+    assert {row["status"] for row in rows if row["publication_id"] == publication_id} == {"AMBIGUOUS"}
+    assert history_tracker.publication_outcome([row["id"] for row in unit]) == "unknown"
+
+
+def test_live_post_is_never_released_when_the_ambiguity_write_fails_too(feed, monkeypatch):
+    """No boundary callback and no AMBIGUOUS record: the in-process flag is the last guard."""
+    for name in ("post_carousel_to_instagram_graph_api", "post_to_instagram_graph_api"):
+        monkeypatch.setattr(instagram_poster, name, lambda **_: "media-without-boundary")
+
+    def failed_write(*_, **__):
+        raise RuntimeError("R2 write failed")
+
+    monkeypatch.setattr(history_tracker, "mark_artworks_ambiguous", failed_write)
+    code, _, statuses, _ = feed("success")
+    assert code == 1 and statuses == {"PENDING"}
 
 
 def test_publisher_that_skips_the_boundary_stays_ambiguous(feed, monkeypatch):
@@ -224,6 +268,46 @@ def test_a_live_claim_is_never_settled(queue, monkeypatch):
     monkeypatch.setattr(history_tracker, "publication_outcome", lambda works: "not_published")
     settle_open_outcomes(remote, now=SETTLE_AT - timedelta(minutes=1))
     assert _states(remote)[claim.package_id][0] == "CLAIMED"
+
+
+@pytest.mark.parametrize("claimed_at", [None, "garbage", "2026-01-01T00:00:00", 5])
+def test_a_claim_without_a_readable_age_is_never_settled(queue, monkeypatch, claimed_at):
+    remote, _, _ = queue
+    claim = _claim(remote)
+    with remote._lock():
+        document = remote._load()
+        next(p for p in document["packages"] if p["id"] == claim.package_id)["claimed_at"] = claimed_at
+        remote._write(document)
+    monkeypatch.setattr(history_tracker, "publication_outcome", lambda works: "not_published")
+    settle_open_outcomes(remote, now=SETTLE_AT)
+    assert _states(remote)[claim.package_id][0] == "CLAIMED"
+    assert remote.stock_status(now=SETTLE_AT, min_stock_days=7)["unsettled"] == ["first"]
+
+
+@pytest.mark.parametrize("outcome,state", [
+    ("not_published", ("QUARANTINED", NOT_PUBLISHED_REASON)), ("published", ("CONSUMED", "confirmed_publication")),
+])
+def test_a_later_settlement_reaches_the_local_queue(tmp_path, monkeypatch, outcome, state):
+    """The first sync copies the open outcome; the package must not stay open on the Mac for good."""
+    local, client, ids = _queues(tmp_path, "first")
+    remote = _remote(tmp_path / "r2", client)
+    remote.enqueue_package(local, ids["first"], now=QUEUE_NOW)
+    remote.finish(_claim(remote).package_id, owner="run:1", successful=False)
+
+    def sync():
+        return reconcile_local_queue(local, remote, studio_status=lambda _: "approved", now=SETTLE_AT)
+
+    assert sync()["dropped_in_r2"] == [f"first: {UNVERIFIED_REASON}"]
+    assert sync()["mirrored"] == 0  # still open in R2: nothing to copy
+    with pytest.raises(QueueWithdrawRefused):
+        local.withdraw("first", now=SETTLE_AT)
+    monkeypatch.setattr(history_tracker, "publication_outcome", lambda works: outcome)
+    settle_open_outcomes(remote, now=SETTLE_AT)
+    result = sync()
+    assert result["mirrored"] == 1 and result["dropped_in_r2"] == []
+    assert _states(local)[ids["first"]] == state
+    if outcome == "not_published":  # the owner can reject it in Studio again
+        assert local.withdraw("first", now=SETTLE_AT)["withdrawn"] == []
 
 
 def test_settling_survives_an_unreadable_queue(queue):

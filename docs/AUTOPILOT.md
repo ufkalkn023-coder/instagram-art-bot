@@ -184,7 +184,8 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
 
 - **Before `media_publish`** (a slide Meta rejects or never finishes, a refused container) nothing
   can be on Instagram. The reservation expires at once, so the next window publishes the next
-  package. A container Meta already reports as `PUBLISHED` is the exception: its lock stays.
+  package. A container Meta already reports as `PUBLISHED` is the exception: it becomes `AMBIGUOUS`
+  with its container id, and only the media-id recovery command can close it.
 - **The queue entry** becomes `QUARANTINED` with `not_published` only when the publication history
   proves it. Without proof it stays `unverified_outcome`. Either way its works are never packaged again.
 - **Production goes on** beside such a package, and beside a claim that was never closed: only its

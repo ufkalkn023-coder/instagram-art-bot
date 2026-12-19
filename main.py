@@ -141,16 +141,29 @@ def _cleanup_authoritatively_expired_media(
 
 
 def _release_before_media_publish(
-    artwork_ids: Sequence[str], publication_id: str, error: Exception
+    artwork_ids: Sequence[str], publication_id: str, error: Exception,
+    authorization: ProductionAuthorization | None,
 ) -> None:
     """Close a reservation whose attempt failed before ``media_publish`` was called.
 
     Nothing can be on Instagram then, so the unit expires at once; left PENDING it stops every
     later run until an operator reconciles it. The one exception is a container Meta already
-    reports as PUBLISHED: that lock stays for review.
+    reports as PUBLISHED: it becomes AMBIGUOUS with its container id, which reconciliation never
+    expires and the media-id recovery command can finalize.
     """
     if isinstance(error, instagram_poster.InstagramContainerAlreadyPublishedError):
-        logger.error("pre_publish_container_already_published publication_id=%s lock_retained=true", publication_id)
+        logger.error("pre_publish_container_already_published publication_id=%s", publication_id)
+        try:
+            history_tracker.start_publication_attempt(
+                artwork_ids, error.container_id, expected_publication_id=publication_id,
+                **({"authorization": authorization} if authorization is not None
+                   and authorization.is_scheduled_feed else {}),
+            )
+        except Exception:
+            logger.exception("published_container_evidence_not_recorded publication_id=%s", publication_id)
+        history_tracker.mark_artworks_ambiguous(
+            artwork_ids, "container_already_published", expected_publication_id=publication_id,
+        )
         return
     history_tracker.mark_publication_not_published(
         artwork_ids,
@@ -495,7 +508,7 @@ def _run_single_post(args, authorization: ProductionAuthorization | None = None,
             )
             _cleanup_authoritatively_expired_media(publication_id, reason="definitive_media_publish_rejection")
         else:
-            _release_before_media_publish(artwork_ids, publication_id, error)
+            _release_before_media_publish(artwork_ids, publication_id, error, authorization)
         raise
     except Exception as error:
         if publish_attempt_started:
@@ -504,7 +517,7 @@ def _run_single_post(args, authorization: ProductionAuthorization | None = None,
                 expected_publication_id=publication_id,
             )
         elif not boundary_skipped:
-            _release_before_media_publish(artwork_ids, publication_id, error)
+            _release_before_media_publish(artwork_ids, publication_id, error, authorization)
         raise
 
     try:
@@ -1285,7 +1298,7 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
                 reason="definitive_media_publish_rejection",
             )
         else:
-            _release_before_media_publish(content.publication_ids, publication_id, error)
+            _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
         raise
     except Exception as error:
         if publish_attempt_started:
@@ -1298,7 +1311,7 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
             except Exception:
                 logger.exception("Failed to preserve uncertain carousel reservations.")
         elif not boundary_skipped:
-            _release_before_media_publish(content.publication_ids, publication_id, error)
+            _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
         raise
 
     try:
@@ -1585,7 +1598,7 @@ def _publish_carousel_with_idempotent_retry(
                     reason="definitive_media_publish_rejection",
                 )
             else:
-                _release_before_media_publish(content.publication_ids, publication_id, error)
+                _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
             raise
         except Exception as error:
             if publish_attempt_started:
@@ -1595,7 +1608,7 @@ def _publish_carousel_with_idempotent_retry(
                     expected_publication_id=publication_id,
                 )
             elif not boundary_skipped:
-                _release_before_media_publish(content.publication_ids, publication_id, error)
+                _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
             raise
 
     assert carousel_id is not None
