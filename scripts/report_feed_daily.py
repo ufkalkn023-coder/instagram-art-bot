@@ -41,8 +41,8 @@ from src.feed_daily_report import (  # noqa: E402
 )
 
 STREAK_KEY = f"{STATE_PREFIX}/publication_streak.json"
-# Every state from which the schedule goes on to publish by itself. A failed attempt waits out
-# WAITING_FAILURE_BACKOFF: 24 hours once a day, so the morning report always finds it there.
+# Every state from which the schedule goes on to publish by itself, also after a failed attempt
+# (WAITING_FAILURE_BACKOFF: an hour, or 24 hours in the one-hour windows).
 PUBLISHING_STATES = frozenset({"READY", "WAITING_WINDOW", "WAITING_COOLDOWN", "WAITING_FAILURE_BACKOFF"})
 BRAKE_PAUSE_REASON = "AUTOPILOT_BRAKE_NO_PUBLICATION_2_DAYS"
 PUBLISH_WORKFLOW = "instagram_bot.yml"

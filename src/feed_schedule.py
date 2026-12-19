@@ -34,6 +34,11 @@ FEED_REPOSITORY = "ufkalkn023-coder/instagram-art-bot"
 FEED_WORKFLOW = ".github/workflows/instagram_bot.yml"
 COOLDOWN = timedelta(hours=48)
 FAILURE_BACKOFF = timedelta(hours=24)
+# In a six-hour window the window itself bounds the attempts, so the next one only waits this long.
+WINDOW_BACKOFF = timedelta(hours=1)
+# False stops new retries of a failed once-a-day window. States that already hold one stay valid:
+# the state model (FeedScheduleControl.window_retry_allowed) must keep accepting them.
+WINDOW_RETRY_ENABLED = True
 
 
 class FeedScheduleError(RuntimeError):
@@ -165,11 +170,30 @@ def safe_completed_attempt(permit: FeedSchedulePermit) -> bool:
     )
 
 
+def retry_open(control: FeedScheduleControl, prior: FeedSchedulePermit, *, slot: datetime, cadence: str) -> bool:
+    """Whether an attempt in ``slot`` may repeat ``prior``: same window, same cadence, the rule on."""
+    return (WINDOW_RETRY_ENABLED and cadence == prior.cadence
+            and parse_receipt_occurrence(prior.slot_at) == slot and control.window_retry_allowed(prior))
+
+
+def next_open_window(control: FeedScheduleControl, at: datetime, cadence: str) -> datetime:
+    """Earliest instant at or after ``at`` in a window the latest attempt has not used up."""
+    at = next_window_at_or_after(at, cadence)
+    latest = control.permits[-1] if control.permits else None
+    if latest is None or latest.owner_run_id is None:
+        return at
+    while True:
+        slot, expiry = cadence_window(at, cadence)
+        if slot >= parse_receipt_occurrence(latest.expires_at) or retry_open(control, latest, slot=slot, cadence=cadence):
+            return at
+        at = next_window_at_or_after(expiry, cadence)
+
+
 def attempt_backoff(control: FeedScheduleControl) -> datetime | None:
     """Return the latest durable clock from a safely closed failed attempt."""
     failures = [
         parse_receipt_occurrence(permit.outcome.recorded_at)
-        + (timedelta(hours=1) if permit.cadence == SIX_HOURLY else FAILURE_BACKOFF)
+        + (WINDOW_BACKOFF if permit.cadence in (SIX_HOURLY, DAILY_ONCE) else FAILURE_BACKOFF)
         for permit in control.permits
         if permit.status == "DEFINITIVE_FAILURE"
         and permit.outcome is not None
@@ -456,7 +480,8 @@ class FeedScheduleManager:
         )
         failure_due = attempt_backoff(control) if control is not None else None
         due_at = max(next_eligible, failure_due) if failure_due is not None else next_eligible
-        next_attempt = next_window_at_or_after(max(now, due_at), cadence)
+        next_attempt = (next_open_window(control, max(now, due_at), cadence) if active is not None
+                        else next_window_at_or_after(max(now, due_at), cadence))
         legacy_slot = legacy_expiry = None
         if active is None and latest is not None and latest.status == "ARMED":
             legacy_slot = parse_receipt_occurrence(latest.slot_at)
@@ -575,8 +600,7 @@ class FeedScheduleManager:
         if latest is not None and latest.owner_run_id is not None and (
             parse_receipt_occurrence(latest.slot_at) == slot
             or slot < parse_receipt_occurrence(latest.expires_at)
-        ):
-            next_attempt = next_window_at_or_after(max(due_at, expiry), cadence)
+        ) and not retry_open(control, latest, slot=slot, cadence=cadence):
             base.update(
                 status="WAITING_WINDOW", reason="SLOT_ALREADY_CONSUMED",
                 next_attempt_at=stamp(next_attempt), next_check_at=stamp(next_attempt),
@@ -722,7 +746,8 @@ class FeedScheduleManager:
         if control.permits:
             prior = control.permits[-1]
             if prior.owner_run_id is not None and (
-                slot < parse_receipt_occurrence(prior.expires_at)
+                slot < parse_receipt_occurrence(prior.expires_at) and not retry_open(
+                    control, prior, slot=slot, cadence=approval.cadence)
                 or not safe_completed_attempt(prior) and prior.acknowledgement is None
             ):
                 raise FeedScheduleError("CONTINUOUS_PREVIOUS_ATTEMPT_UNRESOLVED")
