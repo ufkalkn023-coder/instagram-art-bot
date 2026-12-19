@@ -40,6 +40,7 @@ import requests
 
 from src import commons_licence as cl
 from src import library_collection as lc
+from src.rights_policy import is_non_commercial_artwork
 
 PROMOTION_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS library_promotion_log (
@@ -225,7 +226,8 @@ def judge(row: Mapping[str, Any], probe: Mapping[str, Any], *, phase: str,
             reasons.append("aspect_out_of_range")
     if row.get("image_license") not in lc.OPEN_LICENSES or row.get("rights_state") != "verified_open_usable":
         reasons.append("license_not_open")
-    if str(row.get("museum_code") or "").lower() in NEVER_SOURCES | LICENCE_REVIEW_SOURCES:
+    # By institution as well as code: Wikidata lists Mauritshuis works under its own code.
+    if str(row.get("museum_code") or "").lower() in NEVER_SOURCES | LICENCE_REVIEW_SOURCES or is_non_commercial_artwork(row):
         reasons.append("source_excluded")
     if float(row.get("curator_score") or 0) < lc.QUALITY_FLOOR:
         reasons.append("below_quality_floor")

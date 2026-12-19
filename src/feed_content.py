@@ -71,6 +71,12 @@ class PreparedFeedContent:
         return tuple(texts)
 
     @property
+    def cover_artwork(self) -> dict[str, Any] | None:
+        """The work on a composite cover. Packages queued before 2026-12-19 do not name it."""
+        cover = (self.publication_metadata or {}).get("cover_artwork")
+        return cover if isinstance(cover, dict) and cover.get("id") else None
+
+    @property
     def publication_ids(self) -> tuple[str, ...]:
         return tuple(art["id"] for art in self.artworks)
 
