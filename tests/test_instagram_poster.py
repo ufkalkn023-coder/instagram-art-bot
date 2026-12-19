@@ -482,3 +482,44 @@ def test_single_image_uses_documented_alt_text_field(monkeypatch):
     )
     instagram_poster.post_to_instagram_graph_api("https://images.example/art.jpg", "caption", "a", "t", alt_text="alt")
     assert post_calls[0]["alt_text"] == "alt"
+
+
+def test_story_callback_runs_between_the_finished_container_and_the_publish(monkeypatch):
+    events = []
+
+    def post(url, **kwargs):
+        events.append((url.rsplit("/", 1)[1], kwargs["data"]))
+        return FakeResponse(200, {"id": "story-container" if url.endswith("/media") else "story-1"})
+
+    monkeypatch.setattr(instagram_poster.requests, "post", post)
+    monkeypatch.setattr(instagram_poster.requests, "get",
+                        response_sequence(FakeResponse(200, {"status_code": "FINISHED"})))
+    media_id = instagram_poster.post_story_to_instagram_graph_api(
+        "https://cdn.example/story.jpg", "account", "token",
+        before_publish=lambda container, children: events.append(("callback", container)))
+    assert media_id == "story-1"
+    assert events == [
+        ("media", {"image_url": "https://cdn.example/story.jpg", "media_type": "STORIES"}),
+        ("callback", "story-container"),
+        ("media_publish", {"creation_id": "story-container"}),
+    ]
+
+
+def test_story_is_not_published_when_the_callback_fails(monkeypatch):
+    monkeypatch.setattr(instagram_poster.requests, "post",
+                        response_sequence(FakeResponse(200, {"id": "story-container"})))
+    monkeypatch.setattr(instagram_poster.requests, "get",
+                        response_sequence(FakeResponse(200, {"status_code": "FINISHED"})))
+
+    def broken(_container, _children):
+        raise OSError("disk full")
+    with pytest.raises(instagram_poster.InstagramPrePublishBoundaryError):
+        instagram_poster.post_story_to_instagram_graph_api(
+            "https://cdn.example/story.jpg", "account", "token", before_publish=broken)
+
+
+def test_live_stories_are_read_only(monkeypatch):
+    monkeypatch.setattr(instagram_poster.requests, "post", lambda *a, **k: pytest.fail("no write"))
+    monkeypatch.setattr(instagram_poster.requests, "get",
+                        response_sequence(FakeResponse(200, {"data": [{"id": "1"}]})))
+    assert instagram_poster.get_live_stories("account", "token") == [{"id": "1"}]

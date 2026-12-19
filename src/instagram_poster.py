@@ -445,7 +445,12 @@ def post_to_instagram_graph_api(
     return media_id
 
 
-def post_story_to_instagram_graph_api(image_url: str, account_id: str, access_token: str) -> str:
+def post_story_to_instagram_graph_api(
+    image_url: str,
+    account_id: str,
+    access_token: str,
+    before_publish: BeforePublishCallback | None = None,
+) -> str:
     """Create, wait for, and publish an Instagram story container."""
     account_id, access_token = validate_instagram_credentials(
         account_id, access_token
@@ -457,7 +462,31 @@ def post_story_to_instagram_graph_api(image_url: str, account_id: str, access_to
         "Story container creation",
     )
     _wait_until_finished(container_id, access_token)
+    if before_publish is not None:
+        try:
+            before_publish(container_id, ())
+        except Exception as error:
+            raise InstagramPrePublishBoundaryError(
+                "The durable pre-publish callback failed before media_publish."
+            ) from error
     return _publish_container(account_id, access_token, container_id)
+
+
+def get_live_stories(account_id: str, access_token: str) -> list[dict[str, Any]]:
+    """Read the account's Stories of the last 24 hours (read-only)."""
+    account_id, access_token = validate_instagram_credentials(account_id, access_token)
+    payload = _request_json(
+        requests.get,
+        "live stories",
+        retry_transient=True,
+        url=f"{config.GRAPH_API_BASE_URL}/{account_id}/stories",
+        params={"fields": "id,media_type,timestamp,permalink"},
+        headers=_auth_headers(access_token),
+    )
+    rows = payload.get("data")
+    if not isinstance(rows, list):
+        raise InstagramAPIError("Instagram live stories response did not include a list.")
+    return rows
 
 
 def post_comment(media_id: str, message: str, access_token: str) -> str:
