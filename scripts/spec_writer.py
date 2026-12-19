@@ -620,6 +620,7 @@ def _cmd_run(args) -> int:
         if run["work_first"].get("state") in OWNER_ACTION_STATES:
             run["state"] = run["work_first"]["state"]
     floor = run_dir / "floor"
+    draft_topics = _draft_topics(drafts)  # before the checks move the drafts on
     results, _ = check_drafts(paths, drafts, floor, offline=False, trusted_topics=trusted_topics)
     run["drafts"] = len(results)
     run["code_floor_rejected"] = [{"file": r["file"], "failures": r["failures"][:3]} for r in results if r["failures"]]
@@ -639,7 +640,7 @@ def _cmd_run(args) -> int:
     outcome = promote_reviewed(passed, verdicts, paths["curated"] / "auto")
     run.update(promoted=outcome["promoted"], review_rejected=outcome["rejected"], no_verdict=outcome["no_verdict"])
     # A topic decided against waits SKIP_DAYS; one the run never got to judge is tried again.
-    failed = topics_to_skip(topics, finished=finished_topics, drafts=_draft_topics(drafts),
+    failed = topics_to_skip(topics, finished=finished_topics, drafts=draft_topics,
                             promoted=outcome["promoted"], undecided=outcome["no_verdict"])
     if failed:
         old = json.loads(paths["skips"].read_text(encoding="utf-8")) if paths["skips"].is_file() else {}
