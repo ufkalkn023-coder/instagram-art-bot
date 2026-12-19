@@ -31,7 +31,7 @@ whether one should become a check (changing the gate needs owner approval).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -63,6 +63,9 @@ class GateContext:
 
     recent_published_ids: frozenset[str] = frozenset()  # published within the repeat window
     queued_ids: frozenset[str] = frozenset()  # works in READY or CLAIMED queue packages
+    # Works the publisher refuses: ever published, or an embargoed source (history_tracker.get_posted_ids;
+    # only ``in`` is meaningful, the embargo is not a list of ids).
+    protected_ids: Container[str] = frozenset()
     safe_composition_ids: set[str] | None = None  # contain-safe Cover Lab compositions
     research_brief_text: str = ""
     extra_cliches: tuple[str, ...] = ()
@@ -292,6 +295,8 @@ def repetition_failures(manifest: Mapping[str, Any], ctx: GateContext) -> list[s
         cid = _cid(art)
         if cid in ctx.recent_published_ids:
             failures.append(f"published_within_90_days:{cid}")
+        elif cid in ctx.protected_ids:
+            failures.append(f"publisher_blocks:{cid}")
         if cid in ctx.queued_ids:
             failures.append(f"already_in_queue:{cid}")
     return failures
@@ -350,7 +355,7 @@ def failure_category(code: str) -> str:
                            ("topic_term", "image"), ("image_record", "image"), ("em_dash", "text"), ("sentence_dash", "text"),
                            ("numeric_date", "text"), ("banned_cliche", "text"), ("credit_date", "text"),
                            ("attribution", "text"), ("copied_from", "text"), ("caption_last_slide", "text"), ("hashtag_limit", "text"), ("published_within", "repetition"),
-                           ("already_in_queue", "repetition"),
+                           ("already_in_queue", "repetition"), ("publisher_blocks", "repetition"),
                            ("caption_hook", "search")):
         if head.startswith(prefix):
             return bucket

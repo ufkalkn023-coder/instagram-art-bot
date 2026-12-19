@@ -15,7 +15,7 @@ import math
 import re
 import shutil
 import unicodedata
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Container, Mapping, Sequence
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -110,12 +110,12 @@ def artwork_card(art: Mapping[str, Any], facts: Sequence[Mapping[str, Any]]) -> 
 
 def build_brief(topic: Mapping[str, Any], candidates: Sequence[Mapping[str, Any]],
                 facts_for: Callable[[str], Sequence[Mapping[str, Any]]], *, research_brief: str = "",
-                blocked_ids: set[str] = frozenset()) -> dict[str, Any]:
-    # Works the gate would reject (repeat, queue, licence) never reach the writer.
+                blocked_ids: set[str] = frozenset(), protected_ids: Container[str] = frozenset()) -> dict[str, Any]:
+    # Works the gate would reject (repeat, queue, publisher block, licence) never reach the writer.
     # So are works by another artist in an artist topic (#298: same-surname painters,
     # imitators and copies share the surname cluster).
-    usable = [a for a in candidates if str(a.get("canonical_id") or a.get("id")) not in blocked_ids
-              and not rights_failures([a]) and not topic_artist_failures([a], topic)]
+    usable = [a for a in candidates if (cid := str(a.get("canonical_id") or a.get("id"))) not in blocked_ids
+              and cid not in protected_ids and not rights_failures([a]) and not topic_artist_failures([a], topic)]
     cards = [artwork_card(a, facts_for(str(a.get("canonical_id") or a.get("id"))))
              for a in usable[:CANDIDATES_PER_BRIEF]]
     return {

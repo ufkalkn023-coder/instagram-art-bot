@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from src.models import (
     PublicationReceipts,
     PublicationSafetyState,
+    normalize_artwork_id,
     require_canonical_artwork_id,
 )
 
@@ -44,8 +45,19 @@ _S3_CONFIG = Config(connect_timeout=10, read_timeout=30,
                     retries={"total_max_attempts": 1, "mode": "standard"})
 
 
+# Sixteen feed positions from before 2026-09-23 could not be traced to a work, so the publisher
+# refuses every work of the sources they may come from. The live state is held to this set
+# (``require_recovery_safety_baseline``), so code may use it without reading the state.
+EMBARGOED_SOURCES = frozenset({"met", "smithsonian"})
+
+
 class StateValidationError(RuntimeError):
     pass
+
+
+def source_embargoed(artwork_id: object) -> bool:
+    """Whether the publisher refuses this work because of its source, whatever its history."""
+    return normalize_artwork_id(str(artwork_id)).split("_", 1)[0] in EMBARGOED_SOURCES
 
 
 class StateConflictError(RuntimeError):
@@ -269,7 +281,7 @@ def require_recovery_safety_baseline(state: PublicationSafetyState) -> None:
         raise StateValidationError("Production recovery protection set differs from reviewed evidence")
     quarantine = state.recovery_quarantine
     if (quarantine.unresolved_historic_position_count != 16
-            or set(quarantine.blocked_sources) != {"met", "smithsonian"}):
+            or set(quarantine.blocked_sources) != EMBARGOED_SOURCES):
         raise StateValidationError("Production recovery source embargo is incomplete")
 
 

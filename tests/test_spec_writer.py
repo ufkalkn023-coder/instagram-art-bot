@@ -496,7 +496,7 @@ def test_run_work_first_finishes_drafts_and_uses_up_tried_groups(tmp_path, monke
 
     seen_used = []
 
-    def fake_groups(db, *, count, seed, max_per_field, used, blocked):
+    def fake_groups(db, *, count, seed, max_per_field, used, blocked, protected):
         seen_used.append(set(used))
         return {"groups": [{"group_id": "wf01", "seed_field": "depicts", "seed_value": "boat", "library_works": 55,
                             "works": [f"nga_{i}" for i in range(1, 7)]}]}
