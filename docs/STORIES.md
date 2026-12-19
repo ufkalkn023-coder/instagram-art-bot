@@ -51,3 +51,28 @@ shows what a run would post at that time.
   (create-only). Whoever finds it there does not post. A failed or unknown Story is not retried.
 - **Never in a burst:** one Story per run, and a Story more than 3 hours late is skipped.
 - **Only the approved image:** its bytes must match the hash in the plan.
+
+## Highlights
+
+The Graph API cannot add a Story to a highlight, so the owner does it by hand from the Story
+archive. `scripts/story_highlights.py` only decides which highlight each Story belongs to. It runs
+on the production Mac, where the artwork library is, and never posts.
+
+| Command | What it does |
+|---|---|
+| `--dry-run <plan.json>` | Prints the target of every planned Story; stores nothing |
+| `--sync [<plan.json>]` | Classifies the plan and any Story without a target, and adds Stories posted with `scripts/story.py`. Run it after each `story_schedule.py upload` |
+| `--sync --reclassify` | Applies changed rules to existing records; the highlighted mark stays |
+| `--mark-highlighted <work id> ...` | Records that the owner added them; `all` means the last 7 days |
+
+- **Rules:** `data/story_highlights.json`, read top to bottom; the first category with strong
+  evidence wins (`high`). Weak evidence or too little metadata gives `More` with `low`, which the
+  report shows as "kontrol et". No model is used.
+- **Record:** the fields `title`, `highlight_target`, `highlight_confidence`, `highlight_reason`,
+  `highlighted` and `highlighted_at` are added to the Story's own `stories/results/<time>.json`.
+  Older records have none of them: the daily report and `--sync` fill them in, which is also the
+  migration. Answers wait in `stories/highlight_targets.json` because the report runs on GitHub,
+  without the library.
+- **Report:** at most six lines at the end of the daily report, plus the week's unmarked Stories on
+  Sundays. A failure there is one line and never affects the report, the brake or publishing.
+  `archive_reminder` in the config turns the first-week reminder off.
