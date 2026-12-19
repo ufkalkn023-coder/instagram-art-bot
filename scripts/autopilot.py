@@ -153,7 +153,7 @@ def _diversity_profile():
 def _queue_sync(queue, service, queue_dir: Path):
     """Callback for the run start: bring the local queue in step with R2 (src/feed_queue_sync.py)."""
     from src.feed_queue import PreparedFeedQueue
-    from src.feed_queue_sync import reconcile_local_queue
+    from src.feed_queue_sync import reconcile_local_queue, settle_open_outcomes
     from src.studio.common import StudioError
 
     def studio_status(package_id: str) -> str | None:
@@ -164,7 +164,12 @@ def _queue_sync(queue, service, queue_dir: Path):
         except ValueError:  # damaged manifest: never a reason to drop a queue entry
             return "unreadable"
 
-    return lambda: reconcile_local_queue(PreparedFeedQueue(queue_dir), queue, studio_status=studio_status)
+    def sync() -> dict:
+        settled = settle_open_outcomes(queue)  # first, so the mirror below already copies the result
+        result = reconcile_local_queue(PreparedFeedQueue(queue_dir), queue, studio_status=studio_status)
+        return {**settled, **result}  # a sync error outranks a settle error
+
+    return sync
 
 
 def _build_pilot(args, *, store, studio, stock, history, sync_queue=None, protected=None) -> Autopilot:

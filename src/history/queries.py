@@ -373,6 +373,33 @@ def has_conflicting_publication_state(
         return True
     return False
 
+def publication_outcome(artwork_ids: Sequence[str]) -> str:
+    """``published``, ``not_published`` or ``unknown`` for one package, from the durable history.
+
+    ``published`` needs a confirmed record with exactly these works. ``not_published`` needs the
+    durable safety state and no trace of any of them beyond EXPIRED reservations: the publish
+    boundary is written before ``media_publish`` is called, so an attempt always leaves a trace.
+    Anything else is ``unknown``.
+    """
+    target_ids = {normalize_artwork_id(artwork_id) for artwork_id in artwork_ids}
+    history, _ = load_history_with_etag()
+    if not target_ids or "_safety_state" not in history:
+        return "unknown"
+    touched = False
+    for publication in _validated_publications(history):
+        published_ids = {normalize_artwork_id(artwork_id) for artwork_id in publication["artwork_ids"]}
+        if published_ids == target_ids:
+            return "published"
+        touched = touched or bool(published_ids & target_ids)
+    for item in history.get("posted_artworks", []):
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            return "unknown"
+        if (normalize_artwork_id(item["id"]) in target_ids
+                and str(item.get("status") or "").strip().upper() != PublicationStatus.EXPIRED.value):
+            touched = True
+    return "unknown" if touched else "not_published"
+
+
 def get_grid_color_tone(read_only: bool = False) -> str:
     """Return the persisted tone; successful finalization advances rows."""
     history, _ = load_history_with_etag()

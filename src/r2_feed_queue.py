@@ -22,12 +22,15 @@ from src.feed_queue import (
     MAX_MANIFEST_BYTES,
     MAX_MANIFEST_PACKAGES,
     MAX_PACKAGE_AGE_HOURS,
+    NOT_PUBLISHED_REASON,
     SAFE_FALLBACK_APPROVAL_STATUS,
     WITHDRAWN_REASON,
     PreparedFeedQueue,
     _now,
     manifest_approval_status,
+    manifest_studio_package_id,
     package_approval_status,
+    unsettled_packages,
 )
 from src.feed_cadence import FEED_POSTS_PER_DAY
 from src.models import require_canonical_artwork_id
@@ -250,16 +253,31 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
 
         ``min_stock_days=None`` keeps the legacy single/carousel refill rule (two or fewer
         READY packages). With a day threshold, refill is needed when fewer than that many
-        days of approved stock remain (owner decision 2026-12-11: carousel-only daily Feed).
+        days of approved stock remain (owner decision 2026-12-11: carousel-only daily Feed), and
+        a claimed or unverified package is only listed under ``unsettled``.
         """
-        replacement = R2PreparedFeedQueue._replacement_status(document, timestamp)
         packages = document['packages']
-        if any(p['state'] == 'CLAIMED' for p in packages):
-            return {**replacement, 'queue_etag': etag}
-        safe_rejections = {'expired', 'invalid_age', 'protected_artwork',
-                           'fresh_rights_unconfirmed', 'invalid_content', WITHDRAWN_REASON}
-        if any(p['state'] == 'QUARANTINED' and p.get('reason') not in safe_rejections for p in packages):
-            return {'refill_needed': False, 'reason': 'QUARANTINED_PRESENT', 'queue_etag': etag}
+        # A package the owner withdrew is evidence only: its works may be packaged again
+        # (rebuilt copy). Every other entry, published or quarantined, still excludes them.
+        excluded = sorted({require_canonical_artwork_id(art['id'])
+                           for p in packages
+                           if not (p['state'] == 'QUARANTINED' and p.get('reason') == WITHDRAWN_REASON)
+                           for art in p['content']['artworks']})
+        unsettled = [manifest_studio_package_id(p) or p['id'] for p in unsettled_packages(document, timestamp)]
+        blocked = {'queue_etag': etag, 'excluded_artwork_ids': excluded, 'unsettled': unsettled}
+        if min_stock_days is None:
+            replacement = R2PreparedFeedQueue._replacement_status(document, timestamp)
+            if any(p['state'] == 'CLAIMED' for p in packages):
+                return {**replacement, **blocked}
+            safe_rejections = {'expired', 'invalid_age', 'protected_artwork', 'fresh_rights_unconfirmed',
+                               'invalid_content', WITHDRAWN_REASON, NOT_PUBLISHED_REASON}
+            if any(p['state'] == 'QUARANTINED' and p.get('reason') not in safe_rejections for p in packages):
+                return {'refill_needed': False, 'reason': 'QUARANTINED_PRESENT', **blocked}
+        else:
+            # One open outcome must not stop daily production: its works stay excluded above and
+            # new packages are appended beside it under the manifest's CAS.
+            replacement = R2PreparedFeedQueue._replacement_status(
+                {'packages': [p for p in packages if p['state'] != 'CLAIMED']}, timestamp)
         ready = [p for p in packages if p['state'] == 'READY'
                  and parse_aware_timestamp(p['expires_at']) > timestamp]
         formats = [p['content'].get('publication_format') for p in ready]
@@ -267,13 +285,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
             raise RuntimeError('Prepared stock has an invalid format')
         # Consecutive carousels are the normal daily Feed; only repeated singles break order.
         if any(a == b == 'single' for a, b in zip(formats, formats[1:])):
-            return {'refill_needed': False, 'reason': 'RETAINED_FORMAT_ORDER_INVALID', 'queue_etag': etag}
-        # A package the owner withdrew is evidence only: its works may be packaged again
-        # (rebuilt copy). Every other entry, published or quarantined, still excludes them.
-        excluded = sorted({require_canonical_artwork_id(art['id'])
-                           for p in packages
-                           if not (p['state'] == 'QUARANTINED' and p.get('reason') == WITHDRAWN_REASON)
-                           for art in p['content']['artworks']})
+            return {'refill_needed': False, 'reason': 'RETAINED_FORMAT_ORDER_INVALID', **blocked}
         days = R2PreparedFeedQueue.stock_days(ready, timestamp, posts_per_day=posts_per_day)
         if min_stock_days is None:
             needed = len(ready) <= 2
@@ -294,6 +306,7 @@ class R2PreparedFeedQueue(PreparedFeedQueue):
                 'posts_per_day': posts_per_day,
                 'min_stock_days': min_stock_days,
                 'excluded_artwork_ids': excluded,
+                'unsettled': unsettled,
                 'first_retained_format': formats[0] if formats else None,
                 'next_format': next_format}
 

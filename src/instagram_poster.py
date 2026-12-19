@@ -62,6 +62,10 @@ class InstagramMediaProcessingError(InstagramAPIError):
     """A media container did not become ready for publishing."""
 
 
+class InstagramContainerAlreadyPublishedError(InstagramMediaProcessingError):
+    """Meta reports PUBLISHED for a container this attempt never published: not proof of non-publication."""
+
+
 class InstagramPublishAmbiguousError(InstagramAPIError):
     """Publishing may have succeeded but no media ID was safely obtained."""
 
@@ -254,7 +258,7 @@ def _wait_until_finished(container_id: str, access_token: str) -> None:
         if status in {"ERROR", "EXPIRED"}:
             raise InstagramMediaProcessingError(f"Instagram container entered {status} state.")
         if status == "PUBLISHED":
-            raise InstagramMediaProcessingError("Instagram container was already published before this publish attempt.")
+            raise InstagramContainerAlreadyPublishedError("Instagram container was already published before this publish attempt.")
         if status != "IN_PROGRESS":
             raise InstagramMediaProcessingError(f"Instagram container returned unknown status: {status}.")
         if time.monotonic() >= deadline:

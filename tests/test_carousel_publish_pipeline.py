@@ -148,7 +148,7 @@ class _StubQueue:
                 )
         return None
 
-    def finish(self, package_id: str, *, owner: str, successful: bool) -> None:
+    def finish(self, package_id: str, *, owner: str, successful: bool, reason: str | None = None) -> None:
         self.finished.append((package_id, owner, successful))
         for pkg in self.packages:
             if pkg["id"] == package_id:

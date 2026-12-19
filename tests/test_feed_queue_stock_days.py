@@ -38,7 +38,8 @@ def test_consecutive_carousels_are_valid_stock():
 
 def test_consecutive_singles_still_break_order():
     result = _status([_package(1, fmt="single"), _package(2, fmt="single")])
-    assert result == {"refill_needed": False, "reason": "RETAINED_FORMAT_ORDER_INVALID", "queue_etag": '"etag"'}
+    assert result["refill_needed"] is False and result["reason"] == "RETAINED_FORMAT_ORDER_INVALID"
+    assert result["queue_etag"] == '"etag"' and "stock_days" not in result
 
 
 def test_day_threshold_triggers_refill_below_seven_days():

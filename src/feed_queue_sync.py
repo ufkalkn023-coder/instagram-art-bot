@@ -49,6 +49,23 @@ def landed_in_r2(remote: R2PreparedFeedQueue, queue_id: str) -> bool | None:
     return any(item["id"] == queue_id for item in document["packages"])
 
 
+def settle_open_outcomes(remote: R2PreparedFeedQueue, *, now: datetime | None = None) -> dict[str, Any]:
+    """Close R2 claims and unverified failures that the publication history has since proved.
+
+    A publisher that dies, or whose last queue write fails, leaves its package open for good.
+    Nothing is guessed: what the history cannot prove stays open and the daily report names it.
+    """
+    from src import history_tracker
+
+    result: dict[str, Any] = {"settled_published": [], "settled_not_published": []}
+    try:
+        settled = remote.settle(history_tracker.publication_outcome, now=now)
+    except Exception as error:  # the next run tries again; the local sync still runs
+        logger.warning("queue_settle_failed error_type=%s", type(error).__name__)
+        return {**result, "error": type(error).__name__}
+    return {"settled_published": settled["published"], "settled_not_published": settled["not_published"]}
+
+
 def reconcile_local_queue(
     local: PreparedFeedQueue,
     remote: R2PreparedFeedQueue,

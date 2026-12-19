@@ -98,6 +98,7 @@ from src.history.queries import (
     get_recent_publications,
     globally_protected_artwork_ids,
     has_conflicting_publication_state,
+    publication_outcome,
 )
 from src.history.reservations import (
     recover_stale_reservations,

@@ -156,7 +156,7 @@ is the manifest marked `rejected`, with the result under `queue_withdrawal`.
   package stays `approved`. Any other queue failure (R2 conflict, lock held) answers 503 and
   also leaves it `approved`; retrying is safe because withdrawal is idempotent.
 - A package that is not in a queue is a no-op. Rejecting a draft does not touch the queue.
-- A withdrawn entry does not block stock planning (`stock_status` treats it like an expired one).
+- A withdrawn entry does not block stock planning, and its works may be packaged again.
 - A Studio started without the queue callback refuses to reject approved packages (409).
 
 ## Local queue and R2
@@ -179,6 +179,19 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   eşitleme") names it, along with approved packages that left R2 unpublished (with the
   publisher's reason), released and withdrawn packages, and a sync that failed. While the sync
   fails, a spec refused only because its works are queued counts as an infrastructure failure.
+
+## A failed publication attempt
+
+- **Before `media_publish`** (a slide Meta rejects or never finishes, a refused container) nothing
+  can be on Instagram. The reservation expires at once, so the next window publishes the next
+  package. A container Meta already reports as `PUBLISHED` is the exception: its lock stays.
+- **The queue entry** becomes `QUARANTINED` with `not_published` only when the publication history
+  proves it. Without proof it stays `unverified_outcome`. Either way its works are never packaged again.
+- **Production goes on** beside such a package, and beside a claim that was never closed: only its
+  works stay excluded (`stock_status`, `unsettled`).
+- **Every autopilot run** settles open packages (`src/feed_queue_sync.py`): `unverified_outcome`,
+  and claims older than three hours. `publication_outcome` must prove the result; the daily report
+  names what was settled and lists what is still open as a problem.
 
 ## Before a merge: check the waiting specs
 
