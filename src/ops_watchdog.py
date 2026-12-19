@@ -29,6 +29,7 @@ NO_PUBLICATION_HOURS = 26
 # auto_rearm_feed_schedule.yml moves the approval after CI passes on main (about 6-10 min);
 # a SHA mismatch younger than this is the re-arm still on its way, not a stop.
 SHA_REARM_GRACE = timedelta(hours=2)
+ATTEMPT_OPEN_GRACE = timedelta(hours=1)  # the publishing job stops after 45 minutes
 TOKEN_WARN_DAYS = 14
 
 # Workflows whose silent disable stops publishing, re-arming, reporting or measuring.
@@ -112,6 +113,14 @@ def schedule_alarms(*, now: datetime, schedule: Mapping[str, Any], head_committe
         return []  # the re-arm after this merge is probably still running
     if status == "PAUSED" and brake_engaged:
         return [Alarm("SCHEDULE_PAUSED", "Zamanlayıcı güvenlik freni yüzünden duraklatıldı; sebebi günlük raporda.")]
+    if status == "ATTEMPT_ACTIVE":
+        since = _parse(schedule.get("attempt_since"))
+        if since is None or now - since < ATTEMPT_OPEN_GRACE:
+            return []  # a publishing run is at work
+        return [Alarm("SCHEDULE_ATTEMPT_STUCK",
+                      f"Yayın denemesi {since:%Y-%m-%d %H:%M} UTC'den beri kapanmadı; sonucu kaydedilemediği için "
+                      "yeni yayın denenmiyor. Gönderi çıkmış olabilir: önce Instagram'a bakın, sonra "
+                      "`python scripts/manage_feed_schedule.py status` (docs/AUTOPILOT.md).")]
     message = SCHEDULE_ALARMS.get(status)
     if message is None and status == "UNKNOWN":
         message = "Zamanlayıcı durumu okunamadı."

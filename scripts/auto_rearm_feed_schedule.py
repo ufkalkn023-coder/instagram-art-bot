@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 import sys
+import time
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +26,11 @@ if str(ROOT) not in sys.path:
 
 from scripts.manage_feed_schedule import GitHubEvidence  # noqa: E402
 from src.feed_schedule import FeedScheduleManager  # noqa: E402
+from src.publication_state import StateConflictError  # noqa: E402
+
+RETRY_REASONS = frozenset({"STATUS_ATTEMPT_ACTIVE", "STATE_CONFLICT"})
+WAIT_SECONDS = 60
+MAX_WAITS = 50  # longer than the publishing job may run (45 minutes)
 
 
 def rearm(manager: Any, github: Any, *, tested_sha: str, run_ref: str) -> dict[str, Any]:
@@ -49,19 +56,40 @@ def rearm(manager: Any, github: Any, *, tested_sha: str, run_ref: str) -> dict[s
             "status": after.get("status"), "next_attempt_at": after.get("next_attempt_at")}
 
 
+def rearm_when_idle(manager: Any, github: Any, *, tested_sha: str, run_ref: str,
+                    sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """``rearm``, waiting while a publishing attempt is open.
+
+    This job has its own concurrency group: in the publishers' group a newer tick cancelled it
+    while it waited, and nothing tried again. The state store's compare-and-swap keeps the two
+    apart instead: an admitted attempt shows as ATTEMPT_ACTIVE, and one admitted between the
+    check and the write makes the write fail with a conflict.
+    """
+    for waited in range(MAX_WAITS + 1):
+        if waited:
+            sleep(WAIT_SECONDS)
+        try:
+            result = rearm(manager, github, tested_sha=tested_sha, run_ref=run_ref)
+        except StateConflictError:
+            result = {"action": "skipped", "reason": "STATE_CONFLICT"}
+        if result.get("reason") not in RETRY_REASONS:
+            return result
+    return {**result, "action": "failed"}
+
+
 def main() -> int:
     tested_sha = os.environ.get("TESTED_SHA", "").strip()
     if len(tested_sha) != 40:
         print(json.dumps({"action": "failed", "reason": "TESTED_SHA_REQUIRED"}))
         return 1
     try:
-        result = rearm(FeedScheduleManager(), GitHubEvidence(), tested_sha=tested_sha,
-                       run_ref=f"run {os.environ.get('CI_RUN_ID', 'unknown')}")
+        result = rearm_when_idle(FeedScheduleManager(), GitHubEvidence(), tested_sha=tested_sha,
+                                 run_ref=f"run {os.environ.get('CI_RUN_ID', 'unknown')}")
     except Exception as error:  # details can carry request data; report the type only
         print(json.dumps({"action": "failed", "reason": type(error).__name__}))
         return 1
     print(json.dumps(result, sort_keys=True))
-    return 0
+    return 1 if result["action"] == "failed" else 0
 
 
 if __name__ == "__main__":
