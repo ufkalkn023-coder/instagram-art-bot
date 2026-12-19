@@ -497,3 +497,36 @@ def test_works_queued_by_an_unsettled_write_are_not_held_against_the_spec(tmp_pa
         assert pilot.load_state()["consecutive_gate_failures"] == 0
     else:
         assert summary["infra_failures"] == [] and summary["spec_skips"] == ["s-1"]
+
+
+# ---------------------------------------------------------------- audit O2 and O9 (2026-12-19)
+def _bad_spec(key, topic_id, order):
+    return {**_good_spec(key, topic_id, order), "copy": {"caption": "A caption with a dash — here."}}
+
+
+def test_released_brake_starts_counting_again_and_the_third_spec_is_not_retried(tmp_path):
+    specs = [_bad_spec(f"bad-{i}", tid, i) for i, tid in enumerate(
+        ["series_barok_01", "series_renk_01", "series_goya_01", "series_dans_01"], start=1)]
+    pilot, store, _ = _pilot(tmp_path, SimulatedStudio(fault_every=0), stock_days=20, curated=specs)
+    first = pilot.run()
+    assert first["action"] == "braked" and first["spec_skips"] == ["bad-1", "bad-2", "bad-3"]
+    release_brake(store, reason="cause fixed", now=NOW)
+    again = pilot.run()  # one more bad spec used to bring the brake straight back
+    assert again["spec_skips"] == ["bad-4"] and again["brake"] is None
+    assert pilot.load_state()["consecutive_gate_failures"] == 1
+    pilot.run()
+    assert pilot.load_state()["consecutive_gate_failures"] == 1  # one release resets once
+
+
+def test_a_run_that_dies_keeps_what_it_already_packaged(tmp_path):
+    class DyingStudio(SimulatedStudio):
+        def approve(self, package_id):
+            if len(self.approved) == 1:
+                raise KeyboardInterrupt  # the Mac shuts down
+            return super().approve(package_id)
+
+    specs = [_good_spec("s-1", "series_barok_01", 1), _good_spec("s-2", "series_renk_01", 2)]
+    pilot, _, _ = _pilot(tmp_path, DyingStudio(fault_every=0), stock_days=20, curated=specs)
+    with pytest.raises(KeyboardInterrupt):
+        pilot.run()
+    assert set(pilot.load_state()["done"]) == {"s-1", "series_barok_01"}

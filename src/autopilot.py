@@ -562,6 +562,12 @@ class Autopilot:
             report.notes.append(f"queue not ready for additions: {stock.get('reason')}")
             return self._finish(report, now)
         state = self.load_state()
+        released = brake.get("released_at")
+        if released and state.get("brake_released_at") != released:
+            # The owner fixed the cause: the next failure is the first again, not the third.
+            state["consecutive_gate_failures"] = 0
+            state["brake_released_at"] = released
+            self._save_state(state)
         # Owner decision 2026-12-12: curated specs (copy written ahead, no model call) are all
         # packaged as soon as they exist, whatever the stock; only model production waits for
         # the stock threshold and the per-run bound.
@@ -690,6 +696,7 @@ class Autopilot:
         report.approved.append({"package_id": attempt["package_id"], "topic_id": topic_id,
                                 "title": manifest.get("theme_title") or topic.get("title_en"),
                                 "series": topic_series(topic)})
+        self._save_state(state)  # approved packages are in R2 now: a run that dies must not forget them
 
     def _settle_held(self, state: dict[str, Any], queued: set[str], report: RunReport,
                      held: list[dict[str, Any]]) -> bool:
@@ -855,6 +862,17 @@ class Autopilot:
             if not spec and failures[topic_id] >= self.config.max_failures_per_topic:
                 state["skipped"][topic_id] = attempt["failures"][:6]
             state["consecutive_gate_failures"] = int(state.get("consecutive_gate_failures", 0)) + 1
+            if spec:
+                # Owner decision 2026-12-18: a curated spec that cannot be built is skipped until
+                # its file changes (``spec_skipped`` keeps its content hash), and the run goes on
+                # with the next curated spec, so one bad spec no longer holds every spec behind
+                # it. No library topic takes its place. Three failures in a row still engage the
+                # brake below; the third spec is skipped too, or it would fail first again.
+                state.setdefault("spec_skipped", {})[spec["key"]] = {
+                    "sha": spec_sha(spec), "at": iso(self.now_fn()), "failures": attempt["failures"][:6]}
+                report.spec_skips.append(spec["key"])
+                report.notes.append(f"curated spec {spec['key']} skipped: {', '.join(attempt['failures'][:3])}")
+            self._save_state(state)  # a run that dies later must not judge this one again
             if state["consecutive_gate_failures"] >= self.config.brake_after_gate_failures:
                 report.brake = engage_brake(
                     self.store, reason="GATE_FAILED_CONSECUTIVELY",
@@ -864,15 +882,6 @@ class Autopilot:
                     self._reject_held(item, report, "autopilot: brake engaged")
                 return False
             if spec:
-                # Owner decision 2026-12-18: a curated spec that cannot be built is skipped until
-                # its file changes (``spec_skipped`` keeps its content hash), and the run goes on
-                # with the next curated spec, so one bad spec no longer holds every spec behind
-                # it. No library topic takes its place. Three failures in a row still engage the
-                # brake above.
-                state.setdefault("spec_skipped", {})[spec["key"]] = {
-                    "sha": spec_sha(spec), "at": iso(self.now_fn()), "failures": attempt["failures"][:6]}
-                report.spec_skips.append(spec["key"])
-                report.notes.append(f"curated spec {spec['key']} skipped: {', '.join(attempt['failures'][:3])}")
                 if not self._pending_curated_specs(state, now):
                     return self._settle_held(state, queued, report, held)
                 continue
@@ -887,12 +896,17 @@ class Autopilot:
             self.learning.decisions.clear()
         summary = report.to_dict()
         self._log({"run": summary})
-        document, etag = self.store.read(PRODUCTION_KEY)
-        runs = [r for r in (document or {}).get("runs", [])
-                if (_parse_time(r.get("started_at")) or now) >= now - timedelta(days=EVENT_RETENTION_DAYS)]
-        runs.append(summary)
-        self.store.write(PRODUCTION_KEY, {"schema_version": 1, "last_run_at": iso(now), "runs": runs[-200:]}, etag)
+        record_production_run(self.store, summary, now=now)
         return summary
+
+
+def record_production_run(store: StateStore, summary: Mapping[str, Any], *, now: datetime) -> None:
+    """Append one run to the record the daily report reads; also used for runs that never finished."""
+    document, etag = store.read(PRODUCTION_KEY)
+    runs = [r for r in (document or {}).get("runs", [])
+            if (_parse_time(r.get("started_at")) or now) >= now - timedelta(days=EVENT_RETENTION_DAYS)]
+    runs.append(dict(summary))
+    store.write(PRODUCTION_KEY, {"schema_version": 1, "last_run_at": iso(now), "runs": runs[-200:]}, etag)
 
 
 def _parse_time(value: Any) -> datetime | None:

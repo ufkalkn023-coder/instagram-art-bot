@@ -15,7 +15,7 @@ import math
 import re
 import shutil
 import unicodedata
-from collections.abc import Callable, Container, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Mapping, Sequence
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -435,6 +435,13 @@ def pending_pinned_ids(specs: Sequence[Mapping[str, Any]], state: Mapping[str, A
     return owners
 
 
+# "Claude usage limit reached", "5-hour limit reached", "You've hit your weekly limit, resets 3am".
+USAGE_LIMIT_RE = re.compile(
+    r"usage limit|limit reached|rate limit|out of extra usage"
+    r"|\b(?:(?:5|five)[- ]?hour|weekly|session|daily|opus|sonnet|fable) limit\b"
+    r"|\b(?:hit|reached|exceeded) (?:your|the) [^.\n]{0,40}\blimit\b")
+
+
 def classify_claude_run(returncode: int | None, result: Mapping[str, Any] | None, stderr: str,
                         timed_out: bool = False) -> str:
     """ok, timeout, not_logged_in, usage_limit or claude_error (owner action for the middle two)."""
@@ -445,7 +452,7 @@ def classify_claude_run(returncode: int | None, result: Mapping[str, Any] | None
     text = f"{stderr} {(result or {}).get('result') or ''}".casefold()
     if any(k in text for k in ("not logged in", "please run /login", "invalid api key", "oauth token has expired")):
         return "not_logged_in"
-    if any(k in text for k in ("usage limit", "limit reached", "rate limit", "out of extra usage")):
+    if USAGE_LIMIT_RE.search(text):
         return "usage_limit"
     if returncode != 0 or result is None or result.get("is_error"):
         return "claude_error"
@@ -523,6 +530,20 @@ def web_allowlist(record_urls: Sequence[str]) -> list[str]:
 
 # A topic that gave no approved spec waits this long before the writer tries it again.
 SKIP_DAYS = 30
+
+
+def topics_to_skip(topics: Sequence[str], *, finished: Collection[str], drafts: Mapping[str, str],
+                   promoted: Collection[str], undecided: Collection[str]) -> list[str]:
+    """Topics this run really decided against; only these wait SKIP_DAYS.
+
+    ``finished``: topics of writer batches that ran to the end. ``drafts``: draft key -> topic.
+    ``undecided``: drafts that passed the gate but got no review verdict. A topic the writer never
+    reached, or whose draft nobody judged (a usage limit, a timeout, a crash), is tried again.
+    """
+    written = set(drafts.values())
+    approved = {drafts[key] for key in promoted if key in drafts}
+    unjudged = {drafts[key] for key in undecided if key in drafts}
+    return [t for t in topics if (t in written or t in finished) and t not in approved | unjudged]
 
 
 def skip_list_update(skips: Mapping[str, str], topic_ids: Sequence[str], now: datetime) -> dict[str, str]:

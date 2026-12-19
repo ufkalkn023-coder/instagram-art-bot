@@ -82,6 +82,21 @@ QUEUE_SYNC_LABELS_TR = {
 }
 
 
+# Why a day without an attempt had none (the last run's action); anything else needed no package.
+IDLE_PRODUCTION_TR = {
+    "waiting_for_queue": "kuyruk durumu yüzünden durdu",
+    "waiting_for_specs": "sırada hazır spec yok, spec yazarı bekleniyor",
+    "braked": "güvenlik freni devrede, üretilmedi",
+    "crashed": "son çalışma yarıda çöktü",
+    "busy": "başka bir ağır iş sürdüğü için çalışamadı",
+    "no_run": "son 24 saatte çalışma kaydı yok",
+}
+
+
+def _run_note(run: Mapping[str, Any]) -> str:
+    return "; ".join(str(n) for n in run.get("notes") or ["neden yazılmadı"])[:200]
+
+
 def _queue_sync_summary(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """What the day's runs cleaned; what is still open (missing packages, an error) from the last run."""
     syncs = [r["queue_sync"] for r in runs if isinstance(r.get("queue_sync"), Mapping)]
@@ -148,10 +163,15 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     if unsettled:
         problems.append(f"Kuyrukta yayın sonucu belirsiz {len(unsettled)} paket var ({', '.join(unsettled[:5])}); "
                         "eserleri kilitli kalır, üretim ve diğer paketler sürer.")
-    waiting = bool(runs) and runs[-1].get("action") == "waiting_for_queue"
-    if waiting:
-        problems.append("Autopilot kuyruk durumunu okuyamadığı için üretim yapmadı: "
-                        + "; ".join(runs[-1].get("notes") or ["neden yazılmadı"])[:200])
+    last_action = str(runs[-1].get("action") or "") if runs else "no_run"
+    if last_action == "waiting_for_queue":
+        problems.append("Autopilot kuyruk durumunu okuyamadığı için üretim yapmadı: " + _run_note(runs[-1]))
+    crashed = [r for r in runs if r.get("action") == "crashed"]
+    if crashed:
+        problems.append(f"Autopilot son 24 saatte {len(crashed)} kez yarıda çöktü, son neden: {_run_note(crashed[-1])} "
+                        "(~/Library/Logs/Artfolio/autopilot.err.log).")
+    if runs and all(r.get("action") == "busy" for r in runs):
+        problems.append("Autopilot son 24 saatte hiç çalışamadı: başka bir ağır iş kilidi tutuyordu.")
     library_last = _parse((library or {}).get("finished_at"))
     if library_last is None:  # never reported: first run still ahead, or its R2 write failed
         problems.append("Kütüphane gece görevinden hiç özet yok; ilk çalışması henüz olmadı ya da özet R2'ye "
@@ -183,7 +203,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        "failure_reasons": dict(reasons), "coverage_skips": coverage_skips,
                        "diversity_holds": diversity_holds, "diversity_relaxed": diversity_relaxed,
                        "infra_failures": infra, "spec_skips": spec_skips, "queue_sync": queue_sync,
-                       "waiting_for_queue": waiting},
+                       "last_action": last_action},
         "brake": dict(brake or {"engaged": False}),
         "audience": dict(audience) if audience else None,
         "cadence": dict(cadence) if cadence else None,
@@ -282,10 +302,8 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
         reasons = ", ".join(f"{REASON_LABELS_TR.get(k, k)} {v}" for k, v in sorted(production["failure_reasons"].items()))
         lines.append(f"- Üretim: {production['approved']} paket onaylandı, kalite kapısından {production['gate_failures']} "
                      f"paket düştü (geçme oranı %{round(production['pass_rate'] * 100)})" + (f"; sebepler: {reasons}." if reasons else "."))
-    elif production.get("waiting_for_queue"):
-        lines.append("- Üretim: kuyruk durumu yüzünden durdu.")
     elif not production.get("coverage_skips"):
-        lines.append("- Üretim: bugün yeni paket gerekmedi.")
+        lines.append("- Üretim: " + IDLE_PRODUCTION_TR.get(production.get("last_action"), "bugün yeni paket gerekmedi") + ".")
     skips = production.get("coverage_skips") or []
     if skips:
         lines.append(f"- Kapsam yok, atlandı ({len(skips)}): " + ", ".join(skips[:8])
