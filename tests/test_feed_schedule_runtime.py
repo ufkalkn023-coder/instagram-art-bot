@@ -23,6 +23,7 @@ def runtime(monkeypatch):
     monkeypatch.setenv('ARTFOLIO_FEED_CONTENT_MODE', 'legacy')
     store, client = fixture_store()
     armed(store)
+    monkeypatch.setattr(main, "OUTCOME_RETRY_SECONDS", (0, 0))
 
     class Clock(datetime):
         @classmethod
