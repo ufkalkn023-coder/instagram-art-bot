@@ -786,18 +786,40 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
 # ----------------------------------------------------------------------------- Wikidata paintings via QLever
 
 def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",
-                museums="Metropolitan Museum of Art", img="Aunt%20Rhoda%20MET%20APS6875.jpg", date="1844-01-01T00:00:00Z",
-                countries=None, precision="9", **more):
+                img="Aunt%20Rhoda%20MET%20APS6875.jpg", countries=None):
     def lit(v):
         return {"type": "literal", "value": v}
 
     out = {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(title),
-           "creatorLabel": lit(creator), "museums": lit(museums), "date": lit(date),
-           "datePrecision": lit(precision),
+           "creatorLabel": lit(creator),
            "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{img}"}}
     if countries is not None:
         out["countries"] = lit(countries)
-    return {**out, **{name: lit(v) for name, v in more.items()}}
+    return out
+
+
+MET = "Q160236"
+
+
+def _wd_painting(museum="Metropolitan Museum of Art", date="1844", **binding):
+    from src.library_collectors import normalize_wikidata_painting
+    from src.wikidata_claims import MuseumChoice
+
+    return normalize_wikidata_painting(_wd_binding(**binding), MuseumChoice(MET, museum, "only"), date)
+
+
+def _entity_answer(params, collections=(MET,)):
+    """A Wikidata answer: every painting is in ``collections`` and dated 1844; a collection has only a label."""
+    def link(qid):
+        return {"rank": "normal", "mainsnak": {"datavalue": {"value": {"id": qid}}}}
+
+    def entity(qid):
+        if qid in collections:
+            return {"id": qid, "labels": {"en": {"value": f"Museum {qid}"}}, "claims": {}}
+        year = {"rank": "normal", "mainsnak": {"datavalue": {"value": {"time": "+1844-00-00T00:00:00Z", "precision": 9}}}}
+        return {"id": qid, "claims": {"P195": [link(q) for q in collections], "P571": [year]}}
+
+    return {"entities": {q: entity(q) for q in params["ids"].split("|")}}
 
 
 def _commons_answer(params, licences=None):
@@ -811,20 +833,16 @@ def _commons_answer(params, licences=None):
 
 
 def test_wikidata_painter_citizenship_gives_the_region() -> None:
-    from src.library_collectors import normalize_wikidata_painting
-
-    row = normalize_wikidata_painting(_wd_binding(countries="Ireland|United Kingdom of Great Britain and Ireland")).row
+    row = _wd_painting(countries="Ireland|United Kingdom of Great Britain and Ireland").row
     assert row["origin_place"] == "Ireland; United Kingdom of Great Britain and Ireland"
-    values = lc.row_values(normalize_wikidata_painting(_wd_binding(countries="Ming dynasty")),
+    values = lc.row_values(_wd_painting(countries="Ming dynasty"),
                            lc.Decision(True, "research_ready", "painting", [], 70.0))
     assert values["region"] == "east_asia"
-    assert normalize_wikidata_painting(_wd_binding()).row.get("origin_place", "") == ""
+    assert _wd_painting().row.get("origin_place", "") == ""
 
 
 def test_wikidata_painting_row_matches_the_existing_wikidata_rows() -> None:
-    from src.library_collectors import normalize_wikidata_painting
-
-    cand = normalize_wikidata_painting(_wd_binding())
+    cand = _wd_painting()
     row = cand.row
     assert row["canonical_id"] == "wikidata_Q20172252" and row["museum_code"] == "wikidata"
     assert row["museum_name"] == "Metropolitan Museum of Art" and row["artist_name"] == "Charles C. Ingham"
@@ -836,32 +854,47 @@ def test_wikidata_painting_row_matches_the_existing_wikidata_rows() -> None:
     assert row["museum_record_url"] == "https://www.wikidata.org/wiki/Q20172252"
 
 
-def test_provenance_only_collections_are_never_the_museum_name() -> None:
-    from src.library_collectors import normalize_wikidata_painting
+def test_wikidata_museum_and_date_come_from_the_item_statements() -> None:
+    from src.library_collectors import fetch_wikidata_qlever
 
-    both = normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Bavarian State Painting Collections"))
-    assert both.row["museum_name"] == "Bavarian State Painting Collections"
-    assert normalize_wikidata_painting(_wd_binding(museums="Führermuseum|Munich Central Collecting Point")) is None
-    # Mauerbach: heirless looted art held by Austria and auctioned in 1996, not a museum today.
-    assert normalize_wikidata_painting(_wd_binding(museums="Mauerbach collection")) is None
+    def page(collections):
+        client = _WdqsClient([], {}, collections=collections)
+        client.get_json = lambda url, _ask=client.get_json, **kw: (
+            {"results": {"bindings": [_wd_binding()]}} if "query" in kw["params"] else _ask(url, **kw))
+        return fetch_wikidata_qlever(client, {}, segment="qlever", page_size=5).candidates
+
+    [cand] = page(("Q180788",))
+    assert (cand.row["museum_name"], cand.row["creation_date"]) == ("National Gallery, London", "1844")
+    assert json.loads(cand.row["subjects_json"]) == ["National Gallery, London"]
+    assert cand.raw["museum"] == {"qid": "Q180788", "reason": "only", "others": []}
+    # Two collections and nothing that says which one holds it: not collected, rather than guessed.
+    assert page(("Q180788", "Q430682")) == []
+
+
+def test_wikidata_page_is_read_again_when_the_items_are_refused() -> None:
+    from src.library_collectors import SourceBlocked, fetch_wikidata_wdqs
+
+    client = _WdqsClient(["Q190804"], {"Q190804": [1]})
+    client.entity_answer = {"error": {"code": "maxlag"}}
+    with pytest.raises(SourceBlocked):
+        fetch_wikidata_wdqs(client, {}, segment="wdqs", page_size=2)
 
 
 def test_unlabelled_wikidata_items_are_skipped() -> None:
-    from src.library_collectors import normalize_wikidata_painting
-
-    assert normalize_wikidata_painting(_wd_binding(title="Q123456")) is None
-    assert normalize_wikidata_painting(_wd_binding(creator="Q98765")) is None
-    assert normalize_wikidata_painting(_wd_binding(museums="")) is None
+    assert _wd_painting(title="Q123456") is None
+    assert _wd_painting(creator="Q98765") is None
 
 
 def test_wikidata_qlever_pages_by_offset() -> None:
     from src.library_collectors import fetch_wikidata_qlever
 
     class Client:
-        def __init__(self): self.calls = []
+        def __init__(self): self.calls, self.wikidata_places = [], {}
         def get_json(self, url, *, params=None, headers=None, timeout=45.0):
             if "titles" in params:
                 return _commons_answer(params)
+            if "ids" in params:
+                return _entity_answer(params)
             self.calls.append(params["query"])
             n = 2 if len(self.calls) == 1 else 1
             return {"results": {"bindings": [_wd_binding(qid=f"Q{len(self.calls)}{i}") for i in range(n)]}}
@@ -888,13 +921,16 @@ def test_wikidata_stream_runs_only_when_asked() -> None:
 class _WdqsClient:
     """Answers the collection list query, then per-collection pages from ``pages``."""
 
-    def __init__(self, collections, pages):
-        self.collections, self.pages, self.calls, self.commons_calls = collections, pages, [], []
+    def __init__(self, walked, pages, collections=(MET,)):
+        self.collections, self.pages, self.calls, self.commons_calls = walked, pages, [], []
+        self.wikidata_places, self.held_by, self.entity_answer = {}, collections, None
 
     def get_json(self, url, *, params=None, headers=None, timeout=45.0):
         if "titles" in params:   # the Commons licence lookup of a page's files
             self.commons_calls.append(params["titles"])
             return _commons_answer(params)
+        if "ids" in params:   # the items' statements, then their collections
+            return self.entity_answer or _entity_answer(params, self.held_by)
         query = params["query"]
         self.calls.append((url, query))
         if "HAVING" in query:
@@ -955,48 +991,6 @@ def test_wikidata_wdqs_retries_a_passing_server_error() -> None:
     import pytest
     with pytest.raises(SourceBlocked):
         fetch_wikidata_wdqs(Flaky([502, 502, 502]), {}, segment="wdqs", page_size=2)
-
-
-@pytest.mark.parametrize(("date", "precision", "expected"), [
-    ("1650-03-02T00:00:00Z", "11", "1650"), ("1650-01-01T00:00:00Z", "9", "1650"), ("1650-01-01T00:00:00Z", "8", "1650s"),
-    ("1700-01-01T00:00:00Z", "7", "17th century"), ("1601-01-01T00:00:00Z", "7", "17th century"),
-    ("2001-01-01T00:00:00Z", "7", "21st century"), ("1785-01-01T00:00:00Z", "6", ""), ("1650-01-01T00:00:00Z", "", "")])
-def test_wikidata_date_is_only_as_precise_as_its_statement(date, precision, expected):
-    from src.library_collectors import normalize_wikidata_painting
-
-    assert normalize_wikidata_painting(_wd_binding(date=date, precision=precision)).row["creation_date"] == expected
-
-
-def _year(value):
-    return f"{value}-01-01T00:00:00Z"
-
-
-CIRCA = "http://www.wikidata.org/entity/Q5727902"
-
-
-@pytest.mark.parametrize(("year", "precision", "more", "expected"), [
-    (1650, "9", {"dateCirca": CIRCA}, "c. 1650"),
-    (1626, "9", {"dateEarliest": _year(1626), "dateLatest": _year(1628)}, "1626-1628"),
-    (1548, "9", {"dateEarliest": _year(1548), "dateLatest": _year(1548)}, "1548"),
-    (1808, "9", {"dateLatest": _year(1812)}, "1808-1812"),
-    (1634, "9", {"dateLast": _year(1635)}, "1634-1635"),
-    (1907, "8", {"dateEarliest": _year(1907), "dateLatest": _year(1908)}, "1907-1908"),
-    (1730, "7", {"dateCirca": CIRCA, "dateEarliest": _year(1728), "dateLatest": _year(1732)}, "c. 1728-1732"),
-    (1650, "8", {"dateCirca": CIRCA}, "1650s"), (1650, "8", {"dateLast": _year(1675)}, ""),
-    (1650, "7", {"dateLast": _year(1700)}, "17th century"), (1650, "7", {"dateLast": _year(1750)}, "")])
-def test_wikidata_circa_ranges_and_conflicting_years_are_kept(year, precision, more, expected):
-    from src.library_collectors import normalize_wikidata_painting
-
-    row = normalize_wikidata_painting(_wd_binding(date=_year(year), precision=precision, **more)).row
-    assert row["creation_date"] == expected
-
-
-def test_wikidata_queries_ask_for_everything_the_date_needs():
-    from src import library_collectors as collectors
-
-    for query in (collectors._WIKIDATA_PAINTINGS, collectors._WDQS_COLLECTION_PAINTINGS):
-        for name in ("date", "dateLast", "datePrecision", "dateCirca", "dateEarliest", "dateLatest"):
-            assert f"AS ?{name})" in query
 
 
 def test_probe_hosts_apply_to_one_call_only():

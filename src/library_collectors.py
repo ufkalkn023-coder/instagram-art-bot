@@ -29,6 +29,7 @@ from typing import Any, Callable, Mapping
 import requests
 
 from src import commons_licence as cl
+from src import wikidata_claims as wc
 from src.aic_image_policy import aic_request_headers
 from src.museums.rijksmuseum import (
     MAX_RESOLUTION_ATTEMPTS,
@@ -80,6 +81,7 @@ NGA_EXCLUDED_CLASSIFICATIONS = frozenset({"index of american design"})
 HOST_INTERVALS = {
     "qlever.dev": 20.0,  # shared public endpoint; answered 429 at one request per second
     "query.wikidata.org": 30.0,  # WDQS allows 60 s of query time a minute; 429 after 9 pages at 10 s
+    "www.wikidata.org": 7.0,  # item statements, 50 per request; 429 after 10 requests a minute (2026-12-19)
     "commons.wikimedia.org": 1.0,  # file licences, 50 titles per request (src/commons_licence.py)
     "openaccess-api.clevelandart.org": 0.5,
     "api.smk.dk": 0.5,
@@ -135,6 +137,7 @@ class PoliteClient:
         self.requests = 0
         self.bytes = 0
         self.by_host: dict[str, int] = {}
+        self.wikidata_places: dict[str, wc.Place] = {}   # collections and locations read so far this run
         self._sleep = sleep
 
     def get_json(self, url: str, *, params: Mapping[str, Any] | None = None,
@@ -353,93 +356,34 @@ def fetch_cleveland_any(client: PoliteClient, cursor: Mapping[str, Any], *, segm
 # paintings are read from it page by page. Images are Commons files; the promote wikidata phase checks
 # their size through the Commons API. Same rules as the earlier Wikidata rows: a painting with an image,
 # a holding collection, and a creator who died in or before 1950. That death year only narrows the query:
-# the licence of each row is the one its Commons file states (apply_commons_licences).
+# the licence of each row is the one its Commons file states (apply_commons_licences). The query only finds
+# the paintings; museum and date are chosen from each item's statements (src/wikidata_claims.py).
 
 QLEVER_WIKIDATA = "https://qlever.dev/api/wikidata"
 _WIKIDATA_PAINTINGS = """PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-PREFIX p: <http://www.wikidata.org/prop/>
-PREFIX psv: <http://www.wikidata.org/prop/statement/value/>
-PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
-PREFIX pqv: <http://www.wikidata.org/prop/qualifier/value/>
-PREFIX wikibase: <http://wikiba.se/ontology#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?item (SAMPLE(?title) AS ?itemLabel) (SAMPLE(?cname) AS ?creatorLabel) (SAMPLE(?image) AS ?img)
-       (MIN(?inception) AS ?date) (MAX(?inception) AS ?dateLast) (MIN(?precision) AS ?datePrecision)
-       (SAMPLE(?circumstance) AS ?dateCirca) (MIN(?from) AS ?dateEarliest) (MAX(?to) AS ?dateLatest)
-       (GROUP_CONCAT(DISTINCT ?mname; SEPARATOR="|") AS ?museums)
        (GROUP_CONCAT(DISTINCT ?country; SEPARATOR="|") AS ?countries) WHERE {
-  ?item wdt:P31 wd:Q3305213 ; wdt:P18 ?image ; wdt:P170 ?creator ; wdt:P195 ?museum ; p:P571 ?dated .
-  ?dated a wikibase:BestRank ; psv:P571 ?dateValue .
-  ?dateValue wikibase:timeValue ?inception ; wikibase:timePrecision ?precision .
-  OPTIONAL { ?dated pq:P1480 ?circumstance }
-  OPTIONAL { ?dated pqv:P1319 ?fromValue . ?fromValue wikibase:timeValue ?from ; wikibase:timePrecision ?fromPrecision .
-             FILTER(?fromPrecision >= 9) }
-  OPTIONAL { ?dated pqv:P1326 ?toValue . ?toValue wikibase:timeValue ?to ; wikibase:timePrecision ?toPrecision .
-             FILTER(?toPrecision >= 9) }
+  ?item wdt:P31 wd:Q3305213 ; wdt:P18 ?image ; wdt:P170 ?creator ; wdt:P195 ?museum ; wdt:P571 ?inception .
   ?creator wdt:P570 ?death . FILTER(YEAR(?death) <= 1950)
   ?item rdfs:label ?title . FILTER(LANG(?title) = "en")
   ?creator rdfs:label ?cname . FILTER(LANG(?cname) = "en")
-  OPTIONAL { ?museum rdfs:label ?mname . FILTER(LANG(?mname) = "en") }
   OPTIONAL { ?creator wdt:P27 ?citizenship . ?citizenship rdfs:label ?country . FILTER(LANG(?country) = "en") }
 }
 GROUP BY ?item ORDER BY ?item LIMIT {limit} OFFSET {offset}"""
-# Collections that only record where a painting passed through (wartime collecting points, the planned
-# Linz museum, the Mauerbach looted-art holding auctioned in 1996). They are never shown as the museum;
-# a painting with only such collections is skipped.
-_PROVENANCE_ONLY_COLLECTIONS = ("führermuseum", "collecting point", "sonderauftrag linz", "mauerbach")
-_MUSEUM_WORDS = ("museum", "gallery", "galerie", "museo", "musée", "musee", "collection", "louvre", "hermitage")
 _QID = re.compile(r"^Q\d+$")
 
 
-def _wikidata_museum(names: str) -> str:
-    """The collection to show as the museum: a real holder, preferring names that say museum or gallery."""
-    opts = [n.strip() for n in str(names or "").split("|") if n.strip() and not _QID.match(n.strip())]
-    good = [n for n in opts if not any(k in n.lower() for k in _PROVENANCE_ONLY_COLLECTIONS)]
-    good.sort(key=lambda n: (not any(w in n.lower() for w in _MUSEUM_WORDS), n))
-    return good[0] if good else ""
-
-
-def _wikidata_year(value: str) -> int | None:
-    return int(value[:4]) if value[:4].isdigit() else None
-
-
-def _wikidata_date(value: Callable[[str], str]) -> str:
-    """The date as firmly as Wikidata states it: '1650', 'c. 1650', '1626-1628', '1650s', '17th century' or ''.
-
-    A time value is always a full timestamp ("17th century" is stored as 1700-01-01), so without its
-    precision (9 = year, 8 = decade, 7 = century) the year means nothing and is left out. Earliest and
-    latest dates, and statements that name different years, give a range; any sourcing circumstance
-    (circa, presumably, possibly) gives "c.".
-    """
-    first, last = _wikidata_year(value("date")), _wikidata_year(value("dateLast"))
-    if first is None or not value("datePrecision").isdigit():
-        return ""
-    last, level = last or first, int(value("datePrecision"))
-    earliest, latest = _wikidata_year(value("dateEarliest")), _wikidata_year(value("dateLatest"))
-    if level >= 9:
-        low, high = min(first, earliest or first), max(last, latest or last)
-    elif earliest and latest:
-        low, high = earliest, latest
-    elif level == 8 and first // 10 == last // 10:
-        return f"{first // 10 * 10}s"
-    elif level == 7 and (first + 99) // 100 == (last + 99) // 100:
-        century = (first + 99) // 100
-        suffix = "th" if 10 < century % 100 < 14 else {1: "st", 2: "nd", 3: "rd"}.get(century % 10, "th")
-        return f"{century}{suffix} century"
-    else:
-        return ""
-    return ("c. " if value("dateCirca") else "") + (str(low) if low == high else f"{low}-{high}")
-
-
-def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
+def normalize_wikidata_painting(binding: Mapping[str, Any], museum: wc.MuseumChoice,
+                                creation_date: str) -> Candidate | None:
     def value(key: str) -> str:
         return str((binding.get(key) or {}).get("value") or "").strip()
 
     qid = value("item").rsplit("/", 1)[-1]
-    title, artist, museum = value("itemLabel"), value("creatorLabel"), _wikidata_museum(value("museums"))
+    title, artist = value("itemLabel"), value("creatorLabel")
     image = value("img")
-    if not _QID.match(qid) or not title or _QID.match(title) or not artist or _QID.match(artist) or not museum:
+    if not _QID.match(qid) or not title or _QID.match(title) or not artist or _QID.match(artist):
         return None
     if "Special:FilePath/" not in image:
         return None
@@ -448,14 +392,29 @@ def normalize_wikidata_painting(binding: Mapping[str, Any]) -> Candidate | None:
     countries = "; ".join(c.strip() for c in value("countries").split("|") if c.strip() and not _QID.match(c.strip()))
     # Rights stay fail-closed here; apply_commons_licences sets them from the Commons file page.
     row = _row(
-        canonical_id=f"wikidata_{qid}", museum_code="wikidata", source_object_id=qid, museum_name=museum,
+        canonical_id=f"wikidata_{qid}", museum_code="wikidata", source_object_id=qid, museum_name=museum.name,
         museum_record_url=f"https://www.wikidata.org/wiki/{qid}", title=title, artist_name=artist,
-        creation_date=_wikidata_date(value), origin_place=countries, artistic_technique_json=json.dumps(["Painting"]),
-        subjects_json=json.dumps([museum], ensure_ascii=False), classification="Painting",
+        creation_date=creation_date, origin_place=countries, artistic_technique_json=json.dumps(["Painting"]),
+        subjects_json=json.dumps([museum.name], ensure_ascii=False), classification="Painting",
         image_url=f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(filename)}?width=1600",
     )
-    return Candidate(row=row, raw={k: value(k) for k in binding}, raw_ref=f"https://www.wikidata.org/wiki/{qid}",
-                     type_hint="Painting | painting")
+    raw = {**{k: value(k) for k in binding},
+           "museum": {"qid": museum.qid, "reason": museum.reason, "others": list(museum.others)}}
+    return Candidate(row=row, raw=raw, raw_ref=f"https://www.wikidata.org/wiki/{qid}", type_hint="Painting | painting")
+
+
+def _wikidata_candidates(client: PoliteClient, bindings: list[dict[str, Any]]) -> list[Candidate]:
+    """Candidates of one query page with museum and date from the items and the licence from Commons."""
+    def ask(params: Mapping[str, str]) -> Mapping[str, Any]:
+        payload = client.get_json(wc.ENTITY_API, params=params, headers={"User-Agent": wc.USER_AGENT}, timeout=60.0)
+        if not payload or payload.get("error"):   # try the page again later, never guess a museum
+            raise SourceBlocked("API_ERROR")
+        return payload
+
+    by_qid = {str((b.get("item") or {}).get("value") or "").rsplit("/", 1)[-1]: b for b in bindings}
+    facts = wc.museums_and_dates([q for q in by_qid if _QID.match(q)], ask, client.wikidata_places)
+    cands = [normalize_wikidata_painting(by_qid[q], *fact) for q, fact in facts.items()]
+    return apply_commons_licences(client, [c for c in cands if c])
 
 
 def apply_commons_licences(client: PoliteClient, cands: list[Candidate]) -> list[Candidate]:
@@ -494,7 +453,7 @@ def fetch_wikidata_qlever(client: PoliteClient, cursor: Mapping[str, Any], *, se
                                                        .replace("{offset}", str(offset))},
                               headers={"Accept": "application/sparql-results+json"}, timeout=120.0)
     bindings = ((payload or {}).get("results") or {}).get("bindings") or []
-    cands = apply_commons_licences(client, [c for c in (normalize_wikidata_painting(b) for b in bindings) if c])
+    cands = _wikidata_candidates(client, bindings)
     return PageResult(cands, {"offset": offset + len(bindings)}, exhausted=len(bindings) < page_size,
                       scanned=len(bindings))
 
@@ -543,7 +502,7 @@ def fetch_wikidata_wdqs(client: PoliteClient, cursor: Mapping[str, Any], *, segm
         return PageResult([], {"collections": collections, "index": index, "offset": 0}, exhausted=True, scanned=0)
     bindings = _wdqs(client, _WDQS_COLLECTION_PAINTINGS.replace("{museum}", collections[index])
                      .replace("{limit}", str(page_size)).replace("{offset}", str(offset)))
-    cands = apply_commons_licences(client, [c for c in (normalize_wikidata_painting(b) for b in bindings) if c])
+    cands = _wikidata_candidates(client, bindings)
     if len(bindings) < page_size:
         index, offset = index + 1, 0
     else:

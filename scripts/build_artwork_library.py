@@ -37,6 +37,7 @@ from src.museums.smk import (  # noqa: E402
     _pick_title as smk_pick_title,
 )
 from src.region import infer_region  # noqa: E402
+from src.wikidata_claims import MUSEUM_NAMES  # noqa: E402
 from src.walters_creators import (  # noqa: E402
     build_walters_role_index,
     load_walters_creator_map_from_rows,
@@ -1192,48 +1193,8 @@ def fetch_wellcome_pictures(max_pages_per_query: int = 3) -> list[dict[str, Any]
     return rows
 
 
-WIKIDATA_MUSEUM_COLLECTIONS: tuple[tuple[str, str], ...] = (
-    ("Q160112", "Museo del Prado"),
-    ("Q51252", "Uffizi Gallery"),
-    ("Q3044768", "Musée du Louvre"),
-    ("Q23402", "Musée d'Orsay"),
-    ("Q180788", "National Gallery, London"),
-    ("Q132783", "State Hermitage Museum"),
-    ("Q221092", "Mauritshuis"),
-    ("Q95569", "Kunsthistorisches Museum"),
-    ("Q303139", "Belvedere, Vienna"),
-    ("Q154568", "Alte Pinakothek"),
-    ("Q165631", "Gemäldegalerie, Berlin"),
-    ("Q338330", "Gallerie dell'Accademia"),
-    ("Q150066", "Pinacoteca di Brera"),
-    ("Q841506", "Galleria Borghese"),
-    ("Q29286", "Palazzo Pitti"),
-    ("Q224124", "Van Gogh Museum"),
-    ("Q190804", "Rijksmuseum"),
-    ("Q194626", "Kunstmuseum Basel"),
-    ("Q685038", "Kunsthaus Zürich"),
-    ("Q183334", "State Tretyakov Gallery"),
-    ("Q4872", "Pushkin State Museum of Fine Arts"),
-    ("Q2051997", "National Galleries of Scotland"),
-    ("Q1327919", "The Wallace Collection"),
-    ("Q430682", "Tate Britain"),
-    ("Q49133", "Museum of Fine Arts, Boston"),
-    ("Q510324", "Philadelphia Museum of Art"),
-    ("Q176251", "Museo Thyssen-Bornemisza"),
-    ("Q861252", "Museu Nacional d'Art de Catalunya"),
-    ("Q842858", "Nationalmuseum, Stockholm"),
-    ("Q1132918", "Nasjonalmuseet, Oslo"),
-    ("Q754507", "Ateneum Art Museum"),
-    ("Q820892", "Petit Palais"),
-    ("Q726781", "Musée de l'Orangerie"),
-    ("Q682827", "The Frick Collection"),
-    ("Q511", "Musée des Beaux-Arts de Lyon"),
-    ("Q169542", "Kunsthalle Hamburg"),
-    ("Q309026", "Albertina, Vienna"),
-    ("Q82941", "Museu de Arte de São Paulo"),
-    ("Q1954286", "Museo Nacional de Arte, México"),
-    ("Q1848918", "Museo Nacional de Bellas Artes, Buenos Aires"),
-)
+# One walk per collection; the Louvre's paintings are listed under its department, not under Q19675.
+WIKIDATA_MUSEUM_COLLECTIONS: tuple[str, ...] = tuple(q for q in MUSEUM_NAMES if q != "Q19675")
 
 
 def _best_srcset_url(srcset: str) -> str | None:
@@ -1440,6 +1401,41 @@ def apply_commons_licences(rows: list[dict[str, Any]], *, session: Any = None,
     return out
 
 
+def apply_wikidata_claims(rows: list[dict[str, Any]], *, session: Any = None,
+                          sleep: Any = time.sleep) -> list[dict[str, Any]]:
+    """Set each row's museum and date from the item's statements (src/wikidata_claims.py).
+
+    Rows whose item could not be read, has no current museum or leaves the museum open are dropped."""
+    from src import wikidata_claims as wc
+
+    session = session or requests.Session()
+
+    def ask(params: Any) -> Any:
+        sleep(7.0)   # 429 after 10 requests a minute
+        resp = session.get(wc.ENTITY_API, params=params, headers={"User-Agent": wc.USER_AGENT}, timeout=60)
+        payload = resp.json() if resp.status_code == 200 else None
+        if not payload or payload.get("error"):
+            raise requests.RequestException(f"Wikidata did not answer (HTTP {resp.status_code})")
+        return payload
+
+    facts: dict[str, Any] = {}
+    places: dict[str, Any] = {}
+    for start in range(0, len(rows), 500):
+        try:
+            facts.update(wc.museums_and_dates([r["source_object_id"] for r in rows[start:start + 500]], ask, places))
+        except (requests.RequestException, ValueError) as error:
+            print(f"[wikidata] {len(rows) - start} rows left out: {error}", flush=True)
+            break
+    out = []
+    for row in rows:
+        if row["source_object_id"] in facts:
+            museum, date = facts[row["source_object_id"]]
+            subjects = [museum.name, *json.loads(row["subjects_json"])]
+            out.append({**row, "museum_name": museum.name, "creation_date": date,
+                        "subjects_json": json.dumps(subjects, ensure_ascii=False)})
+    return out
+
+
 def fetch_wikidata_century_paintings(limit_per_slice: int = 2200) -> list[dict[str, Any]]:
     """Fetch museum paintings worldwide by century slices via Wikidata SPARQL; licences from Commons."""
     slices = (
@@ -1459,7 +1455,7 @@ def fetch_wikidata_century_paintings(limit_per_slice: int = 2200) -> list[dict[s
     }
     for y_start, y_end in slices:
         sparql = f"""
-        SELECT ?item ?itemLabel ?creatorLabel ?museumLabel ?image ?inception ?movementLabel WHERE {{
+        SELECT ?item ?itemLabel ?creatorLabel ?image ?movementLabel WHERE {{
           ?item wdt:P31 wd:Q3305213 ;
                 wdt:P18 ?image ;
                 wdt:P170 ?creator ;
@@ -1496,14 +1492,10 @@ def fetch_wikidata_century_paintings(limit_per_slice: int = 2200) -> list[dict[s
                 continue
             title = str((b.get("itemLabel") or {}).get("value") or "").strip()
             artist = str((b.get("creatorLabel") or {}).get("value") or "").strip()
-            museum_name = str((b.get("museumLabel") or {}).get("value") or "").strip()
             if not title or (title.startswith("Q") and title[1:].isdigit()):
                 continue
             if not artist or (artist.startswith("Q") and artist[1:].isdigit()):
                 continue
-            if not museum_name or (museum_name.startswith("Q") and museum_name[1:].isdigit()):
-                museum_name = "Public Museum Collection"
-            inception = str((b.get("inception") or {}).get("value") or "")[:4]
             movement = str((b.get("movementLabel") or {}).get("value") or "").strip()
             if movement.startswith("Q") and movement[1:].isdigit():
                 movement = ""
@@ -1513,13 +1505,13 @@ def fetch_wikidata_century_paintings(limit_per_slice: int = 2200) -> list[dict[s
                     "canonical_id": f"wikidata_{item_qid}",
                     "museum_code": "wikidata",
                     "source_object_id": item_qid,
-                    "museum_name": museum_name,
+                    "museum_name": "",   # museum and date: apply_wikidata_claims
                     "museum_record_url": f"https://www.wikidata.org/wiki/{item_qid}",
                     "title": title,
                     "artist_name": artist,
-                    "creation_date": inception,
+                    "creation_date": "",
                     "artistic_technique_json": json.dumps(["Oil painting"], ensure_ascii=False),
-                    "subjects_json": json.dumps([museum_name, movement] if movement else [museum_name], ensure_ascii=False),
+                    "subjects_json": json.dumps([movement] if movement else [], ensure_ascii=False),
                     "culture": "",
                     "movement_style": movement,
                     "style_or_period": movement,
@@ -1535,20 +1527,20 @@ def fetch_wikidata_century_paintings(limit_per_slice: int = 2200) -> list[dict[s
                 }
             )
         time.sleep(0.8)
-    return apply_commons_licences(rows)
+    return apply_commons_licences(apply_wikidata_claims(rows))
 
 
 def fetch_louvre_masterpieces(limit: int = 1200) -> list[dict[str, Any]]:
     """Fetch strictly public-domain paintings from Musée du Louvre (Department of Paintings Q3044768)."""
     return fetch_wikidata_pd_masterpieces(
         limit_per_museum=limit,
-        collections=(("Q3044768", "Musée du Louvre"),),
+        collections=("Q3044768",),
     )
 
 
 def fetch_wikidata_pd_masterpieces(
     limit_per_museum: int = 450,
-    collections: tuple[tuple[str, str], ...] = WIKIDATA_MUSEUM_COLLECTIONS,
+    collections: tuple[str, ...] = WIKIDATA_MUSEUM_COLLECTIONS,
 ) -> list[dict[str, Any]]:
     """Fetch paintings (artist died <= 1950) from major museums via Wikidata SPARQL; licences from Commons."""
     rows: list[dict[str, Any]] = []
@@ -1557,16 +1549,15 @@ def fetch_wikidata_pd_masterpieces(
         "User-Agent": USER_AGENT,
         "Accept": "application/sparql-results+json",
     }
-    for qid, museum_name in collections:
+    for qid in collections:
         sparql = f"""
-        SELECT ?item ?itemLabel ?creatorLabel ?image ?inception ?movementLabel WHERE {{
+        SELECT ?item ?itemLabel ?creatorLabel ?image ?movementLabel WHERE {{
           ?item wdt:P31 wd:Q3305213 ;
                 wdt:P195 wd:{qid} ;
                 wdt:P18 ?image ;
                 wdt:P170 ?creator .
           ?creator wdt:P570 ?death .
           FILTER(YEAR(?death) <= 1950)
-          OPTIONAL {{ ?item wdt:P571 ?inception . }}
           OPTIONAL {{ ?item wdt:P135 ?movement . }}
           SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
         }}
@@ -1599,7 +1590,6 @@ def fetch_wikidata_pd_masterpieces(
                 continue
             if not artist or (artist.startswith("Q") and artist[1:].isdigit()):
                 artist = "Unknown Artist"
-            inception = str((b.get("inception") or {}).get("value") or "")[:4]
             movement = str((b.get("movementLabel") or {}).get("value") or "").strip()
             if movement.startswith("Q") and movement[1:].isdigit():
                 movement = ""
@@ -1609,13 +1599,13 @@ def fetch_wikidata_pd_masterpieces(
                     "canonical_id": f"wikidata_{item_qid}",
                     "museum_code": "wikidata",
                     "source_object_id": item_qid,
-                    "museum_name": museum_name,
+                    "museum_name": "",   # museum and date: apply_wikidata_claims
                     "museum_record_url": f"https://www.wikidata.org/wiki/{item_qid}",
                     "title": title,
                     "artist_name": artist,
-                    "creation_date": inception,
+                    "creation_date": "",
                     "artistic_technique_json": json.dumps(["Painting"], ensure_ascii=False),
-                    "subjects_json": json.dumps([museum_name, movement] if movement else [museum_name], ensure_ascii=False),
+                    "subjects_json": json.dumps([movement] if movement else [], ensure_ascii=False),
                     "culture": "",
                     "movement_style": movement,
                     "style_or_period": movement,
@@ -1631,7 +1621,7 @@ def fetch_wikidata_pd_masterpieces(
                 }
             )
         time.sleep(0.5)
-    return apply_commons_licences(rows)
+    return apply_commons_licences(apply_wikidata_claims(rows))
 
 
 def load_local_pool_rows(pool_index_path: Path) -> list[dict[str, Any]]:

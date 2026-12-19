@@ -10,6 +10,7 @@ import pytest
 from src import commons_licence as cl
 from src import library_collection as lc
 from src import library_promotion as lp
+from src.wikidata_claims import MuseumChoice
 
 
 def _info(licence="pd", short="Public domain", copyrighted="False", **extra):
@@ -196,8 +197,7 @@ def _binding(qid, img):
     def lit(v):
         return {"type": "literal", "value": v}
     return {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{qid}"}, "itemLabel": lit(f"Work {qid}"),
-            "creatorLabel": lit("Charles C. Ingham"), "museums": lit("Metropolitan Museum of Art"),
-            "date": lit("1844-01-01T00:00:00Z"), "datePrecision": lit("9"),
+            "creatorLabel": lit("Charles C. Ingham"),
             "img": {"type": "uri", "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{quote(img)}"}}
 
 
@@ -215,10 +215,13 @@ class _CommonsClient:
                                     else {"title": t, "missing": True} for t in titles]}}
 
 
+PRADO = MuseumChoice("Q160112", "Museo del Prado", "only")
+
+
 def test_collector_gives_new_rows_their_file_licence():
     from src.library_collectors import apply_commons_licences, normalize_wikidata_painting
 
-    cands = [normalize_wikidata_painting(_binding(f"Q{i}", f"P{i}.jpg")) for i in range(120)]
+    cands = [normalize_wikidata_painting(_binding(f"Q{i}", f"P{i}.jpg"), PRADO, "1656") for i in range(120)]
     licences = {f"File:P{i}.jpg": _info() for i in range(120)}
     licences["File:P1.jpg"] = _info("cc0", "CC0", "True")
     licences["File:P2.jpg"] = _info("cc-by-sa-4.0", "CC BY-SA 4.0", "True")
@@ -236,7 +239,7 @@ def test_collector_gives_new_rows_their_file_licence():
 def test_collector_pauses_instead_of_assuming_a_licence():
     from src.library_collectors import SourceBlocked, apply_commons_licences, normalize_wikidata_painting
 
-    cands = [normalize_wikidata_painting(_binding("Q1", "P1.jpg"))]
+    cands = [normalize_wikidata_painting(_binding("Q1", "P1.jpg"), PRADO, "1656")]
     with pytest.raises(SourceBlocked):
         apply_commons_licences(_CommonsClient({}, error="maxlag"), cands)
     assert cands[0].row["rights_state"] == "unverified"
