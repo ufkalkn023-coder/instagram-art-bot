@@ -58,6 +58,12 @@ ALLOWED_SCHEDULED_APPROVAL_STATUSES = (
 )
 # Quarantine reason for a READY package the owner withdrew before publication.
 WITHDRAWN_REASON = "withdrawn"
+# Quarantine reasons after a claim: nothing reached Instagram (proven), or nobody knows yet.
+NOT_PUBLISHED_REASON = "not_published"
+UNVERIFIED_REASON = "unverified_outcome"
+FAILED_CLAIM_REASONS = frozenset({NOT_PUBLISHED_REASON, UNVERIFIED_REASON, "expired"})
+# A claim this old belongs to no running publisher (the Feed workflow stops after 45 minutes).
+CLAIM_ABANDONED_AFTER = timedelta(hours=3)
 
 
 class QueueWithdrawRefused(RuntimeError):
@@ -88,6 +94,17 @@ def manifest_approval_status(package: Mapping[str, object]) -> str:
     if isinstance(raw, str) and raw.strip():
         return raw.strip().casefold()
     return DEFAULT_UNAPPROVED_STATUS
+
+
+def unsettled_packages(document: Mapping[str, object], timestamp: datetime) -> list[dict]:
+    """Packages whose publication outcome is still open: abandoned claims and unverified failures."""
+    def is_open(package: dict) -> bool:
+        if package["state"] == "CLAIMED":
+            claimed = parse_aware_timestamp(package.get("claimed_at"))
+            return claimed is None or timestamp - claimed >= CLAIM_ABANDONED_AFTER
+        return package["state"] == "QUARANTINED" and package.get("reason") == UNVERIFIED_REASON
+
+    return [package for package in document["packages"] if is_open(package)]
 
 
 @dataclass(frozen=True)
@@ -421,7 +438,7 @@ class PreparedFeedQueue:
                     package.update(state="QUARANTINED", reason=reason)
                     changed = True
                     continue
-                package.update(state="CLAIMED", owner=owner, reason=None)
+                package.update(state="CLAIMED", owner=owner, reason=None, claimed_at=utc_timestamp(timestamp))
                 self._write(document)
                 return QueueClaim(
                     package["id"],
@@ -465,15 +482,43 @@ class PreparedFeedQueue:
                 )
         return None
 
-    def finish(self, package_id: str, *, owner: str, successful: bool) -> None:
+    def finish(self, package_id: str, *, owner: str, successful: bool, reason: str | None = None) -> None:
+        """Close a claim. A failure is unverified unless the caller proved a narrower ``reason``."""
+        if reason is not None and (successful or reason not in FAILED_CLAIM_REASONS):
+            raise ValueError("Unsupported prepared package outcome reason")
         with self._lock():
             document = self._load()
             package = next((item for item in document["packages"] if item["id"] == package_id), None)
             if package is None or package["state"] != "CLAIMED" or package["owner"] != owner:
                 raise RuntimeError("Prepared package ownership does not match")
             package.update(state="CONSUMED" if successful else "QUARANTINED",
-                           reason="confirmed_publication" if successful else "unverified_outcome")
+                           reason="confirmed_publication" if successful else reason or UNVERIFIED_REASON)
             self._write(document)
+
+    def settle(self, outcome: Callable[[tuple[str, ...]], str], *, now: datetime | None = None) -> dict[str, list[str]]:
+        """Close open outcomes that the publication history now proves; leave the rest untouched.
+
+        ``outcome`` maps a package's artwork ids to ``published``, ``not_published`` or
+        ``unknown`` (``history_tracker.publication_outcome``).
+        """
+        timestamp = _now(now)
+        settled: dict[str, list[str]] = {"published": [], "not_published": []}
+        with self._lock():
+            document = self._load()
+            for package in unsettled_packages(document, timestamp):
+                if package["state"] == "CLAIMED" and parse_aware_timestamp(package.get("claimed_at")) is None:
+                    continue  # its age is unknown, so a publisher may still hold it
+                result = outcome(tuple(str(art["id"]) for art in package["content"]["artworks"]))
+                if result == "published" and isinstance(package.get("owner"), str):
+                    package.update(state="CONSUMED", reason="confirmed_publication")
+                elif result == "not_published":
+                    package.update(state="QUARANTINED", reason=NOT_PUBLISHED_REASON)
+                else:
+                    continue
+                settled[result].append(manifest_studio_package_id(package) or package["id"])
+            if settled["published"] or settled["not_published"]:
+                self._write(document)
+        return settled
 
     def withdraw(self, package_id: str, *, now: datetime | None = None) -> dict:
         """Withdraw a READY package so it is never claimed or published.
@@ -496,7 +541,7 @@ class PreparedFeedQueue:
                        if item.get("id") == package_id or manifest_studio_package_id(item) == package_id]
             published = [item for item in matches
                          if item.get("state") in {"CLAIMED", "CONSUMED"}
-                         or (item.get("state") == "QUARANTINED" and item.get("reason") == "unverified_outcome")]
+                         or (item.get("state") == "QUARANTINED" and item.get("reason") == UNVERIFIED_REASON)]
             if published:
                 states = ", ".join(sorted({f"{item['state']}:{item.get('reason') or '-'}" for item in published}))
                 raise QueueWithdrawRefused(

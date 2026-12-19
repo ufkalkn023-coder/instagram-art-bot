@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from src.feed_queue import (
+    UNVERIFIED_REASON,
     WITHDRAWN_REASON,
     PreparedFeedQueue,
     QueueWithdrawRefused,
@@ -49,6 +50,23 @@ def landed_in_r2(remote: R2PreparedFeedQueue, queue_id: str) -> bool | None:
     return any(item["id"] == queue_id for item in document["packages"])
 
 
+def settle_open_outcomes(remote: R2PreparedFeedQueue, *, now: datetime | None = None) -> dict[str, Any]:
+    """Close R2 claims and unverified failures that the publication history has since proved.
+
+    A publisher that dies, or whose last queue write fails, leaves its package open for good.
+    Nothing is guessed: what the history cannot prove stays open and the daily report names it.
+    """
+    from src import history_tracker
+
+    result: dict[str, Any] = {"settled_published": [], "settled_not_published": []}
+    try:
+        settled = remote.settle(history_tracker.publication_outcome, now=now)
+    except Exception as error:  # the next run tries again; the local sync still runs
+        logger.warning("queue_settle_failed error_type=%s", type(error).__name__)
+        return {**result, "error": type(error).__name__}
+    return {"settled_published": settled["published"], "settled_not_published": settled["not_published"]}
+
+
 def reconcile_local_queue(
     local: PreparedFeedQueue,
     remote: R2PreparedFeedQueue,
@@ -74,19 +92,29 @@ def reconcile_local_queue(
         created = parse_aware_timestamp(item.get("created_at"))
         return created is not None and timestamp - created >= RELEASE_AFTER
 
+    def awaits_outcome(item: dict) -> bool:
+        return item["state"] == "QUARANTINED" and item.get("reason") == UNVERIFIED_REASON
+
+    def mirrored(upstream: dict) -> dict[str, Any]:
+        return {key: upstream[key] for key in ("state", "reason", "owner", "withdrawn_at") if key in upstream}
+
     updates: dict[str, dict[str, Any]] = {}
     rolled_back: set[str] = set()
     for item in local._load()["packages"]:
         if item["state"] == "QUARANTINED" and item.get("reason") == WITHDRAWN_REASON:
             rolled_back.add(item["id"])
+        upstream = remote_items.get(item["id"])
+        if awaits_outcome(item):  # mirrored while open; R2 may have settled it since
+            if upstream is not None and upstream["state"] in MIRRORED_STATES and not awaits_outcome(upstream):
+                updates[item["id"]] = mirrored(upstream)
+                result["mirrored"] += 1
+            continue
         if item["state"] != "READY":
             continue
         studio_id = manifest_studio_package_id(item)
-        upstream = remote_items.get(item["id"])
         if upstream is not None:
             if upstream["state"] in MIRRORED_STATES:
-                updates[item["id"]] = {key: upstream[key] for key in ("state", "reason", "owner", "withdrawn_at")
-                                       if key in upstream}
+                updates[item["id"]] = mirrored(upstream)
                 result["mirrored"] += 1
                 if upstream["state"] == "QUARANTINED" and studio_id is not None and (
                         upstream.get("reason") != WITHDRAWN_REASON or studio_status(studio_id) == "approved"):
@@ -103,7 +131,7 @@ def reconcile_local_queue(
         with local._lock():
             document = local._load()
             for item in document["packages"]:
-                if item["state"] == "READY" and item["id"] in updates:
+                if item["id"] in updates and (item["state"] == "READY" or awaits_outcome(item)):
                     item.update(updates[item["id"]])
             local._write(document)
 

@@ -140,6 +140,51 @@ def _cleanup_authoritatively_expired_media(
         )
 
 
+def _release_before_media_publish(
+    artwork_ids: Sequence[str], publication_id: str, error: Exception,
+    authorization: ProductionAuthorization | None,
+) -> None:
+    """Close a reservation whose attempt failed before ``media_publish`` was called.
+
+    Nothing can be on Instagram then, so the unit expires at once; left PENDING it stops every
+    later run until an operator reconciles it. The one exception is a container Meta already
+    reports as PUBLISHED: it becomes AMBIGUOUS with its container id, which reconciliation never
+    expires and the media-id recovery command can finalize.
+    """
+    if isinstance(error, instagram_poster.InstagramContainerAlreadyPublishedError):
+        logger.error("pre_publish_container_already_published publication_id=%s", publication_id)
+        try:
+            history_tracker.start_publication_attempt(
+                artwork_ids, error.container_id, expected_publication_id=publication_id,
+                **({"authorization": authorization} if authorization is not None
+                   and authorization.is_scheduled_feed else {}),
+            )
+        except Exception:
+            logger.exception("published_container_evidence_not_recorded publication_id=%s", publication_id)
+        history_tracker.mark_artworks_ambiguous(
+            artwork_ids, "container_already_published", expected_publication_id=publication_id,
+        )
+        return
+    history_tracker.mark_publication_not_published(
+        artwork_ids,
+        f"pre_publish_failure:{type(error).__name__}",
+        authoritative=True,
+        expected_publication_id=publication_id,
+    )
+    _cleanup_authoritatively_expired_media(publication_id, reason="pre_publish_failure")
+
+
+def _unpublished_reason(artwork_ids: Sequence[str]) -> dict[str, str]:
+    """``finish`` arguments for a failed attempt: a reason only when history proves nothing was posted."""
+    from src.feed_queue import NOT_PUBLISHED_REASON
+    try:
+        outcome = history_tracker.publication_outcome(artwork_ids)
+    except Exception:
+        logger.exception("publication_outcome_unreadable package_outcome=unverified")
+        return {}
+    return {"reason": NOT_PUBLISHED_REASON} if outcome == "not_published" else {}
+
+
 def _handle_pre_meta_staging_failure(
     artwork_ids: Sequence[str],
     publication_id: str,
@@ -416,6 +461,7 @@ def _run_single_post(args, authorization: ProductionAuthorization | None = None,
         _handle_pre_meta_staging_failure(artwork_ids, publication_id, uploads)
         raise
     publish_attempt_started = False
+    boundary_skipped = False
 
     def before_publish(container_id: str, child_container_ids: tuple[str, ...]) -> None:
         nonlocal publish_attempt_started
@@ -436,6 +482,7 @@ def _run_single_post(args, authorization: ProductionAuthorization | None = None,
             before_publish=before_publish,
         )
         if not publish_attempt_started:
+            boundary_skipped = True
             history_tracker.mark_artworks_ambiguous(
                 artwork_ids, "publisher_skipped_durable_boundary",
                 expected_publication_id=publication_id,
@@ -460,6 +507,8 @@ def _run_single_post(args, authorization: ProductionAuthorization | None = None,
                 authoritative=True, expected_publication_id=publication_id,
             )
             _cleanup_authoritatively_expired_media(publication_id, reason="definitive_media_publish_rejection")
+        else:
+            _release_before_media_publish(artwork_ids, publication_id, error, authorization)
         raise
     except Exception as error:
         if publish_attempt_started:
@@ -467,6 +516,8 @@ def _run_single_post(args, authorization: ProductionAuthorization | None = None,
                 artwork_ids, f"unexpected_post_boundary_error:{type(error).__name__}",
                 expected_publication_id=publication_id,
             )
+        elif not boundary_skipped:
+            _release_before_media_publish(artwork_ids, publication_id, error, authorization)
         raise
 
     try:
@@ -1180,6 +1231,7 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
     access_token = os.environ.get("INSTAGRAM_ACCESS_TOKEN")
 
     publish_attempt_started = False
+    boundary_skipped = False
 
     def before_publish(container_id: str, child_container_ids: tuple[str, ...]) -> None:
         nonlocal publish_attempt_started
@@ -1204,6 +1256,7 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
             **({"location_id": tagging.location_id} if tagging.location_id else {}),
         )
         if not publish_attempt_started:
+            boundary_skipped = True
             history_tracker.mark_artworks_ambiguous(
                 content.publication_ids, "publisher_skipped_durable_boundary",
                 expected_publication_id=publication_id,
@@ -1244,6 +1297,8 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
                 publication_id,
                 reason="definitive_media_publish_rejection",
             )
+        else:
+            _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
         raise
     except Exception as error:
         if publish_attempt_started:
@@ -1255,6 +1310,8 @@ def _run_carousel_post(args, authorization: ProductionAuthorization | None = Non
                 )
             except Exception:
                 logger.exception("Failed to preserve uncertain carousel reservations.")
+        elif not boundary_skipped:
+            _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
         raise
 
     try:
@@ -1357,7 +1414,8 @@ def _consume_feed_queue(args, mode, authorization, queue, rights_revalidator=Non
             raise RuntimeError("Prepared package has no matching confirmed publication")
     except BaseException:
         try:
-            queue.finish(claim.package_id, owner=authorization.key, successful=False)
+            queue.finish(claim.package_id, owner=authorization.key, successful=False,
+                         **_unpublished_reason(claim.content.publication_ids))
         except Exception:
             logger.exception("prepared_queue_outcome_uncertain package_claim_retained=true")
         raise
@@ -1443,6 +1501,7 @@ def _publish_carousel_with_idempotent_retry(
             instagram_poster._backoff(attempt - 1)
 
         publish_attempt_started = False
+        boundary_skipped = False
 
         def before_publish(container_id: str, child_container_ids: tuple[str, ...]) -> None:
             nonlocal publish_attempt_started
@@ -1470,6 +1529,7 @@ def _publish_carousel_with_idempotent_retry(
                 **({"location_id": tagging.location_id} if tagging.location_id else {}),
             )
             if not publish_attempt_started:
+                boundary_skipped = True
                 history_tracker.mark_artworks_ambiguous(
                     content.publication_ids,
                     "publisher_skipped_durable_boundary",
@@ -1537,6 +1597,8 @@ def _publish_carousel_with_idempotent_retry(
                     publication_id,
                     reason="definitive_media_publish_rejection",
                 )
+            else:
+                _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
             raise
         except Exception as error:
             if publish_attempt_started:
@@ -1545,6 +1607,8 @@ def _publish_carousel_with_idempotent_retry(
                     f"unexpected_post_boundary_error:{type(error).__name__}",
                     expected_publication_id=publication_id,
                 )
+            elif not boundary_skipped:
+                _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
             raise
 
     assert carousel_id is not None
@@ -1582,6 +1646,8 @@ def run_scheduled_carousel_publish(
     now: datetime | None = None,
 ) -> ScheduledPublishOutcome:
     """Execute one 4x/day scheduled carousel publish: claim -> preflight -> retry-bounded publish -> archive."""
+    from src.feed_queue import NOT_PUBLISHED_REASON
+
     timestamp = now or datetime.now(timezone.utc)
     resolved_archive_root = Path(archive_root) if archive_root is not None else _default_archive_root()
     resolved_status_path = Path(status_path) if status_path is not None else _default_publish_status_path()
@@ -1605,7 +1671,7 @@ def run_scheduled_carousel_publish(
 
     content = claim.content
     if timestamp >= claim.expires_at:
-        queue.finish(claim.package_id, owner=owner, successful=False)
+        queue.finish(claim.package_id, owner=owner, successful=False, reason="expired")
         record_carousel_publish_status(
             resolved_status_path,
             status=PUBLISH_STATUS_ERROR,
@@ -1644,7 +1710,7 @@ def run_scheduled_carousel_publish(
             claim.package_id,
             ";".join(preflight.errors),
         )
-        queue.finish(claim.package_id, owner=owner, successful=False)
+        queue.finish(claim.package_id, owner=owner, successful=False, reason=NOT_PUBLISHED_REASON)
         record_carousel_publish_status(
             resolved_status_path,
             status=PUBLISH_STATUS_ERROR,
@@ -1690,7 +1756,8 @@ def run_scheduled_carousel_publish(
             type(error).__name__,
         )
         try:
-            queue.finish(claim.package_id, owner=owner, successful=False)
+            queue.finish(claim.package_id, owner=owner, successful=False,
+                         **_unpublished_reason(enriched_content.publication_ids))
         except Exception:
             logger.exception("prepared_queue_outcome_uncertain package_claim_retained=true")
         record_carousel_publish_status(
@@ -1709,8 +1776,12 @@ def run_scheduled_carousel_publish(
         )
 
     # Finalize queue claim immediately after confirmed publication so an archive
-    # I/O error can never leave an already-published package stuck as CLAIMED.
-    queue.finish(claim.package_id, owner=owner, successful=True)
+    # I/O error can never leave an already-published package stuck as CLAIMED. The post is live
+    # and confirmed by now: if this write fails, the autopilot settles the claim from history.
+    try:
+        queue.finish(claim.package_id, owner=owner, successful=True)
+    except Exception:
+        logger.exception("prepared_queue_finish_failed publication_confirmed=true package_id=%s", claim.package_id)
 
     # Source comment (off by default, src/first_comment.py): after the claim is final, never fatal.
     first_comment_record = first_comment.post_first_comment(

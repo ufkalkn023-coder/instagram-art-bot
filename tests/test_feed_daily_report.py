@@ -254,3 +254,14 @@ def test_queue_sync_line_names_what_was_cleaned_and_stays_quiet_otherwise():
     assert "- Kuyruk eşitleme: yapılamadı (RuntimeError)" in render_daily_markdown(
         _report(production=run(error="RuntimeError")))
     assert "Kuyruk eşitleme" not in render_daily_markdown(_report(production=run(mirrored=3)))
+
+
+def test_open_outcomes_and_a_stalled_autopilot_are_problems():
+    stalled = {"last_run_at": "2026-12-18T06:00:00+00:00", "runs": [
+        {"started_at": "2026-12-18T06:00:00+00:00", "action": "waiting_for_queue", "attempts": 0, "gate_failures": 0,
+         "approved": [], "notes": ["queue not ready for additions: X"]}]}
+    text = render_daily_markdown(_report(production=stalled, stock={"stock_days": 9, "ready_count": 9,
+                                                                    "unsettled": ["pkg-1"]}))
+    assert "yayın sonucu belirsiz 1 paket var (pkg-1)" in text
+    assert "kuyruk durumunu okuyamadığı için üretim yapmadı: queue not ready for additions: X" in text
+    assert "bugün yeni paket gerekmedi" not in text and "Bugün sorun yok" not in text
