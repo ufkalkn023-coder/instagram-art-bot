@@ -190,9 +190,12 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   the next package (owner decision 2026-12-19, `window_retry_allowed` in `src/models.py`). Only a
   safely closed failure counts, so nothing can have been published; there is never a third. At four
   a day there is no retry: the next window is six hours away. A retry adds a second permit for its
-  window to the durable state, and code from before 2026-12-19 refuses to load that state. Do not
-  roll back past this change; turn the rule off in `window_retry_allowed` for new permits instead,
-  and keep accepting the stored ones.
+  window to the durable state, and code from before 2026-12-19 refuses to load that state. So:
+  - **To switch retries off**, set `WINDOW_RETRY_ENABLED = False` in `src/feed_schedule.py`. Leave
+    `window_retry_allowed` in `src/models.py` alone: it also decides whether stored states load.
+  - **Never roll back** past this change once a retry has happened.
+  - **After the merge**, pull the production checkout and restart Studio before the next retry can
+    happen: a running Studio keeps the old model in memory and could not approve any more.
 - **The queue entry** becomes `QUARANTINED` with `not_published` only when the publication history
   proves it. Without proof it stays `unverified_outcome`. Either way its works are never packaged again.
 - **Production goes on** beside such a package, and beside a claim that was never closed: only its
