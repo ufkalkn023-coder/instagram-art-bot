@@ -193,6 +193,9 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
 - **Every autopilot run** settles open packages (`src/feed_queue_sync.py`): `unverified_outcome`,
   and claims older than three hours. `publication_outcome` must prove the result; the daily report
   names what was settled and lists what is still open as a problem.
+- **A merge while a run prepares**: the approval moves to the new commit at once, also while a run
+  on the old commit is still testing. That run stops before it takes a package, and a later tick in
+  the same window publishes.
 - **The outcome of an attempt** is written up to three times. If every try fails, the schedule stays
   `ATTEMPT_ACTIVE`, and the watchdog alarms after an hour.
 

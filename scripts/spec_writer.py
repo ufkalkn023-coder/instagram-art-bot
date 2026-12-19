@@ -621,6 +621,7 @@ def _cmd_run(args) -> int:
             run["state"] = run["work_first"]["state"]
     floor = run_dir / "floor"
     draft_topics = _draft_topics(drafts)  # before the checks move the drafts on
+    unbuilt: list[str] = []
     results, _ = check_drafts(paths, drafts, floor, offline=False, trusted_topics=trusted_topics)
     run["drafts"] = len(results)
     run["code_floor_rejected"] = [{"file": r["file"], "failures": r["failures"][:3]} for r in results if r["failures"]]
@@ -628,6 +629,7 @@ def _cmd_run(args) -> int:
     # reaches the review, the queue or the brake (owner decision 2026-12-15).
     if floor.is_dir() and any(floor.glob("*.json")):
         gated = gate_drafts(floor, passed, studio_gate_builder(paths, run_dir, trusted_topics=trusted_topics))
+        unbuilt = [Path(r["file"]).stem for r in gated if r.get("infra")]
         run["gate_rejected"] = [{"file": r["file"], "failures": r["failures"][:3]} for r in gated if r["failures"]]
     if passed.is_dir() and any(passed.glob("*.json")) and run["state"] not in OWNER_ACTION_STATES:
         review = (prompts / "review_prompt.md").read_text(encoding="utf-8")
@@ -641,7 +643,7 @@ def _cmd_run(args) -> int:
     run.update(promoted=outcome["promoted"], review_rejected=outcome["rejected"], no_verdict=outcome["no_verdict"])
     # A topic decided against waits SKIP_DAYS; one the run never got to judge is tried again.
     failed = topics_to_skip(topics, finished=finished_topics, drafts=draft_topics,
-                            promoted=outcome["promoted"], undecided=outcome["no_verdict"])
+                            promoted=outcome["promoted"], undecided=[*outcome["no_verdict"], *unbuilt])
     if failed:
         old = json.loads(paths["skips"].read_text(encoding="utf-8")) if paths["skips"].is_file() else {}
         paths["skips"].write_text(json.dumps(skip_list_update(old, failed, datetime.now(timezone.utc)), indent=1),

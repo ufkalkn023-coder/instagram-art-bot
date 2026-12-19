@@ -118,8 +118,8 @@ def schedule_alarms(*, now: datetime, schedule: Mapping[str, Any], head_committe
         if since is None or now - since < ATTEMPT_OPEN_GRACE:
             return []  # a publishing run is at work
         return [Alarm("SCHEDULE_ATTEMPT_STUCK",
-                      f"Yayın denemesi {since:%Y-%m-%d %H:%M} UTC'den beri kapanmadı; sonucu kaydedilemediği için "
-                      "yeni yayın denenmiyor. Gönderi çıkmış olabilir: önce Instagram'a bakın, sonra "
+                      f"Yayın denemesi {since:%Y-%m-%d %H:%M} UTC'den beri açık: sonucu kaydedilemedi ya da "
+                      "inceleme bekliyor, bu yüzden yeni yayın denenmiyor. Gönderi çıkmış olabilir: önce Instagram'a bakın, sonra "
                       "`python scripts/manage_feed_schedule.py status` (docs/AUTOPILOT.md).")]
     message = SCHEDULE_ALARMS.get(status)
     if message is None and status == "UNKNOWN":

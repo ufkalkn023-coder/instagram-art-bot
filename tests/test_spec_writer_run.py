@@ -30,8 +30,15 @@ def night(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "_blocked_ids", lambda offline: (set(), set(), ""))
     monkeypatch.setattr(cli, "_studio_used", lambda paths: set())
     monkeypatch.setattr(cli, "check_spec", lambda spec, **_: ["caption"] if spec["key"] == "floor-01" else [])
-    monkeypatch.setattr(cli, "studio_gate_builder", lambda *a, **k:
-                        lambda spec: ["image"] if spec["key"] == "gate-01" else [])
+    network = {"error": None}
+
+    def build(spec):
+        if spec["key"] == "gate-01":
+            if network["error"]:
+                raise network["error"]
+            return ["image"]
+        return []
+    monkeypatch.setattr(cli, "studio_gate_builder", lambda *a, **k: build)
 
     def run(writer_states, verdicts, review_state="ok"):
         states = list(writer_states)
@@ -53,6 +60,7 @@ def night(monkeypatch, tmp_path):
         return code, record, set(json.loads(skips.read_text())) if skips.is_file() else set()
 
     (tmp_path / "data" / "autopilot" / "state").mkdir(parents=True)
+    run.network = network
     assert WRITER_BATCH == 7  # so the eighth topic is a second batch
     return run
 
@@ -73,3 +81,11 @@ def test_a_review_that_stops_halfway_keeps_the_rest_for_the_next_night(night):
     _, record, skips = night(["ok", "claude_error"], {"good-01": "promote"}, review_state="timeout")
     assert record["state"] != "ok" and "t_good" not in skips
     assert skips == {"t_floor", "t_gate", "t_gave_up", "t_seventh"}
+
+
+@pytest.mark.parametrize("error,banned", [(ConnectionError("reset"), False), (ValueError("bad spec"), True)])
+def test_a_network_error_in_the_gate_build_decides_nothing(night, error, banned):
+    night.network["error"] = error
+    _, record, skips = night(["ok", "ok"], {})
+    assert ("t_gate" in skips) is banned
+    assert "gate-01.json" in [r["file"] for r in record["gate_rejected"]]

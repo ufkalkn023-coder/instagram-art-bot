@@ -30,7 +30,7 @@ from src.autonomous_gate import (
     topic_terms,
 )
 from src.artist_aliases import artist_alias
-from src.autopilot import next_topic, topic_artist, topic_lane, with_house_credits
+from src.autopilot import is_infra_failure, next_topic, topic_artist, topic_lane, with_house_credits
 from src.carousel_caption import MAX_CAPTION_CHARS
 from src.learning_selection import LearningPlanner
 from src.library_clusters import _PARTICLES, artist_key, topic_artist_key
@@ -437,9 +437,9 @@ def pending_pinned_ids(specs: Sequence[Mapping[str, Any]], state: Mapping[str, A
 
 # "Claude usage limit reached", "5-hour limit reached", "You've hit your weekly limit, resets 3am".
 USAGE_LIMIT_RE = re.compile(
-    r"usage limit|limit reached|rate limit|out of extra usage"
+    r"usage limit|limit reached|rate[ _]limit|out of extra usage"
     r"|\b(?:(?:5|five)[- ]?hour|weekly|session|daily|opus|sonnet|fable) limit\b"
-    r"|\b(?:hit|reached|exceeded) (?:your|the) [^.\n]{0,40}\blimit\b")
+    r"|\b(?:hit|reached|exceeded) your [^.\n]{0,40}\blimit\b")  # "the ... limit" is any other limit
 
 
 def classify_claude_run(returncode: int | None, result: Mapping[str, Any] | None, stderr: str,
@@ -537,8 +537,8 @@ def topics_to_skip(topics: Sequence[str], *, finished: Collection[str], drafts: 
     """Topics this run really decided against; only these wait SKIP_DAYS.
 
     ``finished``: topics of writer batches that ran to the end. ``drafts``: draft key -> topic.
-    ``undecided``: drafts that passed the gate but got no review verdict. A topic the writer never
-    reached, or whose draft nobody judged (a usage limit, a timeout, a crash), is tried again.
+    ``undecided``: drafts without a review verdict, or whose gate build met a network error. A
+    topic the writer never reached, or whose draft nobody judged, is tried again.
     """
     written = set(drafts.values())
     approved = {drafts[key] for key in promoted if key in drafts}
@@ -570,16 +570,19 @@ def gate_drafts(drafts: Path, promote_to: Path,
 
     ``build`` returns the autonomous gate's failures for one spec (an empty list passes). A
     build that raises counts as a failure here, never at packaging, so a spec that the Studio
-    or the gate would refuse cannot reach the queue or the brake.
+    or the gate would refuse cannot reach the queue or the brake. A build that met a network or
+    server error says nothing about the spec and is marked ``infra``.
     """
     results: list[dict[str, Any]] = []
     for path in sorted(Path(drafts).glob("*.json")):
         spec = json.loads(path.read_text(encoding="utf-8"))
         try:
             failures = list(build(spec))
+            infra = False
         except Exception as error:  # the Studio refused to build it: same as a gate failure
             failures = [f"build_error:{type(error).__name__}:{str(error)[:160]}"]
-        results.append({"file": path.name, "failures": failures})
+            infra = is_infra_failure(error)
+        results.append({"file": path.name, "failures": failures, **({"infra": True} if infra else {})})
         if not failures:
             promote_to.mkdir(parents=True, exist_ok=True)
             shutil.move(str(path), promote_to / path.name)

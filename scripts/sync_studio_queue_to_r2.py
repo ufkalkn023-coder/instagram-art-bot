@@ -26,8 +26,11 @@ def _studio_id(item: dict) -> str | None:
 
 
 def blocked_works(package: dict, protected: Container[str]) -> list[str]:
-    """Works of a queue entry the publisher refuses (history_tracker.get_posted_ids)."""
-    return [str(art.get("id")) for art in package.get("content", {}).get("artworks", []) if art.get("id") in protected]
+    """Works of a queue entry, its cover included, the publisher refuses (history_tracker.get_posted_ids)."""
+    content = package.get("content", {})
+    cover = (content.get("publication_metadata") or {}).get("cover_artwork")
+    works = [*content.get("artworks", []), *([cover] if cover else [])]
+    return [str(art.get("id")) for art in works if art.get("id") in protected]
 
 
 def main() -> int:

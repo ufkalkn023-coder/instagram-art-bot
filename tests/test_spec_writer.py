@@ -106,7 +106,8 @@ def test_classify_claude_run():
     for message in ("5-hour limit reached ∙ resets 9pm", "You've hit your 5-hour limit · resets 9:30pm",
                     "You've hit your weekly limit, resets Dec 19 at 5am", "You've reached your Opus limit"):
         assert classify_claude_run(1, {"is_error": True, "result": message}, "") == "usage_limit", message
-    for message in ("The caption is over the 2200 character limit", "file exceeds the size limit"):
+    for message in ("The caption is over the 2200 character limit", "The caption exceeded the 2200 character limit",
+                    "file exceeds the size limit", "Reached the turn limit"):
         assert classify_claude_run(1, {"is_error": True, "result": message}, "") == "claude_error", message
 
 

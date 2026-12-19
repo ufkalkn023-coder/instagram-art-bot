@@ -26,9 +26,8 @@ if str(ROOT) not in sys.path:
 
 from scripts.manage_feed_schedule import GitHubEvidence  # noqa: E402
 from src.feed_schedule import FeedScheduleManager  # noqa: E402
-from src.publication_state import StateConflictError  # noqa: E402
 
-RETRY_REASONS = frozenset({"STATUS_ATTEMPT_ACTIVE", "STATE_CONFLICT"})
+OPEN_ATTEMPT_REASONS = frozenset({"STATUS_ATTEMPT_ACTIVE", "STATUS_BLOCKED"})
 WAIT_SECONDS = 60
 MAX_WAITS = 50  # longer than the publishing job may run (45 minutes)
 
@@ -58,22 +57,25 @@ def rearm(manager: Any, github: Any, *, tested_sha: str, run_ref: str) -> dict[s
 
 def rearm_when_idle(manager: Any, github: Any, *, tested_sha: str, run_ref: str,
                     sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
-    """``rearm``, waiting while a publishing attempt is open.
+    """``rearm``, tried again until the approval has moved or there is a reason to leave it.
 
-    This job has its own concurrency group: in the publishers' group a newer tick cancelled it
-    while it waited, and nothing tried again. The state store's compare-and-swap keeps the two
-    apart instead: an admitted attempt shows as ATTEMPT_ACTIVE, and one admitted between the
-    check and the write makes the write fail with a conflict.
+    This job runs beside the publisher: in the publishers' concurrency group a newer tick
+    cancelled it while it waited, and nothing tried again. The state store's compare-and-swap
+    keeps the two apart. An open attempt shows as ATTEMPT_ACTIVE, and as BLOCKED while its works
+    are reserved or being published; its writes can also make a read or write here fail. All of
+    that passes, so only an approval that never moves ends the job, and then with an error.
     """
     for waited in range(MAX_WAITS + 1):
         if waited:
             sleep(WAIT_SECONDS)
         try:
             result = rearm(manager, github, tested_sha=tested_sha, run_ref=run_ref)
-        except StateConflictError:
-            result = {"action": "skipped", "reason": "STATE_CONFLICT"}
-        if result.get("reason") not in RETRY_REASONS:
-            return result
+        except Exception as error:  # details can carry request data; keep the type only
+            result = {"action": "skipped", "reason": type(error).__name__}
+        else:
+            if result.get("reason") not in OPEN_ATTEMPT_REASONS:
+                return result
+        print(json.dumps({"waiting": result["reason"]}), flush=True)
     return {**result, "action": "failed"}
 
 

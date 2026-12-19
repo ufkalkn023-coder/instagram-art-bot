@@ -86,3 +86,11 @@ def test_licence_scan_lists_a_package_by_its_cover(tmp_path):
         "artworks": [], "publication_metadata": {"cover_artwork": _cover("wikidata_Q2")}}}]}))
     result = {"canonical_id": "wikidata_Q2", "verdict": "no", "licence": "unknown", "notes": []}
     assert [h["canonical_id"] for h in queue_hits(queue, [result])] == ["wikidata_Q2"]
+
+
+def test_manual_upload_never_sends_a_package_with_a_blocked_cover():
+    from scripts.sync_studio_queue_to_r2 import blocked_works
+
+    package = {"content": {"artworks": [_cover("aic_1")], "publication_metadata": {"cover_artwork": _cover("met_5")}}}
+    assert blocked_works(package, ProtectedArtworkIds([], ["met"])) == ["met_5"]
+    assert blocked_works({"content": {"artworks": [_cover("aic_1")]}}, ProtectedArtworkIds([], ["met"])) == []

@@ -18,11 +18,9 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
-    # Not the publishers' group: GitHub keeps one waiting job per group, so a newer tick cancelled
-    # this one for good. The script waits for an open attempt itself; a newer merge replaces it.
-    concurrency:
-      group: feed-rearm
-      cancel-in-progress: true
+    # No concurrency group: GitHub cancels jobs in a group, also when an older commit's CI finishes
+    # last, and then nothing moves the approval. The script waits for an open attempt itself, ends
+    # when main has moved on, and the state store's compare-and-swap keeps writers apart.
     timeout-minutes: 65
     steps:
       - name: Checkout tested commit
