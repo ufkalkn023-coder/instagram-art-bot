@@ -29,6 +29,8 @@ from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequenc
 from dataclasses import dataclass
 from typing import Any
 
+from src.rights_policy import is_non_commercial_source
+
 ENTITY_API = "https://www.wikidata.org/w/api.php"
 # Polite and descriptive, without personal details (Wikimedia User-Agent policy asks for a descriptive agent).
 USER_AGENT = "ArtfolioLibraryBot/1.0 (museum metadata check; batched MediaWiki API reads)"
@@ -294,12 +296,20 @@ def read_places(claims: Iterable[Mapping[str, Any]], ask: Ask, places: MutableMa
         wanted = {p for q in wanted for p in places[q].parents}
 
 
+def never_published(choice: MuseumChoice, places: Mapping[str, Place]) -> str:
+    """The name of a current collection whose images are never published (Mauritshuis, V&A), also when another
+    museum was chosen: the rights rules read the museum's name, so choosing the other would hide it."""
+    names = (places[q].name for q in (choice.qid, *choice.others))
+    return next((name for name in names if is_non_commercial_source(name)), "")
+
+
 def museums_and_dates(qids: Iterable[str], ask: Ask, places: MutableMapping[str, Place]
                       ) -> dict[str, tuple[MuseumChoice, str]]:
     """qid -> (museum, date) for an importer. Items without a current museum, and items where Wikidata does
-    not say which of several collections holds the work, are left out: a wrong museum is shown to viewers."""
+    not say which of several collections holds the work, are left out: a wrong museum is shown to viewers.
+    So are works also held by a museum whose images are never published."""
     claims = read_claims(qids, ask)
     read_places(claims.values(), ask, places)
     chosen = {q: choose_museum(c, places) for q, c in claims.items()}
     return {q: (choice, choose_date(claims[q])) for q, choice in chosen.items()
-            if choice and choice.reason != "ambiguous"}
+            if choice and choice.reason != "ambiguous" and not never_published(choice, places)}

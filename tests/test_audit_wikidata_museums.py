@@ -29,7 +29,11 @@ def judge(museum, collections, locations=()):
     ("Tate Britain", [item(TATE)], [item(TATE_BRITAIN)], ("same", "", "only")),
     ("Gemäldegalerie, Berlin", [item(BERLIN, P582=when(1945)), item(MANNHEIM)], [],
      ("change", "Kunsthalle Mannheim", "row_museum_not_current")),
-    ("Rijksmuseum", [item(RIJKS), item(MAURITSHUIS)], [item(MAURITSHUIS)], ("exclude", "Mauritshuis", "location")),
+    ("Rijksmuseum", [item(RIJKS), item(MAURITSHUIS)], [item(MAURITSHUIS)],
+     ("exclude", "Mauritshuis", "never_published_museum")),
+    # choosing the other museum, or correcting the row's, must not hide the one that bars publishing
+    ("Rijksmuseum", [item(RIJKS), item(MAURITSHUIS)], [item(RIJKS)], ("exclude", "Mauritshuis", "never_published_museum")),
+    ("Mauritshuis", [item(RIJKS)], [], ("exclude", "Mauritshuis", "never_published_museum")),
     ("National Gallery, London", [item(NG), item(TATE)], [], ("review", "", "several_museums")),
     ("Rijksmuseum", [item(RIJKS), item(MANNHEIM)], [item(MANNHEIM)],   # on deposit: both are right
      ("review", "Kunsthalle Mannheim", "located_at_another_museum")),

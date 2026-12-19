@@ -179,6 +179,14 @@ def test_read_claims_batches_and_follows_parents():
     assert [len(p["ids"].split("|")) for p in asked[before:]] == [50, 50, 20]
 
 
+def test_importers_leave_out_works_also_held_by_a_museum_that_bars_publishing():
+    entities = {"Q10": {"claims": {"P195": [item(RIJKS), item("Q221092")], "P276": [item(RIJKS)]}},
+                "Q11": {"claims": {"P195": [item(RIJKS), item("Q221092", P582=when(1800))]}},
+                RIJKS: {"labels": {"en": {"value": "Rijksmuseum"}}}, "Q221092": {"labels": {"en": {"value": "Mauritshuis"}}}}
+    facts = wc.museums_and_dates(["Q10", "Q11"], lambda p: {"entities": {q: entities[q] for q in p["ids"].split("|")}}, {})
+    assert {q: choice.name for q, (choice, _) in facts.items()} == {"Q11": "Rijksmuseum"}
+
+
 def test_legacy_builder_takes_museum_and_date_from_the_statements():
     from scripts.build_artwork_library import WIKIDATA_MUSEUM_COLLECTIONS, apply_wikidata_claims
 

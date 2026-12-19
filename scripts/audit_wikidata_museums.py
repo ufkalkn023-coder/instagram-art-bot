@@ -20,7 +20,8 @@ The statements are kept in <out>/claims.jsonl; a stopped run continues from ther
 * rename: the right collection under a wrong name (Tate shown as "Tate Britain")
 * change: the row's museum is no current holder, only owns the work (a state collection, a dealer), or passed
   its works on to the museum where Wikidata locates this one (``TRANSFERRED``)
-* exclude: that museum is one whose images are never published (src/rights_policy.py); reported, not written
+* exclude: the row or a current collection names a museum whose images are never published
+  (src/rights_policy.py); reported, not written, so that name is never replaced by another
 * review: Wikidata names no current museum, only an owner, or several museums; reported, not written. With two
   current museums the work is often on deposit (Velazquez's Mariana: Thyssen, shown at the MNAC in Barcelona),
   so the row is not wrong
@@ -136,6 +137,9 @@ def judge(museum_name: str, claims: Mapping[str, Any], places: Mapping[str, wc.P
           items: Mapping[str, set[str]]) -> tuple[str, str, str]:
     """(verdict, new museum name or '', reason) for one row."""
     choice = wc.choose_museum(claims, places)
+    barred = museum_name if is_non_commercial_source(museum_name) else choice and wc.never_published(choice, places)
+    if barred:
+        return "exclude", barred, "never_published_museum"
     if choice is None:
         return "review", "", "no_current_museum"
     now = items.get(museum_name, set())
@@ -149,8 +153,6 @@ def judge(museum_name: str, claims: Mapping[str, Any], places: Mapping[str, wc.P
         return "rename", choice.name, choice.reason
     if any(wc.related(q, choice.qid, places) for q in now):
         return "same", "", "part_of"
-    if is_non_commercial_source(choice.name):
-        return "exclude", choice.name, choice.reason
     if wc.kind(places[choice.qid]) != 0:
         return "review", choice.name, "not_clearly_a_museum"
     current = now & set(choice.others)
