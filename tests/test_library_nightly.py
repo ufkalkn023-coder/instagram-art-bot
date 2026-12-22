@@ -83,7 +83,7 @@ def _nightly(tmp_path, monkeypatch, capsys, db, *extra):
     """Run the nightly command with stubbed steps; returns its summary and what each step was given."""
     seen = {}
     monkeypatch.setattr(library_cli, "BACKUP_DIR", tmp_path / "backups")
-    monkeypatch.setattr(lc, "collect", lambda conn, config, should_stop: seen.update(collect=config)
+    monkeypatch.setattr(lc, "collect", lambda conn, config, should_stop: seen.update(collect=config, collect_stop=should_stop)
                         or {"status": "completed", "accepted": 1})
     monkeypatch.setattr(lc, "verify", lambda conn, **kw: seen.update(verify=kw) or {"status": "completed", "verified": 0})
     monkeypatch.setattr(lp, "promote", lambda conn, **kw: seen.update(promote=kw) or {"checked": 0, "promoted": 0})
@@ -95,7 +95,7 @@ def _nightly(tmp_path, monkeypatch, capsys, db, *extra):
     return json.loads(raw.read_text()), seen
 
 
-def test_nightly_skips_collection_while_verify_has_a_backlog_and_restarts_by_itself(tmp_path, monkeypatch, capsys):
+def test_nightly_collects_only_once_the_verify_backlog_is_small(tmp_path, monkeypatch, capsys):
     db = tmp_path / "lib.sqlite3"
     _waiting(db, 5)
     _waiting(db, 9, museum="met")  # embargoed: never verified, so never a reason to stop collecting
@@ -115,6 +115,64 @@ def test_nightly_keeps_embargoed_museums_out_of_every_step(tmp_path, monkeypatch
     _, seen = _nightly(tmp_path, monkeypatch, capsys, db)
     assert seen["collect"].sources == ("aic", "mia", "met", "walters")
     assert seen["verify"]["exclude_sources"] == seen["promote"]["exclude_sources"] == {"nga"}
+    assert seen["verify"]["max_runtime_s"] == 7200
+
+
+def test_a_night_ends_at_one_wall_clock_time_even_if_the_mac_slept(tmp_path, monkeypatch, capsys):
+    db = tmp_path / "lib.sqlite3"
+    lc.open_library(db).close()
+    clock = [1_000_000.0]
+    monkeypatch.setattr(library_cli.time, "time", lambda: clock[0])
+    _, seen = _nightly(tmp_path, monkeypatch, capsys, db, "--total-runtime", "14400", "--tail-reserve", "1800")
+    stops = [seen["collect_stop"], seen["verify"]["should_stop"], seen["promote"]["should_stop"]]
+    clock[0] += 12599
+    assert not any(stop() for stop in stops)
+    clock[0] += 1
+    assert all(stop() for stop in stops)
+    # Asleep through the deadline during collect: the paced steps are skipped, the tail and the counts still run.
+    clock[0], seen = 2_000_000.0, {}
+    monkeypatch.setattr(lc, "collect", lambda conn, config, should_stop: clock.__setitem__(0, clock[0] + 20000)
+                        or {"status": "stopped", "accepted": 0})
+    monkeypatch.setattr(lc, "verify", lambda conn, **kw: seen.update(verify=kw) or {})
+    monkeypatch.setattr(lp, "promote", lambda conn, **kw: seen.update(promote=kw) or {})
+    monkeypatch.setattr(lp, "remeasure_excluded", lambda conn, **kw: seen.update(remeasure=kw) or {})
+    raw = tmp_path / "late.json"
+    assert library_cli.main(["--control-dir", str(tmp_path), "nightly", "--db", str(db), "--summary-out", str(raw)]) == 0
+    capsys.readouterr()
+    assert set(seen) == {"remeasure"} and json.loads(raw.read_text())["library"]["publish_ready"] == 0
+
+
+def test_a_night_reaches_the_report_without_the_works_the_feed_cannot_use(tmp_path, monkeypatch, capsys):
+    from datetime import datetime, timezone
+
+    from src.feed_daily_report import build_daily_report, render_daily_markdown
+
+    db = tmp_path / "lib.sqlite3"
+    _waiting(db, 4)
+    _waiting(db, 3, museum="met")
+    monkeypatch.setattr(library_cli, "BACKUP_DIR", tmp_path / "backups")
+    monkeypatch.setattr(lc, "probe_image", lambda url, **kw: {"ok": True, "reason": "ok", "bytes": 1, "width": 2000,
+                                                              "height": 1500})
+    monkeypatch.setattr(lc, "DEFAULT_HOST_INTERVAL", 0.0)
+    conn = lc.open_library(db)  # a Met work made publish_ready by hand during the night, for a Story
+    conn.execute("UPDATE normalized_artworks SET archive_tier='publish_ready' WHERE canonical_id='met_0'")
+    conn.execute("UPDATE collection_items SET verify_status='publish_ready', verified_at='2999-01-01T00:00:00Z' "
+                 "WHERE canonical_id='met_0'")
+    conn.commit()
+    conn.close()
+    raw = tmp_path / "raw.json"
+    assert library_cli.main(["--control-dir", str(tmp_path), "nightly", "--db", str(db), "--summary-out", str(raw),
+                             "--verify-limit", "3"]) == 0
+    capsys.readouterr()
+    now = datetime(2026, 12, 23, 5, 0, tzinfo=timezone.utc)
+    document = library_nightly.report_document(json.loads(raw.read_text()), None, [], now.isoformat(), now.isoformat())
+    assert document["night"] == {"checked": 3, "added": 3}
+    assert (document["library"]["publish_ready"], document["library"]["remaining"]) == (3, 1)
+    assert document["collect"] == {"status": "skipped_backlog", "accepted": 0, "scanned": 0, "waiting": 4}
+    text = render_daily_markdown(build_daily_report(now=now, history=[], stock={}, production=None, brake=None,
+                                                    schedule={}, library=json.loads(json.dumps(document))))
+    assert ("- Kütüphane: Feed'in kullanabileceği 3 eser hazır; son gece 3 eser kontrol edildi, 3 eser eklendi; "
+            "kalan 1. Denetim sırasında 4 eser var, bu yüzden yeni eser toplanmadı.") in text
 
 
 def test_a_full_night_fits_the_four_hours():

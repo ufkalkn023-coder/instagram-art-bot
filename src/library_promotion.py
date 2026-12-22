@@ -472,7 +472,7 @@ def promote(
     should_stop: Callable[[], bool] = lambda: False,
     max_runtime_s: float | None = None,
     probe_timeout: float | tuple[float, float] = (5.0, 10.0),
-    max_host_failures: int = 5,
+    max_host_failures: int = lc.MAX_HOST_FAILURES,
     concurrency: int = 4,
     commons_lookup: Callable[[list[str]], dict[str, dict[str, Any]]] | None = None,
     exclude_sources: Collection[str] = (),

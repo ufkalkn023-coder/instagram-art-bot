@@ -1207,16 +1207,16 @@ def _is_local_host(host: str) -> bool:
 
 def _host_allowed(host: str, resolve: Callable[[str], list[str]] | None = None,
                   hosts: tuple[str, ...] | None = None) -> bool:
-    """Allowlisted museum host whose every resolved address is public (blocks DNS names pointing inward)."""
+    """Allowlisted museum host whose every resolved address is public (blocks DNS names pointing inward).
+
+    Raises ``OSError`` when an allowlisted host does not resolve: that says nothing about the address.
+    """
     host = str(host or "").lower().rstrip(".")
     if not host or _is_local_host(host):
         return False
     if not any(host == d or host.endswith("." + d) for d in (IMAGE_HOST_ALLOWLIST if hosts is None else hosts)):
         return False
-    try:
-        addresses = (resolve or _resolve_host)(host)
-    except OSError:
-        return False
+    addresses = (resolve or _resolve_host)(host)
     return bool(addresses) and not any(_is_local_host(a) for a in addresses)
 
 
@@ -1240,7 +1240,11 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
     resp = None
     for _hop in range(4):  # follow redirects by hand so every hop is checked
         parsed = urlparse(str(url or ""))
-        if parsed.scheme != "https" or not _host_allowed(parsed.hostname or "", resolve, hosts):
+        try:
+            allowed = parsed.scheme == "https" and _host_allowed(parsed.hostname or "", resolve, hosts)
+        except OSError:  # no network or no DNS: the work must stay readable on a later night
+            return {"ok": False, "reason": "dns_lookup_failed", "transient": True, "bytes": 0, "status": None}
+        if not allowed:
             if resp is not None:
                 resp.close()
             return {"ok": False, "reason": "url_not_allowed", "transient": False, "bytes": 0, "status": None}
@@ -1287,6 +1291,7 @@ DEFAULT_HOST_INTERVAL = 0.5
 # download limit in src/aic_image_policy.py) would stop it after about ten works; ten in a row take over a
 # thousand on average, and then the rest of the museum waits one night.
 HOST_403_LIMIT = 10
+MAX_HOST_FAILURES = 5  # transient failures in a row (timeouts, no DNS, 5xx) before a run leaves a host alone
 # When each work last answered 403. The steps read these works after every never-tried one, so a refused work
 # waits at the back and holds nobody up.
 LAST_403_SQL = ("(SELECT item_ref, MAX(last_at) AS last_403 FROM collection_failures "
@@ -1357,8 +1362,8 @@ def _verify_queue_sql(exclude_sources: Collection[str]) -> tuple[str, list[str]]
 
 
 def waiting_for_verification(conn: sqlite3.Connection, *, exclude_sources: Collection[str] = ()) -> int:
-    """How many works verify has yet to read. Works that answered 403 are left out: a museum can refuse them
-    for good, and a pile that never drains must not look like a backlog."""
+    """How many works verify has yet to read. Works that answered 403 are left out, because a museum can refuse
+    them for good. Works of such a museum that were never asked still count."""
     queue_sql, params = _verify_queue_sql(exclude_sources)
     return int(conn.execute(f"SELECT COUNT(*) {queue_sql} AND f.last_403 IS NULL", params).fetchone()[0])
 
@@ -1399,7 +1404,10 @@ def verify(
     sleep: Callable[[float], None] = time.sleep,
     exclude_sources: Collection[str] = (),
     max_runtime_s: float | None = None,
+    max_host_failures: int = MAX_HOST_FAILURES,
 ) -> dict[str, Any]:
+    """Judge up to ``limit`` waiting works by their image. A host that refuses us, or fails ``max_host_failures``
+    times in a row, is left alone for the rest of the run; its works keep waiting for a later one."""
     run_id = start_run(conn, "verify", {"limit": limit, "with_wikidata": with_wikidata,
                                         "exclude_sources": sorted(exclude_sources), "max_runtime_s": max_runtime_s})
     t_start = time.perf_counter()
@@ -1410,6 +1418,8 @@ def verify(
     timing = Counter()
     last_hit: dict[str, float] = {}
     refused_hosts: set[str] = set()
+    paused_hosts: set[str] = set()
+    failures: Counter = Counter()
     refusals = HostRefusals()
     done: list[str] = []
     status = "completed"
@@ -1426,6 +1436,9 @@ def verify(
         if host in refused_hosts:
             stats["skipped_refused_host"] += 1
             continue
+        if host in paused_hosts:
+            stats["skipped_paused_host"] += 1
+            continue
         gap = VERIFY_HOST_INTERVAL.get(host, DEFAULT_HOST_INTERVAL) - (time.monotonic() - last_hit.get(host, 0.0))
         if gap > 0:
             sleep(gap)
@@ -1436,6 +1449,7 @@ def verify(
         reasons: list[str] = []
         cid = r["canonical_id"]
         refused = refusals.refused(host, result)
+        failures[host] = failures[host] + 1 if not result["ok"] and result.get("transient") else 0
         if not result["ok"]:
             if result.get("status") in (403, 429):
                 record_failure(conn, f"verify:{r['museum_code']}", cid, "verify", f"http_{result.get('status')}")
@@ -1448,6 +1462,9 @@ def verify(
             if result.get("transient"):
                 record_failure(conn, f"verify:{r['museum_code']}", cid, "verify", result["reason"])
                 stats["transient_failures"] += 1
+                if failures[host] >= max_host_failures:
+                    paused_hosts.add(host)
+                    stats[f"host_paused:{host}"] += 1
                 continue
             with conn:
                 conn.execute(

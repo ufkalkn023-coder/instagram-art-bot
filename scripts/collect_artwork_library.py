@@ -331,7 +331,8 @@ def nightly_promote_runtime(total_s: float, elapsed_s: float, reserve_s: float) 
 
 def nightly_collect_target(target: int, verify_limit: int, waiting: int) -> int:
     """New works to collect tonight: never more than tonight's verify can still reach behind the ``waiting``
-    ones. Collection stops while the backlog is larger than one night and starts again by itself."""
+    ones. Nothing is collected while the backlog is larger than one night. If a museum refuses for good, its
+    unread works can keep the backlog above that; the daily report then keeps saying that collection is paused."""
     return max(0, min(target, verify_limit - waiting))
 
 
@@ -344,15 +345,21 @@ def cmd_nightly(args: argparse.Namespace) -> int:
 
     Sized for a laptop: one thread, bounded batches, one shared lock, and a total runtime
     (``--total-runtime``, default 4 h): collect and verify are capped first, promotion gets
-    what is left minus ``--tail-reserve`` for the re-measure and the coverage refresh.
+    what is left minus ``--tail-reserve`` for the re-measure and the coverage refresh. All steps
+    before that tail also end at one wall-clock time: the steps' own timers stand still while the
+    Mac sleeps, and the night must be over before the 07:15 autopilot.
     The research_only backlog is meant to drain over several nights, not in one.
     """
     from src import library_promotion as lp
     from src.publication_state import EMBARGOED_SOURCES
 
-    t0 = time.monotonic()
+    started = time.time()
+    deadline = started + args.total_runtime - args.tail_reserve
     out: dict[str, object] = {"started_at": lc.utc_now()}
     with Job(args.control_dir) as job:
+        def should_stop() -> bool:
+            return job.should_stop() or time.time() >= deadline
+
         # Seven rotating slots (one per weekday): a week of rollback points, bounded disk use.
         slot = BACKUP_DIR / f"{args.db.stem}.nightly_{time.strftime('%a').lower()}.sqlite3"
         out["backup"] = str(lc.backup_database(args.db, slot))
@@ -365,28 +372,28 @@ def cmd_nightly(args: argparse.Namespace) -> int:
                 config = lc.CollectConfig(target=target, max_runtime_s=args.step_runtime,
                                           sources=tuple(s for s in NIGHTLY_SOURCES if s not in EMBARGOED_SOURCES),
                                           max_source_share=1.0, max_type_share=1.0)
-                out["collect"] = {k: v for k, v in lc.collect(conn, config, should_stop=job.should_stop).items()
+                out["collect"] = {k: v for k, v in lc.collect(conn, config, should_stop=should_stop).items()
                                   if k in ("status", "accepted", "scanned", "by_source", "elapsed_s")}
             else:
                 out["collect"] = {"status": "skipped_backlog", "accepted": 0, "scanned": 0}
             out["collect"]["waiting"] = waiting
-            if not job.should_stop():
-                v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=job.should_stop,
+            if not should_stop():
+                v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=should_stop,
                               exclude_sources=EMBARGOED_SOURCES, max_runtime_s=args.verify_runtime)
                 out["verify"] = {k: v[k] for k in v if k in ("status", "verified", "elapsed_s")
-                                 or k.startswith(("verify:", "forbidden_works:", "host_refused:"))}
-            if not job.should_stop():  # new Japan Search rows get their licence read before promotion
+                                 or k.startswith(("verify:", "forbidden_works:", "host_refused:", "host_paused:"))}
+            if not should_stop():  # new Japan Search rows get their licence read before promotion
                 from src import jpsearch_licence as jl
 
-                out["jpsearch_licence"] = jl.reverify(conn, limit=args.jpsearch_limit, should_stop=job.should_stop,
+                out["jpsearch_licence"] = jl.reverify(conn, limit=args.jpsearch_limit, should_stop=should_stop,
                                                       max_runtime_s=args.step_runtime)
-                if not job.should_stop():  # NDL thumbnails -> full size (200, >= 1080 px), paced for NDL
+                if not should_stop():  # NDL thumbnails -> full size (200, >= 1080 px), paced for NDL
                     out["ndl_full_size"] = {k: v for k, v in jl.upgrade_ndl_images(
-                        conn, limit=args.ndl_limit, should_stop=job.should_stop).items() if k != "examples"}
-            runtime = nightly_promote_runtime(args.total_runtime, time.monotonic() - t0, args.tail_reserve)
-            if not job.should_stop() and runtime > 0:
+                        conn, limit=args.ndl_limit, should_stop=should_stop).items() if k != "examples"}
+            runtime = nightly_promote_runtime(args.total_runtime, time.time() - started, args.tail_reserve)
+            if not should_stop() and runtime > 0:
                 out["promote"] = lp.promote(conn, phases=NIGHTLY_PHASES, limit=args.promote_limit,
-                                            should_stop=job.should_stop, max_runtime_s=runtime,
+                                            should_stop=should_stop, max_runtime_s=runtime,
                                             exclude_sources=EMBARGOED_SOURCES)
             if not job.should_stop():
                 out["remeasure"] = lp.remeasure_excluded(conn, limit=args.remeasure_limit)
@@ -396,7 +403,7 @@ def cmd_nightly(args: argparse.Namespace) -> int:
         finally:
             conn.close()
     out["finished_at"] = lc.utc_now()
-    out["elapsed_s"] = round(time.monotonic() - t0, 1)
+    out["elapsed_s"] = round(time.time() - started, 1)
     if args.summary_out:
         args.summary_out.parent.mkdir(parents=True, exist_ok=True)
         args.summary_out.write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n", encoding="utf-8")

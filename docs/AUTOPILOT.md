@@ -110,10 +110,19 @@ open museum APIs. No model and no paid API.
    Backlog: a night verifies up to 4,000 works (`--verify-limit`) and stops the step after two
    hours (`--verify-runtime`). At the paces measured so far (0.9 to 1.1 s a work in bulk, 1.1 s
    between requests to the Art Institute of Chicago) that is 40 to 105 minutes and leaves
-   promotion at least an hour of the four. New works are collected only as far as the same
-   night's verify can reach: none while 4,000 or more wait, up to 1,500 (`--collect-target`)
-   once fewer do. Works that answered 403 do not count as waiting, because a museum may refuse
-   them for good. On 2026-12-23, 42,975 works waited: about 11 nights without collection.
+   promotion at least an hour of the four. Collect, verify and promote also end at one
+   wall-clock time, four hours after the start less the 30-minute tail, so a night during which
+   the Mac slept does not run on into the morning. The tail is about used up: on 2026-12-23, the
+   first night at normal priority, the library step took 28.5 minutes (400 works to verify) and
+   the coverage step 23.5.
+   A host that fails five times in a row (timeouts, no DNS) is left alone for the rest of the
+   night and its works keep waiting.
+   New works are collected only as far as the same night's verify can reach: none while 4,000 or
+   more wait, up to 1,500 (`--collect-target`) once fewer do. On 2026-12-23, 42,975 works waited:
+   about 11 nights without collection, if the museums answer. Works that answered 403 do not
+   count as waiting, but the unread works of a museum that refuses for good do, so the count can
+   stay above 4,000. The daily report says every day that collection is paused; there is no
+   other alarm.
    Museums the publisher refuses for the Feed (`EMBARGOED_SOURCES` in
    `src/publication_state.py`, today Met and Smithsonian) take no place in collect, verify or
    promote. The manual commands (`collect`, `verify`, `promote`, `add-object`) ignore both
