@@ -7,6 +7,7 @@
   writes and reviews curated specs on the owner's Claude subscription (claude CLI login;
   never an API key). Promoted specs land in data/autopilot/curated/auto for the 07:15
   autopilot run. A night with enough stock exits at once.
+  The flags below are the live ones: change them here too, or a reinstall undoes the change.
 -->
 <plist version="1.0">
 <dict>
@@ -23,6 +24,10 @@
   <string>__REPO__</string>
   <key>EnvironmentVariables</key>
   <dict>
+    <key>ARTFOLIO_LEARNING_SELECTION</key>
+    <string>true</string>
+    <key>ARTFOLIO_WORK_FIRST</key>
+    <string>true</string>
     <key>PATH</key>
     <string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
     <key>HOME</key>

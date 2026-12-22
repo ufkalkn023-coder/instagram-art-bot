@@ -237,8 +237,8 @@ is nothing to clean up. `ARTFOLIO_HEAVY_JOB_LOCK=off` turns it off; another path
 ## Cover experiment (`ARTFOLIO_DESIGN_LIBRARY_V2`)
 
 Owner decision 2026-12-18: curated packages get an arm (`src/cover_experiment.py`); `v2` ones a
-Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. Off unless
-the autopilot plist sets the flag:
+Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. On: the
+autopilot plist sets the flag, in the repo template too (see "Feature flags in the job files").
 
 ```bash
 plutil -insert EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 -string autopilot ~/Library/LaunchAgents/com.artfolio.autopilot.plist   # on
@@ -302,6 +302,20 @@ python scripts/sync_research_briefs.py          # once, and after the archive ch
 ```
 
 R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
+
+### Feature flags in the job files
+
+The repo templates carry the flags that are live, so installing from them keeps every feature as
+it is. When a flag is switched with `plutil`, change the template in the same step. This prints
+nothing when the installed jobs match the repo:
+
+```bash
+for f in ops/launchd/*.plist; do
+  installed=~/Library/LaunchAgents/$(basename "$f"); [ -f "$installed" ] || { echo "not installed: $f"; continue; }
+  diff <(sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" "$f" | plutil -convert xml1 -o - -) \
+       <(plutil -convert xml1 -o - "$installed") || echo "differs: $f"
+done
+```
 
 ### Off-site backup (backlog #20, owner installs)
 
@@ -503,7 +517,10 @@ feed tick hours (`scripts/feed_tick.py`, `workers/feed-tick/src/index.js`,
 `workers/feed-tick/wrangler.toml`) and the Feed workflow crons. Back to one a day: re-approve
 with `daily_once_utc1717`, set the constant to 1 and restore the 17-22 UTC tick hours.
 
-## Closed loops (owner brief 2026-12-15, both off by default)
+## Closed loops (owner brief 2026-12-15)
+
+Both are off in the code and on in production: learning selection through the job files, museum
+tagging through the repository variable.
 
 ### Learning selection (`ARTFOLIO_LEARNING_SELECTION`)
 
@@ -521,7 +538,8 @@ adds or drops a package; the gate, curation rules and cover rules are untouched.
   "Öğrenme seçimi nasıl etkiledi" section.
 - An unreadable Insights archive keeps today's order and prints the reason on stderr.
 
-Turn on (both Mac jobs), then reload them:
+On since 2026-12-15 (both Mac jobs, and both repo templates). To turn it on again after a stop,
+set it in both jobs and reload them:
 
 ```bash
 for job in autopilot spec-writer; do
@@ -594,7 +612,7 @@ python scripts/dry_run_museum_tagging.py --r2           # what the queue would g
 python scripts/verify_museum_locations.py <facebook page name or id> ...   # before adding a location_id
 ```
 
-### Work-first topics (`ARTFOLIO_WORK_FIRST`, off)
+### Work-first topics (`ARTFOLIO_WORK_FIRST`, on since 2026-12-18)
 
 Owner decisions 2026-12-16 (backlog #298). Besides artist topics, the nightly spec writer
 can start from the works: it takes 4 seed groups of publish_ready works that share one
@@ -607,7 +625,8 @@ topic fit is the review's call (see the autonomous gate section). Tried groups a
 Measured before wiring (`output/curation/workfirst2_2026-12/REPORT.md`): 56 of 56 promoted
 works fit their topic; written topics scored 74% on holdout2.
 
-The spec writer runs from launchd, so the flag goes into its plist environment:
+The spec writer runs from launchd, so the flag goes into its plist environment (the repo template
+has it):
 
 ```bash
 plutil -insert EnvironmentVariables.ARTFOLIO_WORK_FIRST -string true ~/Library/LaunchAgents/com.artfolio.spec-writer.plist   # on
