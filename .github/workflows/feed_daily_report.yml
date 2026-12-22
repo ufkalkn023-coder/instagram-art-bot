@@ -3,9 +3,9 @@ name: Daily Feed report
 # Owner decision 2026-12-11: the owner receives only a daily report.
 # Runs at 05:00 UTC (08:00 Istanbul), after the daily_once publication window (17:17-23:17
 # UTC), the nightly library job (01:30-05:30 Istanbul) and the 07:15 Istanbul autopilot run,
-# so one report covers all three. It covers the last 24 hours, posts the report as a
-# comment on the "Daily Feed report" issue (GitHub emails the owner) and applies the
-# publication brake: two report days in a row without a publication engage the autopilot
+# so one report covers all three. It covers the last 24 hours, sends the report to the private
+# artfolio-reports repository, where it becomes a comment on the "Daily Feed report" issue
+# (GitHub emails the owner), and applies the publication brake: two report days in a row without a publication engage the autopilot
 # brake and pause the Feed schedule.
 # GitHub drops many scheduled runs (2026-12-11 ran 16 hours late, 2026-12-12 not by 06:41),
 # so the production Mac also sends "daily-report-tick" at 05:25 UTC (scripts/feed_tick.py).
@@ -34,27 +34,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v5
       - name: Skip when today's report is already posted
         id: today
         if: github.event_name != 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          today="$(date -u +%F)"
-          number="$(gh issue list --state open --search 'in:title "Daily Feed report"' --json number,title \
-            --jq 'map(select(.title == "Daily Feed report")) | .[0].number // empty')"
-          posted=false
-          if [ -n "$number" ]; then
-            count="$(gh api "repos/$GH_REPO/issues/$number/comments?since=${today}T00:00:00Z&per_page=100" \
-              --jq "map(select(.body | startswith(\"## Artfolio günlük rapor · $today\"))) | length")" \
-              || count=0  # unreadable: report anyway (the brake still counts one per day)
-            [ "${count:-0}" -gt 0 ] && posted=true
-          fi
-          echo "posted=$posted" >> "$GITHUB_OUTPUT"
-          echo "Report for $today already posted: $posted"
-      - uses: actions/checkout@v5
-        if: steps.today.outputs.posted != 'true'
+          ARTFOLIO_REPORTS_TOKEN: ${{ secrets.ARTFOLIO_REPORTS_TOKEN }}
+          ARTFOLIO_REPORTS_REPO: ${{ github.repository_owner }}/artfolio-reports
+        run: python3 scripts/private_report.py posted --heading "## Artfolio günlük rapor · $(date -u +%F)" --github-output
       - uses: actions/setup-python@v6
         if: steps.today.outputs.posted != 'true'
         with:
@@ -76,20 +63,19 @@ jobs:
           CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/report_feed_daily.py --r2 --apply-brake --expected-sha "$GITHUB_SHA" --output "$RUNNER_TEMP/daily-feed/report.md"
-      - name: Post report to the Daily Feed report issue
+      # The report carries audience numbers and this repository is public, so nothing of it may reach
+      # an issue comment, job summary, artifact or log here (owner decision 2026-12-23).
+      - name: Send report to the private reports repository
+        id: send
         if: steps.today.outputs.posted != 'true'
+        env:
+          ARTFOLIO_REPORTS_TOKEN: ${{ secrets.ARTFOLIO_REPORTS_TOKEN }}
+          ARTFOLIO_REPORTS_REPO: ${{ github.repository_owner }}/artfolio-reports
+        run: python3 scripts/private_report.py send --body-file "$RUNNER_TEMP/daily-feed/report.md"
+      # An expired token must not make the owner's only daily message disappear without a word.
+      - name: Say here that the report was not delivered
+        if: failure() && steps.send.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          number="$(gh issue list --state open --search 'in:title "Daily Feed report"' --json number,title \
-            --jq 'map(select(.title == "Daily Feed report")) | .[0].number // empty')"
-          if [ -z "$number" ]; then
-            url="$(gh issue create --title "Daily Feed report" --body "Artfolio daily reports (one comment per day).")"
-            number="${url##*/}"
-            gh issue pin "$number" || echo "Pinning skipped"
-          fi
-          gh issue comment "$number" --body-file "$RUNNER_TEMP/daily-feed/report.md"
-      - name: Attach report to job summary
-        if: always() && steps.today.outputs.posted != 'true'
-        run: cat "$RUNNER_TEMP/daily-feed/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+        run: ./scripts/report_not_delivered.sh "günlük rapor"

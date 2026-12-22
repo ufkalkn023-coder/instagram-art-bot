@@ -20,8 +20,8 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | GitHub Actions (existing) | Publication, four a day: one per six_hourly_utc17 window (00:17, 06:17, 12:17, 18:17 UTC), and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
 | Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" every hour, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
 | Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
-| GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
-| GitHub Actions, Monday 06:23 UTC | Weekly report (artifact) plus a short comment on the same issue: the best and worst three posts of the week by reach at the 24-hour Insights window (owner decision 2026-12-18) | `feed_weekly_report.yml`, `src/audience_summary.py` |
+| GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue of the private `artfolio-reports` repository (see "Private reports"), plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py`, `scripts/private_report.py` |
+| GitHub Actions, Monday 06:23 UTC | Weekly report on the same private issue: the best and worst three posts of the week by reach at the 24-hour Insights window (owner decision 2026-12-18), with the full report folded below | `feed_weekly_report.yml`, `src/audience_summary.py` |
 | GitHub Actions, hourly at :43 | Instagram Insights snapshots to R2, the only collector since 2026-12-18 (the local launchd copy duplicated it and its Reels folder no longer exists; its plist is parked in `~/Library/LaunchAgents/disabled/`) | `instagram_insights.yml`, `scripts/collect_insights.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
@@ -266,6 +266,31 @@ Instagram token is invalid, not a Page token, missing a permission, or within 14
 expiry or data-access expiry (`debug_token`, the token inspecting itself; no paid call). The
 same alarm set is posted once a day; a new set at once. Checks: `src/ops_watchdog.py`.
 `python scripts/feed_watchdog.py --sample --output /tmp/alarm.md` shows the format.
+
+### Private reports (owner decision 2026-12-23)
+
+This repository is public, and so are its issues, job summaries, artifacts and logs. The daily and
+weekly reports carry audience numbers, so they go to the private repository
+`<owner>/artfolio-reports`: `scripts/private_report.py` sends the text as a `repository_dispatch`,
+and the workflow there (source: `ops/reports_repo/post_report.yml`, copied to
+`.github/workflows/post_report.yml`) writes the comment. The comment has to come from
+`github-actions`, because GitHub does not email you about comments made with your own token. The
+sender refuses a repository that is not private. Watchdog alarms carry no audience numbers and
+stay on the public issue, so they do not depend on this token.
+
+The secret `ARTFOLIO_REPORTS_TOKEN` is a fine-grained personal access token:
+
+- Repository access: only `artfolio-reports`.
+- Permissions: Contents read and write (sends the report), Issues read (is today's report there?).
+- Expiration: up to one year; put the renewal date in the calendar.
+
+```bash
+gh secret set ARTFOLIO_REPORTS_TOKEN --repo <owner>/instagram-art-bot   # asks for the value
+gh workflow run feed_daily_report.yml                                   # a manual run always reports
+```
+
+Without a valid token the brake still works, the run fails, and one comment a day on the public
+"Daily Feed report" issue says that the report was not delivered.
 
 ### Stop everything
 

@@ -124,15 +124,13 @@ def _learning_lines(learning: dict | None) -> list[str]:
     return lines
 
 
-def render_weekly_summary(report: dict, run_url: str = '') -> str:
-    """Short weekly comment for the "Daily Feed report" issue: who saw what, then the full report link."""
+def render_weekly_summary(report: dict) -> str:
+    """Short weekly comment for the "Daily Feed report" issue: who saw what. The full report is folded below it."""
     lines = [f"## Artfolio haftalık özet · {report['period']['end'][:10]}", '',
              *audience_table(report.get('audience'))[2:]]
     for extra in (cadence_line(report.get('cadence')), cover_line(report.get('cover'))):
         if extra:
             lines += ['', extra[2:]]
-    if run_url:
-        lines += ['', f'Tam rapor: {run_url}']
     return '\n'.join(lines) + '\n'
 
 
