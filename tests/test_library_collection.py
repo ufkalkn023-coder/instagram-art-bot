@@ -209,12 +209,12 @@ def test_rerun_from_reset_cursor_creates_no_duplicates(db: Path) -> None:
     conn.close()
 
 
-def test_same_title_other_museum_goes_to_review_not_merge(db: Path) -> None:
+def test_same_title_other_museum_is_noted_and_not_merged(db: Path) -> None:
     fetch = _pages({0: [_cand("77", museum="cleveland", title="Harbor at Dusk", artist_name="Jan Steen")]})
     conn = lc.open_library(db)
     lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
     qc, reasons = conn.execute("SELECT quality_class, reasons_json FROM collection_items").fetchone()
-    assert qc == "needs_verification" and "possible_match:met_9" in reasons
+    assert qc == "research_ready" and "possible_match:met_9" in reasons  # nothing is missing; the key decides
     conn.close()
 
 
@@ -477,17 +477,127 @@ def test_provenance_phrases_are_not_subjects() -> None:
     assert subject_terms(["Collected by Hugh Edwards", "landscapes", "Gift of the artist"]) == ["landscapes"]
 
 
-def test_publish_blocked_when_another_item_names_this_one_as_twin(db: Path) -> None:
-    fetch = _pages({0: [_cand("50"), _cand("51", title="Second")]})
+@pytest.mark.parametrize("date", [
+    "19th century", "late 15th/early 16th century", "mid\u201318th century", "19th\u201320th centuries", "early 17th-century",
+    "early to mid nineteenth century", "3rd-1st century BCE ?", "c. 50 BCE", "25\u20131 BCE", "27 BCE\u201314 CE",
+    "c. 75 CE", "A.D. 50\u201360 or 1st century A.D.", "late Edo", "Qianlong period", "1523\u20131028 BCE", "c. 1479\u20131425 BCE",
+    "New Kingdom, Dynasty 18 (about 1550\u20131295 BCE)", "2000-1600 BCE (Old Syrian)", "300s BCE", "c. 1660",
+])
+def test_a_date_the_museum_states_is_enough(date: str) -> None:
+    decision = lc.classify_candidate(_cand("6", creation_date=date))
+    assert (decision.quality_class, decision.reasons) == ("research_ready", [])
+
+
+@pytest.mark.parametrize("date", ["", None, "n.d.", "Unknown", "Date unknown", "no date", "undated", "?-?", "Unknown period",
+                                  "20th century fake", "19th century imitation of 14th century style"])
+def test_a_missing_date_still_waits_for_a_person(date: str | None) -> None:
+    decision = lc.classify_candidate(_cand("6", creation_date=date))
+    assert (decision.quality_class, decision.reasons) == ("needs_verification", ["date_missing"])
+
+
+@pytest.mark.parametrize("date", ["1945/1902", "d. 1985 \u2013 1905", "1028\u20131523 BCE"])
+def test_a_range_that_runs_the_wrong_way_still_waits_for_a_person(date: str) -> None:
+    assert lc.classify_candidate(_cand("6", creation_date=date)).reasons == ["date_inconsistent"]
+
+
+@pytest.mark.parametrize("date, gaps", [("late 19th century", []), ("20th century", ["photo_date_unknown"]),
+                                        ("19th\u201320th century", ["photo_date_unknown"]),
+                                        ("n.d.", ["photo_date_unknown", "date_missing"])])
+def test_a_photograph_needs_a_date_that_proves_it_historical(date: str, gaps: list[str]) -> None:
+    assert lc.date_gaps(date, "photograph") == gaps
+
+
+_OK = {"ok": True, "reason": "ok", "bytes": 10, "width": 3000, "height": 2000}
+
+
+def _verify_images(conn, probe=lambda url: _OK) -> dict:
+    return lc.verify(conn, limit=10, with_wikidata=False, probe=probe, sleep=lambda s: None)
+
+
+def _verdict(conn, cid: str) -> tuple:
+    status, reasons, tier = conn.execute(
+        "SELECT c.verify_status, c.verify_reasons_json, n.archive_tier FROM collection_items c "
+        "JOIN normalized_artworks n USING (canonical_id) WHERE c.canonical_id=?", (cid,)).fetchone()
+    return status, json.loads(reasons), tier
+
+
+def test_verify_lets_one_of_two_twins_through_in_the_same_night(db: Path) -> None:
     conn = lc.open_library(db)
-    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
-    conn.execute("""UPDATE collection_items SET quality_class='needs_verification',
-                    reasons_json='["possible_match:cleveland_50"]' WHERE canonical_id='cleveland_51'""")
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand("50"), _cand("51")]})}, streams=STREAM)
+    out = _verify_images(conn)
+    assert out["verify:publish_ready"] == 1 and "verify:needs_verification" not in out
+    assert _verdict(conn, "cleveland_50") == ("publish_ready", [], "publish_ready")
+    assert _verdict(conn, "cleveland_51") == ("research_only", ["duplicate_of:cleveland_50"], "research_only")
+    conn.close()
+
+
+def test_the_second_twin_takes_the_place_when_the_first_fails(db: Path) -> None:
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand("50"), _cand("51")]})}, streams=STREAM)
+    _verify_images(conn, probe=lambda url: {**_OK, "width": 900} if url.endswith("/50.jpg") else _OK)
+    assert _verdict(conn, "cleveland_50")[:2] == ("research_only", ["below_1080px"])
+    assert _verdict(conn, "cleveland_51")[0] == "publish_ready"
+    conn.close()
+
+
+def test_verify_and_promote_keep_out_the_twin_of_a_published_work(db: Path) -> None:
+    from src import library_promotion as lp
+
+    conn = lc.open_library(db)
+    conn.execute("UPDATE normalized_artworks SET archive_tier='publish_ready' WHERE canonical_id='met_9'")
+    twin = _cand("77", title="Harbor at Dusk", artist_name="Jan Steen", image_url="https://api.nga.gov/77.jpg")
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [twin]})}, streams=STREAM)
+    _verify_images(conn)
+    assert _verdict(conn, "cleveland_77") == ("research_only", ["duplicate_of:met_9"], "research_only")
+    # Promotion looks at research_only works later the same night and must come to the same answer.
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=lambda url: _OK, sleep=lambda s: None)
+    assert (out["checked"], out["promoted"], out["reject_reasons"]) == (1, 0, {"duplicate_of": 1})
+    conn.close()
+
+
+def test_verify_judges_the_date_of_the_backlog_under_the_current_rules(db: Path) -> None:
+    conn = lc.open_library(db)
+    cands = [_cand("50", title="A Relief", creation_date="c. 1479\u20131425 BCE"), _cand("51", title="An Icon", creation_date="n.d."),
+             _cand("52", title="A Bust"), _cand("53", title="A Mask")]
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: cands})}, streams=STREAM)
+    for cid, reasons in (("50", ["editorial:title_not_english", "date_inconsistent"]), ("51", ["date_missing"]),
+                         ("52", ["date_missing", "no_artist_or_culture"]), ("53", [])):  # as older rules stored them
+        conn.execute("UPDATE collection_items SET quality_class='needs_verification', reasons_json=? WHERE canonical_id=?",
+                     (json.dumps(reasons), f"cleveland_{cid}"))
     conn.commit()
-    ok = {"ok": True, "reason": "ok", "bytes": 10, "width": 3000, "height": 2000}
-    lc.verify(conn, limit=10, with_wikidata=False, probe=lambda url: ok, sleep=lambda s: None)
-    row = conn.execute("SELECT verify_status, verify_reasons_json FROM collection_items WHERE canonical_id='cleveland_50'").fetchone()
-    assert row[0] == "needs_verification" and "possible_duplicate_of:cleveland_51" in row[1]
+    _verify_images(conn)
+    assert _verdict(conn, "cleveland_50") == ("publish_ready", [], "publish_ready")
+    for cid in ("51", "52", "53"):
+        assert _verdict(conn, f"cleveland_{cid}") == ("needs_verification", ["metadata_needs_verification"], "research_only")
+    stored = dict((cid, (qc, json.loads(rs))) for cid, qc, rs in conn.execute(
+        "SELECT canonical_id, quality_class, reasons_json FROM collection_items"))
+    assert stored == {"cleveland_50": ("research_ready", ["editorial:title_not_english"]),
+                      "cleveland_51": ("needs_verification", ["date_missing"]),
+                      "cleveland_52": ("needs_verification", ["no_artist_or_culture"]),
+                      "cleveland_53": ("needs_verification", ["marked_without_reason"])}
+    conn.close()
+
+
+def test_verify_never_changes_a_work_it_marked_before(db: Path) -> None:
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand("50", creation_date="19th century")]})}, streams=STREAM)
+    conn.execute("UPDATE collection_items SET quality_class='needs_verification', verify_status='needs_verification', "
+                 "reasons_json='[\"date_missing\"]'")
+    conn.commit()
+    before = conn.execute("SELECT * FROM collection_items").fetchall()
+    assert _verify_images(conn)["selected"] == 0
+    assert conn.execute("SELECT * FROM collection_items").fetchall() == before
+    conn.close()
+
+
+def test_verify_leaves_the_commons_licence_to_the_wikidata_phase(db: Path) -> None:
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand("50")]})}, streams=STREAM)
+    conn.execute("UPDATE collection_items SET museum_code='wikidata', quality_class='needs_verification', "
+                 "reasons_json='[\"possible_match:met_1\"]'")
+    conn.commit()
+    _verify_images(conn)
+    assert _verdict(conn, "cleveland_50") == ("research_only", ["commons_licence_unchecked"], "research_only")
     conn.close()
 
 
@@ -550,18 +660,19 @@ def test_renormalize_keeps_verification_when_only_measured_size_differs(db: Path
     conn.close()
 
 
-def test_renormalize_reopens_an_older_publish_verdict_when_a_twin_appears(db: Path) -> None:
-    fetch = _pages({0: [_cand("70"), _cand("71", title="Other")]})
+def test_renormalize_reopens_one_of_two_published_twins(db: Path) -> None:
     conn = lc.open_library(db)
-    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
-    conn.execute("UPDATE collection_items SET verify_status='publish_ready' WHERE canonical_id='cleveland_70'")
-    conn.execute("UPDATE normalized_artworks SET archive_tier='publish_ready' WHERE canonical_id='cleveland_70'")
-    conn.execute("""UPDATE collection_items SET reasons_json='["possible_match:cleveland_70"]'
-                    WHERE canonical_id='cleveland_71'""")
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand("70"), _cand("71")]})}, streams=STREAM)
+    _verify_images(conn)
+    assert lc.renormalize(conn)["twin_reverify"] == 0  # one of the pair is published, as the rule allows
+    conn.execute("UPDATE collection_items SET verify_status='publish_ready'")  # an older verdict let both through
+    conn.execute("UPDATE normalized_artworks SET archive_tier='publish_ready' WHERE canonical_id='cleveland_71'")
     conn.commit()
     assert lc.renormalize(conn)["twin_reverify"] == 1
-    assert conn.execute("SELECT archive_tier FROM normalized_artworks WHERE canonical_id='cleveland_70'").fetchone()[0] \
-        == "research_only"
+    tiers = dict(conn.execute("SELECT canonical_id, archive_tier FROM normalized_artworks WHERE canonical_id LIKE 'cleveland_7%'"))
+    assert tiers == {"cleveland_70": "research_only", "cleveland_71": "publish_ready"}
+    _verify_images(conn)
+    assert _verdict(conn, "cleveland_70")[:2] == ("research_only", ["duplicate_of:cleveland_71"])
     conn.close()
 
 
