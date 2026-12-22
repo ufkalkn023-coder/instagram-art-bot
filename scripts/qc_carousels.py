@@ -15,6 +15,7 @@ import re
 import sys
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
+from enum import Enum
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -73,7 +74,7 @@ def _json_value(value: Any) -> Any:
     """Convert production dataclasses/enums into safe JSON review data."""
     if is_dataclass(value):
         return _json_value(asdict(value))
-    if hasattr(value, "value") and type(value).__module__ == "enum":
+    if isinstance(value, Enum):
         return value.value
     if isinstance(value, Mapping):
         return {str(key): _json_value(item) for key, item in value.items()}

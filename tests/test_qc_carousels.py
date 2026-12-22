@@ -333,6 +333,8 @@ def test_qc_manifest_and_contact_sheet_use_actual_adaptive_slide_count(
         for work in manifest["featured_artworks"]
     )
     report = qc._selection_report(manifest)
+    # From Python 3.12 on, an f-string prints an Enum member as "CoverMode.X".
+    assert "\nMode: FULL_ARTWORK\n" in report
     assert "EDITORIAL COPY" in report
     assert f"Cover title: {theme.title}" in report
     assert "FEATURED PRESENTATION\nMode: Gallery Field" in report
