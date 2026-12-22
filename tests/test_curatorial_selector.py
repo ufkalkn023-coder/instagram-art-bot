@@ -9,7 +9,9 @@ from zipfile import ZipFile
 from src.curatorial_selector import (
     load_library_candidates_for_topic,
     matches_artist_criteria,
+    matches_year_range,
     parse_exact_year,
+    parse_year_span,
     select_artworks_for_topic,
     suggest_replacement_artwork,
 )
@@ -83,6 +85,14 @@ def test_reads_open_artwork_candidates_directly_from_inventory_zip(tmp_path: Pat
     assert work["canonical_id"] == "cma_1"
     assert work["source_url"] == "https://www.clevelandart.org/art/1919.876"
     assert work["library_origin"] == "inventory_csv"
+
+
+def test_a_bce_date_is_no_ce_year():
+    """"c. 1479-1425 BCE" once counted as 1425 to 1479, a match for a fifteenth-century topic."""
+    for date in ("1350 BCE", "c. 1479\u20131425 BCE", "1523-1028 B.C.", "New Kingdom (about 1550\u20131295 BCE)"):
+        assert parse_year_span(date) is None and parse_exact_year(date) is None
+        assert not matches_year_range({"creation_date": date}, (1000, 1600))
+    assert parse_year_span("c. 1425\u20131479") == (1425, 1479)
 
 
 def test_parse_exact_year_rejects_approximate_dates_and_ranges():

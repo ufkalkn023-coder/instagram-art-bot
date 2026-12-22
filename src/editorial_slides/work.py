@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
+from src.artwork_metadata import states_bce
+
 PARTICLES = {"van", "von", "de", "del", "della", "da", "di", "le", "la", "du", "der", "ter"}
 SHORT_NAMES = {"Rembrandt van Rijn": "Rembrandt", "Rembrandt Workshop": "Rembrandt"}
 QUALIFIERS = (
@@ -94,7 +96,7 @@ def credits_for(record: Mapping[str, Any]) -> Credits:
         artist = f"Unidentified {cult} maker" if cult else "Unidentified maker"
     title = clean(record.get("display_title") or record.get("title") or "Untitled")
     date = clean(record.get("creation_date") or "")
-    year = (re.findall(r"1\d{3}", date) or [""])[0]
+    year = "" if states_bce(date) else (re.findall(r"1\d{3}", date) or [""])[0]
     return Credits(
         title=title,
         artist=artist,
