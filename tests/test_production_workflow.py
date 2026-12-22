@@ -114,15 +114,21 @@ def test_waiting_runs_skip_expensive_checks_and_publication():
     assert not any(key.startswith("INSTAGRAM_") for key in readiness["env"])
     names = [step["name"] for step in job["steps"]]
     assert names.index("Install dependencies") < names.index("Check Feed readiness")
-    for name in (
-        "Check dependency lock drift", "Compile validation", "Run test suite",
-        "Preflight normal Feed production", "Fetch artwork, process image, and post to Instagram",
-    ):
+    for name in ("Preflight normal Feed production", "Fetch artwork, process image, and post to Instagram"):
         assert names.index("Check Feed readiness") < names.index(name)
         assert _normalized(steps[name]["if"]) == (
             "github.event_name == 'workflow_dispatch' || steps.feed_readiness.outputs.ready == 'true'"
         )
         assert "always()" not in steps[name]["if"]
+
+
+def test_ci_checks_repeat_only_for_a_manual_run():
+    """A scheduled publication runs a SHA whose push CI already passed (auto re-arm requires it), so the
+    suite there only delayed the post and could block it on a flaky test."""
+    names = [step["name"] for step in _job()["steps"]]
+    for name in ("Check dependency lock drift", "Compile validation", "Run test suite"):
+        assert _normalized(_steps_by_name()[name]["if"]) == "github.event_name == 'workflow_dispatch'"
+        assert names.index(name) < names.index("Preflight normal Feed production")
 
 
 def test_production_invocations_use_success_based_format_rotation():
