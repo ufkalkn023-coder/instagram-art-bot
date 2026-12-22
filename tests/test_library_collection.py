@@ -312,9 +312,10 @@ def test_a_forbidden_work_does_not_stop_its_museum_and_waits_at_the_back(db: Pat
     assert stats["verified"] == 2 and stats["forbidden_works:img.example.org"] == 1
     assert "skipped_refused_host" not in stats
     # Next night: the refused work is read after a work that was never tried, and an image still settles it.
-    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand("43", title="Work 43")]})},
+    more = [_cand(i, title=f"Work {i}") for i in ("43", "44", "45")]
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: more})},
                streams=(lc.Stream("cleveland", "Drawing", 10, "painting"),))
-    assert _verify(conn, {})[0] == ["43", "40"]
+    assert _verify(conn, {})[0] == ["43", "44", "45", "40"]
     assert lc.select_for_verification(conn, 10) == []
     conn.close()
 

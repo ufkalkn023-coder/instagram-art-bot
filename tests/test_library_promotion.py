@@ -108,9 +108,42 @@ def test_a_forbidden_work_does_not_stop_its_museum_and_waits_at_the_back(conn):
     assert out["stats"]["forbidden_works:api.nga.gov"] == 1 and "skipped_refused_host" not in out["stats"]
     assert _log(conn, "nga_0") is None
     # Next night the best score no longer puts it first, and an image still promotes it.
-    _add(conn, "nga_3", score=61)
-    assert [r["canonical_id"] for r in lp.select_candidates(conn, "museums", 10)] == ["nga_3", "nga_0"]
-    assert lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)["promoted"] == 2
+    for i in (3, 4, 5):
+        _add(conn, f"nga_{i}", score=61)
+    _add(conn, "walters_1", museum="walters", score=61, url="https://art.thewalters.org/walters_1.jpg")
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "museums", 10)] == [
+        "nga_3", "walters_1", "nga_4", "nga_5", "nga_0"]
+    assert _log(conn, "nga_0") is None
+    conn.execute("DELETE FROM normalized_artworks WHERE canonical_id = 'walters_1'")
+    assert lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)["promoted"] == 4
+
+
+def test_refused_weak_topic_works_never_block_the_rest_of_their_museum(conn):
+    """Ten works that always answer 403 at the end of weak_topics would drop the host every night."""
+    bad = {f"nga_goya_{i:02d}" for i in range(12)}
+    for i in range(24):  # every second one is refused, so the first night never sees ten in a row
+        _add(conn, f"nga_goya_{i // 2:02d}" if i % 2 else f"nga_good_{i:02d}", artist="Francisco Goya", score=99 - i)
+    for night in (1, 2, 3):
+        fresh = {f"nga_n{night}_{i}" for i in range(5)}
+        for cid in fresh:
+            _add(conn, cid, score=61)
+        calls = []
+        lp.promote(conn, limit=100, probe=_refusing(bad, calls), sleep=lambda s: None)
+        assert fresh <= set(calls)
+        if night > 1:
+            assert set(calls[:5]) == fresh and len(calls) == len(set(calls))
+
+
+def test_works_refused_longest_ago_are_asked_first(conn):
+    for cid, when in (("nga_1", "2026-12-20"), ("nga_2", "2026-12-18"), ("nga_3", "2026-12-19")):
+        _add(conn, cid, score=90)
+        _lq(conn, f"x_{cid}", w=500, h=600, score=50)
+        for item in (cid, f"x_{cid}"):
+            lc.record_failure(conn, "promote:nga", item, "promote", "http_403")
+            conn.execute("UPDATE collection_failures SET last_at = ? WHERE item_ref = ?", (when, item))
+    order = ["nga_2", "nga_3", "nga_1"]
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "museums", 10)] == order
+    assert [r["canonical_id"] for r in lp.resolution_only_excluded(conn, 10)] == [f"x_{c}" for c in order]
 
 
 def test_ten_forbidden_works_in_a_row_stop_the_host_for_every_phase(conn):
@@ -239,6 +272,14 @@ def test_remeasure_recovers_with_real_measurement_and_rescores(conn):
     tier, score, w = conn.execute("SELECT archive_tier, curator_score, image_width FROM normalized_artworks "
                                   "WHERE canonical_id='c1'").fetchone()
     assert tier == "research_only" and score >= lc.QUALITY_FLOOR and w == 3000
+
+
+def test_remeasure_stops_at_ten_forbidden_works_in_a_row(conn):
+    for i in range(14):
+        _lq(conn, f"c{i:02d}", w=500, h=600, score=50)
+    out = lp.remeasure_excluded(conn, sleep=lambda s: None, probe=lambda u: {
+        "ok": False, "reason": "http_403", "status": 403, "transient": False})
+    assert out == {"image_requests": 10, "probe_failed:http_403": 10, "skipped_host": 4}
 
 
 def test_remeasure_reads_past_a_forbidden_work_and_asks_it_last_next_time(conn):

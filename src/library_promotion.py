@@ -152,6 +152,10 @@ def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *,
         clauses = " OR ".join(c.replace("artist_name", "n.artist_name").replace("culture", "n.culture")
                               for group in WEAK_TOPIC_PATTERNS.values() for c in group)
         where += f" AND n.museum_code != 'wikidata' AND ({clauses})"
+        # The museums phase reads its own refused works, last of all. Asked here, ahead of that phase, ten of
+        # them would drop their host every night before its never-tried works had a turn.
+        where += f" AND (f.last_403 IS NULL OR n.museum_code NOT IN ({','.join('?' * len(MUSEUM_ORDER))}))"
+        params += list(MUSEUM_ORDER)
     elif phase == "museums":
         where += f" AND n.museum_code IN ({','.join('?' * len(MUSEUM_ORDER))})"
         params += list(MUSEUM_ORDER)
@@ -648,7 +652,7 @@ def resolution_only_excluded(conn: sqlite3.Connection, limit: int) -> list[dict[
     try:
         rows = [dict(r) for r in conn.execute(
             f"""SELECT {', '.join('n.' + c.strip() for c in _COLS.split(','))}, n.subjects_json, n.museum_record_url
-                FROM normalized_artworks n
+                FROM normalized_artworks n LEFT JOIN {lc.LAST_403_SQL} f ON f.item_ref = n.canonical_id
                 WHERE n.archive_tier = 'low_quality_excluded'
                   AND n.rights_state = 'verified_open_usable' AND n.image_license IN ('CC0-1.0', 'PDM-1.0')
                   AND n.museum_code NOT IN ('vam', 'mauritshuis', 'wellcome', 'wikidata')
@@ -656,8 +660,7 @@ def resolution_only_excluded(conn: sqlite3.Connection, limit: int) -> list[dict[
                        WHERE j.canonical_id = n.canonical_id AND j.verdict = 'open'))
                   AND COALESCE(n.image_url, '') LIKE 'https://%'
                   AND NOT EXISTS (SELECT 1 FROM library_promotion_log p WHERE p.canonical_id = n.canonical_id)
-                ORDER BY n.canonical_id IN (SELECT item_ref FROM collection_failures WHERE category = 'http_403'),
-                         n.curator_score DESC, n.canonical_id"""
+                ORDER BY f.last_403 IS NOT NULL, f.last_403, n.curator_score DESC, n.canonical_id"""
         )]
     finally:
         conn.row_factory = None

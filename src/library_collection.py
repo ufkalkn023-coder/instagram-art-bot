@@ -1284,7 +1284,8 @@ VERIFY_HOST_INTERVAL = {"www.artic.edu": 1.1}
 DEFAULT_HOST_INTERVAL = 0.5
 # A 403 speaks for one work: AIC served 14 of 14 other works in the same minute as two it refused (December
 # 2026). Only a run of them speaks for the host. Mia refuses about half of its works, so three in a row (the
-# download limit in src/aic_image_policy.py) would stop it after about ten; ten in a row are rare at that rate.
+# download limit in src/aic_image_policy.py) would stop it after about ten works; ten in a row take over a
+# thousand on average, and then the rest of the museum waits one night.
 HOST_403_LIMIT = 10
 # When each work last answered 403. The steps read these works after every never-tried one, so a refused work
 # waits at the back and holds nobody up.
