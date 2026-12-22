@@ -27,7 +27,7 @@
       "Details: cl_cli.py preflight --task <topic> (VERIFIED records)"
     ],
     "user_preferences": "Turkish to the user, English viewer copy, zero em-dashes, no AFM audio, no new paid APIs, no fabricated QA scores; run cl_cli.py preflight before meaningful work",
-    "security": "Never read or commit .env/tokens; no git push, deploy, publishing or paid API calls without explicit owner approval",
+    "security": "Never read or commit .env/tokens; one PR per tested change is pushed without asking (AGENTS.md section 5); no merge, deploy, publishing or paid API calls without explicit owner approval",
     "next_task": "On the owner's request ('1 aylik post olustur'): write curated specs (one distinct verified_ready topic each, publish_ready works, verified facts, English copy) in data/autopilot/curated/, run the local gate, show the owner, then launchctl kickstart -k gui/$(id -u)/com.artfolio.autopilot to package and queue them at once (PR #54: no package expiry, 120-package queue)."
   },
   "hardware_profile": {

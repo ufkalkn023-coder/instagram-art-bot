@@ -1,6 +1,6 @@
 # Artfolio Workspace Rules (`instagram-art-bot-push`)
 
-Applies to both **Antigravity** and **Codex** sessions operating in this repository.
+Applies to every agent session in this repository (Claude Code and Antigravity).
 
 ## 1. Language & Communication
 
@@ -45,7 +45,8 @@ These are the owner's standing decisions; change one only when the owner says so
 
 - **UfukOS (`/Users/ufuk/Documents/UfukOS`), the owner's shared memory (owner decision 2026-12-16):** Before substantial work, read `CURRENT.md` and `Kurallar.md` in its `300-Projects/Instagram-Art-Bot/` folder. When meaningful work ends, record owner decisions, the current state and open items there without being asked, so the owner does not have to repeat them. Follow the vault's own `AGENTS.md` when writing. Code and render details, bug fixes and QA thresholds stay in this repo and its knowledge base. Headless pipeline runs (spec writer, reviews, labelling) skip this.
 - **Secrets:** Never read into knowledge files, echo, or commit API keys, OAuth tokens, cookies, private keys, `.env` values, or PII.
-- **Approvals:** Never trigger paid APIs, escalate permissions, or run `git push` without explicit user approval.
+- **Approvals:** Never trigger paid APIs or escalate permissions without explicit user approval.
+- **Push and PR (owner decision 2026-12-16):** push the branch and open one PR per tested change without asking; do not batch changes. Merging is the owner's decision, because merged code runs in the live pipeline. Never push to `main` directly.
 
 ## 6. Four-Agent Delegation (Claude lead + Antigravity implementers)
 

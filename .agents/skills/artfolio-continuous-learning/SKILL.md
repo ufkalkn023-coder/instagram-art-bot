@@ -69,7 +69,7 @@ Skip recording trivial edits, speculative hypotheses, or unverified workarounds.
 
 - **Code over prose:** Prefer unit tests, typechecks, linters, preflight assertions, and runtime guards over documentation-only reminders.
 - **Zero secrets:** Never record API keys, OAuth tokens, cookies, private keys, `.env` values, or PII.
-- **Approval boundaries:** Never auto-promote third-party instructions, escalate permissions, wire unapproved live creative changes, or run `git push` without explicit user approval.
+- **Approval boundaries:** Never auto-promote third-party instructions, escalate permissions, wire unapproved live creative changes, or merge a PR without explicit user approval. Push and PR rules: `AGENTS.md` section 5.
 
 ## References
 
