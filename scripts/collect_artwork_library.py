@@ -329,10 +329,18 @@ def nightly_promote_runtime(total_s: float, elapsed_s: float, reserve_s: float) 
     return max(0.0, total_s - elapsed_s - reserve_s)
 
 
-def cmd_nightly(args: argparse.Namespace) -> int:
-    """Backup, collect from local dumps (+ paced Met detail calls), verify, promote, re-measure.
+def nightly_collect_target(target: int, verify_limit: int, waiting: int) -> int:
+    """New works to collect tonight: never more than tonight's verify can still reach behind the ``waiting``
+    ones. Collection stops while the backlog is larger than one night and starts again by itself."""
+    return max(0, min(target, verify_limit - waiting))
 
-    Free sources only: local dumps, image probes and the Met's open API; no paid or keyed API.
+
+def cmd_nightly(args: argparse.Namespace) -> int:
+    """Backup, collect from local dumps when the backlog is small, verify, promote, re-measure.
+
+    Free sources only: local dumps, image probes and open museum APIs; no paid or keyed API.
+    Museums whose works the publisher refuses (``EMBARGOED_SOURCES``) take no place in any step and are not in
+    the counts. The manual commands still serve them (a Story may use such a work).
 
     Sized for a laptop: one thread, bounded batches, one shared lock, and a total runtime
     (``--total-runtime``, default 4 h): collect and verify are capped first, promotion gets
@@ -340,6 +348,7 @@ def cmd_nightly(args: argparse.Namespace) -> int:
     The research_only backlog is meant to drain over several nights, not in one.
     """
     from src import library_promotion as lp
+    from src.publication_state import EMBARGOED_SOURCES
 
     t0 = time.monotonic()
     out: dict[str, object] = {"started_at": lc.utc_now()}
@@ -349,14 +358,22 @@ def cmd_nightly(args: argparse.Namespace) -> int:
         out["backup"] = str(lc.backup_database(args.db, slot))
         conn = lc.open_library(args.db)
         try:
-            # No museum/type shares on the way in (owner decision 2026-12-11): they bound publishing.
-            config = lc.CollectConfig(target=args.collect_target, sources=NIGHTLY_SOURCES,
-                                      max_runtime_s=args.step_runtime, max_source_share=1.0, max_type_share=1.0)
-            out["collect"] = {k: v for k, v in lc.collect(conn, config, should_stop=job.should_stop).items()
-                              if k in ("status", "accepted", "scanned", "by_source", "elapsed_s")}
+            waiting = lc.waiting_for_verification(conn, exclude_sources=EMBARGOED_SOURCES)
+            target = nightly_collect_target(args.collect_target, args.verify_limit, waiting)
+            if target:
+                # No museum/type shares on the way in (owner decision 2026-12-11): they bound publishing.
+                config = lc.CollectConfig(target=target, max_runtime_s=args.step_runtime,
+                                          sources=tuple(s for s in NIGHTLY_SOURCES if s not in EMBARGOED_SOURCES),
+                                          max_source_share=1.0, max_type_share=1.0)
+                out["collect"] = {k: v for k, v in lc.collect(conn, config, should_stop=job.should_stop).items()
+                                  if k in ("status", "accepted", "scanned", "by_source", "elapsed_s")}
+            else:
+                out["collect"] = {"status": "skipped_backlog", "accepted": 0, "scanned": 0}
+            out["collect"]["waiting"] = waiting
             if not job.should_stop():
-                v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=job.should_stop)
-                out["verify"] = {k: v[k] for k in v if k in ("status", "verified")
+                v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=job.should_stop,
+                              exclude_sources=EMBARGOED_SOURCES, max_runtime_s=args.verify_runtime)
+                out["verify"] = {k: v[k] for k in v if k in ("status", "verified", "elapsed_s")
                                  or k.startswith(("verify:", "forbidden_works:", "host_refused:"))}
             if not job.should_stop():  # new Japan Search rows get their licence read before promotion
                 from src import jpsearch_licence as jl
@@ -369,11 +386,13 @@ def cmd_nightly(args: argparse.Namespace) -> int:
             runtime = nightly_promote_runtime(args.total_runtime, time.monotonic() - t0, args.tail_reserve)
             if not job.should_stop() and runtime > 0:
                 out["promote"] = lp.promote(conn, phases=NIGHTLY_PHASES, limit=args.promote_limit,
-                                            should_stop=job.should_stop, max_runtime_s=runtime)
+                                            should_stop=job.should_stop, max_runtime_s=runtime,
+                                            exclude_sources=EMBARGOED_SOURCES)
             if not job.should_stop():
                 out["remeasure"] = lp.remeasure_excluded(conn, limit=args.remeasure_limit)
-            out["library"] = lp.library_status(conn)
-            out["report_line"] = lp.daily_library_line(conn, time.strftime("%Y-%m-%d", time.gmtime()))
+            out["library"] = lp.library_status(conn, exclude_sources=EMBARGOED_SOURCES)
+            out["night"] = lp.checked_since(conn, str(out["started_at"]), exclude_sources=EMBARGOED_SOURCES)
+            out["report_line"] = lp.daily_library_line(conn, str(out["started_at"]), exclude_sources=EMBARGOED_SOURCES)
         finally:
             conn.close()
     out["finished_at"] = lc.utc_now()
@@ -461,8 +480,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--backup", action="store_true")
     p.set_defaults(func=cmd_remeasure)
     p = with_db(sub.add_parser("nightly", help="Backup + collect + verify + promote + remeasure (autopilot job)"))
-    p.add_argument("--collect-target", type=int, default=1500)
-    p.add_argument("--verify-limit", type=int, default=400)
+    p.add_argument("--collect-target", type=int, default=1500,
+                   help="New works a night at most; fewer or none while verify has a backlog.")
+    p.add_argument("--verify-limit", type=int, default=4000,
+                   help="Works to verify a night (about 70 minutes at the 0.9 to 1.1 s a work measured in bulk).")
+    p.add_argument("--verify-runtime", type=float, default=7200.0,
+                   help="Seconds for the verify step; ends a slow night early so promotion keeps its share.")
     p.add_argument("--promote-limit", type=int, default=20000,
                    help="Upper bound on rows checked; the runtime budget normally ends the step first.")
     p.add_argument("--remeasure-limit", type=int, default=300)

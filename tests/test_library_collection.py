@@ -831,6 +831,49 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
     assert sorted(order) == ["cleveland_91", "met_93"]
 
 
+def _painting(oid: str, museum: str = "cleveland") -> Candidate:
+    return _cand(oid, museum=museum, title=f"Painting {oid}", type_hint="Painting | oil on canvas")
+
+
+def test_excluded_sources_take_no_verification_place(db: Path) -> None:
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_painting("91"), _painting("92")]}),
+                                       "met": _pages({0: [_painting("93", "met")]})},
+               streams=(*STREAM, lc.Stream("met", "11", 10, "painting")))
+    assert lc.waiting_for_verification(conn) == 3  # a manual run still serves every museum
+    assert lc.waiting_for_verification(conn, exclude_sources={"met"}) == 2
+    seen: list[str] = []
+    lc.verify(conn, limit=10, with_wikidata=False, exclude_sources={"met"}, sleep=lambda s: None,
+              probe=lambda url: seen.append(url) or {"ok": True, "reason": "ok", "bytes": 1, "width": 2000, "height": 1500})
+    assert len(seen) == 2
+    assert [r["canonical_id"] for r in lc.select_for_verification(conn, 10)] == ["met_93"]
+    conn.close()
+
+
+def test_refused_works_are_not_a_backlog(db: Path) -> None:
+    conn = _collected(db, ["40", "41"])
+    _verify(conn, {"40": 403, "41": 429})
+    # 41 got a rate limit, which says nothing about the work; 40 may be refused for good.
+    assert lc.waiting_for_verification(conn) == 1
+    assert len(lc.select_for_verification(conn, 10)) == 2
+    conn.close()
+
+
+def test_verify_stops_at_its_time_budget_and_keeps_the_rest_waiting(db: Path, monkeypatch) -> None:
+    conn = _collected(db, ["40", "41", "42"])
+    clock = [0.0]
+    monkeypatch.setattr(lc.time, "perf_counter", lambda: clock[0])
+
+    def probe(url: str) -> dict:
+        clock[0] += 60
+        return {"ok": True, "reason": "ok", "bytes": 1, "width": 2000, "height": 1500}
+
+    stats = lc.verify(conn, limit=100, with_wikidata=False, probe=probe, sleep=lambda s: None, max_runtime_s=100)
+    assert stats["status"] == "time_budget" and stats["verified"] == 2
+    assert lc.waiting_for_verification(conn) == 1
+    conn.close()
+
+
 # ----------------------------------------------------------------------------- Wikidata paintings via QLever
 
 def _wd_binding(qid="Q20172252", title="Aunt Rhoda", creator="Charles C. Ingham",

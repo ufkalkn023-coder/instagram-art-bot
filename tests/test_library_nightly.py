@@ -56,6 +56,82 @@ def test_nightly_skips_promotion_when_the_budget_is_spent(tmp_path, monkeypatch,
     assert calls == []
 
 
+def test_collection_never_outruns_tonights_verify():
+    target = library_cli.nightly_collect_target
+    assert target(1500, 4000, 42975) == 0
+    assert target(1500, 4000, 4000) == 0
+    assert target(1500, 4000, 3000) == 1000  # shrinks as the backlog nears one night of verify
+    assert target(1500, 4000, 0) == 1500
+
+
+def _waiting(db, n, museum="nga"):
+    conn = lc.open_library(db)
+    for i in range(n):
+        cid = f"{museum}_{i}"
+        conn.execute(
+            "INSERT INTO normalized_artworks (artistic_technique_json, subjects_json, work_copyright_status, canonical_id, "
+            "source_object_id, museum_name, museum_code, title, artist_name, image_url, image_license, rights_state, "
+            "archive_tier) VALUES ('[]', '[]', 'public_domain', ?, ?, ?, ?, 'T', 'A', 'https://x', 'CC0-1.0', "
+            "'verified_open_usable', 'research_only')", (cid, cid, museum, museum))
+        conn.execute("INSERT INTO collection_items (canonical_id, museum_code, stream, run_id, art_type, quality_class, "
+                     "collected_at) VALUES (?, ?, 's', 'r0', 'print', 'research_ready', '2026-12-11')", (cid, museum))
+    conn.commit()
+    conn.close()
+
+
+def _nightly(tmp_path, monkeypatch, capsys, db, *extra):
+    """Run the nightly command with stubbed steps; returns its summary and what each step was given."""
+    seen = {}
+    monkeypatch.setattr(library_cli, "BACKUP_DIR", tmp_path / "backups")
+    monkeypatch.setattr(lc, "collect", lambda conn, config, should_stop: seen.update(collect=config)
+                        or {"status": "completed", "accepted": 1})
+    monkeypatch.setattr(lc, "verify", lambda conn, **kw: seen.update(verify=kw) or {"status": "completed", "verified": 0})
+    monkeypatch.setattr(lp, "promote", lambda conn, **kw: seen.update(promote=kw) or {"checked": 0, "promoted": 0})
+    monkeypatch.setattr(lp, "remeasure_excluded", lambda conn, **kw: {})
+    raw = tmp_path / "raw.json"
+    assert library_cli.main(["--control-dir", str(tmp_path), "nightly", "--db", str(db), "--summary-out", str(raw),
+                             *extra]) == 0
+    capsys.readouterr()
+    return json.loads(raw.read_text()), seen
+
+
+def test_nightly_skips_collection_while_verify_has_a_backlog_and_restarts_by_itself(tmp_path, monkeypatch, capsys):
+    db = tmp_path / "lib.sqlite3"
+    _waiting(db, 5)
+    _waiting(db, 9, museum="met")  # embargoed: never verified, so never a reason to stop collecting
+    out, seen = _nightly(tmp_path, monkeypatch, capsys, db, "--verify-limit", "5")
+    assert "collect" not in seen
+    assert out["collect"] == {"status": "skipped_backlog", "accepted": 0, "scanned": 0, "waiting": 5}
+    out, seen = _nightly(tmp_path, monkeypatch, capsys, db, "--verify-limit", "8", "--collect-target", "10")
+    assert seen["collect"].target == 3 and out["collect"]["accepted"] == 1
+
+
+def test_nightly_keeps_embargoed_museums_out_of_every_step(tmp_path, monkeypatch, capsys):
+    from src import publication_state
+
+    db = tmp_path / "lib.sqlite3"
+    lc.open_library(db).close()
+    monkeypatch.setattr(publication_state, "EMBARGOED_SOURCES", frozenset({"nga"}))  # read, not hard-coded
+    _, seen = _nightly(tmp_path, monkeypatch, capsys, db)
+    assert seen["collect"].sources == ("aic", "mia", "met", "walters")
+    assert seen["verify"]["exclude_sources"] == seen["promote"]["exclude_sources"] == {"nga"}
+
+
+def test_a_full_night_fits_the_four_hours():
+    args = {}
+    original = library_cli.cmd_nightly
+    try:
+        library_cli.cmd_nightly = lambda ns: args.update(vars(ns)) or 0
+        library_cli.main(["nightly"])
+    finally:
+        library_cli.cmd_nightly = original
+    # At the slower bulk pace (1.1 s a work) the limit ends well inside the step's own cap.
+    assert args["verify_limit"] * 1.1 < args["verify_runtime"]
+    # Verify at its cap, the NDL step and the tail still leave promotion an hour.
+    assert library_cli.nightly_promote_runtime(args["total_runtime"], args["verify_runtime"] + 800,
+                                               args["tail_reserve"]) >= 3600
+
+
 def test_overlay_wins_only_when_newer():
     pool = [{"topic_id": "a", "verification_status": "needs_research", "library_coverage": 2,
              "library_coverage_checked_at": "2026-12-10T00:00:00+00:00"},

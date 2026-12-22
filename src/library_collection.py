@@ -31,7 +31,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Collection, Iterable, Mapping, Sequence
 
 import requests
 from urllib.parse import urlparse
@@ -1347,9 +1347,27 @@ _VERIFY_TIER_SQL = """
 PROMOTION_OWNED_ITEMS_SQL = "c.museum_code = 'wikidata' AND c.quality_class = 'research_ready'"
 
 
-def select_for_verification(conn: sqlite3.Connection, limit: int) -> list[dict[str, Any]]:
+def _verify_queue_sql(exclude_sources: Collection[str]) -> tuple[str, list[str]]:
+    """FROM and WHERE of the works waiting for verify, and their parameters."""
+    return (f"""FROM collection_items c JOIN normalized_artworks n ON n.canonical_id = c.canonical_id
+            LEFT JOIN {LAST_403_SQL} f ON f.item_ref = c.canonical_id
+            WHERE c.verify_status IS NULL AND c.quality_class NOT LIKE 'rejected:%'
+              AND NOT ({PROMOTION_OWNED_ITEMS_SQL})
+              AND c.museum_code NOT IN ({','.join('?' * len(exclude_sources))})""", sorted(exclude_sources))
+
+
+def waiting_for_verification(conn: sqlite3.Connection, *, exclude_sources: Collection[str] = ()) -> int:
+    """How many works verify has yet to read. Works that answered 403 are left out: a museum can refuse them
+    for good, and a pile that never drains must not look like a backlog."""
+    queue_sql, params = _verify_queue_sql(exclude_sources)
+    return int(conn.execute(f"SELECT COUNT(*) {queue_sql} AND f.last_403 IS NULL", params).fetchone()[0])
+
+
+def select_for_verification(conn: sqlite3.Connection, limit: int, *,
+                            exclude_sources: Collection[str] = ()) -> list[dict[str, Any]]:
     """Highest value tier first (see _VERIFY_TIER_SQL); within a tier, round-robin across museums so one
     source never fills the verification budget. Works that answered 403 before come after all others."""
+    queue_sql, params = _verify_queue_sql(exclude_sources)
     conn.row_factory = sqlite3.Row
     rows = conn.execute(
         f"""
@@ -1360,13 +1378,10 @@ def select_for_verification(conn: sqlite3.Connection, limit: int) -> list[dict[s
                    {_VERIFY_TIER_SQL} AS tier, f.last_403,
                    ROW_NUMBER() OVER (PARTITION BY {_VERIFY_TIER_SQL}, c.museum_code, f.last_403 IS NOT NULL
                                       ORDER BY f.last_403, c.collected_at, c.canonical_id) AS rn
-            FROM collection_items c JOIN normalized_artworks n ON n.canonical_id = c.canonical_id
-            LEFT JOIN {LAST_403_SQL} f ON f.item_ref = c.canonical_id
-            WHERE c.verify_status IS NULL AND c.quality_class NOT LIKE 'rejected:%'
-              AND NOT ({PROMOTION_OWNED_ITEMS_SQL})
+            {queue_sql}
         ) ORDER BY last_403 IS NOT NULL, tier, rn, museum_code LIMIT ?
         """,
-        (limit,),
+        (*params, limit),
     ).fetchall()
     conn.row_factory = None
     return [dict(r) for r in rows]
@@ -1382,12 +1397,15 @@ def verify(
     enrich_official: Callable[[sqlite3.Connection, list[dict[str, Any]], Counter], None] | None = None,
     enrich_wikidata: Callable[[sqlite3.Connection, list[dict[str, Any]], Counter], None] | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    exclude_sources: Collection[str] = (),
+    max_runtime_s: float | None = None,
 ) -> dict[str, Any]:
-    run_id = start_run(conn, "verify", {"limit": limit, "with_wikidata": with_wikidata})
+    run_id = start_run(conn, "verify", {"limit": limit, "with_wikidata": with_wikidata,
+                                        "exclude_sources": sorted(exclude_sources), "max_runtime_s": max_runtime_s})
     t_start = time.perf_counter()
     session = requests.Session()
     probe = probe or (lambda url: probe_image(url, session=session))
-    rows = select_for_verification(conn, limit)
+    rows = select_for_verification(conn, limit, exclude_sources=exclude_sources)
     stats: Counter = Counter()
     timing = Counter()
     last_hit: dict[str, float] = {}
@@ -1399,6 +1417,9 @@ def verify(
     for r in rows:
         if should_stop():
             status = "stopped"
+            break
+        if max_runtime_s and time.perf_counter() - t_start > max_runtime_s:
+            status = "time_budget"
             break
         url = r["image_url"]
         host = requests.utils.urlparse(url).netloc.lower()

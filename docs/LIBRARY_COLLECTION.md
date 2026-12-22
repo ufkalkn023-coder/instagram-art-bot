@@ -49,7 +49,8 @@ matched by museum ID, and the publish decision is made:
 ## Quality classes (`collection_items.quality_class`)
 
 * `research_ready`: complete, sourced metadata.
-* `needs_verification`: kept for research but never published until a person checks it.
+* `needs_verification`: kept for research but never published until a person checks it
+  (`promote` skips works whose `verify_status` carries this mark).
   Reasons are stored in `reasons_json`: `artist_id_unresolved` (a numeric id where a name
   should be), `date_missing`, `photo_date_unknown`, `no_artist_or_culture`,
   `possible_match:<id>` (same normalized artist and title as another record: never merged
@@ -131,6 +132,8 @@ Run from the repository root with the project virtualenv.
 # daily lines on the production library (back it up first)
 .venv/bin/python scripts/collect_artwork_library.py collect --target 5000
 .venv/bin/python scripts/collect_artwork_library.py verify --limit 1000
+# (the nightly job runs both with a backlog brake and without embargoed museums:
+#  docs/AUTOPILOT.md, "Nightly library job"; run by hand, neither rule applies)
 
 # graceful stop of a running job (finishes the current page), then allow new runs
 .venv/bin/python scripts/collect_artwork_library.py stop

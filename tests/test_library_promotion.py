@@ -308,7 +308,47 @@ def test_daily_line(conn):
     _add(conn, "nga_1")
     lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)
     day = conn.execute("SELECT substr(checked_at, 1, 10) FROM library_promotion_log").fetchone()[0]
-    assert lp.daily_library_line(conn, day) == "Library: 1 publish_ready, 1 added today, 0 left to check"
+    assert lp.daily_library_line(conn, day) == "Library: 1 publish_ready, 1 added, 0 left to check"
+
+
+def _item(conn, cid, *, museum="nga", status=None, at=None):
+    conn.execute("INSERT INTO collection_items (canonical_id, museum_code, stream, run_id, art_type, quality_class, "
+                 "collected_at, verify_status, verified_at) VALUES (?, ?, 's', 'r0', 'painting', 'research_ready', "
+                 "'2026-12-11', ?, ?)", (cid, museum, status, at))
+    conn.commit()
+
+
+def test_a_work_marked_for_a_person_is_not_promoted_or_left_to_check(conn):
+    for cid, status in (("nga_1", "needs_verification"), ("nga_2", "research_only")):
+        _add(conn, cid)
+        _item(conn, cid, status=status, at="2026-12-20T00:00:00Z")
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "museums", 10)] == ["nga_2"]
+    assert lp.library_status(conn)["remaining"] == 1
+
+
+def test_excluded_sources_take_no_promotion_place(conn):
+    _add(conn, "met_1", museum="met", artist="Francisco Goya")
+    _add(conn, "aic_1", museum="aic", artist="Francisco Goya")
+    assert {r["canonical_id"] for r in lp.select_candidates(conn, "weak_topics", 10)} == {"met_1", "aic_1"}
+    out = lp.promote(conn, phases=("weak_topics",), limit=10, probe=_ok(), sleep=lambda s: None, exclude_sources={"met"})
+    assert out["promoted_by_museum"] == {"aic": 1} and _tier(conn, "met_1") == "research_only"
+
+
+def test_report_counts_leave_out_works_the_feed_cannot_use(conn):
+    _add(conn, "met_1", museum="met", tier="publish_ready")
+    _item(conn, "met_1", museum="met", status="publish_ready", at="2026-12-20T01:00:00Z")
+    _add(conn, "met_2", museum="met")
+    _add(conn, "nga_1", tier="publish_ready")
+    _item(conn, "nga_1", status="publish_ready", at="2026-12-20T01:00:00Z")
+    _add(conn, "nga_2")
+    _item(conn, "nga_2", status="research_only", at="2026-12-20T01:00:00Z")
+    lp.promote(conn, phases=("museums",), limit=10, probe=_ok(900, 1200), sleep=lambda s: None)  # judges nga_2 again
+    _add(conn, "nga_3", tier="publish_ready")
+    _item(conn, "nga_3", status="publish_ready", at="2026-12-19T01:00:00Z")  # the night before
+    status = lp.library_status(conn, exclude_sources={"met"})
+    assert (status["publish_ready"], status["remaining"]) == (2, 0)
+    assert lp.library_status(conn)["publish_ready"] == 3
+    assert lp.checked_since(conn, "2026-12-20T00:00:00Z", exclude_sources={"met"}) == {"checked": 2, "added": 1}
 
 
 def test_library_status_counts_rejected_rows_as_checked_not_remaining(conn):
@@ -347,7 +387,7 @@ def test_cli_promote_and_nightly_share_the_lock_and_back_up(tmp_path, monkeypatc
     assert cli.main(["--control-dir", str(tmp_path), "nightly", "--db", str(db)]) == 0
     out = json.loads(capsys.readouterr().out)
     assert [c[0] for c in calls] == ["collect", "verify", "promote", "remeasure"]
-    assert calls[0][1] == cli.NIGHTLY_SOURCES and calls[1][1] is False
+    assert calls[0][1] == ("aic", "mia", "nga", "walters") and calls[1][1] is False
     assert out["report_line"].startswith("Library: 0 publish_ready")
     assert len(list((tmp_path / "backups").glob("*.sqlite3"))) == 2
     assert not (tmp_path / lc.LOCK_FILENAME).exists()

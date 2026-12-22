@@ -237,14 +237,21 @@ def backup_problems(backup: Mapping[str, Any] | None, now: datetime) -> list[str
 
 
 def library_summary(library: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """The nightly job's counts for the report: last night's checked/promoted, totals now."""
+    """The nightly job's counts for the report: works judged and added last night, totals now.
+
+    ``night`` counts works a Feed post can use, from both the verify and the promote step. A summary written
+    before 2026-12-23 has no such key and falls back to its promote step.
+    """
     if not library:
         return None
     run = library.get("promote") or {}
+    night = library.get("night") or {"checked": run.get("checked"), "added": run.get("promoted")}
     totals = library.get("library") or {}
-    return {"finished_at": library.get("finished_at"), "checked": int(run.get("checked") or 0),
-            "promoted": int(run.get("promoted") or 0), "publish_ready": totals.get("publish_ready"),
+    collect = library.get("collect") or {}
+    return {"finished_at": library.get("finished_at"), "checked": int(night.get("checked") or 0),
+            "added": int(night.get("added") or 0), "publish_ready": totals.get("publish_ready"),
             "remaining": totals.get("remaining"),
+            "collect_paused_waiting": collect.get("waiting") if collect.get("status") == "skipped_backlog" else None,
             "topics_now_ready": list(library.get("topics_now_ready") or [])}
 
 
@@ -277,8 +284,11 @@ def spec_writer_line(writer: Mapping[str, Any] | None) -> str | None:
 def library_line(library: Mapping[str, Any] | None) -> str:
     if not library:
         return "- Kütüphane: gece görevinden özet yok."
-    line = (f"- Kütüphane: {_n(library.get('publish_ready'))} publish_ready; son gece {_n(library['checked'])} eser "
-            f"kontrol edildi, {_n(library['promoted'])} terfi etti; kalan {_n(library.get('remaining'))}.")
+    line = (f"- Kütüphane: Feed'in kullanabileceği {_n(library.get('publish_ready'))} eser hazır; son gece "
+            f"{_n(library['checked'])} eser kontrol edildi, {_n(library['added'])} eser eklendi; "
+            f"kalan {_n(library.get('remaining'))}.")
+    if library.get("collect_paused_waiting") is not None:
+        line += f" Denetim sırasında {_n(library['collect_paused_waiting'])} eser var, bu yüzden yeni eser toplanmadı."
     ready = library.get("topics_now_ready") or []
     if ready:
         line += f" Yeterli esere ulaşan konu ({len(ready)}): " + ", ".join(ready[:6]) + (" ..." if len(ready) > 6 else "") + "."
