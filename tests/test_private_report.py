@@ -137,3 +137,63 @@ def test_scripts_are_executable_and_parse() -> None:
     subprocess.run(["bash", "-n"], input=run, text=True, check=True)
     # The payload is read from the event file, never pasted into the script.
     assert "${{" not in run
+
+
+FAKE_GH = '''#!/usr/bin/env python3
+"""Answers `gh api` from $FAKE_STATE (applying --jq with the real jq) and records every other call."""
+import json, os, subprocess, sys
+args = sys.argv[1:]
+state = json.load(open(os.environ["FAKE_STATE"]))
+if args[0] != "api":
+    with open(os.environ["FAKE_LOG"], "a") as log:
+        log.write(json.dumps(args) + "\\n")
+    print("https://github.com/o/r/issues/99")
+    raise SystemExit(0)
+rows = state["comments"] if "/comments" in args[1] else state["issues"]
+if "creator=github-actions%5Bbot%5D" in args[1]:
+    rows = [r for r in rows if r["user"]["login"] == "github-actions[bot]"]
+if "--jq" in args:
+    query = args[args.index("--jq") + 1]
+    raise SystemExit(subprocess.run(["jq", "-r", query], input=json.dumps(rows), text=True).returncode)
+print(json.dumps(rows))
+'''
+BOT, STRANGER = {"login": "github-actions[bot]"}, {"login": "stranger"}
+
+
+def _run_alarm_step(tmp_path: Path, command: list[str], *, issues, comments) -> list[list[str]]:
+    import os
+    import shutil
+
+    if shutil.which("jq") is None:
+        pytest.skip("jq is not installed")
+    (tmp_path / "bin").mkdir()
+    gh = tmp_path / "bin/gh"
+    gh.write_text(FAKE_GH, encoding="utf-8")
+    gh.chmod(0o755)
+    (tmp_path / "state.json").write_text(json.dumps({"issues": issues, "comments": comments}), encoding="utf-8")
+    subprocess.run(command, check=True, cwd=ROOT, capture_output=True, env={
+        **os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GH_REPO": "o/r", "RUNNER_TEMP": str(tmp_path),
+        "FAKE_STATE": str(tmp_path / "state.json"), "FAKE_LOG": str(tmp_path / "log")})
+    log = tmp_path / "log"
+    return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def _alarm_command(tmp_path: Path, which: str) -> tuple[list[str], str]:
+    if which == "notice":
+        return ["bash", "scripts/report_not_delivered.sh", "günlük rapor"], "<!-- report-not-delivered:günlük rapor -->"
+    (tmp_path / "watchdog").mkdir()
+    (tmp_path / "watchdog/alarm.md").write_text("alarm", encoding="utf-8")
+    (tmp_path / "watchdog/alarm.fp").write_text("abc", encoding="utf-8")
+    steps = yaml.safe_load((ROOT / ".github/workflows/feed_watchdog.yml").read_text())["jobs"]["watch"]["steps"]
+    run = next(s["run"] for s in steps if s.get("name", "").startswith("Post new alarms"))
+    return ["bash", "-e", "-c", run], "<!-- watchdog:abc -->"
+
+
+@pytest.mark.parametrize("which", ["notice", "watchdog"])
+@pytest.mark.parametrize("author, said", [(STRANGER, True), (BOT, False)])
+def test_only_the_bots_own_comment_silences_an_alarm(tmp_path: Path, which: str, author, said: bool) -> None:
+    command, marker = _alarm_command(tmp_path, which)
+    issues = [{"number": 9, "title": "Daily Feed report", "user": STRANGER},
+              {"number": 48, "title": "Daily Feed report", "user": BOT}]
+    calls = _run_alarm_step(tmp_path, command, issues=issues, comments=[{"body": f"x {marker}", "user": author}])
+    assert [c[:3] for c in calls] == ([["issue", "comment", "48"]] if said else [])
