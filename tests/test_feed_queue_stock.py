@@ -129,40 +129,46 @@ def test_claim_race_wins_without_losing_ownership(tmp_path):
     assert queue.status()[1]['state'] == 'CLAIMED'
 
 
-def test_early_cli_checks_tail_format_and_excludes_existing_sources(monkeypatch, tmp_path):
+def test_early_check_compares_the_tail_format_and_excludes_existing_sources(monkeypatch, tmp_path, capsys):
     from scripts import prepare_feed_queue as command
     from tests.test_feed_queue_refill import wire_command, cli_args
-    from tests.test_feed_schedule import SHA
     queue = low_stock(tmp_path)
     wire_command(monkeypatch, queue)
-    monkeypatch.setattr('src.feed_queue._now', lambda value: NOW)
-    monkeypatch.setattr('src.r2_feed_queue._now', lambda value: NOW)
     original = queue.stock_status
     monkeypatch.setattr(queue, 'stock_status', lambda **_: original(now=NOW))
-    # Fixture schedule's next format is carousel; retain carousel then single.
+
+    def check():
+        assert command.run(cli_args(tmp_path) + ['--early']) == 0
+        return json.loads(capsys.readouterr().out)
+
+    # Fixture schedule's next format is carousel, but the oldest retained package is a single.
+    assert check() == {'refill_needed': False, 'reason': 'SCHEDULE_RETAINED_FORMAT_MISMATCH'}
     doc, _ = queue._read_manifest()
     doc['packages'] = [doc['packages'][0], doc['packages'][2], doc['packages'][1]]
     queue.client.objects[queue.manifest_key] = canonical_bytes(seal(doc))
-    seen = []
-    index = 20
-    def prepare(format_name, directory, excluded, **kwargs):
-        nonlocal index
-        seen.append(set(excluded))
-        index += 1
-        return content(directory, format_name, index)
-    monkeypatch.setattr(command, '_prepare', prepare)
-    assert command.run(cli_args(tmp_path) + ['--early']) == 0
-    assert len(queue.status()) == 5
-    assert seen
-    assert all(art['id'] in seen[0] for p in doc['packages'] for art in p['content']['artworks'])
-    assert command._refill_decision(queue, SHA, early=True)['refill_needed'] is False
+    before = copy.deepcopy(queue.client.objects)
+    decision = check()
+    assert decision['refill_needed'] is True and decision['reason'] == 'LOW_STOCK'
+    assert all(art['id'] in decision['excluded_artwork_ids'] for p in doc['packages'] for art in p['content']['artworks'])
+    assert queue.client.objects == before
 
 
-def test_early_flag_is_not_allowed_on_unconditional_install(tmp_path):
+@pytest.mark.parametrize('mode', [['--status'], []])
+def test_early_flag_needs_the_refill_check(tmp_path, mode):
     from scripts import prepare_feed_queue as command
     with pytest.raises(SystemExit) as error:
-        command.run(['--directory', str(tmp_path/'new'), '--early'])
+        command.run(['--directory', str(tmp_path/'new'), '--early', *mode])
     assert error.value.code == 2
+
+
+def test_status_reads_the_queue_and_writes_nothing(monkeypatch, tmp_path, capsys):
+    from scripts import prepare_feed_queue as command
+    queue = low_stock(tmp_path)
+    monkeypatch.setattr(command, 'R2PreparedFeedQueue', lambda *_: queue)
+    before = copy.deepcopy(queue.client.objects)
+    assert command.run(['--directory', str(tmp_path / 'new'), '--status', '--r2']) == 0
+    assert [row['state'] for row in json.loads(capsys.readouterr().out)] == ['CONSUMED', 'READY', 'READY']
+    assert queue.client.objects == before
 
 
 def test_uncertain_stock_write_is_never_retried_or_rearmed(tmp_path):
