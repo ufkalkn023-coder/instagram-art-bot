@@ -356,7 +356,8 @@ def cmd_nightly(args: argparse.Namespace) -> int:
                               if k in ("status", "accepted", "scanned", "by_source", "elapsed_s")}
             if not job.should_stop():
                 v = lc.verify(conn, limit=args.verify_limit, with_wikidata=False, should_stop=job.should_stop)
-                out["verify"] = {k: v[k] for k in v if k.startswith("verify:") or k in ("status", "verified")}
+                out["verify"] = {k: v[k] for k in v if k in ("status", "verified")
+                                 or k.startswith(("verify:", "forbidden_works:", "host_refused:"))}
             if not job.should_stop():  # new Japan Search rows get their licence read before promotion
                 from src import jpsearch_licence as jl
 

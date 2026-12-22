@@ -283,20 +283,67 @@ def test_verify_only_touches_collected_rows(db: Path) -> None:
     conn.close()
 
 
-def test_verify_stops_at_refusing_host_without_marking(db: Path) -> None:
-    fetch = _pages({0: [_cand("40"), _cand("41", title="B")]})
+def _verify(conn, answers: dict[str, int], *, limit: int = 100) -> tuple[list[str], dict]:
+    """Run verify against a host that answers ``answers[id]`` (default 200); returns the ids in reading order."""
+    seen: list[str] = []
+
+    def probe(url: str) -> dict:
+        oid = url.rsplit("/", 1)[-1].removesuffix(".jpg")
+        seen.append(oid)
+        status = answers.get(oid, 200)
+        if status == 200:
+            return {"ok": True, "reason": "ok", "bytes": 1, "width": 2000, "height": 1500}
+        return {"ok": False, "reason": f"http_{status}", "transient": status == 429, "status": status}
+
+    return seen, lc.verify(conn, limit=limit, with_wikidata=False, probe=probe, sleep=lambda s: None)
+
+
+def _collected(db: Path, ids: list[str]):
     conn = lc.open_library(db)
-    lc.collect(conn, CONFIG, fetchers={"cleveland": fetch}, streams=STREAM)
-    calls = []
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand(i, title=f"Work {i}") for i in ids]})},
+               streams=STREAM)
+    return conn
 
-    def refuse(url):
-        calls.append(url)
-        return {"ok": False, "reason": "http_403", "transient": False, "status": 403}
 
-    stats = lc.verify(conn, limit=10, with_wikidata=False, probe=refuse, sleep=lambda s: None)
-    assert len(calls) == 1 and stats["skipped_refused_host"] == 1
-    assert conn.execute("SELECT COUNT(*) FROM collection_items WHERE verify_status IS NULL").fetchone()[0] == 2
+def test_a_forbidden_work_does_not_stop_its_museum_and_waits_at_the_back(db: Path) -> None:
+    conn = _collected(db, ["40", "41", "42"])
+    seen, stats = _verify(conn, {"40": 403})
+    assert seen == ["40", "41", "42"]
+    assert stats["verified"] == 2 and stats["forbidden_works:img.example.org"] == 1
+    assert "skipped_refused_host" not in stats
+    # Next night: the refused work is read after a work that was never tried, and an image still settles it.
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_cand("43", title="Work 43")]})},
+               streams=(lc.Stream("cleveland", "Drawing", 10, "painting"),))
+    assert _verify(conn, {})[0] == ["43", "40"]
+    assert lc.select_for_verification(conn, 10) == []
     conn.close()
+
+
+def test_ten_forbidden_works_in_a_row_or_one_429_stop_the_host(db: Path) -> None:
+    ids = [str(i) for i in range(40, 60)]
+    conn = _collected(db, ids)
+    seen, stats = _verify(conn, dict.fromkeys(ids, 403))
+    assert len(seen) == lc.HOST_403_LIMIT and stats["skipped_refused_host"] == len(ids) - lc.HOST_403_LIMIT
+    assert stats["host_refused:img.example.org"] == 1
+    # Nobody is marked: every work is still waiting for its verdict.
+    assert conn.execute("SELECT COUNT(*) FROM collection_items WHERE verify_status IS NULL").fetchone()[0] == len(ids)
+    seen, stats = _verify(conn, dict.fromkeys(ids, 429))
+    assert len(seen) == 1 and stats["host_refused:img.example.org"] == 1
+    conn.close()
+
+
+def test_the_403_count_starts_again_after_any_other_answer() -> None:
+    refusals = lc.HostRefusals()
+    forbidden = {"ok": False, "status": 403, "transient": False}
+    for answer in ({"ok": True}, {"ok": False, "status": 404, "transient": False}):
+        assert not any(refusals.refused("a", forbidden) for _ in range(lc.HOST_403_LIMIT - 1))
+        assert not refusals.refused("a", answer)
+    # A network error says nothing either way; another host has its own count.
+    assert not any(refusals.refused("a", forbidden) for _ in range(lc.HOST_403_LIMIT - 1))
+    assert not refusals.refused("a", {"ok": False, "transient": True}) and not refusals.refused("b", forbidden)
+    assert refusals.refused("a", forbidden)
+    # One refused Commons batch is a refusal of the host.
+    assert refusals.refused("c", {"ok": False, "status": 403, "transient": True})
 
 
 def test_verify_extracts_official_facts_from_collected_record(db: Path) -> None:

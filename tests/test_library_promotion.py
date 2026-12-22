@@ -91,6 +91,40 @@ def test_transient_and_refused_hosts_are_retried_later(conn):
     assert _log(conn, "nga_1") is None and _tier(conn, "nga_1") == "research_only"
 
 
+def _refusing(bad, calls):
+    def probe(url):
+        cid = url.split("/iiif/")[1].split("/")[0]
+        calls.append(cid)
+        return {"ok": False, "reason": "http_403", "status": 403, "transient": False} if cid in bad else _ok()(url)
+    return probe
+
+
+def test_a_forbidden_work_does_not_stop_its_museum_and_waits_at_the_back(conn):
+    for i, score in enumerate((99, 95, 90)):
+        _add(conn, f"nga_{i}", score=score)
+    calls = []
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=_refusing({"nga_0"}, calls), sleep=lambda s: None)
+    assert calls == ["nga_0", "nga_1", "nga_2"] and out["promoted"] == 2
+    assert out["stats"]["forbidden_works:api.nga.gov"] == 1 and "skipped_refused_host" not in out["stats"]
+    assert _log(conn, "nga_0") is None
+    # Next night the best score no longer puts it first, and an image still promotes it.
+    _add(conn, "nga_3", score=61)
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "museums", 10)] == ["nga_3", "nga_0"]
+    assert lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)["promoted"] == 2
+
+
+def test_ten_forbidden_works_in_a_row_stop_the_host_for_every_phase(conn):
+    works = {f"nga_{i:02d}" for i in range(15)}
+    for cid in works:
+        _add(conn, cid, artist="Francisco Goya")
+    calls = []
+    out = lp.promote(conn, phases=("weak_topics", "museums"), limit=50, probe=_refusing(works, calls),
+                     sleep=lambda s: None)
+    assert len(calls) == lc.HOST_403_LIMIT and out["checked"] == 0
+    assert out["stats"]["host_refused:api.nga.gov"] == 1
+    assert conn.execute("SELECT COUNT(*) FROM library_promotion_log").fetchone()[0] == 0
+
+
 def test_duplicate_of_publish_ready_is_rejected(conn):
     _add(conn, "nga_1", tier="publish_ready", title="The Feast")
     _add(conn, "cleveland_9", museum="cleveland", title="The Feast",
@@ -205,6 +239,21 @@ def test_remeasure_recovers_with_real_measurement_and_rescores(conn):
     tier, score, w = conn.execute("SELECT archive_tier, curator_score, image_width FROM normalized_artworks "
                                   "WHERE canonical_id='c1'").fetchone()
     assert tier == "research_only" and score >= lc.QUALITY_FLOOR and w == 3000
+
+
+def test_remeasure_reads_past_a_forbidden_work_and_asks_it_last_next_time(conn):
+    for i, score in enumerate((55, 52, 50)):
+        _lq(conn, f"c{i}", w=500, h=600, score=score)
+    calls = []
+
+    def probe(url):
+        calls.append(url)
+        return {"ok": False, "reason": "http_403", "status": 403, "transient": False} if len(calls) == 1 else _ok(800, 900)(url)
+
+    out = lp.remeasure_excluded(conn, probe=probe, sleep=lambda s: None)
+    assert out == {"image_requests": 3, "probe_failed:http_403": 1, "still_excluded": 2}
+    _lq(conn, "c3", w=500, h=600, score=45)
+    assert [r["canonical_id"] for r in lp.resolution_only_excluded(conn, 10)] == ["c3", "c0"]
 
 
 def test_remeasure_keeps_still_small_images_excluded(conn):
