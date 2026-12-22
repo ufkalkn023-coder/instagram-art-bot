@@ -53,6 +53,27 @@ def test_pinned_ids_fix_cover_and_inner_order(tmp_path: Path, monkeypatch: pytes
     assert draft["selection_audit"]["source"] == "pinned_selection"
 
 
+def test_a_listed_topic_never_triggers_the_library_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """discover_topics reads every publish_ready work; for a topic the lists know its result was thrown away."""
+    gen, ids = _generator(tmp_path, monkeypatch)
+    monkeypatch.setattr(studio_mod, "discover_topics",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("no library scan")))
+    draft = gen(use_gemini=False, topic_id=TOPIC["topic_id"].upper(), pinned_ids=ids[:6])
+    assert draft["selection_audit"]["source"] == "pinned_selection"
+
+
+def test_a_topic_only_discovery_knows_is_still_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    gen, ids = _generator(tmp_path, monkeypatch)
+    monkeypatch.setattr(studio_mod, "load_topic_pool", lambda: [])
+    monkeypatch.setattr(studio_mod, "discover_topics", lambda *a, **k: [dict(TOPIC)])
+    draft = gen(use_gemini=False, topic_id=TOPIC["topic_id"], pinned_ids=ids[:6])
+    assert draft["cover_artwork"]["canonical_id"] == ids[0]
+    monkeypatch.setattr(studio_mod, "discover_topics", lambda *a, **k: [])
+    with pytest.raises(StudioError) as exc_info:
+        gen(use_gemini=False, topic_id=TOPIC["topic_id"], pinned_ids=ids[:6])
+    assert exc_info.value.status == 404
+
+
 def test_pinned_work_that_is_excluded_fails_instead_of_being_replaced(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
