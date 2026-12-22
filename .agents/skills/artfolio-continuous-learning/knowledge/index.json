@@ -2279,6 +2279,30 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-107",
+      "shard": "instagram-art-bot-push",
+      "title": "An outage must not look like a verdict: failed DNS lookups marked works broken_image for good, and step timers stood still while the Mac slept",
+      "project": "instagram-art-bot-push",
+      "category": "data-pipeline",
+      "status": "VERIFIED",
+      "tags": [
+        "library",
+        "nightly",
+        "dns",
+        "timeouts",
+        "sleep",
+        "data-quality"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "scripts/collect_artwork_library.py",
+        "tests/test_library_collection.py",
+        "tests/test_library_nightly.py"
+      ],
+      "last_verified": "2026-12-23",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-REM-001",
       "shard": "remotion-and-rendering",
       "title": "Silent-first bt709 H.264 MP4 render architecture without AFM",
