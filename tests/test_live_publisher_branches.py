@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -66,9 +67,10 @@ def live(monkeypatch, tmp_path):
                         lambda *_, **__: FakeResponse(200, {"status_code": "FINISHED"}))
     monkeypatch.setattr(instagram_poster.time, "sleep", lambda _: None)
     monkeypatch.setattr(main, "run_carousel_preflight", lambda **_: SimpleNamespace(passed=True, errors=()))
-    uploaded, deleted, cleaned = [], [], []
+    uploaded, slides, deleted, cleaned = [], [], [], []
 
     def upload(path, publication_id):
+        slides.append(Path(path).name)
         uploaded.append(r2_media.TempMediaUpload(
             f"{r2_media.OWNED_MEDIA_ROOT}/{publication_id}/20261004171700_{len(uploaded):032x}.jpg",
             f"https://media.example/{len(uploaded)}.jpg", publication_id))
@@ -100,8 +102,8 @@ def live(monkeypatch, tmp_path):
         later = NOW + timedelta(days=1)
         return manager(store).admit(auth(789, created_at=later), now=later)
 
-    return SimpleNamespace(run=run, meta=meta, uploaded=uploaded, deleted=deleted, cleaned=cleaned, store=store,
-                           content=prepared, artwork_ids=prepared.publication_ids, next_day=next_day)
+    return SimpleNamespace(run=run, meta=meta, uploaded=uploaded, slides=slides, deleted=deleted, cleaned=cleaned,
+                           store=store, content=prepared, artwork_ids=prepared.publication_ids, next_day=next_day)
 
 
 def _assert_freed(live, result, reason):
@@ -129,6 +131,7 @@ def test_a_good_run_publishes_the_package_once_in_its_own_order(live):
     assert result.code == 0 and result.statuses == {"PUBLISHED"} and len(live.meta.published) == 1
     assert result.package == ("CONSUMED", "confirmed_publication")
     assert result.permit.status == "SUCCESS" and not result.control.paused
+    assert live.slides == [f"media-{n}.jpg" for n in range(SLIDES)]  # the queue's numbering, cover first
     *children, parent = live.meta.created
     assert [child["image_url"] for child in children] == [upload.public_url for upload in live.uploaded]
     assert parent["children"].split(",") == [f"container-{n + 1}" for n in range(SLIDES)]

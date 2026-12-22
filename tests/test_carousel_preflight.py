@@ -186,6 +186,7 @@ def test_cli_preflight_exits_before_reconciliation_and_claim(monkeypatch):
 
 
 def test_production_preflight_failure_stops_before_reconciliation(monkeypatch):
+    monkeypatch.setattr(main, "load_workflow_authorization", lambda: object())
     monkeypatch.setattr(
         main,
         "validate_carousel_production_preflight",
@@ -205,20 +206,23 @@ def test_production_preflight_failure_stops_before_reconciliation(monkeypatch):
     assert main.main(SCHEDULED) == 1
 
 
-def test_reconciliation_errors_stop_new_carousel_publication(monkeypatch):
+@pytest.mark.parametrize("errors,cleanup_failures", [(1, 0), (0, 1)], ids=["errors", "cleanup_failures"])
+def test_reconciliation_errors_stop_new_carousel_publication(monkeypatch, errors, cleanup_failures):
+    reconciled = []
     monkeypatch.setattr(main, "validate_carousel_production_preflight", lambda: {})
+    monkeypatch.setattr(main, "load_workflow_authorization", lambda: object())
     monkeypatch.setattr(
         main.publication_reconciliation,
         "reconcile_publications",
-        lambda **_kwargs: SimpleNamespace(
+        lambda **_kwargs: reconciled.append(1) or SimpleNamespace(
             inspected=1,
             confirmed_published=0,
             confirmed_not_published=0,
             still_ambiguous=0,
-            errors=1,
-            cleanup_inspected=0,
+            errors=errors,
+            cleanup_inspected=cleanup_failures,
             cleanup_deleted=0,
-            cleanup_failures=0,
+            cleanup_failures=cleanup_failures,
         ),
     )
     monkeypatch.setattr(
@@ -228,6 +232,7 @@ def test_reconciliation_errors_stop_new_carousel_publication(monkeypatch):
     )
 
     assert main.main(SCHEDULED) == 1
+    assert reconciled == [1]  # stopped by the reconciliation result, not by an earlier gate
 
 
 # ---------------------------------------------------------------------------
