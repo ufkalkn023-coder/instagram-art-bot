@@ -3,6 +3,8 @@
 -r requirements.in
 
 pytest==9.0.2
+# CI runs the suite in parallel (.github/workflows/ci.yml); a plain local pytest stays serial.
+pytest-xdist==3.9.0
 PyYAML==6.0.3
 ruff==0.14.13
 pip-tools==7.5.2

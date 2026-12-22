@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -349,16 +351,23 @@ def _seed_three_hosts(conn, n):
 
 
 def test_concurrency_overlaps_hosts(conn):
+    """Each host's first probe waits until all three hosts have one in flight at the same time."""
     _seed_three_hosts(conn, 4)
+    every_host_in_flight = threading.Barrier(len(_HOSTS), timeout=10)
+    started, lock = set(), threading.Lock()
 
     def probe(u):
-        time.sleep(0.05)
+        host = urlsplit(u).netloc
+        with lock:
+            first = host not in started
+            started.add(host)
+        if first:
+            every_host_in_flight.wait()  # breaks when hosts are probed one after another
         return _ok()(u)
 
-    t = time.perf_counter()
     out = lp.promote(conn, phases=("museums",), limit=50, sleep=lambda s: None, probe=probe, concurrency=3)
     assert out["checked"] == 12
-    assert time.perf_counter() - t < 12 * 0.05 * 0.6
+    assert len(started) == 3 and not every_host_in_flight.broken
 
 
 def _deterministic_probe(u):
