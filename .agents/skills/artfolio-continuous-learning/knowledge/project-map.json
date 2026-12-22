@@ -61,7 +61,7 @@
     "local_branch": "refactor/artfolio-carousel-core is 45 commits ahead of origin/main, 0 behind, unpushed.",
     "instagram_status": "Instagram posts were archived on purpose by the owner during development. Scheduled Feed runs skip with APPROVED_SHA_MISMATCH (approval pinned to 79d04a3). Do not re-enable publishing without explicit owner approval after quality sign-off.",
     "pinterest_status": "Pinterest Standard API access was approved for the owner. Account authorization and code integration are separate tracks; verify each independently.",
-    "python_runtime": "Local .venv and all CI workflows use Python 3.10 (3.10.21 locally). System python3 is 3.13.5 and is only used for the continuous-learning CLI."
+    "python_runtime": "Local .venv and all CI workflows use Python 3.13 (since 2026-12-23; 3.10 reached end of life 2026-10-01). System python3 is 3.13.5 and is only used for the continuous-learning CLI."
   },
   "repositories": [
     {
@@ -82,7 +82,7 @@
         "src/carousel_design.py (Visual Design V2 cover families and palettes, legacy/fallback cover renderer)",
         "data/cover_lab/design_system_v1.json (Cover Lab: 9 families, 36 compositions, palettes, OFL typography pairings)"
       ],
-      "runtime": "Python 3.10 (.venv)",
+      "runtime": "Python 3.13 (.venv)",
       "test_command": ".venv/bin/python -m pytest",
       "safe_edit_policy": "Primary workspace for Python bot, publishing workflows, and centralized skills. Never wire unapproved experimental formats to live schedules.",
       "runtime_notes": "Cover Lab rendering needs Playwright+Chromium, scipy, numpy; not in requirements.lock yet. Without them scripts/studio.py falls back to legacy covers and tests/cover_lab skips those modules."
@@ -98,7 +98,7 @@
         "data/cover_lab/design_system_v1.json",
         "data/design_library/design_library.sqlite3 (untracked runtime data)"
       ],
-      "runtime": "Python 3.10",
+      "runtime": "Python 3.13",
       "test_command": ".venv/bin/python -m pytest tests/cover_lab",
       "safe_edit_policy": "Do not delete or move this worktree: it holds the only copy of the Design Library runtime data (see ARTFOLIO_COVER_LAB_HOME). Code changes now belong on refactor/artfolio-carousel-core."
     },

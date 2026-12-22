@@ -236,7 +236,7 @@ def _autofit_script() -> str:
         textNodes(el).forEach((n) => {
           const v = n.nodeValue;
           const italic = window.getComputedStyle(n.parentElement).fontStyle !== 'normal';
-          const re = /[^\s\u00A0]+/g;
+          const re = /[^\\s\u00A0]+/g;
           let m;
           while ((m = re.exec(v))) {
             const r = document.createRange();
@@ -259,7 +259,7 @@ def _autofit_script() -> str:
                           startNode: n, startOffset: m.index, endNode: n, endOffset: m.index + m[0].length});
             }
           }
-          if (v.length) prevEndsGlued = !/[\s\u00A0]$/.test(v);
+          if (v.length) prevEndsGlued = !/[\\s\u00A0]$/.test(v);
         });
         return {fs: fs, words: words};
       }

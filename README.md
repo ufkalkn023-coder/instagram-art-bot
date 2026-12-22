@@ -4,10 +4,10 @@ Automated Instagram Carousel pipeline that curates public-domain museum artworks
 
 ## Setup
 
-Python **3.10** is required.
+Python **3.13** is required.
 
 ```bash
-python3.10 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install --require-hashes -r requirements-dev.lock
 ```
@@ -39,7 +39,7 @@ For local offline preview without publishing, use `python main.py --dry-run`.
 
 ## Troubleshooting
 
-- **Dependency install or lock drift:** Ensure you are using Python 3.10 and installing with `python -m pip install --require-hashes -r requirements-dev.lock`. Run `./scripts/compile_requirements.sh` if `requirements.in` changed.
+- **Dependency install or lock drift:** Ensure you are using Python 3.13 and installing with `python -m pip install --require-hashes -r requirements-dev.lock`. Run `./scripts/compile_requirements.sh` if `requirements.in` changed.
 - **Missing or invalid production config:** Run `python main.py --validate-production-config` to report missing environment variables without printing secrets. State R2 and media R2 buckets/credentials must be distinct, and `ARTFOLIO_RIGHTS_POLICY` must be `strict_public_domain`.
 - **Preflight rejected a carousel:** Check that the package has 1 cover + 3 to 7 artworks (`4-8` slides total), every image is a valid `1080x1350` file, captions are `<= 2200` characters with ordered full museum credits, and there are zero em-dashes (`—`), AI-slop phrases, or duplicate artwork IDs.
 - **Local Studio refuses requests (`403`):** Always access the Studio via its loopback URL (`http://127.0.0.1:38145/`) so the Host check and CSRF session token match.
