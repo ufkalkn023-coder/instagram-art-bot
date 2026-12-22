@@ -73,7 +73,7 @@ def test_streak_counts_once_per_day_and_brakes_after_two_days():
     assert update_publication_streak(second, published_today=True, today="2026-12-19")["days_without_publication"] == 0
 
 
-def test_workflow_runs_after_window_library_job_and_autopilot_with_issue_permission():
+def test_workflow_runs_after_window_library_job_and_autopilot():
     # 05:00 UTC = 08:00 Istanbul: after the 17:17-23:17 UTC window, the nightly library job and
     # the 07:15 Istanbul (04:15 UTC) autopilot run.
     text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "feed_daily_report.yml").read_text()
@@ -88,13 +88,16 @@ def test_mac_report_tick_runs_the_report_once_per_day():
     workflow = yaml.safe_load((Path(__file__).resolve().parents[1] / ".github" / "workflows"
                                / "feed_daily_report.yml").read_text())
     assert workflow["on"]["repository_dispatch"] == {"types": ["daily-report-tick"]}
-    first, *rest = workflow["jobs"]["report"]["steps"]
+    checkout, first, *rest = workflow["jobs"]["report"]["steps"]
+    assert checkout["uses"].startswith("actions/checkout@")
     assert first["id"] == "today" and first["if"] == "github.event_name != 'workflow_dispatch'"
-    assert all("steps.today.outputs.posted != 'true'" in step["if"] for step in rest)
+    *work, notice = rest
+    assert all("steps.today.outputs.posted != 'true'" in step["if"] for step in work)
+    assert notice["if"] == "failure() && steps.send.outcome == 'failure'"
     # The skip check looks for the heading the renderer writes; keep the two in step.
     heading = render_daily_markdown(_report()).splitlines()[0]
     assert heading.startswith("## Artfolio günlük rapor · ")
-    assert 'startswith(\\"## Artfolio günlük rapor · $today\\")' in first["run"]
+    assert '--heading "## Artfolio günlük rapor · $(date -u +%F)"' in first["run"]
 
 
 def test_library_line_shows_checked_promoted_and_remaining():

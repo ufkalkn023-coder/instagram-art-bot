@@ -1,8 +1,8 @@
 """End-of-day report for the owner and the publication half of the safety brake.
 
 Built after the daily publication window (17:17-23:17 UTC). Pure functions: the script
-``scripts/report_feed_daily.py`` reads R2 state, calls these and posts the result as a
-comment on the "Daily Feed report" GitHub issue (GitHub emails the owner).
+``scripts/report_feed_daily.py`` reads R2 state and calls these; the workflow sends the result
+to the "Daily Feed report" issue of the private reports repository (GitHub emails the owner).
 
 The report is in Turkish because it is written for the owner, not for viewers.
 """
