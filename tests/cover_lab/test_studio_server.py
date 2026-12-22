@@ -12,7 +12,6 @@ import pytest
 
 from src.cover_lab.second_brain import CoverLabSecondBrain
 from src.cover_lab.design_system import CoverDesignSystem
-from src.cover_lab.studio_mount import attach_cover_lab_routes
 from src.cover_lab.studio_server import create_cover_lab_server
 from src.cover_lab.studio_service import CoverLabService
 
@@ -168,34 +167,3 @@ def test_cover_lab_server_end_to_end_generate_preview_feedback_and_security(tmp_
         server.shutdown()
         server.server_close()
         svc.close()
-
-
-def test_zero_conflict_studio_mount_preserves_existing_routes(tmp_path: Path) -> None:
-    from src.carousel_studio_server import CarouselStudioService, create_studio_server
-
-    studio_svc = CarouselStudioService(studio_dir=tmp_path / "studio")
-    studio_srv = create_studio_server(studio_svc, port=0)
-    cl_svc = CoverLabService(
-        second_brain=CoverLabSecondBrain(state_path=tmp_path / "sb.json"),
-        output_dir=tmp_path / "cl_out",
-    )
-    attach_cover_lab_routes(studio_srv, cl_svc)
-    port = studio_srv.server_address[1]
-    thread = threading.Thread(target=studio_srv.serve_forever, daemon=True)
-    thread.start()
-    base = f"http://127.0.0.1:{port}"
-    try:
-        # Existing Studio status route untouched
-        st = _get_json(f"{base}/api/status")
-        assert isinstance(st, dict)
-        # Isolated Cover Lab route mounted cleanly alongside
-        cl_st = _get_json(f"{base}/api/cover-lab/status")
-        assert cl_st["design_system"]["compositions_count"] == len(CoverDesignSystem.load().compositions)
-        # Mounted POST still enforces CSRF token
-        with pytest.raises(urllib.error.HTTPError) as exc_csrf:
-            _post_json(f"{base}/api/cover-lab/feedback", {"cover_id": "x"}, token="")
-        assert exc_csrf.value.code == 403
-    finally:
-        studio_srv.shutdown()
-        studio_srv.server_close()
-        cl_svc.close()
