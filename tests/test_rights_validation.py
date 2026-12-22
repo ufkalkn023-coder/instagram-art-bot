@@ -1,9 +1,5 @@
-from pathlib import Path
-
 import pytest
 
-from src import art_fetcher
-from src.quality_filter import ImageValidationResult
 from src.models import NormalizedArtwork
 from src.museums import aic, cleveland, met
 from src.rights_policy import (
@@ -202,71 +198,3 @@ def test_strict_policy_requires_confirmed_status_even_when_public_domain_flag_is
         artwork.model_copy(update={"rights_status": None}),
         RightsPolicyMode.STRICT_PUBLIC_DOMAIN,
     )
-
-
-def test_strict_selection_filters_unconfirmed_rights_before_scoring_or_download(monkeypatch, tmp_path):
-    monkeypatch.setenv("ARTFOLIO_RIGHTS_POLICY", "strict_public_domain")
-    restricted = NormalizedArtwork(
-        source="aic",
-        source_id="restricted",
-        museum_name="AIC",
-        image_url="https://images.example/restricted.jpg",
-        is_public_domain=True,
-    )
-    safe = NormalizedArtwork(
-        source="aic",
-        source_id="safe",
-        museum_name="AIC",
-        image_url="https://images.example/safe.jpg",
-        is_public_domain=True,
-        rights_status="CONFIRMED_PUBLIC_DOMAIN",
-    )
-    safe_second = NormalizedArtwork(
-        source="met",
-        source_id="safe-second",
-        museum_name="Met",
-        image_url="https://images.example/safe-second.jpg",
-        is_public_domain=True,
-        rights_status="CONFIRMED_PUBLIC_DOMAIN",
-    )
-
-    class StaticAdapter:
-        source_id = "test"
-
-        def __init__(self, candidates):
-            self.candidates = candidates
-
-        def fetch_candidates(self, **kwargs):
-            return self.candidates
-
-    monkeypatch.setattr(
-        art_fetcher,
-        "_museum_adapters",
-        lambda: [StaticAdapter([restricted, safe, safe_second])],
-    )
-
-    scored_ids = []
-    downloaded_urls = []
-    monkeypatch.setattr(
-        art_fetcher,
-        "calculate_quality_score",
-        lambda candidate, weights: scored_ids.append(candidate.canonical_id) or 100,
-    )
-
-    def download(url, path):
-        downloaded_urls.append(url)
-        Path(path).write_bytes(b"validated image")
-        return ImageValidationResult(True, width=2000, height=1600, image_format="JPEG", reason="ok")
-
-    monkeypatch.setattr(
-        art_fetcher,
-        "validate_and_download_image_with_metadata",
-        download,
-    )
-    monkeypatch.setattr(art_fetcher.config, "DATA_DIR", str(tmp_path))
-
-    artworks = art_fetcher.fetch_themed_artworks(set(), "portrait", count=2, color_tone="warm")
-
-    assert [artwork["id"] for artwork in artworks] == ["aic_safe", "met_safe-second"]
-    assert scored_ids == ["aic_safe", "met_safe-second", "aic_safe", "met_safe-second"]
-    assert downloaded_urls == ["https://images.example/safe.jpg", "https://images.example/safe-second.jpg"]

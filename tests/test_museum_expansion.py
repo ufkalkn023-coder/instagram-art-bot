@@ -159,3 +159,11 @@ def test_europeana_prefers_an_open_resource_over_an_earlier_restricted_fallback(
 
     assert image_url == "https://images.example/open.jpg"
     assert rights_status == "CONFIRMED_OPEN_ACCESS"
+
+
+def test_keyed_adapters_report_missing_capacity_before_queries(monkeypatch):
+    monkeypatch.delenv("EUROPEANA_API_KEY", raising=False)
+    monkeypatch.delenv("SMITHSONIAN_API_KEY", raising=False)
+
+    assert europeana.EuropeanaAdapter().unavailable_reason() == "missing_api_key"
+    assert smithsonian.SmithsonianAdapter().unavailable_reason() == "missing_api_key"

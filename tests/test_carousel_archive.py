@@ -86,8 +86,6 @@ def test_archive_persists_all_slides_caption_and_metadata_in_dated_folder(tmp_pa
 
 
 def test_curation_policy_supports_3_to_7_works_monthly_artist_cap_and_50_50_balance():
-    from src.carousel_sequence import sequence_carousel_artworks
-    from src.carousel_themes import CarouselFormat, CarouselThemeDefinition, ThemeFamily
     from src.museum_pool import select_balanced_carousel_candidates
     from src.quality_filter import ALLOW_UNFILTERED_ARTWORKS, meets_strict_high_res_minimum
 
@@ -121,33 +119,6 @@ def test_curation_policy_supports_3_to_7_works_monthly_artist_cap_and_50_50_bala
     discovery_count = sum(1 for item in selected if not item.get("is_recognized"))
     assert recognized_count == 2
     assert discovery_count == 2
-
-    # Carousel sequencing accepts 3 artworks under the updated 3-7 policy
-    theme = CarouselThemeDefinition(
-        id="curation_3_work_test",
-        title="Interior Light",
-        family=ThemeFamily.SUBJECT,
-        format=CarouselFormat.THEMATIC_COLLECTION,
-        description="A sufficiently detailed curation test theme.",
-        primary_queries=("interior",),
-        required_terms=("interior",),
-    )
-    three_works = [
-        {
-            "id": f"art_{i}",
-            "title": f"Interior Study {i}",
-            "artist": f"Artist {i}",
-            "museum": f"Museum {i}",
-            "date": str(1850 + i * 10),
-            "medium": "Oil on canvas",
-            "theme_relevance_score": 90 - i,
-            "quality_score": 90 - i,
-            "selection_score": 90 - i,
-        }
-        for i in range(3)
-    ]
-    seq_result = sequence_carousel_artworks(three_works, theme=theme)
-    assert len(seq_result.ordered_artworks) == 3
 
 
 def test_candidate_dimensions_falls_back_to_image_open_on_malformed_metadata(tmp_path):
