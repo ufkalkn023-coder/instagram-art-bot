@@ -91,6 +91,17 @@ def _release_before_media_publish(
     _cleanup_authoritatively_expired_media(publication_id, reason="pre_publish_failure")
 
 
+def _release_after_rejection(artwork_ids: Sequence[str], publication_id: str, error: Exception) -> None:
+    """Close a reservation whose ``media_publish`` call Meta definitively refused."""
+    history_tracker.mark_publication_not_published(
+        artwork_ids,
+        f"definitive_media_publish_rejection:{type(error).__name__}",
+        authoritative=True,
+        expected_publication_id=publication_id,
+    )
+    _cleanup_authoritatively_expired_media(publication_id, reason="definitive_media_publish_rejection")
+
+
 def _unpublished_reason(artwork_ids: Sequence[str]) -> dict[str, str]:
     """``finish`` arguments for a failed attempt: a reason only when history proves nothing was posted."""
     from src.feed_queue import NOT_PUBLISHED_REASON
@@ -372,11 +383,17 @@ def _publish_carousel_with_idempotent_retry(
             break
         except instagram_poster.InstagramTransientError as error:
             if publish_attempt_started:
-                history_tracker.mark_artworks_ambiguous(
-                    content.publication_ids,
-                    f"transient_post_boundary_error:{type(error).__name__}",
-                    expected_publication_id=publication_id,
-                )
+                refused = instagram_poster.is_publish_limit_refusal(error)
+                logger.error("media_publish_rate_limited status=%s code=%s subcode=%s proven_not_published=%s",
+                             error.status_code, error.error_code, error.error_subcode, refused)
+                if refused:
+                    _release_after_rejection(content.publication_ids, publication_id, error)
+                else:
+                    history_tracker.mark_artworks_ambiguous(
+                        content.publication_ids,
+                        f"transient_post_boundary_error:{type(error).__name__}",
+                        expected_publication_id=publication_id,
+                    )
                 raise
             already_exhausted = getattr(error, "retries_exhausted", False)
             if not already_exhausted and attempt < max_attempts:
@@ -419,16 +436,7 @@ def _publish_carousel_with_idempotent_retry(
             raise
         except instagram_poster.InstagramAPIError as error:
             if publish_attempt_started:
-                history_tracker.mark_publication_not_published(
-                    content.publication_ids,
-                    f"definitive_media_publish_rejection:{type(error).__name__}",
-                    authoritative=True,
-                    expected_publication_id=publication_id,
-                )
-                _cleanup_authoritatively_expired_media(
-                    publication_id,
-                    reason="definitive_media_publish_rejection",
-                )
+                _release_after_rejection(content.publication_ids, publication_id, error)
             else:
                 _release_before_media_publish(content.publication_ids, publication_id, error, authorization)
             raise
@@ -502,7 +510,8 @@ def run_scheduled_carousel_publish(
         return ScheduledPublishOutcome(status=PUBLISH_STATUS_WAITING)
 
     content = claim.content
-    if timestamp >= claim.expires_at:
+    # The rights check inside the claim can take minutes, so expiry needs the time after it.
+    if (now or datetime.now(timezone.utc)) >= claim.expires_at:
         queue.finish(claim.package_id, owner=owner, successful=False, reason="expired")
         record_carousel_publish_status(
             resolved_status_path,

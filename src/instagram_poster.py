@@ -18,6 +18,10 @@ MAX_TRANSIENT_RETRIES = 2
 TRANSIENT_RETRY_ATTEMPTS = MAX_TRANSIENT_RETRIES + 1
 TRANSIENT_RETRY_BASE_DELAY_SECONDS = 1
 TRANSIENT_HTTP_STATUS_CODES = {429, 500, 502, 503, 504}
+# (code, subcode) of the limits Meta documents as a refused call: the daily publishing limit, then the
+# user, custom and Instagram account call limits. Code 4 is left out on purpose: with subcode 2207051
+# ("action blocked") other publishers found the post live, one of them after an HTTP 429.
+PUBLISH_LIMIT_REFUSALS = frozenset({(9, 2207042), (17, None), (613, None), (80002, None)})
 RECONCILIATION_HTTP_TIMEOUT_SECONDS = 10
 RECONCILIATION_RETRY_ATTEMPTS = 2
 MAX_CAROUSEL_ITEMS = MAX_TOTAL_SLIDES
@@ -315,9 +319,21 @@ def _publish_container(account_id: str, access_token: str, container_id: str) ->
         raise InstagramPublishAmbiguousError(
             "Instagram publish outcome is unknown after a server failure; do not retry automatically."
         ) from api_error
-    # A parsed 4xx response is a definitive rejection. This includes 429:
-    # media_publish is never retried even when other Graph calls may be.
+    details = response_payload.get("error")
+    if (response.status_code == 429 and isinstance(details, dict)
+            and not isinstance(details.get("error_subcode"), (int, type(None)))):
+        # The parsed error reads such a subcode as absent, which could pass for a plain limit.
+        raise InstagramPublishAmbiguousError(
+            "Instagram publish outcome is unknown because the rate limit answer was malformed."
+        ) from api_error
+    # media_publish is never retried, not even after a 429 as other Graph calls are. A 429 alone does
+    # not prove that nothing was published: see is_publish_limit_refusal.
     raise api_error
+
+
+def is_publish_limit_refusal(error: InstagramAPIError) -> bool:
+    """Whether a 429 from ``media_publish`` names a limit Meta documents as a refused call."""
+    return error.status_code == 429 and (error.error_code, error.error_subcode) in PUBLISH_LIMIT_REFUSALS
 
 
 def get_container_status(container_id: str, access_token: str) -> str:
