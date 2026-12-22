@@ -84,18 +84,21 @@ jobs:
           ARTFOLIO_POSTING_HOURS: ${{ vars.ARTFOLIO_POSTING_HOURS }}
         run: python scripts/manage_feed_schedule.py status --expected-sha "$GITHUB_SHA" --github-output --posting-hours
 
+      # Scheduled and feed-tick runs publish only the approved SHA, and auto re-arm approves a SHA only
+      # after its push CI passed, so these three checks would repeat that CI run. A manual run may
+      # carry an approval that no CI run backs, so it keeps them.
       - name: Check dependency lock drift
-        if: github.event_name == 'workflow_dispatch' || steps.feed_readiness.outputs.ready == 'true'
+        if: github.event_name == 'workflow_dispatch'
         run: |
           ./scripts/compile_requirements.sh
           git diff --exit-code -- requirements.lock requirements-dev.lock
 
       - name: Compile validation
-        if: github.event_name == 'workflow_dispatch' || steps.feed_readiness.outputs.ready == 'true'
+        if: github.event_name == 'workflow_dispatch'
         run: python -m compileall -q main.py src scripts tests
 
       - name: Run test suite
-        if: github.event_name == 'workflow_dispatch' || steps.feed_readiness.outputs.ready == 'true'
+        if: github.event_name == 'workflow_dispatch'
         run: pytest -q
 
       - name: Preflight normal Feed production
