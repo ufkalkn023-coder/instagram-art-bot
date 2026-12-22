@@ -13,6 +13,7 @@ from scripts import story_schedule as cli
 from src import instagram_poster, story_schedule as schedule
 from src.instagram_stories import StoryError
 from src.publication_state import StateConfiguration
+from tests.test_instagram_stories import META_ANSWERS, answer_media_publish
 
 T0 = datetime(2026, 12, 21, 14, tzinfo=timezone.utc)
 
@@ -123,6 +124,14 @@ def test_after_the_claim_a_story_is_never_tried_again(stored, meta, error, state
     meta["outcome"] = "media-2"
     assert run(stored, T0 + timedelta(minutes=30)) is None
     assert len(meta["posts"]) == 1
+    assert schedule.plan_status(stored, T0)[0][1] == state
+
+
+@META_ANSWERS
+def test_a_scheduled_story_that_may_be_live_is_recorded_as_unknown(stored, monkeypatch, status, error, state):
+    answer_media_publish(monkeypatch, status, error)
+    with pytest.raises(instagram_poster.InstagramAPIError):
+        run(stored, T0)
     assert schedule.plan_status(stored, T0)[0][1] == state
 
 

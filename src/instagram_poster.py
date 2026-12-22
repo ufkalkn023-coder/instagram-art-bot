@@ -18,9 +18,12 @@ MAX_TRANSIENT_RETRIES = 2
 TRANSIENT_RETRY_ATTEMPTS = MAX_TRANSIENT_RETRIES + 1
 TRANSIENT_RETRY_BASE_DELAY_SECONDS = 1
 TRANSIENT_HTTP_STATUS_CODES = {429, 500, 502, 503, 504}
+# "Action blocked" (code 4): other publishers found the post live after this answer to media_publish,
+# with HTTP 403 as well as 429. Meta documents it with 400.
+ACTION_BLOCKED_SUBCODE = 2207051
 # (code, subcode) of the limits Meta documents as a refused call: the daily publishing limit, then the
-# user, custom and Instagram account call limits. Code 4 is left out on purpose: with subcode 2207051
-# ("action blocked") other publishers found the post live, one of them after an HTTP 429.
+# user, custom and Instagram account call limits. Code 4 is left out on purpose: an answer without its
+# subcode could be "action blocked".
 PUBLISH_LIMIT_REFUSALS = frozenset({(9, 2207042), (17, None), (613, None), (80002, None)})
 RECONCILIATION_HTTP_TIMEOUT_SECONDS = 10
 RECONCILIATION_RETRY_ATTEMPTS = 2
@@ -144,7 +147,8 @@ def _parse_json(response: requests.Response, operation: str) -> dict[str, Any]:
     return payload
 
 
-def _error_from_response(response: requests.Response, payload: dict[str, Any], operation: str) -> InstagramAPIError:
+def _error_from_response(response: requests.Response, payload: dict[str, Any], operation: str,
+                         *, retryable: bool = True) -> InstagramAPIError:
     error = payload.get("error")
     error = error if isinstance(error, dict) else {}
     message = error.get("message") if isinstance(error.get("message"), str) else "Unknown Graph API error"
@@ -164,7 +168,8 @@ def _error_from_response(response: requests.Response, payload: dict[str, Any], o
             fbtrace_id=fbtrace_id,
         )
 
-    exception_type = InstagramTransientError if status_code in TRANSIENT_HTTP_STATUS_CODES else InstagramAPIError
+    transient = retryable and status_code in TRANSIENT_HTTP_STATUS_CODES
+    exception_type = InstagramTransientError if transient else InstagramAPIError
     return exception_type(
         f"Instagram {operation} failed (HTTP {status_code}, code {error_code}): {message}",
         status_code=status_code,
@@ -277,6 +282,16 @@ def _wait_until_finished(container_id: str, access_token: str) -> None:
         time.sleep(MEDIA_STATUS_POLL_INTERVAL_SECONDS)
 
 
+def _proves_not_published(status_code: int, payload: dict[str, Any]) -> bool:
+    """Whether a parsed 4xx answer to ``media_publish`` proves that nothing was published."""
+    details = payload.get("error")
+    details = details if isinstance(details, dict) else {}
+    code, subcode = details.get("code"), details.get("error_subcode")
+    if subcode == ACTION_BLOCKED_SUBCODE or not isinstance(subcode, (int, type(None))):
+        return False
+    return status_code != 429 or (isinstance(code, int) and (code, subcode) in PUBLISH_LIMIT_REFUSALS)
+
+
 def _publish_container(account_id: str, access_token: str, container_id: str) -> str:
     url = f"{config.GRAPH_API_BASE_URL}/{account_id}/media_publish"
     payload = {"creation_id": container_id}
@@ -314,26 +329,18 @@ def _publish_container(account_id: str, access_token: str, container_id: str) ->
                 "Instagram publish outcome is unknown because no media id was returned."
             ) from error
 
-    api_error = _error_from_response(response, response_payload, "media publish")
+    # Not retryable: media_publish is never sent twice, not even after a 429 as other Graph calls are.
+    api_error = _error_from_response(response, response_payload, "media publish", retryable=False)
     if response.status_code >= 500:
         raise InstagramPublishAmbiguousError(
             "Instagram publish outcome is unknown after a server failure; do not retry automatically."
         ) from api_error
-    details = response_payload.get("error")
-    if (response.status_code == 429 and isinstance(details, dict)
-            and not isinstance(details.get("error_subcode"), (int, type(None)))):
-        # The parsed error reads such a subcode as absent, which could pass for a plain limit.
+    if not _proves_not_published(response.status_code, response_payload):
         raise InstagramPublishAmbiguousError(
-            "Instagram publish outcome is unknown because the rate limit answer was malformed."
+            f"Instagram publish outcome is unknown after HTTP {response.status_code} "
+            f"(code {api_error.error_code}, subcode {api_error.error_subcode}); do not retry automatically."
         ) from api_error
-    # media_publish is never retried, not even after a 429 as other Graph calls are. A 429 alone does
-    # not prove that nothing was published: see is_publish_limit_refusal.
     raise api_error
-
-
-def is_publish_limit_refusal(error: InstagramAPIError) -> bool:
-    """Whether a 429 from ``media_publish`` names a limit Meta documents as a refused call."""
-    return error.status_code == 429 and (error.error_code, error.error_subcode) in PUBLISH_LIMIT_REFUSALS
 
 
 def get_container_status(container_id: str, access_token: str) -> str:

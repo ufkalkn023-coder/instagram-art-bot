@@ -9,6 +9,7 @@ from PIL import Image, ImageChops
 
 from scripts import story as cli
 from src import instagram_poster, instagram_stories as stories, r2_media
+from tests.test_instagram_poster import FakeResponse
 
 WORK = stories.Work("smk_1", "Evening in the Drawing Room", "Vilhelm Hammershøi", "1891",
                     "Statens Museum for Kunst", "PDM-1.0", "https://example.org/1.jpg")
@@ -216,6 +217,35 @@ def test_a_definite_refusal_can_be_tried_again(draft, ledger, meta):
         publish(draft, ledger)
     meta["outcome"] = "media-2"
     assert publish(draft, ledger) == "media-2"
+
+
+META_ANSWERS = pytest.mark.parametrize("status, error, state", [
+    (400, {"code": 4, "error_subcode": 2207051}, "unknown"),
+    (403, {"code": 4, "error_subcode": 2207051}, "unknown"),
+    (429, {"code": 190}, "unknown"),
+    (400, {"code": 9, "error_subcode": 2207042}, "failed"),
+])
+
+
+def answer_media_publish(monkeypatch, status, error):
+    """The real client; only ``media_publish`` answers with an error."""
+    monkeypatch.setattr(instagram_poster.requests, "post", lambda url, **_: (
+        FakeResponse(status, {"error": error}) if url.endswith("/media_publish")
+        else FakeResponse(200, {"id": "container-1"})))
+    monkeypatch.setattr(instagram_poster.requests, "get", lambda *_, **__: FakeResponse(200, {"status_code": "FINISHED"}))
+
+
+@META_ANSWERS
+def test_a_story_that_may_be_live_is_recorded_as_unknown(draft, ledger, monkeypatch, status, error, state):
+    @contextmanager
+    def staged(path):
+        yield "https://signed.example/story.jpg"
+
+    monkeypatch.setattr(stories, "staged_image", staged)
+    answer_media_publish(monkeypatch, status, error)
+    with pytest.raises(instagram_poster.InstagramAPIError):
+        publish(draft, ledger)
+    assert states(ledger) == ["publishing", state]
 
 
 def test_two_publishers_cannot_run_at_once(draft, ledger, meta):
