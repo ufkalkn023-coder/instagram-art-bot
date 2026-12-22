@@ -15,6 +15,7 @@ from typing import Any
 from PIL import Image
 
 from src.artwork_enrichment import load_enrichment, merge_into_record as merge_enrichment
+from src.artwork_metadata import states_bce
 from src.image_cache_policy import cache_size_bytes, cache_soft_limit_bytes, quarantine, write_sidecar
 from src.production_metrics import count, stage
 from src.editorial_memory import normalize_text
@@ -312,7 +313,7 @@ def parse_exact_year(date_str: Any) -> int | None:
     text = str(date_str or "").strip()
     if not text:
         return None
-    if _APPROXIMATE_DATE_RE.search(text) or _YEAR_RANGE_RE.search(text):
+    if _APPROXIMATE_DATE_RE.search(text) or _YEAR_RANGE_RE.search(text) or states_bce(text):
         return None
     years = _FOUR_DIGIT_YEAR_RE.findall(text)
     if len(years) != 1:
@@ -321,11 +322,11 @@ def parse_exact_year(date_str: Any) -> int | None:
 
 
 def parse_year_span(date_str: Any) -> tuple[int, int] | None:
-    """Parse a single year or year range (start, end) for bounded period checks."""
+    """Parse a single year or year range (start, end) for bounded period checks. BCE dates have no CE span."""
     if isinstance(date_str, int) and 1000 <= date_str <= 2029:
         return (date_str, date_str)
     text = str(date_str or "").strip()
-    if not text:
+    if not text or states_bce(text):
         return None
     # Handle short ranges like "1885-89"
     short_range = re.search(r"\b(1[0-9]{3}|20[0-2][0-9])\s*[-–—/]\s*(\d{2})\b", text)

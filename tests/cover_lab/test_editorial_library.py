@@ -69,6 +69,22 @@ def test_engines_build_markup_for_any_headline_and_aspect(comp_id: str, headline
     assert "font-synthesis: none" in css
 
 
+@pytest.mark.parametrize("date, year, undated", [("1714", "1714", False), ("c. 1479\u20131425 BCE", "", False),
+                                                 ("19th century", "", False), ("n.d.", "", True), ("", "", True)])
+def test_a_cover_prints_only_a_real_ce_year_and_calls_no_dated_work_undated(date: str, year: str, undated: bool) -> None:
+    comp = next(DS.compositions[c["id"]] for c in PHASE6 if c["layout_engine"] == "ac_mounted_proof")
+    brief = _brief("Quiet Rooms")
+    brief.artwork_date = date
+    ctx = EditorialContext(
+        brief=brief, comp=comp, palette=DS.palettes[comp.default_palette_ids[0]],
+        typo=DS.typography_pairings[comp.default_typography_ids[0]], profile=_profile(),
+        assets=PreparedAssets(main_uri="file:///x.jpg", roi_uris=["file:///r.jpg"] * 4, strip_uris=["file:///s.jpg"] * 3),
+    )
+    _, body = EDITORIAL_LAYOUTS["ac_mounted_proof"](ctx)
+    assert ctx.year == year and ("UNDATED" in body) is undated
+    assert ('class="proof mono"' in body) is bool(year or undated)
+
+
 def test_headline_size_never_drops_below_minimum_after_repair_scale() -> None:
     assert hl_size("A very long headline that keeps going on and on", 100, 60, scale=0.74) >= 60
     assert hl_size("Short", 100, 60) == 100

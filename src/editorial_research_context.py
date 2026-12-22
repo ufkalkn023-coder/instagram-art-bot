@@ -33,6 +33,7 @@ from src.artwork_enrichment import (
     iconclass_short_label,
     is_curation_term,
 )
+from src.artwork_metadata import states_bce
 
 SCHEMA_VERSION = "1.0"
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
@@ -67,7 +68,7 @@ def _first_sentences(text: str, max_sentences: int = 2, max_chars: int = _MAX_NO
 
 
 def _years(text: str) -> list[int]:
-    return [int(y) for y in _YEAR_RE.findall(text or "")]
+    return [] if states_bce(text) else [int(y) for y in _YEAR_RE.findall(text or "")]
 
 
 def _load_fact_rows(conn: sqlite3.Connection, canonical_ids: Sequence[str]) -> dict[str, list[dict[str, str]]]:
@@ -226,7 +227,7 @@ def _artwork_context(
         "title": _text(art.get("title")),
         "artist": _text(art.get("artist") or art.get("artist_name")),
         "date": date_text,
-        "century": period.get("century"),
+        "century": None if states_bce(date_text) else period.get("century"),  # the library counts CE centuries
         "movement_or_period": movement,
         "collection_department": department,
         "medium": _text(art.get("medium")),
