@@ -4899,7 +4899,7 @@
       "superseded_by": null
     },
     {
-      "id": "EXP-BOT-108",
+      "id": "EXP-BOT-109",
       "title": "A regex for a four-digit year reads a BCE date as a CE year, on slides, covers and in topic selection",
       "recorded_at": "2026-12-23",
       "project": "instagram-art-bot-push",
