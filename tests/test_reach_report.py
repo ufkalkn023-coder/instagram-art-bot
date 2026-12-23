@@ -78,24 +78,26 @@ class Storage:
     def load_all_snapshots(self):
         return []
 
-    def load_reach_split(self):
-        return {"schema_version": 1, "status": "no_split", "days": []}, "e"
+
+class State:
+    def read(self, key):
+        return b'{"schema_version": 1, "status": "no_split", "days": []}'
 
 
 def test_one_unreadable_part_never_costs_the_others_or_the_report(monkeypatch):
-    monkeypatch.setattr(story_insights, "daily_lines", lambda now: (_ for _ in ()).throw(ValueError("malformed")))
-    reach = reach_report.reach_section(NOW, storage=lambda: Storage(broken=True))
+    monkeypatch.setattr(story_insights, "daily_lines", lambda now, store: (_ for _ in ()).throw(ValueError("malformed")))
+    reach = reach_report.reach_section(NOW, storage=lambda: Storage(broken=True), state=State)
     assert reach["lines"] == ["- Reel ölçümleri okunamadı (RuntimeError).", "- Story ölçümleri okunamadı (ValueError).",
                               "- Erişim ayrımı: Meta bu hesap için takipçi / takipçi olmayan ayrımını döndürmedi."]
 
     def no_storage():
         raise RuntimeError("no credentials")
-    assert len(reach_report.reach_section(NOW, storage=no_storage)["lines"]) == 3
+    assert len(reach_report.reach_section(NOW, storage=no_storage, state=no_storage)["lines"]) == 3
 
 
 def test_the_daily_report_carries_the_reach_lines_and_the_problem(monkeypatch):
-    monkeypatch.setattr(story_insights, "daily_lines", lambda now: ["- Story, son 24 saat: x."])
-    reach = reach_report.reach_section(NOW, storage=Storage)
+    monkeypatch.setattr(story_insights, "daily_lines", lambda now, store: ["- Story, son 24 saat: x."])
+    reach = reach_report.reach_section(NOW, storage=Storage, state=State)
     assert reach["problems"] == []
     options = dict(now=NOW, history=[], stock={}, production=None, brake=None, schedule={"status": "READY"})
     text = render_daily_markdown(build_daily_report(**options, reach=reach))
@@ -113,8 +115,9 @@ def test_from_metas_answers_to_the_report_line(monkeypatch, capsys):
     from botocore.exceptions import ClientError
 
     from scripts import collect_insights
-    from src import instagram_insights
+    from src import instagram_insights, story_schedule
     from src.insights_storage import InsightsStorage
+    from src.publication_state import StateConfiguration
 
     posted = datetime.now(timezone.utc) - timedelta(hours=26)
 
@@ -163,15 +166,17 @@ def test_from_metas_answers_to_the_report_line(monkeypatch, capsys):
     monkeypatch.setattr(collect_insights, "active_collector_r2_credential_matches_audit_profile", lambda: False)
     storage = InsightsStorage(R2(), "bucket")
     monkeypatch.setattr(collect_insights, "InsightsStorage", lambda: storage)
+    state = story_schedule.StoryStore(StateConfiguration("account", "state", "key", "secret"), R2())
+    monkeypatch.setattr(story_schedule, "StoryStore", lambda: state)
     monkeypatch.setattr(sys, "argv", ["collect_insights.py"])
-    monkeypatch.setattr(story_insights, "daily_lines", lambda now: [])
+    monkeypatch.setattr(story_insights, "daily_lines", lambda now, store: [])
 
     assert collect_insights.main() == 0
     log = capsys.readouterr().out
     assert "media_discovered=1" in log and "matched_new=1" in log and "reach_split=no_split" in log
     assert "71" not in log and "93" not in log  # the log is public
 
-    reach = reach_report.reach_section(datetime.now(timezone.utc), storage=lambda: storage)
+    reach = reach_report.reach_section(datetime.now(timezone.utc), storage=lambda: storage, state=lambda: state)
     assert reach["lines"][0] == ("- Reel: [A swan at war.](https://www.instagram.com/reel/900/), 26. saatte erişim 71, "
                                  "görüntülenme 93, ort. izleme 5.4 sn, kaydetme 2, paylaşım 1.")
     assert reach["problems"] == []

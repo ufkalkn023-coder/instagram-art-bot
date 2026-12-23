@@ -2,12 +2,14 @@
 
 Meta splits account reach by ``follow_type`` and ``media_product_type`` (Account Insights reference,
 checked 2026-12-23); it has no such split for a single post or Reel. The Insights collector keeps
-one row per day in R2 ``insights/account/reach-split.json``. A day is Meta's own Pacific day, 11:00
-to 11:00 in Istanbul for most of the year, and is read again while Meta may still correct it (up to
-48 hours). Only returned values are stored: a missing one is never filled in.
+one row per day in the private state bucket, not beside the older ``insights/`` objects: those lie in
+the media bucket, which is served to Instagram over a public address. A day is Meta's own Pacific
+day, 11:00 to 11:00 in Istanbul for most of the year, and is read again while Meta may still correct
+it (up to 48 hours). Only returned values are stored: a missing one is never filled in.
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
@@ -43,6 +45,12 @@ def validate_archive(data: Any) -> dict[str, Any]:
     return dict(data)
 
 
+def load(store: Any) -> dict[str, Any]:
+    """The archive from the private state bucket (a ``StoryStore``). A malformed one raises ValueError."""
+    raw = store.read(OBJECT_KEY)
+    return validate_archive(json.loads(raw)) if raw is not None else empty_archive()
+
+
 def _fetch_due(archive: Mapping[str, Any], now: datetime) -> bool:
     try:
         return now - datetime.fromisoformat(archive["fetched_at"]) >= FETCH_INTERVAL
@@ -63,9 +71,9 @@ def _read_day(client: Any, since: int, until: int) -> dict[str, Any] | None:
     return {"by_follow_type": {kind: value for (kind,), value in follow.items()}, "by_surface": surfaces}
 
 
-def collect(storage: Any, client: Any, now: datetime) -> str:
+def collect(store: Any, client: Any, now: datetime) -> str:
     """Read the last whole days. Returns a status without any number, because the log is public."""
-    archive, etag = storage.load_reach_split()
+    archive = load(store)
     if not _fetch_due(archive, now):
         return "not_due"
     today = now.astimezone(META_DAY).date()
@@ -81,9 +89,9 @@ def collect(storage: Any, client: Any, now: datetime) -> str:
                 status = "ok"
     except InstagramInsightsError:
         status = "failed"
-    storage.write_reach_split({
+    store.write(OBJECT_KEY, json.dumps({
         "schema_version": SCHEMA_VERSION, "days": [days[date] for date in sorted(days)][-ARCHIVE_DAYS:], "status": status,
-        "fetched_at": now.astimezone(timezone.utc).isoformat(timespec="seconds")}, etag)
+        "fetched_at": now.astimezone(timezone.utc).isoformat(timespec="seconds")}).encode())
     return status
 
 

@@ -5,22 +5,21 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from src import reach_split
-from src.insights_storage import InsightsStorage, InsightsStorageError
 from src.instagram_insights import InstagramInsightsRequestError
-from tests.test_insights_storage import FakeS3
+from src.publication_state import StateConfiguration
+from src.story_schedule import StoryStore
+from tests.test_story_highlights import FakeR2
 
 NOW = datetime(2026, 12, 24, 3, tzinfo=timezone.utc)  # 19:00 on 23 Dec in Meta's Pacific day
 
 
-class Storage:
+class Storage(StoryStore):
     def __init__(self):
-        self.archive, self.writes = reach_split.empty_archive(), 0
+        super().__init__(StateConfiguration("account", "state", "key", "secret"), FakeR2())
 
-    def load_reach_split(self):
-        return self.archive, "etag"
-
-    def write_reach_split(self, data, etag):
-        self.archive, self.writes = reach_split.validate_archive(data), self.writes + 1
+    @property
+    def archive(self):
+        return reach_split.load(self)
 
 
 class Client:
@@ -96,16 +95,15 @@ def test_the_line_shows_only_what_was_returned():
     assert reach_split.split_line(reach_split.empty_archive(), NOW) == "- Erişim ayrımı: henüz okunmadı."
 
 
-def test_the_archive_roundtrips_through_r2_and_a_malformed_one_is_refused():
-    fake = FakeS3()
-    storage = InsightsStorage(fake, "bucket")
-    archive, etag = storage.load_reach_split()
-    assert archive == reach_split.empty_archive() and etag is None
-    row = {"date": "2026-12-22", "by_follow_type": {"FOLLOWER": 3}, "by_surface": {}}
-    storage.write_reach_split({**archive, "days": [row]}, etag)
-    body = fake.put_calls[0]["Body"].decode()
-    assert fake.put_calls[0]["IfNoneMatch"] == "*"
-    assert InsightsStorage(FakeS3({reach_split.OBJECT_KEY: body}), "bucket").load_reach_split()[0]["days"] == [row]
-    bad = json.dumps({"schema_version": 1, "days": [{"date": "2026-12-22", "by_follow_type": {"FOLLOWER": "3"}}]})
-    with pytest.raises(InsightsStorageError):
-        InsightsStorage(FakeS3({reach_split.OBJECT_KEY: bad}), "bucket").load_reach_split()
+def test_the_numbers_go_to_the_private_state_bucket_and_a_malformed_archive_is_refused():
+    # The media bucket has a public address; audience numbers must not be added there.
+    storage, buckets = Storage(), set()
+    put = storage.client.put_object
+    storage.client.put_object = lambda **call: (buckets.add(call["Bucket"]), put(**call))
+    reach_split.collect(storage, Client(SPLIT), NOW)
+    assert buckets == {"state"}
+
+    storage.write(reach_split.OBJECT_KEY, json.dumps(
+        {"schema_version": 1, "days": [{"date": "2026-12-22", "by_follow_type": {"FOLLOWER": "3"}}]}).encode())
+    with pytest.raises(ValueError):
+        reach_split.load(storage)

@@ -185,16 +185,19 @@ def _collect_follower_count(storage: InsightsStorage, client: InstagramInsightsC
     return f"[insights] followers_count={result['status']} api_calls={result['api_calls']}"
 
 
-def _collect_reach_split(storage: InsightsStorage, client: InstagramInsightsClient | None) -> str:
-    """Follower / non-follower reach of the last days; never fails the media collection."""
+def _collect_reach_split(client: InstagramInsightsClient | None) -> str:
+    """Follower / non-follower reach of the last days, kept in the private state; never fails the media collection."""
     from src import reach_split
+    from src.instagram_stories import StoryError
+    from src.publication_state import StateValidationError
+    from src.story_schedule import StoryStore
 
     if client is None:
         return "[insights] reach_split=skipped"
     try:
-        status = reach_split.collect(storage, client, datetime.now(timezone.utc))
-    except (InsightsStorageError, InstagramInsightsError) as exc:
-        logging.getLogger(__name__).warning("[insights] reach_split=unavailable reason=%s", exc)
+        status = reach_split.collect(StoryStore(), client, datetime.now(timezone.utc))
+    except (InstagramInsightsError, StateValidationError, StoryError, ValueError) as exc:
+        logging.getLogger(__name__).warning("[insights] reach_split=unavailable reason=%s", type(exc).__name__)
         return "[insights] reach_split=unavailable"
     return f"[insights] reach_split={status}"  # without the values: the Actions log is public
 
@@ -254,7 +257,7 @@ def main() -> int:
     if not args.dry_run:
         rendered_summary += "\n" + _collect_follower_activity(storage, client)
         rendered_summary += "\n" + _collect_follower_count(storage, client)
-        rendered_summary += "\n" + _collect_reach_split(storage, client)
+        rendered_summary += "\n" + _collect_reach_split(client)
     print(rendered_summary)
     if args.log_file is not None:
         logging.getLogger(__name__).info("\n%s", rendered_summary)

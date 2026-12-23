@@ -147,9 +147,8 @@ def report_lines(readings: Sequence[Mapping[str, Any]], posted: Sequence[Mapping
     return lines
 
 
-def daily_lines(now: datetime, store: StoryStore | None = None) -> list[str]:
+def daily_lines(now: datetime, store: StoryStore) -> list[str]:
     """The Story lines of the daily report, read from the private state."""
-    store = store or StoryStore()
     since = report_day(now)[0] - timedelta(days=1)
     titles = {story.work_id: story.title for story in store.plan()}
     return report_lines(stored(store, since), _posted(store, since), titles, now)

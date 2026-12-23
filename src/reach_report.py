@@ -13,6 +13,7 @@ from typing import Any
 from src import reach_split, story_insights
 from src.insights_storage import InsightsStorage, parse_aware_timestamp
 from src.story_highlights import _plain
+from src.story_schedule import StoryStore
 
 REEL_WINDOW = timedelta(hours=48)  # yesterday's Reel so far, and once more at its 24-hour measurement
 MAX_REELS = 4
@@ -63,7 +64,8 @@ def reel_list_problem(document: Mapping[str, Any], now: datetime) -> str | None:
     return f"Hesaptaki Reel listesi {since}; yeni Reels ölçülmüyor (Actions: Instagram Insights Collector)."
 
 
-def reach_section(now: datetime, storage: Callable[[], Any] = InsightsStorage) -> dict[str, list[str]]:
+def reach_section(now: datetime, storage: Callable[[], Any] = InsightsStorage,
+                  state: Callable[[], Any] = StoryStore) -> dict[str, list[str]]:
     """Report lines and problems. A part that cannot be read becomes one line, never an error."""
     lines: list[str] = []
     problems: list[str] = []
@@ -77,8 +79,8 @@ def reach_section(now: datetime, storage: Callable[[], Any] = InsightsStorage) -
         return found
 
     for name, read in (("Reel ölçümleri", reels),
-                       ("Story ölçümleri", lambda: story_insights.daily_lines(now)),
-                       ("Erişim ayrımı", lambda: [reach_split.split_line(storage().load_reach_split()[0], now)])):
+                       ("Story ölçümleri", lambda: story_insights.daily_lines(now, state())),
+                       ("Erişim ayrımı", lambda: [reach_split.split_line(reach_split.load(state()), now)])):
         try:
             lines += read()
         except Exception as error:  # noqa: BLE001 - optional lines must never cost the report or the brake

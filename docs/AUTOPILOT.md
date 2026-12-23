@@ -304,8 +304,9 @@ plutil -remove EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 ~/Library/LaunchA
   the local Reels folder was missing, as it was from 2026-11-23, and nothing said so.
 - **Story:** the last 24 hours so far, and the 24 hours before that as the final result.
 - **Erişim ayrımı:** account reach of followers and non-followers for Meta's newest whole day
-  (Pacific time), in total and for Reels (`src/reach_split.py`). Meta offers this split only for
-  the whole account. If it returns none, the line says that; nothing is estimated.
+  (Pacific time), in total and for Reels (`src/reach_split.py`), kept in the private state bucket.
+  Meta offers this split only for the whole account. If it returns none, the line says that;
+  nothing is estimated.
 - A part that cannot be read is one line and never costs the report, the brake or a publication.
 
 ### Watchdog (`.github/workflows/feed_watchdog.yml`, every 3 hours)
