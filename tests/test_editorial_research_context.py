@@ -64,6 +64,14 @@ def test_context_keeps_sources_and_licence_limits(tmp_path: Path) -> None:
     assert research_lineage(ctx)["sufficient"] is True
 
 
+def test_a_bce_work_gets_no_ce_century_or_year_span(tmp_path: Path) -> None:
+    relief = {**ARTS[0], "title": "Relief", "year": "1900\u20131801 BCE"}  # the library row says century 20
+    ctx = build_research_context({"title_en": "Egypt"}, [relief], library_db=_db(tmp_path))
+    assert ctx["works"][0]["century"] is None and ctx["period"]["year_span"] is None
+    ctx = build_research_context({"title_en": "Lilies"}, ARTS, library_db=tmp_path / "k.sqlite3")
+    assert ctx["works"][0]["century"] == 20 and ctx["period"]["year_span"] == [1880, 1900]
+
+
 def test_missing_db_is_reported_not_hidden(tmp_path: Path) -> None:
     ctx = build_research_context({"title_en": "X"}, ARTS, library_db=tmp_path / "missing.sqlite3")
     assert ctx["knowledge_db"] == "missing"

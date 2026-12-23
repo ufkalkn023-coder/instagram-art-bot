@@ -28,7 +28,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from src.artwork_metadata import display_artist_name, display_medium, display_title
@@ -110,7 +110,7 @@ def _en_small_number(text: str) -> int | None:
 @dataclass(frozen=True)
 class DateMention:
     kind: str  # "y" (year interval) or "c" (century)
-    lo: int
+    lo: int  # negative for BCE: 1479 BCE is -1479, the 15th century BCE is -15
     hi: int
     raw: str
     start: int
@@ -121,11 +121,15 @@ class DateMention:
         return (self.kind, self.lo, self.hi)
 
     def label(self) -> str:
+        era = " BCE" if self.lo < 0 else ""
+        first, last = (abs(self.hi), abs(self.lo)) if era and self.kind == "c" else (abs(self.lo), abs(self.hi))
         if self.kind == "c":
-            return f"century {self.lo}"
-        return str(self.lo) if self.lo == self.hi else f"{self.lo}-{self.hi}"
+            return f"century {first}{era}"
+        return f"{first}{era}" if first == last else f"{first}-{last}{era}"
 
     def year_interval(self) -> tuple[int, int]:
+        if self.kind == "c" and self.lo < 0:
+            return (self.lo * 100, (self.lo + 1) * 100)
         if self.kind == "c":
             # Accept both conventions: 1600 is the last year of the 16th century and,
             # colloquially, the first of the 17th ("the 1600s").
@@ -204,6 +208,27 @@ def _expand_range(first: str, second: str) -> tuple[int, int] | None:
     return lo, hi
 
 
+# The era behind a date, also across a range: "1479 BCE", "1479\u20131425 BCE", "between 1479 and 1425 B.C.".
+_BCE_AFTER_RE = re.compile(
+    r"\s*(?:(?:-|\u2013|/|to|and|or)\s*(?:c\.\s*)?\d\w*(?:[\s-]+century)?\s*)?(?:BCE?\b|B\.\s?C\.)", re.IGNORECASE)
+_TR_BCE_BEFORE_RE = re.compile(
+    r"(?:\b[M\u0130i]\.?\s?\u00d6\.?|\bmilattan \u00f6nce)\s*(?:\d[\d.]*\s*(?:-|\u2013|/|ve|ile|ila)\s*)?$", re.IGNORECASE)
+
+
+def _in_era(mention: DateMention, source: str, lang: str) -> DateMention:
+    if lang == "tr":
+        bce = _TR_BCE_BEFORE_RE.search(source[:mention.start])
+    else:
+        bce = _BCE_AFTER_RE.match(source, mention.end)
+    return replace(mention, lo=-mention.hi, hi=-mention.lo) if bce else mention
+
+
+def _centuries_of(year: int) -> set[int]:
+    """Both conventions for a century's last year; negative centuries for BCE years."""
+    size = abs(year)
+    return {(1 if year > 0 else -1) * n for n in ((size - 1) // 100 + 1, size // 100 + 1)}
+
+
 def extract_date_mentions(text: str, lang: str = "en") -> list[DateMention]:
     """Years, decades, ranges and centuries in ``text`` ("en" or "tr"), in reading order."""
     source = str(text or "")
@@ -267,7 +292,7 @@ def extract_date_mentions(text: str, lang: str = "en") -> list[DateMention]:
                 add("y", year, year, match.start(), match.end())
 
     found.sort(key=lambda m: (m.start, m.kind))
-    return found
+    return [_in_era(m, source, lang) for m in found]
 
 
 # ------------------------------------------------------------------ findings
@@ -1185,12 +1210,12 @@ def check_caption_texts(
             for year in range(work.interval[0], work.interval[1] + 1):
                 corpus_years.add(year)
     for year in corpus_years:
-        corpus_centuries.update({(year - 1) // 100 + 1, year // 100 + 1})
+        corpus_centuries.update(_centuries_of(year))
     for mention in extract_date_mentions(package.topic_text, "en"):
         if mention.kind == "y":
             corpus_years.update(range(mention.lo, mention.hi + 1))
     for year in corpus_years:
-        corpus_centuries.update({(year - 1) // 100 + 1, year // 100 + 1})
+        corpus_centuries.update(_centuries_of(year))
     for mention in extract_date_mentions(corpus, "en"):
         if mention.kind == "c":
             corpus_centuries.add(mention.lo)

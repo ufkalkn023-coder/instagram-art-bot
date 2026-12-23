@@ -201,6 +201,10 @@ class _Browser:
         self.closed = True
 
 
+def test_a_bce_date_is_not_a_modern_year():
+    assert ei._year({"date": "1878\u20131840 BCE"}) is None and ei._year({"date": "1878"}) == 1878
+
+
 def test_thread_browser_reuses_cover_lab_shared_browser(monkeypatch):
     from src.cover_lab import renderer as cover_renderer
 

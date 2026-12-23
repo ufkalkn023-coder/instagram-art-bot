@@ -21,7 +21,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping, Sequence
 
-from src.artwork_metadata import display_artist_name, display_title
+from src.artwork_metadata import display_artist_name, display_title, states_bce
 from src.editorial_slides.analysis import analyze, ensure_contrast, hexc
 from src.editorial_slides.engine import Renderer, SlideContext
 from src.contain_policy import allowed_inner_designs, contain_only_enabled
@@ -136,7 +136,8 @@ def slot_input(artwork: Mapping[str, Any], work: SlideWork) -> SlotInput:
 
 
 def _year(artwork: Mapping[str, Any]) -> int | None:
-    m = _YEAR.search(str(artwork.get("year") or artwork.get("date") or ""))
+    date = str(artwork.get("year") or artwork.get("date") or "")
+    m = None if states_bce(date) else _YEAR.search(date)
     return int(m.group(1)) if m else None
 
 

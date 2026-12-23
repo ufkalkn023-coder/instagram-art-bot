@@ -140,6 +140,12 @@ def test_slides_with_an_undated_work_have_no_dangling_comma(tmp_path):
         assert "Frans Hals / <" not in doc and "Frans Hals  ·  <" not in doc and "Frans Hals ()" not in doc, design_id
 
 
+def test_a_bce_date_gives_no_year_to_print_large():
+    egyptian = credits_for({"artist_name": "", "culture": "Egypt", "creation_date": "c. 1479\u20131425 BCE", "title": "Relief"})
+    assert (egyptian.year, egyptian.date) == ("", "c. 1479-1425 BCE")  # the Year Monument design needs a year
+    assert credits_for({"artist_name": "Jan Steen", "creation_date": "c. 1660", "title": "t"}).year == "1660"
+
+
 def test_unidentified_maker_uses_culture_and_is_flagged():
     c = credits_for({"artist_name": "Unidentified artist", "culture": "Ethiopia", "title": "Diptych icon"})
     assert c.artist == "Unidentified Ethiopia maker"
