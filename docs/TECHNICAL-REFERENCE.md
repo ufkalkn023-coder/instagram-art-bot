@@ -105,7 +105,7 @@ Every push/PR to `main` runs on Python 3.10 with `requirements-dev.lock` (`--req
 git diff --exit-code -- requirements.lock requirements-dev.lock
 python3 -m compileall -q main.py src scripts tests
 python3 -m ruff check main.py src scripts tests
-pytest -q
+pytest -q -n auto  # one pytest-xdist worker per CPU core
 ```
 
 `pytest.ini` configures `pythonpath = .`, so `PYTHONPATH=.` is not needed. FFmpeg is not required.
