@@ -3,10 +3,8 @@
 Owner decision, 2026-12-11. Topic choice, artwork choice, copy, cover, approval and
 publishing run without manual steps. The owner receives only a daily report (05:00 UTC), which since 2026-12-18 also has an
 "İzleyici" line: reach, saves and follows of the last 7 days' posts at their 24-hour Insights window.
-While the cadence experiment runs (`ops/experiments/cadence_2026_12.json`: one post a day from
-2026-12-18, four a day from 2026-12-25 18:00 UTC to 2027-01-01) a "Sıklık denemesi" line shows
-each arm at the same 24-hour age. Stock days still divide by `FEED_POSTS_PER_DAY` (4), so they read
-low during the one-a-day week. This
+The Feed posts once a day (owner decision 2026-12-23): the cadence experiment
+(`ops/experiments/cadence_2026_12.json`) was closed before its four-a-day week. This
 replaces the manual-only decision of 2026-12-07 and PREF-011 (now PREF-026). The decision
 is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` section 4.
 
@@ -14,10 +12,10 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 
 | Where | What | Code |
 |---|---|---|
-| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days (counted at `FEED_POSTS_PER_DAY`, four posts a day), with the model off (owner decision 2026-12-14) nothing else, otherwise up to 4 model packages toward 10 days; run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
+| Production Mac (launchd, 07:15 and 13:15) | Package every pending curated spec (`data/autopilot/curated/`, no model call) whatever the stock; when approved stock is under 7 days (counted at `FEED_POSTS_PER_DAY`, one post a day), with the model off (owner decision 2026-12-14) nothing else, otherwise up to 4 model packages toward 10 days; run the autonomous gate, then approve (Studio publish gate, R2 queue sync) or reject | `scripts/autopilot.py run --apply`, `src/autopilot.py` |
 | Production Mac (launchd, 01:30, about 4 h) | Grow the publish_ready library from free sources, re-measure topic coverage, publish the counts for the report | `scripts/library_nightly.py`, `ops/launchd/com.artfolio.library-nightly.plist` |
 | Production Mac (launchd, 04:10) | Claude spec writer: Opus medium writes and reviews curated specs into `data/autopilot/curated/auto/` (see "Claude spec writer") | `scripts/spec_writer.py run --apply` |
-| GitHub Actions (existing) | Publication, four a day: one per six_hourly_utc17 window (00:17, 06:17, 12:17, 18:17 UTC), and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
+| GitHub Actions (existing) | Publication, one a day in the daily_once_utc1717 window (17:17 UTC), and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
 | Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" every hour, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
 | Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
 | GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue of the private `artfolio-reports` repository (see "Private reports"), plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py`, `scripts/private_report.py` |
@@ -484,7 +482,7 @@ refills the curated specs with the owner's Claude subscription (`claude` CLI log
 Mac; never an API key, never `--bare`). Design:
 `docs/superpowers/specs/2026-12-14-claude-spec-writer-design.md`.
 
-1. Plan: stock days (four posts a day) plus pending specs against 10 days; topics to try =
+1. Plan: stock days (one post a day) plus pending specs against 10 days; topics to try =
    missing packages / 0.5 expected approval rate, at most 8. Enough stock: `skipped_stock_ok`.
 2. Prepare: the autopilot rotation picks the topics; one brief per topic with publish_ready
    candidates (no repeat, queue or licence failures) and their `artwork_facts`.
@@ -603,10 +601,12 @@ python scripts/report_feed_daily.py --sample --output /tmp/daily.md
 
 ## Posts per day
 
-Owner decision 2026-12-14: four Feed posts a day, one per `six_hourly_utc17` window. The rate
-lives in one constant, `FEED_POSTS_PER_DAY` in `src/feed_cadence.py`; stock days and autopilot
-refill divide by it. Switching from `daily_once_utc1717` needs a new continuous approval with
-the new cadence (owner runs it with a GitHub token, after the change is on `origin/main`):
+Owner decision 2026-12-23: one Feed post a day, in the `daily_once_utc1717` window. Two places
+must agree: the approved cadence decides when the Feed publishes, and `FEED_POSTS_PER_DAY` in
+`src/feed_cadence.py` divides the stock days and the autopilot refill.
+
+To go back to four a day (one per `six_hourly_utc17` window), set the constant to 4 and, once that
+is on `origin/main`, approve the new cadence:
 
 ```bash
 python scripts/manage_feed_schedule.py status
@@ -616,8 +616,8 @@ python scripts/manage_feed_schedule.py enable-continuous --apply --expected-gene
 
 To post three a day: set `FEED_POSTS_PER_DAY = 3` and remove one six-hour window from the
 feed tick hours (`scripts/feed_tick.py`, `workers/feed-tick/src/index.js`,
-`workers/feed-tick/wrangler.toml`) and the Feed workflow crons. Back to one a day: re-approve
-with `daily_once_utc1717`, set the constant to 1 and restore the 17-22 UTC tick hours.
+`workers/feed-tick/wrangler.toml`) and the Feed workflow crons. The hourly ticks may stay at one
+a day: a tick outside the window publishes nothing.
 
 ## Closed loops (owner brief 2026-12-15)
 
