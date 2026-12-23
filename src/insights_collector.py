@@ -16,7 +16,7 @@ from src.insights_storage import (
 from src.insights_snapshot import inferred_snapshot_status, learning_snapshot_components
 from src.instagram_insights import InstagramInsightsClient, InstagramInsightsError
 from src.models import PublicationRecord
-from src.reel_analytics import LocalReel, derive_engagement_rates, match_recent_media
+from src.reel_analytics import LocalReel, account_associations, derive_engagement_rates, match_recent_media
 from pydantic import ValidationError
 
 logger = logging.getLogger(__name__)
@@ -235,7 +235,8 @@ class InsightsCollector:
         snapshot = {
             "publication_id": target_record["reel_id"],
             "reel_id": target_record["reel_id"],
-            "canonical_artwork_id": target_record["canonical_artwork_id"],
+            **({"canonical_artwork_id": target_record["canonical_artwork_id"]}
+               if "canonical_artwork_id" in target_record else {}),
             "media_id": target_record["instagram_media_id"],
             "target_age_hours": target_slot,
             "captured_at": utc_timestamp(self._now),
@@ -287,7 +288,10 @@ class InsightsCollector:
             return self._legacy_targets(summary)
         associations_data, etag = self._storage.load_associations()
         associations = list(associations_data["associations"])
-        if not dry_run and local_reels is not None:
+        publications = self._legacy_targets(summary)
+        # Reels are posted by hand, so the account itself is the list. A local Reel folder only
+        # adds the artwork id; without one the account is read all the same.
+        if not dry_run:
             if self._client is None:
                 raise RuntimeError("Insights client is required outside dry-run mode")
             try:
@@ -301,39 +305,46 @@ class InsightsCollector:
                 summary.media_discovered = len(discovery.media)
                 summary.api_calls += discovery.api_calls
                 _merge_usage(summary.rate_limit_usage, discovery.rate_limit_usage)
-                result = match_recent_media(local_reels, discovery.media, associations, self._now)
-                summary.matched_new = len(result.associations)
-                summary.ambiguous = len(result.ambiguous_media_ids)
-                summary.unmatched = len(result.unmatched_media_ids)
-                if result.ambiguous_media_ids:
-                    logger.warning(
-                        "[insights] ambiguous=%d media_ids=%s",
-                        summary.ambiguous,
-                        _compact_ids(result.ambiguous_media_ids),
-                    )
-                if result.unmatched_media_ids:
-                    logger.info(
-                        "[insights] unmatched=%d media_ids=%s",
-                        summary.unmatched,
-                        _compact_ids(result.unmatched_media_ids),
-                    )
-                if result.associations:
-                    associations = merge_associations(associations, result.associations)
-                    try:
-                        self._storage.write_associations(
-                            {"schema_version": 1, "associations": associations}, etag
+                additions: tuple[dict[str, Any], ...] = ()
+                if local_reels:
+                    result = match_recent_media(local_reels, discovery.media, associations, self._now)
+                    additions = result.associations
+                    summary.ambiguous = len(result.ambiguous_media_ids)
+                    summary.unmatched = len(result.unmatched_media_ids)
+                    if result.ambiguous_media_ids:
+                        logger.warning(
+                            "[insights] ambiguous=%d media_ids=%s",
+                            summary.ambiguous,
+                            _compact_ids(result.ambiguous_media_ids),
                         )
-                    except InsightsConcurrencyError as exc:
-                        summary.write_conflicts += 1
-                        summary.errors.append(str(exc))
-                        logger.warning("Media association write conflict; new links will be retried next run")
-                        associations = list(associations_data["associations"])
-                        summary.matched_new = 0
+                    if result.unmatched_media_ids:
+                        logger.info(
+                            "[insights] unmatched=%d media_ids=%s",
+                            summary.unmatched,
+                            _compact_ids(result.unmatched_media_ids),
+                        )
+                additions += account_associations(
+                    discovery.media, [*associations, *additions], publications, self._now
+                )
+                try:
+                    # Written on every successful look: the daily report warns when the last one is old.
+                    updated = merge_associations(associations, additions)
+                    self._storage.write_associations(
+                        {"schema_version": 1, "associations": updated, "media_checked_at": utc_timestamp(self._now)},
+                        etag,
+                    )
+                except InsightsStorageError as exc:
+                    summary.write_conflicts += 1
+                    summary.errors.append(str(exc))
+                    logger.warning("Media associations were not written; new links will be retried next run")
+                else:
+                    associations = updated
+                    summary.matched_new = len(additions)
         summary.mapped_media = len(associations)
         targets = list(associations)
         linked_reels = {item["reel_id"] for item in associations}
         linked_media = {item["instagram_media_id"] for item in associations}
-        for item in self._legacy_targets(summary):
+        for item in publications:
             if item["reel_id"] not in linked_reels and item["instagram_media_id"] not in linked_media:
                 targets.append(item)
         summary.publications_scanned = len(targets)

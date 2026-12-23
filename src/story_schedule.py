@@ -106,6 +106,21 @@ class StoryStore:
         except (BotoCoreError, OSError) as error:
             raise StoryError(f"{key} could not be written ({type(error).__name__}).") from None
 
+    def keys(self, prefix: str) -> list[str]:
+        keys, token = [], None
+        while True:
+            try:
+                page = self.client.list_objects_v2(
+                    Bucket=self.configuration.bucket, Prefix=prefix, **({"ContinuationToken": token} if token else {}))
+            except ClientError as error:
+                raise StoryError(f"{prefix} could not be listed ({_error_code(error)}).") from None
+            except (BotoCoreError, OSError) as error:
+                raise StoryError(f"{prefix} could not be listed ({type(error).__name__}).") from None
+            keys += [item["Key"] for item in page.get("Contents", ())]
+            token = page.get("NextContinuationToken")
+            if not token:
+                return sorted(keys)
+
     def signed_url(self, key: str) -> str:
         return self.client.generate_presigned_url(
             "get_object", Params={"Bucket": self.configuration.bucket, "Key": key},

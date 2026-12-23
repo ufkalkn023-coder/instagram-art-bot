@@ -170,14 +170,7 @@ class HighlightRecords:
         self.bucket = store.configuration.bucket
 
     def _keys(self) -> list[str]:
-        keys, token = [], None
-        while True:
-            page = self.store.client.list_objects_v2(
-                Bucket=self.bucket, Prefix=f"{RESULT_PREFIX}/", **({"ContinuationToken": token} if token else {}))
-            keys += [item["Key"] for item in page.get("Contents", ())]
-            token = page.get("NextContinuationToken")
-            if not token:
-                return sorted(keys)
+        return self.store.keys(f"{RESULT_PREFIX}/")
 
     def published(self, since: datetime | None = None) -> list[dict[str, Any]]:
         """Published records, oldest first, each with its ``_key`` and ``_etag``."""

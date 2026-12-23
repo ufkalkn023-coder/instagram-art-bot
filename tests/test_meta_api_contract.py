@@ -23,6 +23,12 @@ DOCUMENTED_MEDIA_METRICS = frozenset({
     "ig_reels_video_view_total_time", "ig_reels_avg_watch_time", "reposts", "follows",
     "profile_visits", "profile_activity", "navigation", "replies", "reels_skip_rate",
 })
+# Media insights metrics listed for STORY (checked 2026-12-23, page updated 2026-12-17).
+DOCUMENTED_STORY_METRICS = frozenset({
+    "facebook_views", "follows", "link_clicks", "navigation", "profile_activity", "profile_visits",
+    "reach", "replies", "reposts", "shares", "total_interactions", "total_viewers", "total_views",
+    "viewers", "views",
+})
 
 
 class _Response:
@@ -73,3 +79,7 @@ def test_insights_request_only_documented_live_metrics():
     requested = set(instagram_insights.TARGET_METRICS) | set(instagram_insights.FEED_DISCOVERY_METRICS)
     assert requested <= DOCUMENTED_MEDIA_METRICS, requested - DOCUMENTED_MEDIA_METRICS
     assert not requested & instagram_insights.DEPRECATED_MEDIA_METRICS
+
+
+def test_story_insights_request_only_metrics_documented_for_stories():
+    assert set(instagram_insights.STORY_METRICS) <= DOCUMENTED_STORY_METRICS

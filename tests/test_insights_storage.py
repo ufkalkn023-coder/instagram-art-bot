@@ -193,6 +193,25 @@ def test_associations_use_conditional_deterministic_writes_and_reject_duplicates
         storage.write_associations({"schema_version": 1, "associations": [association, {**association, "instagram_media_id": "ig_2"}]}, None)
 
 
+def test_a_reel_without_a_known_artwork_and_the_check_time_survive_a_roundtrip():
+    account_reel = {
+        "reel_id": "reel-ig_1", "instagram_media_id": "ig_1", "title": "The swan", "match_method": "account_media",
+        "published_at": "2026-12-22T14:00:00Z", "matched_at": "2026-12-22T15:00:00Z",
+    }
+    fake = FakeS3()
+    InsightsStorage(fake, "bucket").write_associations(
+        {"schema_version": 1, "associations": [account_reel], "media_checked_at": "2026-12-22T15:00:00Z"}, None)
+    body = fake.put_calls[0]["Body"].decode()
+    stored = InsightsStorage(FakeS3({"insights/media-associations.json": body}), "bucket").load_associations()[0]
+    assert stored["associations"] == [account_reel] and stored["media_checked_at"] == "2026-12-22T15:00:00Z"
+
+    for bad in ({"associations": [{**account_reel, "match_method": "manual"}]},  # a manual link knows its artwork
+                {"associations": [{**account_reel, "title": " "}]},
+                {"associations": [account_reel], "media_checked_at": "yesterday"}):
+        with pytest.raises(InsightsStorageError, match="Malformed"):
+            InsightsStorage(FakeS3(), "bucket").write_associations({"schema_version": 1, **bad}, None)
+
+
 def test_conditional_write_conflict_and_malformed_object_fail_closed():
     conflict_storage = InsightsStorage(FakeS3(conflict=True), "bucket")
     with pytest.raises(InsightsConcurrencyError):

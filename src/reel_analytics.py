@@ -9,12 +9,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from src.insights_storage import InsightsStorageError, parse_aware_timestamp, utc_timestamp
+from src.feed_daily_report import publication_title
+from src.insights_storage import ACCOUNT_MATCH_METHOD, InsightsStorageError, parse_aware_timestamp, utc_timestamp
 from src.instagram_insights import InstagramMedia
 
 SECONDARY_MATCH_EARLY_TOLERANCE_HOURS = 6
 SECONDARY_MATCH_MAX_DELAY_DAYS = 30
-MATCH_METHODS = {"caption_exact", "caption_normalized", "title_artist_timestamp", "manual", "bot_publication"}
 SAFE_REEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
@@ -202,6 +202,38 @@ def match_recent_media(
     ambiguous = [media_id for media_id, (_, reels) in candidates.items() if media_id not in linked_this_run and reels]
     unmatched = [media_id for media_id, (_, reels) in candidates.items() if media_id not in linked_this_run and not reels]
     return MatchResult(tuple(associations), tuple(sorted(ambiguous)), tuple(sorted(unmatched)))
+
+
+def account_associations(
+    media: tuple[InstagramMedia, ...],
+    existing_associations: list[dict[str, Any]],
+    publications: list[dict[str, Any]],
+    matched_at: datetime,
+) -> tuple[dict[str, Any], ...]:
+    """Link every Reel on the account that has no link yet, so none needs a local file.
+
+    ``publications`` are the bot's own posts. A Reel among them keeps its publication id and time,
+    because its snapshots are stored under those.
+    """
+    linked = {item["instagram_media_id"] for item in existing_associations}
+    published = {item["instagram_media_id"]: item for item in publications}
+    associations = []
+    for item in media:
+        if item.id in linked:
+            continue
+        identity = published.get(item.id) or {
+            "reel_id": f"reel-{item.id}",
+            "instagram_media_id": item.id,
+            "published_at": item.timestamp,
+            "matched_at": utc_timestamp(matched_at),
+            "match_method": ACCOUNT_MATCH_METHOD,
+        }
+        associations.append({
+            **identity,
+            **({"permalink": item.permalink} if item.permalink else {}),
+            **({"title": publication_title({"caption": item.caption})} if (item.caption or "").strip() else {}),
+        })
+    return tuple(associations)
 
 
 def safe_rate(numerator: Any, denominator: Any) -> float | None:

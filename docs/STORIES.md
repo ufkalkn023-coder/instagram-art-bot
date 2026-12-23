@@ -52,6 +52,22 @@ shows what a run would post at that time.
 - **Never in a burst:** one Story per run, and a Story more than 3 hours late is skipped.
 - **Only the approved image:** its bytes must match the hash in the plan.
 
+## Metrics
+
+Meta drops a Story's metrics after about 24 hours. After every hourly run the same workflow calls
+`scripts/story_schedule.py insights`, which reads every live Story, planned or posted by hand, and
+keeps its last reading in the private state bucket under `stories/insights/`. An empty or refused
+reading never replaces stored numbers.
+
+- **Apart from publishing:** a separate step after it, with the Insights token
+  (`INSTAGRAM_INSIGHTS_ACCESS_TOKEN`), that cannot fail the job.
+- **Fewer than five viewers:** Meta refuses the numbers. The record says `too_few_viewers`, and the
+  workflow log does not, because it is public.
+- **Replies:** Meta returns 0 for Stories created in Europe or Japan, so the report leaves them out.
+- **Off with the schedule:** the step belongs to the scheduled job, so without
+  `ARTFOLIO_STORY_SCHEDULE_ENABLED` no Story is measured, a hand-posted one included.
+- **Report:** the "Story" lines of the daily report (`docs/AUTOPILOT.md`, "Reach lines").
+
 ## Highlights
 
 The Graph API cannot add a Story to a highlight, so the owner does it by hand from the Story

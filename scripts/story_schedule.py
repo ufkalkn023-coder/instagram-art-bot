@@ -5,9 +5,11 @@
     .venv/bin/python scripts/story_schedule.py upload output/stories/<plan>/plan.json --confirm <code>
     .venv/bin/python scripts/story_schedule.py status
     .venv/bin/python scripts/story_schedule.py run --dry-run
+    .venv/bin/python scripts/story_schedule.py insights
 
 ``run`` without ``--dry-run`` posts to the live account; ``.github/workflows/instagram_stories.yml``
-calls it when ARTFOLIO_STORY_SCHEDULE_ENABLED is ``true``.
+calls it when ARTFOLIO_STORY_SCHEDULE_ENABLED is ``true``. ``insights`` only reads: it stores the
+metrics of the live Stories before Meta drops them.
 """
 from __future__ import annotations
 
@@ -80,6 +82,21 @@ def cmd_run(args: argparse.Namespace) -> None:
     print(f"{'would publish' if media_id is None else f'published {media_id}'}: {story.work_id} | {story.title}")
 
 
+def cmd_insights(args: argparse.Namespace) -> None:
+    # Imported here so that nothing in the measuring code can stop ``run`` from publishing.
+    from src import instagram_insights, story_insights
+
+    try:
+        client = instagram_insights.InstagramInsightsClient()
+        outcome = story_insights.collect(schedule.StoryStore(), client, datetime.now(timezone.utc))
+    except instagram_insights.InstagramInsightsError as error:
+        raise StoryError(f"Story insights could not start: {error}") from None
+    # No metric and no hint of the audience's size: the workflow log is public.
+    print(f"story insights: {outcome.live} live, {outcome.stored} read, {outcome.failed} failed")
+    if outcome.failed or not outcome.listed:
+        raise StoryError("Some Stories could not be measured; the next hourly run tries again.")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -97,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--now", type=_aware, help="Pretend it is this time (dry run only).")
     run.set_defaults(run=cmd_run)
+    insights = commands.add_parser("insights", help="Store the metrics of the live Stories; posts nothing.")
+    insights.set_defaults(run=cmd_insights)
     args = parser.parse_args(argv)
     try:
         if args.command != "code" and not os.environ.get("GITHUB_ACTIONS"):
