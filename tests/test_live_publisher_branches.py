@@ -1,4 +1,4 @@
-"""Failure branches of the live publisher, run through ``main.py --publish-scheduled``.
+"""The live publisher, run through ``main.py --publish-scheduled``: one good run and every failure branch.
 
 Each test asks the same three questions: was anything published twice, are the works free or still
 locked, and what was stored (reservation, queue package, schedule permit). Meta, the R2 media bucket
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -35,18 +36,18 @@ class _Meta:
     def __init__(self):
         self.publish = FakeResponse(200, {"id": "fixture-media"})
         self.lost = 0
-        self.created, self.published = [], []
+        self.created, self.published = [], []  # request payloads
 
-    def post(self, url, **_):
+    def post(self, url, *, data, **_):
         if url.endswith("/media_publish"):
-            self.published.append(url)
+            self.published.append(data)
             if isinstance(self.publish, Exception):
                 raise self.publish
             return self.publish
         if self.lost:
             self.lost -= 1
             raise requests.ConnectionError()
-        self.created.append(url)
+        self.created.append(data)
         return FakeResponse(200, {"id": f"container-{len(self.created)}"})
 
 
@@ -66,9 +67,10 @@ def live(monkeypatch, tmp_path):
                         lambda *_, **__: FakeResponse(200, {"status_code": "FINISHED"}))
     monkeypatch.setattr(instagram_poster.time, "sleep", lambda _: None)
     monkeypatch.setattr(main, "run_carousel_preflight", lambda **_: SimpleNamespace(passed=True, errors=()))
-    uploaded, deleted, cleaned = [], [], []
+    uploaded, slides, deleted, cleaned = [], [], [], []
 
     def upload(path, publication_id):
+        slides.append(Path(path).name)
         uploaded.append(r2_media.TempMediaUpload(
             f"{r2_media.OWNED_MEDIA_ROOT}/{publication_id}/20261004171700_{len(uploaded):032x}.jpg",
             f"https://media.example/{len(uploaded)}.jpg", publication_id))
@@ -100,8 +102,8 @@ def live(monkeypatch, tmp_path):
         later = NOW + timedelta(days=1)
         return manager(store).admit(auth(789, created_at=later), now=later)
 
-    return SimpleNamespace(run=run, meta=meta, uploaded=uploaded, deleted=deleted, cleaned=cleaned,
-                           artwork_ids=prepared.publication_ids, next_day=next_day)
+    return SimpleNamespace(run=run, meta=meta, uploaded=uploaded, slides=slides, deleted=deleted, cleaned=cleaned,
+                           store=store, content=prepared, artwork_ids=prepared.publication_ids, next_day=next_day)
 
 
 def _assert_freed(live, result, reason):
@@ -124,12 +126,43 @@ def _assert_locked(live, result, status):
     assert result.permit.status == "AMBIGUOUS" and result.control.paused
 
 
-def test_the_fixture_publishes_once(live):
-    """Without an injected failure the same run ends as one confirmed post."""
+def test_a_good_run_publishes_the_package_once_in_its_own_order(live):
     result = live.run()
     assert result.code == 0 and result.statuses == {"PUBLISHED"} and len(live.meta.published) == 1
     assert result.package == ("CONSUMED", "confirmed_publication")
     assert result.permit.status == "SUCCESS" and not result.control.paused
+    assert live.slides == [f"media-{n}.jpg" for n in range(SLIDES)]  # the queue's numbering, cover first
+    *children, parent = live.meta.created
+    assert [child["image_url"] for child in children] == [upload.public_url for upload in live.uploaded]
+    assert parent["children"].split(",") == [f"container-{n + 1}" for n in range(SLIDES)]
+    assert parent["caption"] == live.content.caption and "location_id" not in parent  # museum tagging is off
+    assert live.meta.published == [{"creation_id": f"container-{SLIDES + 1}"}]
+    assert [row["id"] for row in result.rows] == list(live.artwork_ids)
+    assert [row.get("featured_position") for row in result.rows] == [None, 1, 2, 3]
+    assert live.cleaned == []  # Instagram may still be reading the media
+
+
+@pytest.mark.parametrize("answer,stored", [
+    ("https://www.instagram.com/p/example/", "https://www.instagram.com/p/example/"),
+    (None, None),
+    ("http://www.instagram.com/p/example/", None),
+    (RuntimeError("lookup failed"), None),
+], ids=["valid", "missing", "not_https", "lookup_raises"])
+def test_permalink_lookup_never_changes_the_confirmation(live, monkeypatch, answer, stored):
+    asked = []
+
+    def lookup(media_id, _token):
+        asked.append(media_id)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(instagram_poster, "get_instagram_permalink", lookup)
+    result = live.run()
+    assert result.code == 0 and result.statuses == {"PUBLISHED"} and asked == ["fixture-media"]
+    receipt = next(record for record in live.store.load_receipts()[0].records
+                   if record.publication_id == result.permit.publication_id)
+    assert (receipt.instagram_media_id, receipt.permalink) == ("fixture-media", stored)
 
 
 @pytest.mark.parametrize("uploads_before_failure", [0, 2])

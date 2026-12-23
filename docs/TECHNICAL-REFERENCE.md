@@ -129,8 +129,8 @@ pytest -q -n auto  # one pytest-xdist worker per CPU core
 | `CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY` | Production | Scoped state-bucket secret access key |
 | `CLOUDFLARE_R2_CONTROL_PLANE_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY` | Bootstrap audit only | Optional read-only bucket lifecycle audit credentials (`control-plane-s3`) |
 | `ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED` | Scheduled Actions | Repository variable (`true`) enabling scheduled runs |
-| `ARTFOLIO_FEED_QUEUE_ENABLED` | Scheduled Actions | Set to `true` to consume the private R2 prepared queue |
-| `ARTFOLIO_FEED_CONTENT_MODE` | Optional | `automatic` (default) or `legacy` |
+| `ARTFOLIO_FEED_QUEUE_ENABLED` | Scheduled Actions | Repository variable (`true`) for the daily read-only stock check (`prepare_feed_queue.yml`); the publisher always reads the private R2 queue |
+| `ARTFOLIO_FEED_CONTENT_MODE` | Optional | Stock check only: `automatic` (default) reports the carousel stock, `legacy` the raw refill decision |
 | `ARTFOLIO_FEED_VARIETY_ENABLED` | Optional | Enables feed variety scoring when `true` |
 | `ARTFOLIO_GEMINI_ENABLED` | Actions opt-in | Must be `true` for Actions to inject `GOOGLE_GEMINI_API_KEY` |
 | `GOOGLE_GEMINI_API_KEY` | Optional (opt-in) | Used only when Gemini generation is explicitly requested |

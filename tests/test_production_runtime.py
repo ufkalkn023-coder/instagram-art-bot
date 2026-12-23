@@ -1,5 +1,4 @@
 import logging
-from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -15,6 +14,7 @@ from src.production_config import (
 )
 from src.production_authorization import ProductionAuthorizationError
 from src.rights_policy import RIGHTS_POLICY_ENV, RightsPolicyMode
+from tests.test_feed_schedule_runtime import PUBLISHED, SCHEDULED
 
 
 def _set_required_environment(monkeypatch):
@@ -47,7 +47,6 @@ def _production_environment() -> dict[str, str]:
 
 
 def _mock_reconciliation(monkeypatch, calls=None):
-    monkeypatch.setenv('ARTFOLIO_FEED_CONTENT_MODE', 'legacy')
     monkeypatch.setattr(main, "load_workflow_authorization", lambda: object())
     monkeypatch.setattr(
         main,
@@ -68,24 +67,6 @@ def _mock_reconciliation(monkeypatch, calls=None):
             errors=0,
         ),
     )
-
-
-def test_dry_run_main_does_not_require_production_credentials(monkeypatch):
-    _clear_environment(monkeypatch)
-    calls = []
-    monkeypatch.setattr(
-        main.history_tracker,
-        "recover_stale_reservations",
-        lambda: pytest.fail("dry-run recovered production history"),
-    )
-    monkeypatch.setattr(
-        main,
-        "run_carousel_post",
-        lambda args: calls.append(args.dry_run),
-    )
-
-    assert main.main(["--dry-run", "--content-mode", "legacy"]) == 0
-    assert calls == [True]
 
 
 def test_strict_public_domain_policy_passes_production_validation():
@@ -126,12 +107,12 @@ def test_missing_required_configuration_fails_before_production_path(
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda args, authorization=None: calls.append("carousel"),
+        "run_scheduled_carousel_publish",
+        lambda **_: calls.append("carousel") or PUBLISHED,
     )
     caplog.set_level(logging.INFO, logger=main.__name__)
 
-    assert main.main(["--mode", "carousel"]) == 1
+    assert main.main(SCHEDULED) == 1
     assert calls == []
     assert "Missing required production configuration" in caplog.text
     assert "must-not-appear" not in caplog.text
@@ -146,15 +127,15 @@ def test_optional_integrations_do_not_fail_production_startup(monkeypatch):
     _mock_reconciliation(monkeypatch, calls)
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda args, authorization=None: calls.append("carousel"),
+        "run_scheduled_carousel_publish",
+        lambda **_: calls.append("carousel") or PUBLISHED,
     )
 
-    assert main.main(["--mode", "carousel"]) == 0
+    assert main.main(SCHEDULED) == 0
     assert calls == ["reconcile", "carousel"]
 
 
-def test_invalid_authorization_stops_before_reconciliation_or_acquisition(monkeypatch):
+def test_invalid_authorization_stops_before_reconciliation_or_claim(monkeypatch):
     _set_required_environment(monkeypatch)
     monkeypatch.setattr(main, "validate_carousel_production_preflight", lambda: {})
     monkeypatch.setattr(
@@ -168,13 +149,13 @@ def test_invalid_authorization_stops_before_reconciliation_or_acquisition(monkey
         lambda **_: pytest.fail("unauthorized run mutated reconciliation state"),
     )
     monkeypatch.setattr(
-        main, "run_carousel_post",
-        lambda *_: pytest.fail("unauthorized run acquired candidates"),
+        main, "run_scheduled_carousel_publish",
+        lambda **_: pytest.fail("unauthorized run claimed a package"),
     )
-    assert main.main(["--mode", "carousel"]) == 1
+    assert main.main(SCHEDULED) == 1
 
 
-def test_config_only_gate_exits_before_history_or_acquisition(monkeypatch):
+def test_config_only_gate_exits_before_history_or_claim(monkeypatch):
     _set_required_environment(monkeypatch)
     monkeypatch.setattr(
         main.history_tracker,
@@ -183,57 +164,37 @@ def test_config_only_gate_exits_before_history_or_acquisition(monkeypatch):
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda args: pytest.fail("config gate entered acquisition"),
+        "run_scheduled_carousel_publish",
+        lambda **_: pytest.fail("config gate claimed a package"),
     )
 
     assert main.main(["--validate-production-config"]) == 0
 
 
-def test_carousel_selection_failure_returns_failure_status(monkeypatch, caplog):
+def test_publish_failure_returns_failure_status(monkeypatch, caplog):
     _set_required_environment(monkeypatch)
     _mock_reconciliation(monkeypatch)
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda args, authorization=None: (_ for _ in ()).throw(RuntimeError("insufficient candidates")),
-    )
-    caplog.set_level(logging.INFO, logger=main.__name__)
-
-    assert main.main(["--mode", "carousel"]) == 1
-    assert "production_failure error=RuntimeError" in caplog.text
-
-
-def test_publish_failure_returns_failure_status(monkeypatch):
-    _set_required_environment(monkeypatch)
-    _mock_reconciliation(monkeypatch)
-    monkeypatch.setattr(
-        main,
-        "run_carousel_post",
-        lambda args, authorization=None: (_ for _ in ()).throw(
+        "run_scheduled_carousel_publish",
+        lambda **_: (_ for _ in ()).throw(
             instagram_poster.InstagramAPIError("publish rejected")
         ),
     )
+    caplog.set_level(logging.INFO, logger=main.__name__)
 
-    assert main.main(["--mode", "carousel"]) == 1
-
-
-def test_explicit_mode_does_not_depend_on_wall_clock():
-    carousel_hour = datetime(2026, 8, 26, 12, tzinfo=timezone.utc)
-    carousel_args = SimpleNamespace(mode="carousel")
-
-    assert (
-        main._resolve_production_mode(carousel_args, carousel_hour)
-        is main.ProductionMode.CAROUSEL
-    )
+    assert main.main(SCHEDULED) == 1
+    assert "production_failure error=InstagramAPIError" in caplog.text
 
 
-def test_single_mode_uses_single_runner_in_dry_run(monkeypatch):
-    calls = []
-    monkeypatch.setattr(main, "run_single_post", lambda args: calls.append(args.dry_run))
-    monkeypatch.setattr(main, "run_carousel_post", lambda *_: pytest.fail("single routed to carousel"))
-    assert main.main(["--dry-run", "--mode", "single", "--content-mode", "legacy"]) == 0
-    assert calls == [True]
+@pytest.mark.parametrize("argv", [[], ["--dry-run"], ["--mode", "single"], ["--prepared-queue", "queue"]])
+def test_no_command_publishes_without_the_scheduled_action(monkeypatch, argv):
+    """A bare call used to fetch and publish fresh works; now every action is named."""
+    monkeypatch.setattr(main, "validate_carousel_production_preflight", lambda: pytest.fail("production started"))
+    monkeypatch.setattr(main, "run_scheduled_carousel_publish", lambda **_: pytest.fail("published"))
+    with pytest.raises(SystemExit) as error:
+        main.main(argv)
+    assert error.value.code == 2
 
 
 def test_cleanup_removes_only_new_production_artifacts(monkeypatch, tmp_path):

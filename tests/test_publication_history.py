@@ -1061,6 +1061,15 @@ def test_stale_recovery_preserves_publication_and_grid_metadata(monkeypatch):
     assert len(uploads) == 1
 
 
+def test_read_only_grid_tone_never_writes_history(monkeypatch):
+    history = {"posted_artworks": [], "active_color_tone": "warm"}
+    monkeypatch.setattr(history_tracker, "load_history_with_etag", lambda: (history, "etag"))
+    monkeypatch.setattr(history_tracker, "_upload_history", lambda *args: pytest.fail("history write"))
+
+    assert history_tracker.get_grid_color_tone(read_only=True) == "warm"
+    assert history == {"posted_artworks": [], "active_color_tone": "warm"}
+
+
 def test_legacy_history_reads_never_generate_publication_uuid(monkeypatch):
     legacy = {
         "posted_artworks": [{"id": "met_legacy", "title": "Legacy"}],

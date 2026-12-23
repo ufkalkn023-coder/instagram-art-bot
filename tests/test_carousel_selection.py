@@ -1,10 +1,8 @@
 import logging
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-import main
 from src import art_fetcher
 from src.models import NormalizedArtwork
 from src.quality_filter import ImageValidationResult
@@ -205,26 +203,3 @@ def test_quality_and_rights_remain_prerequisites_for_diversity(monkeypatch, tmp_
 
     assert low_quality.canonical_id not in [artwork["id"] for artwork in artworks]
     assert unconfirmed.canonical_id not in [artwork["id"] for artwork in artworks]
-
-
-def test_selection_failure_stops_before_reservation_gemini_and_instagram(monkeypatch):
-    calls = []
-    monkeypatch.setattr(main.history_tracker, "get_posted_ids", lambda: set())
-    monkeypatch.setattr(main.history_tracker, "get_grid_color_tone", lambda: "warm")
-    monkeypatch.setattr(
-        main.art_fetcher,
-        "fetch_themed_artworks",
-        lambda *args, **kwargs: (_ for _ in ()).throw(art_fetcher.CarouselSelectionError("insufficient")),
-    )
-    monkeypatch.setattr(main.history_tracker, "reserve_artwork", lambda artwork: calls.append("reserve"))
-    monkeypatch.setattr(main.gemini_ai, "analyze_carousel", lambda *args: calls.append("gemini"))
-    monkeypatch.setattr(
-        main.instagram_poster,
-        "post_carousel_to_instagram_graph_api",
-        lambda **kwargs: calls.append("instagram"),
-    )
-
-    with pytest.raises(art_fetcher.CarouselSelectionError):
-        main.run_carousel_post(SimpleNamespace(dry_run=False, image_url=None, pinterest=False))
-
-    assert calls == []
