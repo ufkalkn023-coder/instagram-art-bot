@@ -36,6 +36,12 @@ def _existing(cid: str, title: str, **extra) -> dict:
     return row
 
 
+@pytest.fixture(autouse=True)
+def museum_is_not_asked(monkeypatch) -> None:
+    """``verify`` asks Cleveland's live API for a maker's qualifier; here the stored record stands."""
+    monkeypatch.setattr(lc, "cleveland_creators", lambda oid, **_: None)
+
+
 @pytest.fixture()
 def db(tmp_path: Path) -> Path:
     path = tmp_path / "lib.sqlite3"
