@@ -141,7 +141,8 @@ _COLS = ("canonical_id, museum_code, museum_name, image_url, image_width, image_
 
 def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *,
                       min_score: float = lc.QUALITY_FLOOR) -> list[dict[str, Any]]:
-    """Unchecked research_only rows of one phase, best score first, museums interleaved."""
+    """Unchecked research_only rows of one phase, best score first, museums interleaved; works that answered
+    403 before come after all others."""
     ensure_promotion_schema(conn)
     excluded = tuple(sorted(NEVER_SOURCES | LICENCE_REVIEW_SOURCES))
     marks = ",".join("?" * len(excluded))
@@ -151,6 +152,10 @@ def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *,
         clauses = " OR ".join(c.replace("artist_name", "n.artist_name").replace("culture", "n.culture")
                               for group in WEAK_TOPIC_PATTERNS.values() for c in group)
         where += f" AND n.museum_code != 'wikidata' AND ({clauses})"
+        # The museums phase reads its own refused works, last of all. Asked here, ahead of that phase, ten of
+        # them would drop their host every night before its never-tried works had a turn.
+        where += f" AND (f.last_403 IS NULL OR n.museum_code NOT IN ({','.join('?' * len(MUSEUM_ORDER))}))"
+        params += list(MUSEUM_ORDER)
     elif phase == "museums":
         where += f" AND n.museum_code IN ({','.join('?' * len(MUSEUM_ORDER))})"
         params += list(MUSEUM_ORDER)
@@ -162,11 +167,12 @@ def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *,
     try:
         rows = conn.execute(
             f"""SELECT * FROM (
-                    SELECT {', '.join('n.' + c.strip() for c in _COLS.split(','))},
-                           ROW_NUMBER() OVER (PARTITION BY n.museum_code
-                                              ORDER BY n.curator_score DESC, n.canonical_id) AS rn
-                    FROM normalized_artworks n WHERE {where}
-                ) ORDER BY rn, museum_code LIMIT ?""",
+                    SELECT {', '.join('n.' + c.strip() for c in _COLS.split(','))}, f.last_403,
+                           ROW_NUMBER() OVER (PARTITION BY n.museum_code, f.last_403 IS NOT NULL
+                                              ORDER BY f.last_403, n.curator_score DESC, n.canonical_id) AS rn
+                    FROM normalized_artworks n
+                    LEFT JOIN {lc.LAST_403_SQL} f ON f.item_ref = n.canonical_id WHERE {where}
+                ) ORDER BY last_403 IS NOT NULL, rn, museum_code LIMIT ?""",
             (*params, limit),
         ).fetchall()
     finally:
@@ -178,7 +184,7 @@ def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *,
 
 @dataclass(frozen=True)
 class Judgement:
-    verdict: str                 # promoted | rejected | broken_image | retry | host_refused
+    verdict: str                 # promoted | rejected | broken_image | retry | host_refused (403 or 429)
     reasons: tuple[str, ...]
     width: int | None = None
     height: int | None = None
@@ -414,6 +420,7 @@ def _host_worker(host: str, rows: list[dict[str, Any]], *, phase: str,
         interval = lc.VERIFY_HOST_INTERVAL.get(host, lc.DEFAULT_HOST_INTERVAL)
     last: float | None = None
     streak = 0
+    refusals = lc.HostRefusals()
     try:
         for i, row in enumerate(rows):
             if halt() or not budget.take(halt):
@@ -431,10 +438,11 @@ def _host_worker(host: str, rows: list[dict[str, Any]], *, phase: str,
                                                session, probe_timeout)
             except Exception as error:  # a probe bug must not hang the run
                 result = {"ok": False, "reason": f"error_{type(error).__name__}", "transient": True, "bytes": 0}
-            events.put({"kind": "result", "host": host, "row": row, "result": result,
+            host_refused = refusals.refused(host, result)
+            events.put({"kind": "result", "host": host, "row": row, "result": result, "host_refused": host_refused,
                         "ms": int((time.perf_counter() - t) * 1000)})
             left = len(rows) - i - 1
-            if not result.get("ok") and result.get("status") in (403, 429):
+            if host_refused:
                 if left:
                     events.put({"kind": "skip", "host": host, "reason": "refused", "count": left})
                 break
@@ -570,9 +578,11 @@ def promote(
                 if j.verdict in ("host_refused", "retry"):
                     budget.give()
                     lc.record_failure(conn, f"promote:{museum}", cid, "promote", j.reasons[0])
-                    if j.verdict == "host_refused":
+                    if ev["host_refused"]:
                         refused.add(host)
                         stats[f"host_refused:{host}"] += 1
+                    elif j.verdict == "host_refused":
+                        stats[f"forbidden_works:{host}"] += 1
                     else:
                         stats["transient_failures"] += 1
                     continue
@@ -642,7 +652,7 @@ def resolution_only_excluded(conn: sqlite3.Connection, limit: int) -> list[dict[
     try:
         rows = [dict(r) for r in conn.execute(
             f"""SELECT {', '.join('n.' + c.strip() for c in _COLS.split(','))}, n.subjects_json, n.museum_record_url
-                FROM normalized_artworks n
+                FROM normalized_artworks n LEFT JOIN {lc.LAST_403_SQL} f ON f.item_ref = n.canonical_id
                 WHERE n.archive_tier = 'low_quality_excluded'
                   AND n.rights_state = 'verified_open_usable' AND n.image_license IN ('CC0-1.0', 'PDM-1.0')
                   AND n.museum_code NOT IN ('vam', 'mauritshuis', 'wellcome', 'wikidata')
@@ -650,7 +660,7 @@ def resolution_only_excluded(conn: sqlite3.Connection, limit: int) -> list[dict[
                        WHERE j.canonical_id = n.canonical_id AND j.verdict = 'open'))
                   AND COALESCE(n.image_url, '') LIKE 'https://%'
                   AND NOT EXISTS (SELECT 1 FROM library_promotion_log p WHERE p.canonical_id = n.canonical_id)
-                ORDER BY n.curator_score DESC, n.canonical_id"""
+                ORDER BY f.last_403 IS NOT NULL, f.last_403, n.curator_score DESC, n.canonical_id"""
         )]
     finally:
         conn.row_factory = None
@@ -669,6 +679,7 @@ def remeasure_excluded(conn: sqlite3.Connection, *, limit: int = 200,
     stats: Counter = Counter()
     last_hit: dict[str, float] = {}
     refused: set[str] = set()
+    refusals = lc.HostRefusals()
     for row in resolution_only_excluded(conn, limit):
         hosts = allowed_hosts("museums", str(row.get("museum_code") or ""))
         host = host_of(row["image_url"])
@@ -681,9 +692,14 @@ def remeasure_excluded(conn: sqlite3.Connection, *, limit: int = 200,
         last_hit[host] = time.monotonic()
         result = probe(row["image_url"]) if probe is not None else _probe_with_hosts(row["image_url"], hosts, session)
         stats["image_requests"] += 1
+        host_refused = refusals.refused(host, result)
         if not result.get("ok"):
-            if result.get("status") in (403, 429):
+            if host_refused:
                 refused.add(host)
+            if result.get("status") == 403:
+                with conn:
+                    lc.record_failure(conn, f"remeasure:{row.get('museum_code') or 'unknown'}", row["canonical_id"],
+                                      "remeasure", "http_403")
             stats[f"probe_failed:{result.get('reason')}"] += 1
             continue
         w, h = result.get("width"), result.get("height")

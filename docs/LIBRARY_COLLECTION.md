@@ -44,7 +44,7 @@ matched by museum ID, and the publish decision is made:
 | `publish_ready` | image reachable, short edge at least 1080 px, open licence, metadata class `research_ready` |
 | `research_only` | image fine but below 1080 px, or metadata needs verification |
 | `broken_image` | image URL returns a permanent error (404, 410, wrong type) |
-| unchanged, retried later | 403/429 from the image host (the host is skipped for the rest of the run) or a network error |
+| unchanged, retried later | a 403 (the work then waits behind every never-tried work), a 429 or ten 403s in a row (the host is skipped for the rest of the run) or a network error |
 
 ## Quality classes (`collection_items.quality_class`)
 
