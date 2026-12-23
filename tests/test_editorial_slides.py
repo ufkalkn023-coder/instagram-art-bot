@@ -115,6 +115,16 @@ def test_clean_removes_em_and_en_dashes():
         ("Willem van de Velde II", "van de Velde"),
         ("Hans Holbein the Younger", "Holbein"),
         ("Charles Willson Peale Jr.", "Peale"),
+        # A joint attribution names the artist, never "and" (2026-12-23: a Titian slide said "AND")
+        ("Titian and Workshop", "Titian"),
+        ("Raphael; and workshop", "Raphael"),
+        ("Lucas Cranach the Elder and Workshop", "Cranach"),
+        ("Sir Peter Paul Rubens and Studio", "Rubens"),
+        ("Rembrandt van Rijn and Workshop (Probably Govaert Flinck)", "Rembrandt"),
+        ("Rembrandt van Rijn and Studio of Rembrandt van Rijn after Jan Lievens", "Rembrandt"),
+        ("Attributed to Francisco de Zurbar\u00e1n and Workshop", "Francisco de Zurbar\u00e1n"),
+        ("Anthony van Dyck with Assistants", "van Dyck"),
+        ("Gilbert and George", "George"),  # two makers, no shop: unchanged
     ],
 )
 def test_surname(artist, expected):

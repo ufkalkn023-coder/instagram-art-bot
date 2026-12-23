@@ -22,6 +22,11 @@ QUALIFIERS = (
 UNKNOWN_PREFIXES = ("unknown", "unidentified", "anonymous")
 # "Vergós Workshop", "Rubens Studio": the trailing word names the shop, not the person
 TRAILING_QUALIFIERS = ("workshop", "studio", "school", "circle", "follower", "followers", "atelier")
+# "Titian and Workshop", "Raphael; and workshop", "Rembrandt van Rijn and Studio of Rembrandt van
+# Rijn": what follows the artist is the shop, and the credit line on the slide still names it
+JOINED_SHOP = re.compile(
+    r"\s*[;,]?\s+(?:and|with)\s+(?:(?:his|her|the)\s+)?(?:workshop|studio|atelier|assistants?)\b.*$", re.IGNORECASE
+)
 # "Jan van Kessel the Elder", "Willem van de Velde II": generation markers are not the surname
 GENERATION_MARKERS = ("the", "elder", "younger", "i", "ii", "iii", "iv", "jr", "jr.", "sr", "sr.", "de oude", "de jonge")
 
@@ -45,7 +50,7 @@ def surname(artist: str, culture: str = "") -> str:
     Qualified attributions keep the full name (never a fragment such as 'MARYAM'),
     unidentified makers fall back to the first culture word.
     """
-    base = artist.split(",")[0].split(" (")[0].strip()
+    base = JOINED_SHOP.sub("", artist.split(",")[0].split(" (")[0].strip())
     if is_unidentified(base):
         cult = clean(culture).split(",")[0].split(" ")[0]
         return cult or "Anonymous"
