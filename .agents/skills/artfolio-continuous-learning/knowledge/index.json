@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-23",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -2326,6 +2326,32 @@
         "src/editorial_research_context.py",
         "src/cover_fact_check.py",
         "src/library_collection.py"
+      ],
+      "last_verified": "2026-12-23",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-110",
+      "shard": "instagram-art-bot-push",
+      "title": "Museums state 'after' or 'follower of' in a field of its own; storing only the name credits a copy to the master",
+      "project": "instagram-art-bot-push",
+      "category": "data-pipeline",
+      "status": "VERIFIED",
+      "tags": [
+        "attribution",
+        "library",
+        "aic",
+        "cleveland",
+        "met",
+        "data-quality"
+      ],
+      "file_paths": [
+        "src/museum_attribution.py",
+        "src/library_collectors.py",
+        "src/library_collection.py",
+        "src/library_promotion.py",
+        "src/curatorial_selector.py",
+        "scripts/enrich_artwork_library.py"
       ],
       "last_verified": "2026-12-23",
       "superseded_by": null

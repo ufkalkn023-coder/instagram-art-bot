@@ -281,6 +281,23 @@ def test_launchd_template_keeps_the_model_off_and_no_key_in_the_file():
     assert "autopilot.log</string>" in text and "autopilot.err.log</string>" in text
 
 
+def test_launchd_templates_carry_the_live_feature_flags():
+    """The install command overwrites the installed job with the template, so a flag that lives only in
+    the installed file is switched off by a reinstall without any error."""
+    import plistlib
+    from pathlib import Path
+
+    def flags(job: str) -> dict[str, str]:
+        env = plistlib.loads(Path(f"ops/launchd/com.artfolio.{job}.plist").read_bytes())["EnvironmentVariables"]
+        return {k: v for k, v in env.items() if k.startswith("ARTFOLIO_")}
+
+    assert flags("autopilot") == {
+        "ARTFOLIO_CONTAIN_ONLY": "1", "ARTFOLIO_DESIGN_LIBRARY_V2": "autopilot",
+        "ARTFOLIO_GEMINI_ENABLED": "false", "ARTFOLIO_LEARNING_SELECTION": "true",
+    }
+    assert flags("spec-writer") == {"ARTFOLIO_LEARNING_SELECTION": "true", "ARTFOLIO_WORK_FIRST": "true"}
+
+
 # ------------------------------------------------------------------ artist return (2026-12-14)
 
 

@@ -32,7 +32,7 @@ Museum APIs (Met, AIC, CMA, Rijksmuseum, Smithsonian, Europeana)
 - **Zero em-dashes & strict de-slop:** `validate_editorial_copy()` and `find_em_dash_or_slop_violations()` block em-dashes (`\u2014`), invisible watermark characters, URLs, ungrounded biographical/date claims, and AI-slop phrases/structures aligned with `.agents/skills/ig-human/slop.json`.
 - **Explicit Gemini opt-in:** `google-genai` is never called implicitly. Locally, Gemini runs only when `allow_gemini=True` / `use_gemini=True` is explicitly requested (with `GOOGLE_GEMINI_API_KEY` set). In GitHub Actions, `GOOGLE_GEMINI_API_KEY` is passed only when repository variable `ARTFOLIO_GEMINI_ENABLED == 'true'`.
 
-## Curation Policy (`src/museum_pool.py`, `src/quality_filter.py`, `src/carousel_sequence.py`)
+## Curation Policy (`src/museum_pool.py`, `src/quality_filter.py`)
 
 - **Works per carousel:** 3 to 7 artworks (`MIN_CAROUSEL_ARTWORKS = 3`, `MAX_CAROUSEL_ARTWORKS = 7`), producing 4 to 8 slides including the cover.
 - **Artist & repeat bounds:** Zero repeat artwork IDs against durable history (`history_tracker`), and at most 2 appearances per artist per month (`MAX_ARTIST_APPEARANCES_PER_MONTH = 2`).
@@ -105,7 +105,7 @@ Every push/PR to `main` runs on Python 3.10 with `requirements-dev.lock` (`--req
 git diff --exit-code -- requirements.lock requirements-dev.lock
 python3 -m compileall -q main.py src scripts tests
 python3 -m ruff check main.py src scripts tests
-pytest -q
+pytest -q -n auto  # one pytest-xdist worker per CPU core
 ```
 
 `pytest.ini` configures `pythonpath = .`, so `PYTHONPATH=.` is not needed. FFmpeg is not required.
@@ -129,14 +129,13 @@ pytest -q
 | `CLOUDFLARE_STATE_R2_SECRET_ACCESS_KEY` | Production | Scoped state-bucket secret access key |
 | `CLOUDFLARE_R2_CONTROL_PLANE_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY` | Bootstrap audit only | Optional read-only bucket lifecycle audit credentials (`control-plane-s3`) |
 | `ARTFOLIO_PRODUCTION_SCHEDULE_ENABLED` | Scheduled Actions | Repository variable (`true`) enabling scheduled runs |
-| `ARTFOLIO_FEED_QUEUE_ENABLED` | Scheduled Actions | Set to `true` to consume the private R2 prepared queue |
-| `ARTFOLIO_FEED_CONTENT_MODE` | Optional | `automatic` (default) or `legacy` |
-| `ARTFOLIO_FEED_VARIETY_ENABLED` | Optional | Enables feed variety scoring when `true` |
+| `ARTFOLIO_FEED_QUEUE_ENABLED` | Scheduled Actions | Repository variable (`true`) for the daily read-only stock check (`prepare_feed_queue.yml`); the publisher always reads the private R2 queue |
+| `ARTFOLIO_FEED_CONTENT_MODE` | Optional | Stock check only: `automatic` (default) reports the carousel stock, `legacy` the raw refill decision |
 | `ARTFOLIO_GEMINI_ENABLED` | Actions opt-in | Must be `true` for Actions to inject `GOOGLE_GEMINI_API_KEY` |
 | `GOOGLE_GEMINI_API_KEY` | Optional (opt-in) | Used only when Gemini generation is explicitly requested |
 | `SMITHSONIAN_API_KEY` | Optional | Enables Smithsonian Open Access museum adapter |
 | `EUROPEANA_API_KEY` | Optional | Enables Europeana museum adapter |
-| `ARTFOLIO_SELECTION_SEED` | Optional | Deterministic selection seed (falls back to `GITHUB_RUN_ID`) |
+| `ARTFOLIO_SELECTION_SEED` | Optional | Deterministic seed for Reel candidate acquisition (falls back to `GITHUB_RUN_ID`) |
 | `ARTFOLIO_ARCHIVE_DIR` | Optional | Overrides permanent archive root (default `data/archive`) |
 | `ARTFOLIO_PUBLISH_STATUS_PATH` | Optional | Overrides simple publish status JSON path (default `data/publish_status.json`) |
 | `ARTFOLIO_MANUAL_AUTHORIZATION_ID` / `_ISSUED_AT` | Manual dispatch | Fresh UUIDv4 + timestamp matching `workflow_dispatch` input |

@@ -209,6 +209,20 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   can be on Instagram. The reservation expires at once, so the next window publishes the next
   package. A container Meta already reports as `PUBLISHED` is the exception: it becomes `AMBIGUOUS`
   with its container id, and only the media-id recovery command can close it.
+- **A 4xx answer to `media_publish`** counts as a refusal and frees the works, with three exceptions
+  (`_proves_not_published` in `src/instagram_poster.py`). These become `AMBIGUOUS` and pause the Feed;
+  a Story is recorded as `unknown`:
+  - "Action blocked" (subcode 2207051) with any HTTP status: other publishers found the post live
+    (owner decision 2026-12-23).
+  - An HTTP 429, unless Meta names a limit it documents as a refused call (`PUBLISH_LIMIT_REFUSALS`).
+  - A subcode that is not a whole number. The log shows it as `None`.
+
+  The error in the run log names Meta's status, code and subcode. Check the profile first:
+  - **The post is live:** `main.py --recover-publication-id ... --recover-media-id ...` closes it, but
+    only while Meta reports the container as `PUBLISHED`. The Feed stays paused until `acknowledge`
+    (after the window has closed) and then `enable-continuous` in `scripts/manage_feed_schedule.py`.
+  - **The post is not live:** follow "Close a post that is not live" below. Until then, post no image or
+    carousel by hand: the command could not tell it from the missing post and would refuse. A Reel is fine.
 - **Once a day (`daily_once_utc1717`) a failed window gets one more attempt**, an hour later and with
   the next package (owner decision 2026-12-19, `window_retry_allowed` in `src/models.py`). Only a
   safely closed failure counts, so nothing can have been published; there is never a third. At four
@@ -260,8 +274,8 @@ is nothing to clean up. `ARTFOLIO_HEAVY_JOB_LOCK=off` turns it off; another path
 ## Cover experiment (`ARTFOLIO_DESIGN_LIBRARY_V2`)
 
 Owner decision 2026-12-18: curated packages get an arm (`src/cover_experiment.py`); `v2` ones a
-Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. Off unless
-the autopilot plist sets the flag:
+Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. On: the
+autopilot plist sets the flag, in the repo template too (see "Feature flags in the job files").
 
 ```bash
 plutil -insert EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 -string autopilot ~/Library/LaunchAgents/com.artfolio.autopilot.plist   # on
@@ -326,6 +340,46 @@ launchctl bootout gui/$(id -u)/com.artfolio.spec-writer              # stop the 
 # Cloudflare Worker ticks: see "Feed tick from Cloudflare", "Stop or change"
 ```
 
+### Close a post that is not live
+
+For a publication that stays `AMBIGUOUS` although the post is not on the profile. The commands read the
+Instagram, R2 and state variables from the environment (`COLLECTOR_CREDENTIALS` in
+`src/local_credentials.py`), and steps 3 and 4 also need `GITHUB_TOKEN`. Each write raises
+`safety_generation`, so read it again with `inspect` before every step.
+
+```bash
+# 1. Open the profile and look. Then read safety_generation and the last permit's publication_id:
+python scripts/manage_feed_schedule.py inspect
+# 2. Dry run: reads Meta, writes nothing. If it does not refuse, repeat it with --apply:
+python scripts/manage_feed_schedule.py close-unpublished --publication-id <ID> --expected-generation <N> \
+  --evidence-ref "profile checked <date and time>, no post"
+# 3. Once the window has closed (prints nothing when it worked):
+python scripts/manage_feed_schedule.py acknowledge --apply --expected-generation <N> --evidence-ref "<same text>"
+# 4. Switch the Feed on again, with the cadence that `status` prints:
+python scripts/manage_feed_schedule.py enable-continuous --apply --expected-generation <N> \
+  --approved-sha <main SHA> --cadence <cadence> --evidence-ref <green CI run URL>
+```
+
+Step 2 frees the works and deletes the staged media. It never posts, and the package is not sent again:
+the next autopilot run settles it as `not_published`, and the Feed goes on with the next one. It refuses when:
+
+- Meta reports the container as `PUBLISHED` or `IN_PROGRESS`.
+- An image or carousel without a receipt went up since an hour before the attempt.
+- Meta's answer cannot be read, or its list of posts holds no older post with a receipt.
+- The attempt is less than 50 minutes old.
+
+If something else happens:
+
+- **`"media_cleanup_complete": false`:** run `python main.py --reconcile-publications`, then step 3.
+- **`StateWriteUncertainError`:** repeat the dry run. If it now answers
+  `CLOSE_REQUIRES_AN_AMBIGUOUS_PUBLICATION_WITHOUT_A_MEDIA_ID`, the close was written: run
+  `python main.py --reconcile-publications` to delete the media, then step 3.
+- **The run died while posting and the row says `PUBLISHING`:** run `python main.py --reconcile-publications`
+  first; it turns the row into `AMBIGUOUS`.
+- **Step 3 stops with `SCHEDULE_RUN_REVIEW_INVALID_OR_NONTERMINAL`:** a merge reached `main` during that
+  window. There is no command for that yet.
+- **The container is `PUBLISHED` but the post is gone** (deleted or removed): no command closes this yet.
+
 ### Release the brake after fixing the cause
 
 ```bash
@@ -350,6 +404,20 @@ python scripts/sync_research_briefs.py          # once, and after the archive ch
 ```
 
 R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
+
+### Feature flags in the job files
+
+The repo templates carry the flags that are live, so installing from them keeps every feature as
+it is. When a flag is switched with `plutil`, change the template in the same step. This prints
+nothing when the installed jobs match the repo:
+
+```bash
+for f in ops/launchd/*.plist; do
+  installed=~/Library/LaunchAgents/$(basename "$f"); [ -f "$installed" ] || { echo "not installed: $f"; continue; }
+  diff <(sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" "$f" | plutil -convert xml1 -o - -) \
+       <(plutil -convert xml1 -o - "$installed") || echo "differs: $f"
+done
+```
 
 ### Off-site backup (backlog #20, owner installs)
 
@@ -551,7 +619,10 @@ feed tick hours (`scripts/feed_tick.py`, `workers/feed-tick/src/index.js`,
 `workers/feed-tick/wrangler.toml`) and the Feed workflow crons. Back to one a day: re-approve
 with `daily_once_utc1717`, set the constant to 1 and restore the 17-22 UTC tick hours.
 
-## Closed loops (owner brief 2026-12-15, both off by default)
+## Closed loops (owner brief 2026-12-15)
+
+Both are off in the code and on in production: learning selection through the job files, museum
+tagging through the repository variable.
 
 ### Learning selection (`ARTFOLIO_LEARNING_SELECTION`)
 
@@ -569,7 +640,8 @@ adds or drops a package; the gate, curation rules and cover rules are untouched.
   "Öğrenme seçimi nasıl etkiledi" section.
 - An unreadable Insights archive keeps today's order and prints the reason on stderr.
 
-Turn on (both Mac jobs), then reload them:
+On since 2026-12-15 (both Mac jobs, and both repo templates). To turn it on again after a stop,
+set it in both jobs and reload them:
 
 ```bash
 for job in autopilot spec-writer; do
@@ -642,7 +714,7 @@ python scripts/dry_run_museum_tagging.py --r2           # what the queue would g
 python scripts/verify_museum_locations.py <facebook page name or id> ...   # before adding a location_id
 ```
 
-### Work-first topics (`ARTFOLIO_WORK_FIRST`, off)
+### Work-first topics (`ARTFOLIO_WORK_FIRST`, on since 2026-12-18)
 
 Owner decisions 2026-12-16 (backlog #298). Besides artist topics, the nightly spec writer
 can start from the works: it takes 4 seed groups of publish_ready works that share one
@@ -655,7 +727,8 @@ topic fit is the review's call (see the autonomous gate section). Tried groups a
 Measured before wiring (`output/curation/workfirst2_2026-12/REPORT.md`): 56 of 56 promoted
 works fit their topic; written topics scored 74% on holdout2.
 
-The spec writer runs from launchd, so the flag goes into its plist environment:
+The spec writer runs from launchd, so the flag goes into its plist environment (the repo template
+has it):
 
 ```bash
 plutil -insert EnvironmentVariables.ARTFOLIO_WORK_FIRST -string true ~/Library/LaunchAgents/com.artfolio.spec-writer.plist   # on

@@ -111,12 +111,14 @@ def test_slide_blocks_skip_decoration_and_slide_qa_reports_the_codes():
     assert "phone_main_text_unreadable_at_360px" in qa_issues(probe)
 
 
+# These two use the helper in the user cache, like the cover tests. A second build of it shares the
+# compiled-model cache of the first (macOS keys it by file name) and evicts it, which costs the next
+# reader, a live job included, about 50 s.
 @pytest.mark.skipif(platform.system() != "Darwin" or shutil.which("swiftc") is None,
                     reason="Apple Vision OCR needs macOS and swiftc")
-def test_vision_reads_large_text_at_phone_size(tmp_path, monkeypatch):
+def test_vision_reads_large_text_at_phone_size(tmp_path):
     from PIL import ImageFont
 
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     path = tmp_path / "text.png"
     image = Image.new("RGB", (1080, 1350), "white")
     try:
@@ -131,10 +133,9 @@ def test_vision_reads_large_text_at_phone_size(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(platform.system() != "Darwin" or shutil.which("swiftc") is None,
                     reason="Apple Vision OCR needs macOS and swiftc")
-def test_vision_reads_a_vertical_headline_at_phone_size(tmp_path, monkeypatch):
+def test_vision_reads_a_vertical_headline_at_phone_size(tmp_path):
     from PIL import ImageFont
 
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     try:
         font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 110)
     except OSError:

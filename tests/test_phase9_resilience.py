@@ -6,6 +6,7 @@ All model clients here are mocks; nothing in this file calls a real model or mus
 from __future__ import annotations
 
 import json
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -292,17 +293,17 @@ def test_prefetch_downloads_primaries_concurrently_and_counts(tmp_path: Path, mo
     from src.production_metrics import collect_stages
 
     body = _jpeg()
+    all_in_flight = threading.Barrier(4, timeout=10)
 
-    def slow_get(url: str, **_: Any) -> _Resp:
-        time.sleep(0.3)
+    def overlapping_get(url: str, **_: Any) -> _Resp:
+        all_in_flight.wait()  # returns only when all four downloads run at once
         return _Resp(200, body)
 
-    monkeypatch.setattr(museum_pool.requests, "get", slow_get)
+    monkeypatch.setattr(museum_pool.requests, "get", overlapping_get)
     items = [{"canonical_id": f"m{i}_1", "image_url": f"https://museum{i}.example/1.jpg"} for i in range(4)]
-    t0 = time.monotonic()
     with collect_stages() as stages:
         curatorial_selector._prefetch_images(items, cache_dir=tmp_path, cache_dirs=())
-    assert time.monotonic() - t0 < 1.0  # 4 x 0.3 s sequential would be 1.2 s
+    assert not all_in_flight.broken
     assert len(list(tmp_path.glob("*.jpg"))) == 4
     assert stages.counters["image_http_requests"] == 4
 

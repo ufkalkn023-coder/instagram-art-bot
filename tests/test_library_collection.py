@@ -62,7 +62,7 @@ def _cand(oid: str, *, title: str = "View of Delft", type_hint: str = "Painting 
         "work_copyright_status": "public_domain", "image_license": "CC0-1.0",
     }
     base.update(row)
-    return Candidate(row=base, raw={"id": oid}, raw_ref=f"https://example.org/api/{oid}", type_hint=type_hint)
+    return Candidate(row=base, raw={"id": oid, "creators": []}, raw_ref=f"https://example.org/api/{oid}", type_hint=type_hint)
 
 
 def _pages(pages: dict[int, list[Candidate]]):

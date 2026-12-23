@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
+from urllib.parse import urlsplit
 
 import pytest
 
+from src import artwork_enrichment as ae
 from src import library_collection as lc
 from src import library_promotion as lp
 
@@ -21,7 +24,7 @@ def conn(tmp_path):
 
 def _add(conn, cid, *, museum="nga", tier="research_only", url=None, w=None, h=None, score=85.0,
          licence="CC0-1.0", rights="verified_open_usable", artist="Jan Steen", title=None, cls="Painting",
-         date="1660"):
+         date="1660", record=None):
     title = title or f"Work {cid}"
     conn.execute(
         "INSERT INTO normalized_artworks (artistic_technique_json, subjects_json, work_copyright_status, canonical_id, source_object_id, museum_name, museum_code, title, artist_name, creation_date, classification, "
@@ -30,6 +33,8 @@ def _add(conn, cid, *, museum="nga", tier="research_only", url=None, w=None, h=N
         (cid, cid, museum, museum, title, artist, date, cls, url or f"https://api.nga.gov/iiif/{cid}/full/full/0/default.jpg",
          w, h, licence, rights, score, tier, f"{artist.lower()}::{title.lower()}"),
     )
+    if museum in ("aic", "cleveland", "met"):  # their record says whether the museum limits the attribution
+        ae.store_raw(conn, cid, f"museum:{museum}", status="ok", payload=record or {"artist_display": artist, "artistPrefix": "", "creators": []})
     conn.commit()
 
 
@@ -479,16 +484,23 @@ def _seed_three_hosts(conn, n):
 
 
 def test_concurrency_overlaps_hosts(conn):
+    """Each host's first probe waits until all three hosts have one in flight at the same time."""
     _seed_three_hosts(conn, 4)
+    every_host_in_flight = threading.Barrier(len(_HOSTS), timeout=10)
+    started, lock = set(), threading.Lock()
 
     def probe(u):
-        time.sleep(0.05)
+        host = urlsplit(u).netloc
+        with lock:
+            first = host not in started
+            started.add(host)
+        if first:
+            every_host_in_flight.wait()  # breaks when hosts are probed one after another
         return _ok()(u)
 
-    t = time.perf_counter()
     out = lp.promote(conn, phases=("museums",), limit=50, sleep=lambda s: None, probe=probe, concurrency=3)
     assert out["checked"] == 12
-    assert time.perf_counter() - t < 12 * 0.05 * 0.6
+    assert len(started) == 3 and not every_host_in_flight.broken
 
 
 def _deterministic_probe(u):

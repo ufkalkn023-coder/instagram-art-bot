@@ -1,4 +1,8 @@
+import os as _os
+import platform as _platform
+import subprocess as _subprocess
 from pathlib import Path as _Path
+from types import SimpleNamespace as _SimpleNamespace
 
 import pytest
 
@@ -101,10 +105,6 @@ _LOCAL_POOL_FILES = (
 # (test file relative to tests/, test function name)
 _NEEDS_LOCAL_POOL = {
     ("cover_lab/test_artwork_bridge.py", "test_artwork_bridge_reads_sqlite_and_local_pool"),
-    ("test_editorial_research_packet.py", "test_verified_artfolio_example_loads_local_pool_and_produces_both_formats"),
-    ("test_editorial_research_packet.py", "test_cli_builds_packet_from_local_pool_selection"),
-    ("test_editorial_research_packet.py", "test_cli_example_and_subprocess_end_to_end"),
-    ("test_editorial_research_packet.py", "test_cli_reports_clear_errors_for_ambiguous_or_missing_input"),
 }
 _NEEDS_POOL_AND_CHROMIUM = {
     ("cover_lab/test_font_var_resolution.py", "test_probe_reports_undefined_font_vars"),
@@ -184,6 +184,31 @@ def pytest_collection_modifyitems(config, items):
             missing.append("Playwright Chromium")
         if missing:
             item.add_marker(pytest.mark.skip(reason="needs " + " and ".join(missing)))
+
+
+@pytest.fixture(autouse=True)
+def _one_vision_request_at_a_time(monkeypatch, tmp_path_factory):
+    """Under pytest-xdist, let one worker at a time run an Apple Vision tool.
+
+    With a cold cache macOS compiles the OCR model for every waiting request in turn, about 20 s
+    each (four took 108 s), close to ``RUN_TIMEOUT_S``; one after another only the first pays.
+    """
+    if "PYTEST_XDIST_WORKER" not in _os.environ or _platform.system() != "Darwin":
+        return
+    import fcntl
+
+    from src import vision_tools
+
+    lock = tmp_path_factory.getbasetemp().parent / "apple-vision.lock"  # one per suite run
+    run = _subprocess.run
+
+    def run_alone(*args, **kwargs):
+        with lock.open("a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            return run(*args, **kwargs)
+
+    monkeypatch.setattr(vision_tools, "subprocess",
+                        _SimpleNamespace(run=run_alone, SubprocessError=_subprocess.SubprocessError))
 
 
 @pytest.fixture(autouse=True)

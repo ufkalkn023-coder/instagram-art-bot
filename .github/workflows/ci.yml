@@ -42,8 +42,9 @@ jobs:
       - name: Lint validation
         run: ruff check main.py src scripts tests
 
+      # One worker per runner core, so it follows the runner size (pytest-xdist).
       - name: Run test suite
-        run: pytest -q
+        run: pytest -q -n auto
 
       - name: Feed tick Worker tests
         run: node --test workers/feed-tick/test/index.test.js

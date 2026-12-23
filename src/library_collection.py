@@ -53,8 +53,10 @@ from src.library_collectors import (
     SourceBlocked,
     SourceUnavailable,
     USER_AGENT,
+    cleveland_creators,
 )
 
+from src.museum_attribution import attribution_gaps, museum_qualifier
 from src.quality_filter import MIN_CAROUSEL_HIGH_RES_SHORT_EDGE
 from src.region import infer_region, normalize_region
 
@@ -1429,6 +1431,14 @@ def _current_reasons(row: Mapping[str, Any]) -> list[str]:
     return [r for r in stored if r not in DATE_GAPS or r in gaps] + [g for g in gaps if g not in stored]
 
 
+def museum_record(conn: sqlite3.Connection, cid: str, museum: str) -> Any:
+    """The museum's own record of a work as stored, or None."""
+    for source in (f"museum:{museum}", f"collect:{museum}"):
+        if (cached := ae.get_raw(conn, cid, source)) and cached[1]:
+            return cached[1]
+    return None
+
+
 def verify(
     conn: sqlite3.Connection,
     *,
@@ -1442,14 +1452,18 @@ def verify(
     exclude_sources: Collection[str] = (),
     max_runtime_s: float | None = None,
     max_host_failures: int = MAX_HOST_FAILURES,
+    ask_creators: Callable[[str], list[dict[str, Any]] | None] | None = None,
 ) -> dict[str, Any]:
     """Judge up to ``limit`` waiting works by their image. A host that refuses us, or fails ``max_host_failures``
-    times in a row, is left alone for the rest of the run; its works keep waiting for a later one."""
+    times in a row, is left alone for the rest of the run; its works keep waiting for a later one.
+
+    ``ask_creators``: makers of a Cleveland work whose stored record cannot tell "follower of" (``cleveland_creators``)."""
     run_id = start_run(conn, "verify", {"limit": limit, "with_wikidata": with_wikidata,
                                         "exclude_sources": sorted(exclude_sources), "max_runtime_s": max_runtime_s})
     t_start = time.perf_counter()
     session = requests.Session()
     probe = probe or (lambda url: probe_image(url, session=session))
+    ask_creators = ask_creators or (lambda oid: cleveland_creators(oid, session=session))
     rows = select_for_verification(conn, limit, exclude_sources=exclude_sources)
     stats: Counter = Counter()
     timing = Counter()
@@ -1477,6 +1491,24 @@ def verify(
         if host in paused_hosts:
             stats["skipped_paused_host"] += 1
             continue
+        record = museum_record(conn, r["canonical_id"], r["museum_code"])
+        if r["museum_code"] == "cleveland" and isinstance(record, dict) and museum_qualifier("cleveland", record) is None:
+            if failures["creators"] >= max_host_failures:
+                stats["skipped_creators_unanswered"] += 1
+                continue
+            try:
+                creators = ask_creators(r["source_object_id"])
+            except (requests.RequestException, ValueError) as error:  # no verdict without the museum's own words
+                failures["creators"] += 1
+                record_failure(conn, "verify:cleveland", r["canonical_id"], "verify", f"creators_{type(error).__name__}")
+                stats["transient_failures"] += 1
+                continue
+            failures["creators"] = 0
+            if creators is not None:
+                record = {**record, "creators": creators}
+                with conn:
+                    conn.execute("UPDATE artwork_source_records SET payload_json=? WHERE canonical_id=? AND source=?",
+                                 (json.dumps(record, ensure_ascii=False), r["canonical_id"], "museum:cleveland"))
         gap = VERIFY_HOST_INTERVAL.get(host, DEFAULT_HOST_INTERVAL) - (time.monotonic() - last_hit.get(host, 0.0))
         if gap > 0:
             sleep(gap)
@@ -1530,10 +1562,13 @@ def verify(
         if twin and twin != cid:
             reasons.append(f"duplicate_of:{twin}")
         metadata = _current_reasons(r)
-        needs_check = bool(metadata_gaps(metadata))
-        if needs_check:
+        unsettled = bool(metadata_gaps(metadata))
+        if unsettled:
             reasons.append("metadata_needs_verification")
+        attribution = attribution_gaps(r, record)
+        reasons += attribution
         publish = not reasons
+        needs_check = bool(unsettled or attribution)
         verdict = "publish_ready" if publish else ("needs_verification" if needs_check else "research_only")
         with conn:
             conn.execute(
@@ -1544,7 +1579,7 @@ def verify(
             )
             conn.execute("UPDATE collection_items SET quality_class=?, reasons_json=?, verify_status=?, "
                          "verify_reasons_json=?, verified_at=?, verified_short_edge=? WHERE canonical_id=?",
-                         ("needs_verification" if needs_check else "research_ready", json.dumps(metadata), verdict,
+                         ("needs_verification" if unsettled else "research_ready", json.dumps(metadata), verdict,
                           json.dumps(reasons), utc_now(), short, cid))
         if publish and r["dedup_key"]:
             published[r["dedup_key"]] = cid

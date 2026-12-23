@@ -306,14 +306,16 @@ def test_wrapper_reports_a_locked_library_and_an_r2_failure(tmp_path, monkeypatc
     assert json.loads((tmp_path / "state" / "summary.json").read_text())["errors"] == document["errors"]
 
 
-def test_launchd_template_runs_the_wrapper_at_night_with_low_priority():
+def test_launchd_template_runs_the_wrapper_at_night_at_normal_priority():
     import plistlib
 
     plist = plistlib.loads((ROOT / "ops" / "launchd" / "com.artfolio.library-nightly.plist").read_bytes())
     assert plist["ProgramArguments"][1] == "__REPO__/scripts/library_nightly.py"
     assert plist["ProgramArguments"][2:] == ["--total-runtime", "14400"]
     assert plist["StartCalendarInterval"] == {"Hour": 1, "Minute": 30}
-    assert plist["LowPriorityIO"] is True and plist["Nice"] > 0
+    # Background priority made the coverage step several times slower (owner decision 2026-12-23).
+    assert plist["ProcessType"] == "Standard"
+    assert "LowPriorityIO" not in plist and "Nice" not in plist
     # 01:30 plus 4 hours ends before the 07:15 autopilot run.
     autopilot = plistlib.loads((ROOT / "ops" / "launchd" / "com.artfolio.autopilot.plist").read_bytes())
     first = min(t["Hour"] * 60 + t["Minute"] for t in autopilot["StartCalendarInterval"])

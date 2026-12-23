@@ -9,6 +9,7 @@ import main
 from scripts.bootstrap_publication_recovery import build_candidate
 from src import history_tracker, instagram_poster, production_config, publication_state
 from src.production_config import ProductionConfigurationError
+from tests.test_feed_schedule_runtime import SCHEDULED
 from tests.test_publication_state import safety_candidate, store_for
 from tests.test_receipt_timestamp_compat import recovered_receipt
 
@@ -168,7 +169,7 @@ def test_legacy_history_is_not_a_production_fallback(monkeypatch):
         history_tracker._upload_history({"posted_artworks": []}, '"etag"')
 
 
-def test_cli_preflight_exits_before_reconciliation_and_acquisition(monkeypatch):
+def test_cli_preflight_exits_before_reconciliation_and_claim(monkeypatch):
     monkeypatch.setattr(main, "validate_carousel_production_preflight", lambda: {"gemini": "disabled"})
     monkeypatch.setattr(
         main.publication_reconciliation,
@@ -177,14 +178,15 @@ def test_cli_preflight_exits_before_reconciliation_and_acquisition(monkeypatch):
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda _args: pytest.fail("preflight acquired artwork"),
+        "run_scheduled_carousel_publish",
+        lambda **_: pytest.fail("preflight claimed a package"),
     )
 
     assert main.main(["--preflight-carousel"]) == 0
 
 
 def test_production_preflight_failure_stops_before_reconciliation(monkeypatch):
+    monkeypatch.setattr(main, "load_workflow_authorization", lambda: object())
     monkeypatch.setattr(
         main,
         "validate_carousel_production_preflight",
@@ -197,36 +199,40 @@ def test_production_preflight_failure_stops_before_reconciliation(monkeypatch):
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda _args: pytest.fail("failed preflight acquired artwork"),
+        "run_scheduled_carousel_publish",
+        lambda **_: pytest.fail("failed preflight claimed a package"),
     )
 
-    assert main.main(["--mode", "carousel"]) == 1
+    assert main.main(SCHEDULED) == 1
 
 
-def test_reconciliation_errors_stop_new_carousel_acquisition(monkeypatch):
+@pytest.mark.parametrize("errors,cleanup_failures", [(1, 0), (0, 1)], ids=["errors", "cleanup_failures"])
+def test_reconciliation_errors_stop_new_carousel_publication(monkeypatch, errors, cleanup_failures):
+    reconciled = []
     monkeypatch.setattr(main, "validate_carousel_production_preflight", lambda: {})
+    monkeypatch.setattr(main, "load_workflow_authorization", lambda: object())
     monkeypatch.setattr(
         main.publication_reconciliation,
         "reconcile_publications",
-        lambda **_kwargs: SimpleNamespace(
+        lambda **_kwargs: reconciled.append(1) or SimpleNamespace(
             inspected=1,
             confirmed_published=0,
             confirmed_not_published=0,
             still_ambiguous=0,
-            errors=1,
-            cleanup_inspected=0,
+            errors=errors,
+            cleanup_inspected=cleanup_failures,
             cleanup_deleted=0,
-            cleanup_failures=0,
+            cleanup_failures=cleanup_failures,
         ),
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda _args: pytest.fail("reconciliation error reached acquisition"),
+        "run_scheduled_carousel_publish",
+        lambda **_: pytest.fail("reconciliation error reached the publisher"),
     )
 
-    assert main.main(["--mode", "carousel"]) == 1
+    assert main.main(SCHEDULED) == 1
+    assert reconciled == [1]  # stopped by the reconciliation result, not by an earlier gate
 
 
 # ---------------------------------------------------------------------------

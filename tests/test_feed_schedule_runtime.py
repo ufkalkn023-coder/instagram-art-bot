@@ -18,9 +18,12 @@ from tests.test_feed_schedule import NOW, armed, auth, fixture_store, ids, reser
 from tests.test_instagram_poster import FakeResponse
 
 
+# The queue directory is never opened: these tests replace the publisher that would read it.
+SCHEDULED = ["--publish-scheduled", "--prepared-queue", "unused-queue"]
+PUBLISHED = SimpleNamespace(status="published", package_id="fixture", error=None)
+
+
 def runtime(monkeypatch):
-    # Retained acquisition lifecycle; regular editorial stock is exercised separately.
-    monkeypatch.setenv('ARTFOLIO_FEED_CONTENT_MODE', 'legacy')
     store, client = fixture_store()
     armed(store)
     monkeypatch.setattr(main, "OUTCOME_RETRY_SECONDS", (0, 0))
@@ -91,7 +94,7 @@ def test_every_admitted_application_outcome_pauses_without_retry(monkeypatch, ph
     monkeypatch.setattr(instagram_poster.requests, "get", get)
     monkeypatch.setattr(instagram_poster.time, "sleep", lambda _: None)
 
-    def execute(args, authorization):
+    def execute(*, queue, authorization):
         if phase == "selection":
             raise RuntimeError("no candidates")
         publication_id = reserve()
@@ -145,9 +148,10 @@ def test_every_admitted_application_outcome_pauses_without_retry(monkeypatch, ph
         )
         if phase == "outcome_write":
             client.uncertain = True
+        return PUBLISHED
 
-    monkeypatch.setattr(main, "run_carousel_post", execute)
-    assert main.main(["--mode", "carousel"]) == (0 if phase == "success" else 1)
+    monkeypatch.setattr(main, "run_scheduled_carousel_publish", execute)
+    assert main.main(SCHEDULED) == (0 if phase == "success" else 1)
     control = store.load_safety()[0].feed_schedule_control
     assert control.paused
     expected = {
@@ -169,11 +173,11 @@ def test_every_admitted_application_outcome_pauses_without_retry(monkeypatch, ph
         assert control.permits[-1].outcome is None
     # Re-entering application orchestration with the same run cannot reserve or publish again.
     before = len(publishes)
-    assert main.main(["--mode", "carousel"]) == 1
+    assert main.main(SCHEDULED) == 1
     assert len(publishes) == before
 
 
-def test_no_permit_no_reconciliation_or_acquisition(monkeypatch):
+def test_no_permit_no_reconciliation_or_claim(monkeypatch):
     store, _ = runtime(monkeypatch)
     feed_schedule.FeedScheduleManager(store, owned_media=lambda **_: set()).pause(
         expected_generation=3, reason="stopped", now=NOW
@@ -185,10 +189,10 @@ def test_no_permit_no_reconciliation_or_acquisition(monkeypatch):
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda *a: pytest.fail("admission failure acquired candidates"),
+        "run_scheduled_carousel_publish",
+        lambda **_: pytest.fail("admission failure claimed a package"),
     )
-    assert main.main(["--mode", "carousel"]) == 1
+    assert main.main(SCHEDULED) == 1
 
 
 def test_expired_queued_run_does_not_admit(monkeypatch):
@@ -201,7 +205,7 @@ def test_expired_queued_run_does_not_admit(monkeypatch):
 
     monkeypatch.setattr(feed_schedule, "datetime", LateClock)
     monkeypatch.setattr(
-        main, "run_carousel_post", lambda *a: pytest.fail("expired run produced work")
+        main, "run_scheduled_carousel_publish", lambda **_: pytest.fail("expired run produced work")
     )
-    assert main.main(["--mode", "carousel"]) == 1
+    assert main.main(SCHEDULED) == 1
     assert store.load_safety()[0].feed_schedule_control.permits[-1].owner_run_id is None

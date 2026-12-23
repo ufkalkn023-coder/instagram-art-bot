@@ -50,6 +50,10 @@ _S3_CONFIG = Config(connect_timeout=10, read_timeout=30,
 # (``require_recovery_safety_baseline``), so code may use it without reading the state.
 EMBARGOED_SOURCES = frozenset({"met", "smithsonian"})
 
+# The one reason that may release an AMBIGUOUS Feed lock: a person looked at the profile
+# (publication_reconciliation.close_unpublished). The text after the colon is their evidence.
+OPERATOR_NOT_PUBLISHED = "operator_confirmed_not_published"
+
 
 class StateValidationError(RuntimeError):
     pass
@@ -661,7 +665,7 @@ class PublicationStateStore:
             if new is None:
                 if old["status"] != "EXPIRED":
                     raise StateValidationError("Live feed lock cannot be removed")
-            elif new["status"] not in allowed_feed[old["status"]]:
+            elif new["status"] not in allowed_feed[old["status"]] and not _closed_by_operator(old, new):
                 raise StateValidationError("Live feed lock cannot move backward")
             elif (new["status"] == "EXPIRED"
                   and old.get("publish_response_media_id")):
@@ -719,6 +723,12 @@ class PublicationStateStore:
                 continue
             return
         raise StateConflictError("Receipt append lost repeated CAS conflicts")
+
+
+def _closed_by_operator(old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+    """The one way out of an AMBIGUOUS Feed lock without a post; Reels have none."""
+    return (old["status"], new["status"]) == ("AMBIGUOUS", "EXPIRED") and str(
+        new.get("expiration_reason")).startswith(f"{OPERATOR_NOT_PUBLISHED}:")
 
 
 def _forbid_new_story_records(current: PublicationSafetyState, candidate: PublicationSafetyState) -> None:

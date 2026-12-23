@@ -4958,6 +4958,66 @@
       ],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-110",
+      "title": "Museums state 'after' or 'follower of' in a field of its own; storing only the name credits a copy to the master",
+      "recorded_at": "2026-12-23",
+      "project": "instagram-art-bot-push",
+      "component": "library_collectors",
+      "file_paths": [
+        "src/museum_attribution.py",
+        "src/library_collectors.py",
+        "src/library_collection.py",
+        "src/library_promotion.py",
+        "src/curatorial_selector.py",
+        "scripts/enrich_artwork_library.py"
+      ],
+      "task_type": "bugfix",
+      "category": "data-pipeline",
+      "symptoms": [
+        "aic_3697 is 'Raphael' in the library; the museum says 'After Raffaello Sanzio, called Raphael'",
+        "cleveland_95264 is 'Peter Paul Rubens' and publish_ready; the museum's qualifier is 'follower of'"
+      ],
+      "error_signature": "attribution_lost",
+      "root_cause": "The normalizers copied artist_title (AIC), creators[].description (Cleveland) and artistDisplayName (Met). The qualifier is in artist_display, creators[].qualifier and artistPrefix. Cleveland's open-access CSV has no qualifier at all, so rows from the bulk file cannot be checked against their own stored record.",
+      "failed_approaches": [
+        "Loosening the date mark first (PR #137): the mark was hiding these works by accident, for example an undated-looking '18th century' copy after Raphael",
+        "Treating a stored record without the deciding field as 'no qualifier': 413 AIC records were fetched without artist_display"
+      ],
+      "verified_solution": "src/museum_attribution.py reads the qualifier from the record and answers None when the record cannot tell. The normalizers put it in front of the name; verify and promote hold a work whose name lost it, a work nobody can check, and one the museum calls a forgery or a reproduction. For Cleveland rows from the CSV, verify asks the API for the makers.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_museum_attribution.py tests/test_library_collection.py tests/test_library_promotion.py"
+      ],
+      "preconditions": [
+        "NGA, Mia, SMK and Walters state the qualifier in the name that is already stored"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "Every stored AIC, Cleveland and Met record on the 2026-12-23 nightly backup (read-only) compared with the library name, and the recognised wordings read by eye; each rule broken once and caught by a test.",
+      "test_results": "Library, promotion, nightly, selection and attribution test files pass locally; the full suite runs in CI.",
+      "source_refs": [
+        "branch:fix/keep-museum-attribution"
+      ],
+      "preventive_control": "Before relaxing a gate, list what it holds back by accident; and treat a missing field as unknown, never as 'no'.",
+      "regression_test": "tests/test_museum_attribution.py::test_verify_holds_a_collected_work_whose_limit_was_lost",
+      "confidence": 0.9,
+      "last_verified": "2026-12-23",
+      "status": "VERIFIED",
+      "tags": [
+        "attribution",
+        "library",
+        "aic",
+        "cleveland",
+        "met",
+        "data-quality"
+      ],
+      "related_ids": [
+        "EXP-BOT-106"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }
