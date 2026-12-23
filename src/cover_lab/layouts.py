@@ -618,7 +618,10 @@ def render_cover_html(
     body_css = ""
     body_html = ""
 
-    from src.cover_lab.layouts_editorial import EDITORIAL_LAYOUTS, EditorialContext
+    from src.cover_lab.layouts_editorial import EDITORIAL_LAYOUTS, EditorialContext, fit_box
+
+    # Whole-work plates take the shape of the work, so ``object-fit: cover`` has nothing to cut.
+    plate_ar = max(0.25, min(4.0, float(visual_profile.aspect_ratio or 0.8)))
 
     if engine in EDITORIAL_LAYOUTS:
         # Phase 6 parametric editorial library (grid-derived geometry, see layouts_editorial).
@@ -1015,6 +1018,7 @@ def render_cover_html(
 
     elif engine == "qe_asym_margin_essay":
         hl_sz = int(_size_for_multiline(hl, 102, 56) * font_scale)
+        plate_w, plate_h = fit_box(plate_ar, 548, 1094)
         body_css = f"""
         .left-col {{ position:absolute; left:64px; top:68px; bottom:68px; width:366px; display:flex; flex-direction:column; justify-content:space-between; }}
         .brand {{ font-family:{meta_fam}; font-size:19px; font-weight:700; letter-spacing:0.3em; color:{palette.ink}; }}
@@ -1022,7 +1026,7 @@ def render_cover_html(
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
         .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; }}
         .credit {{ border-top:1px solid {palette.muted_ink}; padding-top:18px; font-family:{meta_fam}; font-size:18px; line-height:1.45; color:{palette.muted_ink}; }}
-        .right-plate {{ position:absolute; left:468px; top:128px; right:64px; bottom:128px; overflow:hidden; background:{palette.surface}; }}
+        .right-plate {{ position:absolute; right:64px; top:{128 + (1094 - plate_h) // 2}px; width:{plate_w}px; height:{plate_h}px; overflow:hidden; background:{palette.surface}; }}
         .right-plate img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
         """
         body_html = f"""
@@ -1066,6 +1070,7 @@ def render_cover_html(
 
     elif engine == "qe_double_rule_folio":
         hl_sz = int(_size_for_multiline(hl, 110, 58) * font_scale)
+        plate_w, plate_h = fit_box(plate_ar, 944, 676)
         body_css = f"""
         .masthead {{ position:absolute; left:68px; right:68px; top:56px; border-top:3px solid {palette.ink}; border-bottom:1px solid {palette.ink}; padding:16px 0; display:flex; justify-content:space-between; align-items:center; }}
         .brand {{ font-family:{meta_fam}; font-size:21px; font-weight:700; letter-spacing:0.32em; color:{palette.ink}; }}
@@ -1073,7 +1078,7 @@ def render_cover_html(
         .hl-wrap {{ position:absolute; left:68px; right:68px; top:166px; height:320px; display:flex; align-items:center; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; color:{palette.ink}; }}
         .hl-italic {{ font-family:{hl_italic_fam}; font-style:italic; color:{palette.accent}; }}
-        .plate {{ position:absolute; left:68px; right:68px; top:522px; height:676px; overflow:hidden; background:{palette.surface}; }}
+        .plate {{ position:absolute; left:{68 + (944 - plate_w) // 2}px; top:{522 + (676 - plate_h) // 2}px; width:{plate_w}px; height:{plate_h}px; overflow:hidden; background:{palette.surface}; }}
         .plate img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
         .foot {{ position:absolute; left:68px; right:68px; bottom:52px; display:flex; justify-content:space-between; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
@@ -1503,6 +1508,7 @@ def render_cover_html(
     elif engine == "as_criterion_vertical_spine":
         # Pinterest Slices 4 & 5: Dogville / Rosemary's Baby / Barry Lyndon / Persona vertical spine!
         spine_sz = int(_size_for_single_word(hl, 150, 1080, condensed=True) * font_scale)
+        plate_w, plate_h = fit_box(plate_ar, 650, 760)
         body_css = f"""
         .spine-col {{ position:absolute; left:0; top:0; width:306px; height:1350px; border-right:2px solid {palette.muted_ink}; display:flex; align-items:center; justify-content:center; overflow:hidden; }}
         .spine-title {{ writing-mode:vertical-rl; transform:rotate(180deg); font-family:"Bebas Neue", "Barlow Condensed", {disp_fam}; font-weight:700; font-size:{spine_sz}px; line-height:0.9; letter-spacing:0.03em; text-transform:uppercase; color:{palette.ink}; max-height:1180px; text-align:center; }}
@@ -1510,7 +1516,7 @@ def render_cover_html(
         .top-meta {{ display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid {palette.muted_ink}; padding-bottom:20px; }}
         .brand {{ font-family:{meta_fam}; font-size:20px; font-weight:700; letter-spacing:0.3em; color:{palette.ink}; }}
         .kicker {{ font-family:"IBM Plex Mono", {meta_fam}; font-size:17px; letter-spacing:0.14em; text-transform:uppercase; color:{palette.muted_ink}; }}
-        .art-box {{ width:100%; height:760px; overflow:hidden; background:{palette.surface}; }}
+        .art-box {{ align-self:center; width:{plate_w}px; height:{plate_h}px; overflow:hidden; background:{palette.surface}; }}
         .art-box img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
         .dossier {{ border-top:2px solid {palette.accent}; padding-top:24px; }}
         .dossier-title {{ font-family:{acc_fam}; font-style:italic; font-size:40px; line-height:1.15; color:{palette.ink}; margin-bottom:14px; }}

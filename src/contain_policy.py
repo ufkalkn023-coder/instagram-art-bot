@@ -40,7 +40,10 @@ def contain_only_enabled() -> bool:
 
 
 def composition_is_contain_safe(composition: Any) -> bool:
-    """True for a Cover Lab composition that shows the whole work with nothing over it."""
+    """True for a Cover Lab composition that shows the whole work with nothing over it.
+
+    These are labels; ``tests/cover_lab/test_whole_work_covers.py`` measures the layouts behind them.
+    """
     crop = getattr(composition, "crop_mode", None)
     layering = getattr(composition, "layering_mode", None)
     components = set(getattr(composition, "graphic_components", ()) or ())
