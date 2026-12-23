@@ -161,6 +161,7 @@ def r2_inputs(expected_sha: str | None, now: datetime) -> tuple[dict, object, ob
         "spec_writer": store.read(SPEC_WRITER_KEY)[0],
         "backup": store.read(BACKUP_KEY)[0],
         "schedule": schedule,
+        "reach": _reach(now),
         **_audience(history, now, queue),
     }, store, manager
 
@@ -177,6 +178,16 @@ def pause_publishing(manager, *, now: datetime) -> str:
         return schedule["status"]
     manager.pause(expected_generation=schedule["generation"], reason=BRAKE_PAUSE_REASON, now=now)
     return "PAUSED"
+
+
+def _reach(now: datetime) -> dict:
+    """Reels, Stories and the follower split (read-only); a failure is one line of the report."""
+    try:
+        from src.reach_report import reach_section
+
+        return reach_section(now)
+    except Exception as error:  # noqa: BLE001 - optional lines, never fail the report
+        return {"lines": [f"- Reels ve Story ölçümleri okunamadı ({type(error).__name__})."], "problems": []}
 
 
 def _audience(history: list, now: datetime, queue=None) -> dict:
@@ -222,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as error:  # the report must still arrive and name the failure
             inputs = {"history": [], "stock": {}, "production": None, "brake": None, "schedule": {"status": "UNKNOWN"},
                       "library": None, "spec_writer": None, "backup": None, "audience": None,
-                      "cadence": None, "cover": None, "followers": None}
+                      "cadence": None, "cover": None, "followers": None, "reach": None}
             errors.append(f"Durum okunamadı ({type(error).__name__}); Actions kaydına bakın.")
     else:
         parser.error("choose --r2 or --sample")

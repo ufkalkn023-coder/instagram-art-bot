@@ -4957,6 +4957,57 @@
       ],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "recorded_at": "2026-12-23",
+      "project": "instagram-art-bot-push",
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "confidence": 0.95,
+      "last_verified": "2026-12-23",
+      "status": "VERIFIED",
+      "occurrences": 1,
+      "superseded_by": null,
+      "id": "ART-INSIGHTS-REELS-001",
+      "title": "A missing local folder silently turned off Reel discovery for a month",
+      "component": "insights_collector",
+      "file_paths": [
+        "src/insights_collector.py",
+        "src/reel_analytics.py",
+        "src/reach_report.py",
+        "tests/test_insights_collector.py"
+      ],
+      "task_type": "bugfix",
+      "category": "silent-data-gap",
+      "symptoms": [
+        "Collector log shows media_discovered=0 and api_calls=0 on every run while the account has Reels",
+        "Collector exits 0 and the daily report looks normal"
+      ],
+      "error_signature": "[insights] media_discovered=0 with no discovery warning",
+      "root_cause": "InsightsCollector._targets asked Instagram for Reels only when a local Reel list was loaded. The local folder was deleted (last seen 2026-11-23) and never exists on GitHub Actions, so an optional input decided whether the account was read at all.",
+      "failed_approaches": [],
+      "verified_solution": "Read the account's Reels on every run and link each one by media id (match_method account_media); the local list only adds an artwork id. media_checked_at is stored and the daily report names a list unread for 24 hours as a problem.",
+      "working_commands": [
+        "python -m pytest -q tests/test_insights_collector.py tests/test_reach_report.py"
+      ],
+      "preconditions": [
+        "Meta reports a Story metric below five as error code 10, the permission code; tell them apart by the message and never log it, because Actions logs are public"
+      ],
+      "verification_method": "Regression tests, plus an end-to-end test from Meta's HTTP answers to the report line with the real client and storage code. Not run against the live account before merge.",
+      "test_results": "tests/test_insights_collector.py and tests/test_reach_report.py passed.",
+      "source_refs": [
+        "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights"
+      ],
+      "preventive_control": "reel_list_problem in src/reach_report.py",
+      "regression_test": "tests/test_insights_collector.py::test_a_reel_with_no_local_file_is_linked_and_measured",
+      "tags": [
+        "insights",
+        "reels",
+        "silent-failure",
+        "optional-input"
+      ],
+      "related_ids": []
     }
   ]
 }

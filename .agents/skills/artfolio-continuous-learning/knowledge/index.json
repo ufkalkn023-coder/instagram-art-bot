@@ -54,6 +54,28 @@
       "superseded_by": null
     },
     {
+      "id": "ART-INSIGHTS-REELS-001",
+      "shard": "instagram-art-bot-push",
+      "title": "A missing local folder silently turned off Reel discovery for a month",
+      "project": "instagram-art-bot-push",
+      "category": "silent-data-gap",
+      "status": "VERIFIED",
+      "tags": [
+        "insights",
+        "reels",
+        "silent-failure",
+        "optional-input"
+      ],
+      "file_paths": [
+        "src/insights_collector.py",
+        "src/reel_analytics.py",
+        "src/reach_report.py",
+        "tests/test_insights_collector.py"
+      ],
+      "last_verified": "2026-12-23",
+      "superseded_by": null
+    },
+    {
       "id": "EXP-AGT-001",
       "shard": "workflow-and-agents",
       "title": "Enforce 5-repo/worktree topology to prevent wrong-directory and concurrent-edit collisions",

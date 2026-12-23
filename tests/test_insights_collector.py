@@ -341,14 +341,101 @@ def test_persisted_association_collects_without_local_artfolio_files_and_keeps_l
         "match_method": "caption_exact",
     }
     storage = ReelStorage([associated], [_publication("legacy", 7)])
-    client = FakeClient([_response(), _response()])
+    client = AccountClient()
 
     summary = InsightsCollector(storage, client, NOW).run(local_reels=None, association_mode=True)
 
-    assert summary.media_discovered == 0
     assert summary.mapped_media == 1
     assert summary.snapshots_written == 2
-    assert client.media_ids == ["ig-reel", "media-legacy"]
+    assert client.insights_media_ids == ["ig-reel", "media-legacy"]
+
+
+class AccountClient(ReelClient):
+    """The account's own Reel list; there is no local Reel folder."""
+
+    def __init__(self, *media):
+        super().__init__(None)
+        self.media = media
+
+    def discover_recent_media(self):
+        return MediaDiscoveryResponse(tuple(self.media), 1)
+
+
+def _reel(media_id, hours, caption="The swan that guards a nation. Look closer."):
+    return InstagramMedia(media_id, "VIDEO", "REELS", caption, f"https://www.instagram.com/reel/{media_id}/",
+                          (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+
+def test_a_reel_with_no_local_file_is_linked_and_measured():
+    # Root cause of the gap since 2026-11-23: without the local Reels folder nobody asked Instagram.
+    storage = ReelStorage()
+    client = AccountClient(_reel("17900000000000001", 30), _reel("17900000000000002", 2, caption=None))
+
+    summary = InsightsCollector(storage, client, NOW).run(local_reels=None, association_mode=True)
+
+    assert (summary.media_discovered, summary.matched_new, summary.snapshots_written) == (2, 2, 2)
+    first, second = storage.associations["associations"]
+    assert first == {
+        "reel_id": "reel-17900000000000001", "instagram_media_id": "17900000000000001",
+        "permalink": "https://www.instagram.com/reel/17900000000000001/", "title": "The swan that guards a nation",
+        "published_at": "2026-08-23T06:00:00Z", "matched_at": "2026-08-24T12:00:00Z", "match_method": "account_media",
+    }
+    assert "title" not in second
+    measured = next(row for row in storage.appended if row["target_age_hours"] == 24)
+    assert measured["media_id"] == "17900000000000001" and measured["metrics"] == {"reach": 100, "saved": 4}
+    assert "canonical_artwork_id" not in measured  # unknown for a hand-posted Reel, so not invented
+
+    again = InsightsCollector(storage, client, NOW).run(local_reels=None, association_mode=True)
+    assert (again.matched_new, again.snapshots_written) == (0, 0)
+
+
+def test_a_reel_the_bot_published_keeps_its_publication_identity():
+    storage = ReelStorage(publications=[_publication("bot", 30, media_id="17900000000000003")])
+    InsightsCollector(storage, AccountClient(_reel("17900000000000003", 30)), NOW).run(association_mode=True)
+    assert [row["reel_id"] for row in storage.associations["associations"]] == ["bot"]
+    assert {row["publication_id"] for row in storage.appended} == {"bot"}
+
+
+def test_refused_reel_metrics_leave_the_other_posts_measured_and_are_asked_again():
+    class Refusing(AccountClient):
+        def fetch_media_insights(self, media_id):
+            if media_id == "17900000000000005":
+                raise InstagramInsightsRequestError("refused")
+            return super().fetch_media_insights(media_id)
+
+    storage = ReelStorage(publications=[_publication("feed", 5)])
+    reel = _reel("17900000000000005", 5)
+    summary = InsightsCollector(storage, Refusing(reel), NOW).run(association_mode=True)
+    assert summary.api_failures == 1
+    assert [row["publication_id"] for row in storage.appended] == ["feed"]
+
+    InsightsCollector(storage, AccountClient(reel), NOW + timedelta(minutes=30)).run(association_mode=True)
+    assert [row["publication_id"] for row in storage.appended] == ["feed", "reel-17900000000000005"]
+
+
+def test_every_successful_look_at_the_account_is_dated_and_a_failed_one_is_not():
+    storage = ReelStorage()
+    InsightsCollector(storage, AccountClient(), NOW).run(association_mode=True)
+    assert storage.associations["media_checked_at"] == "2026-08-24T12:00:00Z"
+
+    class Offline(AccountClient):
+        def discover_recent_media(self):
+            raise InstagramInsightsRequestError("offline")
+
+    later = NOW + timedelta(hours=9)
+    assert InsightsCollector(storage, Offline(), later).run(association_mode=True).api_failures == 1
+    assert storage.associations["media_checked_at"] == "2026-08-24T12:00:00Z"
+
+
+def test_an_unwritable_reel_list_does_not_stop_the_feed_measurements():
+    class ReadOnly(ReelStorage):
+        def write_associations(self, data, etag):
+            raise InsightsStorageError("Unable to write media associations to R2")
+
+    storage = ReadOnly(publications=[_publication("feed", 30)])
+    summary = InsightsCollector(storage, AccountClient(_reel("17900000000000004", 30)), NOW).run(association_mode=True)
+    assert summary.write_conflicts == 1 and summary.matched_new == 0
+    assert [row["publication_id"] for row in storage.appended if row["target_age_hours"] == 24] == ["feed"]
 
 
 def test_discovery_failure_does_not_block_due_persisted_snapshot():

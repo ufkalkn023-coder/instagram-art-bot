@@ -126,7 +126,8 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
                        audience: Mapping[str, Any] | None = None,
                        cadence: Mapping[str, Any] | None = None,
                        cover: Mapping[str, Any] | None = None,
-                       followers: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                       followers: Mapping[str, Any] | None = None,
+                       reach: Mapping[str, Sequence[str]] | None = None) -> dict[str, Any]:
     since = now - timedelta(hours=24)
     published = publications_since(history, since)
     runs = _runs_since(production, since)
@@ -145,7 +146,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
     spec_skips = list(dict.fromkeys(k for r in runs for k in r.get("spec_skips") or []))
     judged = attempts - infra
     queue_sync = _queue_sync_summary(runs)
-    problems = list(errors)
+    problems = [*errors, *(reach or {}).get("problems", ())]
     from src.audience_summary import cadence_mismatch
 
     mismatch = cadence_mismatch(cadence, schedule.get("cadence"))
@@ -212,6 +213,7 @@ def build_daily_report(*, now: datetime, history: Sequence[Mapping[str, Any]], s
         "cadence": dict(cadence) if cadence else None,
         "cover": dict(cover) if cover else None,
         "followers": dict(followers) if followers else None,
+        "reach_lines": list((reach or {}).get("lines", ())),  # src/reach_report.py
         "library": library_summary(library),
         "spec_writer": writer,
         "schedule_status": schedule.get("status"),
@@ -309,7 +311,7 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
 
     from src.follower_count import follower_line
 
-    for line in (follower_line(report.get("followers")), audience_line(report.get("audience")),
+    for line in (follower_line(report.get("followers")), *report["reach_lines"], audience_line(report.get("audience")),
                  cadence_line(report.get("cadence")), cover_line(report.get("cover"))):
         if line:
             lines.append(line)
