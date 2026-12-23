@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from src import artwork_enrichment as ae
 from src import library_collection as lc
 from src import library_promotion as lp
 
@@ -23,7 +24,7 @@ def conn(tmp_path):
 
 def _add(conn, cid, *, museum="nga", tier="research_only", url=None, w=None, h=None, score=85.0,
          licence="CC0-1.0", rights="verified_open_usable", artist="Jan Steen", title=None, cls="Painting",
-         date="1660"):
+         date="1660", record=None):
     title = title or f"Work {cid}"
     conn.execute(
         "INSERT INTO normalized_artworks (artistic_technique_json, subjects_json, work_copyright_status, canonical_id, source_object_id, museum_name, museum_code, title, artist_name, creation_date, classification, "
@@ -32,6 +33,8 @@ def _add(conn, cid, *, museum="nga", tier="research_only", url=None, w=None, h=N
         (cid, cid, museum, museum, title, artist, date, cls, url or f"https://api.nga.gov/iiif/{cid}/full/full/0/default.jpg",
          w, h, licence, rights, score, tier, f"{artist.lower()}::{title.lower()}"),
     )
+    if museum in ("aic", "cleveland", "met"):  # their record says whether the museum limits the attribution
+        ae.store_raw(conn, cid, f"museum:{museum}", status="ok", payload=record or {"artist_display": artist, "artistPrefix": "", "creators": []})
     conn.commit()
 
 

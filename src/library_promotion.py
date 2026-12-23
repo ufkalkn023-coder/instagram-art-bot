@@ -12,6 +12,8 @@ the publish rules that already exist elsewhere; it adds no new acceptance rule:
 - aspect ratio within ``artwork_intelligence`` bounds (0.32 .. 3.2).
 - curator score >= ``QUALITY_FLOOR``.
 - no publish_ready row with the same non-empty ``dedup_key``.
+- the stored maker says what the museum says ("After Raphael"), and it is no forgery or reproduction
+  (``src/museum_attribution.py``, the same check as ``verify``; such a row is held, not rejected).
 
 Museum and art type shares are not checked here (owner decision 2026-12-11): every work that
 passes the quality rules enters the library, and the 35% museum / 40% type limits bound what
@@ -40,6 +42,7 @@ import requests
 
 from src import commons_licence as cl
 from src import library_collection as lc
+from src.museum_attribution import attribution_gaps
 from src.rights_policy import is_non_commercial_artwork
 
 PROMOTION_SCHEMA_SQL = """
@@ -513,7 +516,10 @@ def promote(
         groups: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
             host = host_of(row["image_url"])
-            if not _domain_match(host, allowed_hosts(phase, str(row["museum_code"] or "unknown"))):
+            # Held without a verdict, so a corrected name or a fetched record lets it through on a later night.
+            if gaps := attribution_gaps(row, lc.museum_record(conn, row["canonical_id"], str(row["museum_code"] or ""))):
+                stats[f"held:{gaps[0].split(':', 1)[0]}"] += 1
+            elif not _domain_match(host, allowed_hosts(phase, str(row["museum_code"] or "unknown"))):
                 stats["skipped_host_not_allowlisted"] += 1
             elif host in refused:
                 stats["skipped_refused_host"] += 1

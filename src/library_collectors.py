@@ -47,6 +47,7 @@ from src.museums.smk import (
 )
 from src.artwork_enrichment import is_curation_term
 from src.attribution import split_rijks_artist
+from src.museum_attribution import museum_qualifier, qualified_name
 from src.source_health import classify_exception, classify_http_failure
 from src.walters_creators import (
     WaltersCreator,
@@ -254,7 +255,7 @@ def normalize_cleveland(item: Mapping[str, Any]) -> Candidate | None:
     artist = "Unknown Artist"
     if creators:
         desc = str(creators[0].get("description") or "").strip()
-        artist = desc.split("(")[0].strip() or artist
+        artist = qualified_name(desc.split("(")[0].strip() or artist, museum_qualifier("cleveland", item))
     culture = _text(item.get("culture"))
     technique = str(item.get("technique") or "").strip()
     row = _row(
@@ -273,6 +274,19 @@ def normalize_cleveland(item: Mapping[str, Any]) -> Candidate | None:
     raw = {k: v for k, v in item.items() if k not in _CMA_DROP_KEYS}
     return Candidate(row=row, raw=raw, raw_ref=f"https://openaccess-api.clevelandart.org/api/artworks/{oid}",
                      type_hint=f"{row['classification']} | {technique}", official_payload=True)
+
+
+def cleveland_creators(oid: str, *, session: Any = None, timeout: float = 20) -> list[dict[str, Any]] | None:
+    """The makers of one work from the API, with the qualifier the open-access CSV leaves out ("follower of").
+
+    None when the museum no longer lists the work. Raises ``requests.RequestException`` when it does not answer.
+    """
+    resp = (session or requests).get(f"https://openaccess-api.clevelandart.org/api/artworks/{oid}",
+                                     params={"fields": "id,creators"}, headers={"User-Agent": USER_AGENT}, timeout=timeout)
+    if resp.status_code == 404:
+        return None
+    resp.raise_for_status()
+    return [c for c in (resp.json().get("data") or {}).get("creators") or [] if isinstance(c, dict)]
 
 
 def fetch_cleveland(client: PoliteClient, cursor: Mapping[str, Any], *, segment: str, page_size: int) -> PageResult:
@@ -646,7 +660,8 @@ def normalize_aic(item: Mapping[str, Any], iiif_base: str = "https://www.artic.e
         **open_rights("CC0-1.0"),  # is_public_domain checked above
         canonical_id=f"aic_{oid}", museum_code="aic", source_object_id=oid, museum_name="Art Institute of Chicago",
         museum_record_url=f"https://www.artic.edu/artworks/{oid}", title=str(item.get("title") or "").strip(),
-        artist_name=str(item.get("artist_title") or "").strip() or "Unknown Artist",
+        artist_name=qualified_name(str(item.get("artist_title") or "").strip() or "Unknown Artist",
+                                   museum_qualifier("aic", item)),
         creation_date=str(item.get("date_display") or "").strip(),
         artistic_technique_json=json.dumps([str(item.get("medium_display") or "").strip()] if item.get("medium_display") else [], ensure_ascii=False),
         subjects_json=json.dumps(subject_terms(item.get("subject_titles")), ensure_ascii=False),
@@ -740,7 +755,8 @@ def normalize_met(d: Mapping[str, Any]) -> Candidate | None:
         canonical_id=f"met_{oid}", museum_code="met", source_object_id=oid, museum_name="The Metropolitan Museum of Art",
         museum_record_url=str(d.get("objectURL") or f"https://www.metmuseum.org/art/collection/search/{oid}"),
         title=str(d.get("title") or "").strip(),
-        artist_name=str(d.get("artistDisplayName") or "").strip() or "Unknown Artist",
+        artist_name=qualified_name(str(d.get("artistDisplayName") or "").strip() or "Unknown Artist",
+                                   museum_qualifier("met", d)),
         creation_date=str(d.get("objectDate") or "").strip() or _met_year_span(d),
         artistic_technique_json=json.dumps([medium] if medium else [], ensure_ascii=False),
         subjects_json=json.dumps(tags, ensure_ascii=False), culture=culture,

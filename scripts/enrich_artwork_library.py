@@ -47,7 +47,8 @@ WALTERS_ART_URL = "https://raw.githubusercontent.com/WaltersArtMuseum/api-thewal
 WDQS_URL = "https://query.wikidata.org/sparql"
 AIC_FIELDS = (
     "id,title,subject_titles,style_titles,description,short_description,provenance_text,"
-    "exhibition_history,publication_history,place_of_origin,main_reference_number"
+    "exhibition_history,publication_history,place_of_origin,main_reference_number,"
+    "artist_title,artist_display"  # src/museum_attribution.py reads "After ..." from artist_display
 )
 TERMINAL_STATUSES = ("ok", "not_found")
 
