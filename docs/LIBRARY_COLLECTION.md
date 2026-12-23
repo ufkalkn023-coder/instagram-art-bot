@@ -38,7 +38,11 @@ otherwise its images come back as `url_not_allowed`. A host that does not resolv
 `dns_lookup_failed` and retried later, never `broken_image`. Then
 the licence is re-checked, official-record facts are extracted (from the record stored in
 line 1 when possible, otherwise fetched by the existing enrichment code), Wikidata is
-matched by museum ID, and the publish decision is made:
+matched by museum ID, and the publish decision is made. A work whose stored maker leaves out what
+the museum says ("After Raphael", "School of Rembrandt") is held, and so is one the museum calls a
+forgery or a reproduction (`src/museum_attribution.py`; `promote` asks the same). Cleveland's
+open-access CSV leaves these words out, so `verify` reads the makers of such a work from the API
+first; when the API does not answer, the work keeps waiting.
 
 | Result | Condition |
 |---|---|
@@ -58,6 +62,8 @@ matched by museum ID, and the publish decision is made:
   automatically; the other record cannot become `publish_ready` either),
   `date_inconsistent` (a year range that ends before it starts, such as "1945/1902"),
   `date_is_artist_lifespan` (SMK gives the artist's birth and death years as the date).
+  `verify` adds, in `verify_reasons_json`: `attribution_lost:<the museum's words>`,
+  `attribution_unchecked` (no museum record that could tell) and `not_an_original`.
 * Notes that start with `editorial:` (for example `editorial:title_not_english`) are for
   the carousel editor and never block metadata.
 * Rejected records are counted per reason and not stored: `out_of_scope`,
@@ -73,7 +79,8 @@ incunabula and wallpaper are always out, and a classification such as "painting;
 out because a fan is a decorative object.
 
 Artist names keep the museum's attribution: SMK "copy after", "attributed to",
-"workshop of" become a prefix ("Copy after Isaack van Ostade"); SMK "Ubekendt"
+"workshop of" become a prefix ("Copy after Isaack van Ostade"), and so do the words in AIC
+`artist_display`, Cleveland `creators[].qualifier` and Met `artistPrefix`; SMK "Ubekendt"
 placeholders become "Unknown Artist"; Rijksmuseum suffixes "(signed by artist)" and
 "(mentioned on object)" are removed; Walters creator ids ("4182|4523") are stored as
 identifiers and never shown as a name. Provenance phrases ("Collected by ...", "Gift
