@@ -76,6 +76,8 @@ def default_sources(*, r2_state: bool) -> list[ob.Source]:
                   cover_lab / "data/cover_lab/cl_preference_proposal.json", required=False),
         ob.Source("cover-lab/assets/design_library", "dir", cover_lab / "assets/design_library", required=False),
         ob.Source("autopilot/curated", "dir", root / "data/autopilot/curated", required=False),
+        # Which topics and specs are done or skipped, and the gate log: only on this Mac, about 1 MB.
+        ob.Source("autopilot/state", "dir", root / "data/autopilot/state", required=False),
     ]
     if r2_state:
         try:

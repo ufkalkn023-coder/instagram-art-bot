@@ -180,6 +180,15 @@ def test_r2_failure_still_backs_up_local_data(monkeypatch):
     assert sources[-1].document == {"error": "SystemExit"}
 
 
+def test_everything_that_exists_only_on_the_mac_is_a_source():
+    sources = {source.name: source for source in cli.default_sources(r2_state=False)}
+    assert {"knowledge/artfolio_knowledge_v1_4_1.sqlite3", "cover-lab/design_library.sqlite3",
+            "cover-lab/second_brain_state.json", "autopilot/curated", "autopilot/state"} <= set(sources)
+    # The done and skipped topics; without them a restored bot would repeat its topics.
+    state = sources["autopilot/state"]
+    assert state.kind == "dir" and state.path.parts[-3:] == ("data", "autopilot", "state") and not state.required
+
+
 def test_daily_report_flags_failed_or_stale_backup_only_after_first_run():
     assert backup_problems(None, NOW) == []
     assert backup_problems({"state": "ok", "finished_at": (NOW - timedelta(days=7)).isoformat()}, NOW) == []

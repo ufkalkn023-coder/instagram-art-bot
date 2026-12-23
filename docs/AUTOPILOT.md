@@ -422,15 +422,15 @@ done
 ### Off-site backup (backlog #20, owner installs)
 
 The knowledge DB, the Cover Lab runtime data (design library, its assets, Second Brain), the
-curated specs and the R2 state documents (autopilot state, publication safety and receipts)
-exist once. `scripts/offsite_backup.py` packs consistent copies (SQLite online backup plus
+curated specs, the autopilot's local state (`data/autopilot/state`: done and skipped topics, gate
+log) and the R2 state documents (autopilot state, publication safety and receipts) exist once. `scripts/offsite_backup.py` packs consistent copies (SQLite online backup plus
 `integrity_check`), encrypts them (AES-256-GCM, see `src/offsite_backup.py`), decrypts the
 result once to prove it, and keeps the newest four in a folder that leaves the Mac.
 
 ```bash
 .venv/bin/python scripts/offsite_backup.py init-key --copy   # once; save the key in a password manager
 DEST="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Artfolio backups"; mkdir -p "$DEST"
-.venv/bin/python scripts/offsite_backup.py run --dest "$DEST" # first run by hand (about 300 MB)
+.venv/bin/python scripts/offsite_backup.py run --dest "$DEST" # first run by hand (about 210 MB)
 sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" -e "s#__DEST__#$DEST#g" \
   ops/launchd/com.artfolio.offsite-backup.plist > ~/Library/LaunchAgents/com.artfolio.offsite-backup.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.artfolio.offsite-backup.plist
