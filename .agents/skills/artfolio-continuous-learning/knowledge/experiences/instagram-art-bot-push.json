@@ -4790,6 +4790,113 @@
       ],
       "occurrences": 1,
       "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-106",
+      "title": "Promote ignored the needs_verification mark that verify had set, so 3,145 works meant for a person became publish_ready",
+      "recorded_at": "2026-12-23",
+      "project": "instagram-art-bot-push",
+      "component": "library_promotion",
+      "file_paths": [
+        "src/library_promotion.py",
+        "src/library_collection.py",
+        "scripts/collect_artwork_library.py",
+        "docs/LIBRARY_COLLECTION.md"
+      ],
+      "task_type": "bugfix",
+      "category": "data-pipeline",
+      "symptoms": [
+        "collection_items.verify_status = 'needs_verification' while normalized_artworks.archive_tier = 'publish_ready' (3,145 rows on 2026-12-23: NGA 1,987, Cleveland 1,097, Met 40, Walters 21)",
+        "Most entered on the nights of 2026-12-14 (NGA) and 2026-12-15 (Cleveland), right after the bulk verify of 2026-12-13 had set the marks"
+      ],
+      "error_signature": "needs_verification_publish_ready",
+      "root_cause": "promote's selection only left out collected rows with verify_status IS NULL. Any verdict of verify, needs_verification included, made the row eligible, and promote's own rules do not look at dates or possible matches.",
+      "failed_approaches": [],
+      "verified_solution": "_BASE_WHERE in src/library_promotion.py also leaves out rows whose verify_status is 'needs_verification'; library_status does not count them as left to check. Existing rows were not changed (needs the owner's yes and a backup).",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_library_promotion.py tests/test_library_collection.py tests/test_library_nightly.py"
+      ],
+      "preconditions": [
+        "Measure on the night's backup (backups/*.nightly_<day>.sqlite3), not on the live file: the library uses a rollback journal, so a long read blocks the running nightly job's writes"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "library_promotion_log joined with collection_items on the 2026-12-23 nightly backup (read-only); the new clause was removed once and test_a_work_marked_for_a_person_is_not_promoted_or_left_to_check failed.",
+      "test_results": "Full suite on the Mac in four parallel parts: 3,979 passed, 10 skipped, 1 failed (Apple Vision OCR under parallel load; its file passes alone, 13 of 13).",
+      "source_refs": [
+        "branch:fix/library-backlog",
+        "pr:#134"
+      ],
+      "preventive_control": "When one step reuses rows another step judged, select on the verdicts it may take, not on 'has a verdict'.",
+      "regression_test": "tests/test_library_promotion.py::test_a_work_marked_for_a_person_is_not_promoted_or_left_to_check",
+      "confidence": 0.9,
+      "last_verified": "2026-12-23",
+      "status": "VERIFIED",
+      "tags": [
+        "library",
+        "promotion",
+        "needs-verification",
+        "nightly",
+        "data-quality"
+      ],
+      "related_ids": [],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-107",
+      "title": "An outage must not look like a verdict: failed DNS lookups marked works broken_image for good, and step timers stood still while the Mac slept",
+      "recorded_at": "2026-12-23",
+      "project": "instagram-art-bot-push",
+      "component": "library_collection",
+      "file_paths": [
+        "src/library_collection.py",
+        "scripts/collect_artwork_library.py",
+        "tests/test_library_collection.py",
+        "tests/test_library_nightly.py"
+      ],
+      "task_type": "bugfix",
+      "category": "data-pipeline",
+      "symptoms": [
+        "probe_image returned url_not_allowed with transient False when an allowlisted host did not resolve, and verify stored broken_image",
+        "verify kept asking a host that only timed out, up to 20 s a work",
+        "Runtime caps on time.monotonic and time.perf_counter did not advance during sleep"
+      ],
+      "error_signature": "dns_lookup_failed",
+      "root_cause": "_host_allowed turned an OSError from the lookup into 'not allowed', the same answer as a forbidden address. macOS monotonic clocks stop while the machine sleeps.",
+      "failed_approaches": [],
+      "verified_solution": "_host_allowed lets the OSError through and probe_image answers dns_lookup_failed, transient True. verify leaves a host alone after MAX_HOST_FAILURES (5) transient failures in a row, like promote. cmd_nightly has one time.time() deadline inside the should_stop it passes to its paced steps.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_library_collection.py tests/test_library_nightly.py"
+      ],
+      "preconditions": [],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "Tests with a failing resolver, a host that only times out and a clock that jumps past the deadline; each rule removed once and its test failed.",
+      "test_results": "251 tests of the affected files passed; each new rule was removed once and its test failed (10 of 10).",
+      "source_refs": [
+        "pr:#135"
+      ],
+      "preventive_control": "Store a permanent verdict only for an answer about the work itself; use wall-clock time for anything that must end by a time of day.",
+      "regression_test": "tests/test_library_collection.py::test_a_night_without_dns_writes_off_no_work",
+      "confidence": 0.9,
+      "last_verified": "2026-12-23",
+      "status": "VERIFIED",
+      "tags": [
+        "library",
+        "nightly",
+        "dns",
+        "timeouts",
+        "sleep",
+        "data-quality"
+      ],
+      "related_ids": [
+        "EXP-BOT-106"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
     }
   ]
 }

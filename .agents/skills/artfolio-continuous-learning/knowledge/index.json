@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-15",
+  "updated_at": "2026-12-22",
   "shards": {
     "artbot-and-publishing": "knowledge/experiences/artbot-and-publishing.json",
     "instagram-art-bot-push": "knowledge/experiences/instagram-art-bot-push.json",
@@ -2253,6 +2253,53 @@
         "tests/test_spec_writer.py"
       ],
       "last_verified": "2026-12-15",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-106",
+      "shard": "instagram-art-bot-push",
+      "title": "Promote ignored the needs_verification mark that verify had set, so 3,145 works meant for a person became publish_ready",
+      "project": "instagram-art-bot-push",
+      "category": "data-pipeline",
+      "status": "VERIFIED",
+      "tags": [
+        "library",
+        "promotion",
+        "needs-verification",
+        "nightly",
+        "data-quality"
+      ],
+      "file_paths": [
+        "src/library_promotion.py",
+        "src/library_collection.py",
+        "scripts/collect_artwork_library.py",
+        "docs/LIBRARY_COLLECTION.md"
+      ],
+      "last_verified": "2026-12-23",
+      "superseded_by": null
+    },
+    {
+      "id": "EXP-BOT-107",
+      "shard": "instagram-art-bot-push",
+      "title": "An outage must not look like a verdict: failed DNS lookups marked works broken_image for good, and step timers stood still while the Mac slept",
+      "project": "instagram-art-bot-push",
+      "category": "data-pipeline",
+      "status": "VERIFIED",
+      "tags": [
+        "library",
+        "nightly",
+        "dns",
+        "timeouts",
+        "sleep",
+        "data-quality"
+      ],
+      "file_paths": [
+        "src/library_collection.py",
+        "scripts/collect_artwork_library.py",
+        "tests/test_library_collection.py",
+        "tests/test_library_nightly.py"
+      ],
+      "last_verified": "2026-12-23",
       "superseded_by": null
     },
     {

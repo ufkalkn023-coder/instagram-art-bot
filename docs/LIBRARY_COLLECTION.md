@@ -34,7 +34,8 @@ measures its real size; no image is stored and the 4 GB image cache is not touch
 probe only talks https to the museum image hosts in `IMAGE_HOST_ALLOWLIST`
 (`src/library_collection.py`), and only when every address the name resolves to is public;
 each redirect hop is checked the same way. Add the host there when a new museum is wired in,
-otherwise its images come back as `url_not_allowed`. Then
+otherwise its images come back as `url_not_allowed`. A host that does not resolve is
+`dns_lookup_failed` and retried later, never `broken_image`. Then
 the licence is re-checked, official-record facts are extracted (from the record stored in
 line 1 when possible, otherwise fetched by the existing enrichment code), Wikidata is
 matched by museum ID, and the publish decision is made:
@@ -44,12 +45,13 @@ matched by museum ID, and the publish decision is made:
 | `publish_ready` | image reachable, short edge at least 1080 px, open licence, metadata class `research_ready` |
 | `research_only` | image fine but below 1080 px, or metadata needs verification |
 | `broken_image` | image URL returns a permanent error (404, 410, wrong type) |
-| unchanged, retried later | a 403 (the work then waits behind every never-tried work), a 429 or ten 403s in a row (the host is skipped for the rest of the run) or a network error |
+| unchanged, retried later | a 403 (the work then waits behind every never-tried work), a 429, ten 403s or five network errors in a row (the host is skipped for the rest of the run) or a single network error |
 
 ## Quality classes (`collection_items.quality_class`)
 
 * `research_ready`: complete, sourced metadata.
-* `needs_verification`: kept for research but never published until a person checks it.
+* `needs_verification`: kept for research but never published until a person checks it
+  (`promote` skips works whose `verify_status` carries this mark).
   Reasons are stored in `reasons_json`: `artist_id_unresolved` (a numeric id where a name
   should be), `date_missing`, `photo_date_unknown`, `no_artist_or_culture`,
   `possible_match:<id>` (same normalized artist and title as another record: never merged
@@ -131,6 +133,8 @@ Run from the repository root with the project virtualenv.
 # daily lines on the production library (back it up first)
 .venv/bin/python scripts/collect_artwork_library.py collect --target 5000
 .venv/bin/python scripts/collect_artwork_library.py verify --limit 1000
+# (the nightly job runs both with a backlog brake and without embargoed museums:
+#  docs/AUTOPILOT.md, "Nightly library job"; run by hand, neither rule applies)
 
 # graceful stop of a running job (finishes the current page), then allow new runs
 .venv/bin/python scripts/collect_artwork_library.py stop

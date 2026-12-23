@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Nightly library job (launchd, production Mac): grow publish_ready, re-measure topic coverage, report.
 
-1. ``collect_artwork_library.py nightly``: backup, collect, verify, promote research_only rows
-   with the existing publish rules, re-measure size-only exclusions. Total runtime is capped
-   (default 4 h) so the backlog drains over several nights without tiring the laptop.
+1. ``collect_artwork_library.py nightly``: backup, collect (only while the verify backlog is
+   small), verify, promote research_only rows with the existing publish rules, re-measure
+   size-only exclusions. Total runtime is capped (default 4 h) so the backlog drains over
+   several nights without tiring the laptop.
 2. ``refresh_library_coverage.py --all --overlay``: re-measure every pool topic against the
    grown library; a needs_research topic that now reaches its min_works becomes
    verified_ready. Results go to a git-ignored overlay, never to the tracked pool file.
@@ -52,7 +53,10 @@ def report_document(nightly: dict[str, Any], coverage: dict[str, Any] | None, er
         "finished_at": finished_at,
         "promote": {k: promote.get(k) for k in ("status", "checked", "promoted", "promoted_by_museum",
                                                 "reject_reasons", "elapsed_s")},
-        "collect": {k: (nightly.get("collect") or {}).get(k) for k in ("status", "accepted", "scanned")},
+        "collect": {k: (nightly.get("collect") or {}).get(k) for k in ("status", "accepted", "scanned", "waiting")},
+        "verify": {k: (nightly.get("verify") or {}).get(k) for k in ("status", "verified", "verify:publish_ready",
+                                                                     "elapsed_s")},
+        "night": nightly.get("night") or {},
         "remeasure": nightly.get("remeasure") or {},
         "ndl_full_size": nightly.get("ndl_full_size") or {},
         "library": nightly.get("library") or {},

@@ -619,10 +619,26 @@ def test_probe_refuses_allowlisted_names_resolving_inward(addresses: list[str]) 
         == "url_not_allowed"
 
 
-def test_probe_refuses_unresolvable_host() -> None:
-    def fail(host: str) -> list[str]:
-        raise OSError("no such host")
-    assert lc.probe_image("https://api.smk.dk/a.jpg", session=_NoNetwork(), resolve=fail)["reason"] == "url_not_allowed"
+def _no_dns(host: str) -> list[str]:
+    raise OSError("no such host")
+
+
+def test_a_failed_dns_lookup_is_transient_only_for_an_allowlisted_host() -> None:
+    out = lc.probe_image("https://api.smk.dk/a.jpg", session=_NoNetwork(), resolve=_no_dns)
+    assert (out["ok"], out["reason"], out["transient"]) == (False, "dns_lookup_failed", True)
+    other = lc.probe_image("https://example.org/a.jpg", session=_NoNetwork(), resolve=_no_dns)
+    assert (other["reason"], other["transient"]) == ("url_not_allowed", False)
+
+
+def test_a_night_without_dns_writes_off_no_work(db: Path, monkeypatch) -> None:
+    ids = [str(i) for i in range(40, 60)]
+    conn = _collected(db, ids)
+    monkeypatch.setattr(lc, "_resolve_host", _no_dns)
+    monkeypatch.setattr(lc, "IMAGE_HOST_ALLOWLIST", ("example.org",))
+    stats = lc.verify(conn, limit=100, with_wikidata=False, sleep=lambda s: None)
+    assert stats["verified"] == 0 and stats["image_requests"] == lc.MAX_HOST_FAILURES
+    assert lc.waiting_for_verification(conn) == len(ids)
+    conn.close()
 
 
 def test_probe_reaches_allowlisted_public_host() -> None:
@@ -829,6 +845,67 @@ def test_verification_round_robin_holds_within_a_tier(db: Path) -> None:
     ]})}, streams=(*STREAM, lc.Stream("met", "11", 10, "painting")))
     order = [r["canonical_id"] for r in lc.select_for_verification(conn, 2)]
     assert sorted(order) == ["cleveland_91", "met_93"]
+
+
+def _painting(oid: str, museum: str = "cleveland") -> Candidate:
+    return _cand(oid, museum=museum, title=f"Painting {oid}", type_hint="Painting | oil on canvas")
+
+
+def test_excluded_sources_take_no_verification_place(db: Path) -> None:
+    conn = lc.open_library(db)
+    lc.collect(conn, CONFIG, fetchers={"cleveland": _pages({0: [_painting("91"), _painting("92")]}),
+                                       "met": _pages({0: [_painting("93", "met")]})},
+               streams=(*STREAM, lc.Stream("met", "11", 10, "painting")))
+    assert lc.waiting_for_verification(conn) == 3  # a manual run still serves every museum
+    assert lc.waiting_for_verification(conn, exclude_sources={"met"}) == 2
+    seen: list[str] = []
+    lc.verify(conn, limit=10, with_wikidata=False, exclude_sources={"met"}, sleep=lambda s: None,
+              probe=lambda url: seen.append(url) or {"ok": True, "reason": "ok", "bytes": 1, "width": 2000, "height": 1500})
+    assert len(seen) == 2
+    assert [r["canonical_id"] for r in lc.select_for_verification(conn, 10)] == ["met_93"]
+    conn.close()
+
+
+def test_refused_works_are_not_a_backlog(db: Path) -> None:
+    conn = _collected(db, ["40", "41"])
+    _verify(conn, {"40": 403, "41": 429})
+    # 41 got a rate limit, which says nothing about the work; 40 may be refused for good.
+    assert lc.waiting_for_verification(conn) == 1
+    assert len(lc.select_for_verification(conn, 10)) == 2
+    conn.close()
+
+
+def test_a_host_that_only_times_out_is_left_alone_for_the_run(db: Path) -> None:
+    ids = [str(i) for i in range(40, 52)]
+    conn = _collected(db, ids)
+    seen: list[str] = []
+
+    def probe(url: str) -> dict:
+        seen.append(url)
+        if len(seen) in (3, 4):  # an answer in between starts the count again
+            return {"ok": True, "reason": "ok", "bytes": 1, "width": 2000, "height": 1500}
+        return {"ok": False, "reason": "net_ConnectTimeout", "transient": True, "bytes": 0}
+
+    stats = lc.verify(conn, limit=100, with_wikidata=False, probe=probe, sleep=lambda s: None)
+    assert len(seen) == 4 + lc.MAX_HOST_FAILURES
+    assert stats["host_paused:img.example.org"] == 1 and stats["skipped_paused_host"] == len(ids) - len(seen)
+    assert lc.waiting_for_verification(conn) == len(ids) - 2
+    conn.close()
+
+
+def test_verify_stops_at_its_time_budget_and_keeps_the_rest_waiting(db: Path, monkeypatch) -> None:
+    conn = _collected(db, ["40", "41", "42"])
+    clock = [0.0]
+    monkeypatch.setattr(lc.time, "perf_counter", lambda: clock[0])
+
+    def probe(url: str) -> dict:
+        clock[0] += 60
+        return {"ok": True, "reason": "ok", "bytes": 1, "width": 2000, "height": 1500}
+
+    stats = lc.verify(conn, limit=100, with_wikidata=False, probe=probe, sleep=lambda s: None, max_runtime_s=100)
+    assert stats["status"] == "time_budget" and stats["verified"] == 2
+    assert lc.waiting_for_verification(conn) == 1
+    conn.close()
 
 
 # ----------------------------------------------------------------------------- Wikidata paintings via QLever

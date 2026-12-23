@@ -34,7 +34,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urlparse
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Collection, Iterable, Mapping, Sequence
 
 import requests
 
@@ -131,20 +131,22 @@ _BASE_WHERE = (
     "AND (n.museum_code != 'jpsearch' OR EXISTS (SELECT 1 FROM jpsearch_licence_check j "
     "WHERE j.canonical_id = n.canonical_id AND j.verdict = 'open')) "
     # Rows collected by collect() await library_collection.verify; that line owns them, except the collected
-    # Wikidata paintings it hands to the wikidata phase (lc.PROMOTION_OWNED_ITEMS_SQL).
-    "AND NOT EXISTS (SELECT 1 FROM collection_items c WHERE c.canonical_id = n.canonical_id AND c.verify_status IS NULL "
-    f"AND NOT ({lc.PROMOTION_OWNED_ITEMS_SQL}))"
+    # Wikidata paintings it hands to the wikidata phase (lc.PROMOTION_OWNED_ITEMS_SQL). A work it marked
+    # needs_verification waits for a person (docs/LIBRARY_COLLECTION.md, "Quality classes").
+    "AND NOT EXISTS (SELECT 1 FROM collection_items c WHERE c.canonical_id = n.canonical_id "
+    "AND (c.verify_status = 'needs_verification' "
+    f"OR (c.verify_status IS NULL AND NOT ({lc.PROMOTION_OWNED_ITEMS_SQL}))))"
 )
 _COLS = ("canonical_id, museum_code, museum_name, image_url, image_width, image_height, image_license, rights_state, "
          "curator_score, classification, artistic_technique_json, title, artist_name, creation_date, dedup_key")
 
 
-def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *,
-                      min_score: float = lc.QUALITY_FLOOR) -> list[dict[str, Any]]:
+def select_candidates(conn: sqlite3.Connection, phase: str, limit: int, *, min_score: float = lc.QUALITY_FLOOR,
+                      exclude_sources: Collection[str] = ()) -> list[dict[str, Any]]:
     """Unchecked research_only rows of one phase, best score first, museums interleaved; works that answered
     403 before come after all others."""
     ensure_promotion_schema(conn)
-    excluded = tuple(sorted(NEVER_SOURCES | LICENCE_REVIEW_SOURCES))
+    excluded = tuple(sorted(NEVER_SOURCES | LICENCE_REVIEW_SOURCES | set(exclude_sources)))
     marks = ",".join("?" * len(excluded))
     where = f"{_BASE_WHERE} AND n.museum_code NOT IN ({marks})"
     params: list[Any] = [min_score, *excluded]
@@ -470,9 +472,10 @@ def promote(
     should_stop: Callable[[], bool] = lambda: False,
     max_runtime_s: float | None = None,
     probe_timeout: float | tuple[float, float] = (5.0, 10.0),
-    max_host_failures: int = 5,
+    max_host_failures: int = lc.MAX_HOST_FAILURES,
     concurrency: int = 4,
     commons_lookup: Callable[[list[str]], dict[str, dict[str, Any]]] | None = None,
+    exclude_sources: Collection[str] = (),
 ) -> dict[str, Any]:
     """Check up to ``limit`` rows across ``phases``; returns counts and reject reasons.
 
@@ -483,7 +486,8 @@ def promote(
     run (its rows stay unlogged, so a later run checks them); one success resets its count.
     """
     ensure_promotion_schema(conn)
-    run_id = lc.start_run(conn, "promote", {"phases": list(phases), "limit": limit})
+    run_id = lc.start_run(conn, "promote", {"phases": list(phases), "limit": limit,
+                                            "exclude_sources": sorted(exclude_sources)})
     t0 = time.perf_counter()
     stats: Counter = Counter()
     reasons: Counter = Counter()
@@ -504,7 +508,7 @@ def promote(
         # Over-select: rows on a refused or non-allowlisted host are skipped without using the budget.
         # Over-select 4x to cover rows on refused hosts; the Commons batch path skips none, so it takes 1x.
         over = 1 if phase == "wikidata" and probe is None else 4
-        rows = select_candidates(conn, phase, remaining * over, min_score=min_score)
+        rows = select_candidates(conn, phase, remaining * over, min_score=min_score, exclude_sources=exclude_sources)
         stats[f"{phase}:selected"] += len(rows)
         groups: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
@@ -719,31 +723,52 @@ def remeasure_excluded(conn: sqlite3.Connection, *, limit: int = 200,
     return dict(stats)
 
 
-def library_status(conn: sqlite3.Connection) -> dict[str, int]:
+def _has_log(conn: sqlite3.Connection) -> bool:
+    """Read-only safe: the promotion log may not exist yet."""
+    return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE name='library_promotion_log'").fetchone())
+
+
+def library_status(conn: sqlite3.Connection, *, exclude_sources: Collection[str] = ()) -> dict[str, int]:
     """Library totals for the report: publish_ready, rows still to check, rows checked so far.
 
-    ``remaining`` is research_only rows with no promotion verdict yet; rejected rows stay
-    research_only but carry a verdict, so they are not counted again.
+    ``exclude_sources``: museums whose works do not count (the Feed embargo, for the daily report).
+    ``remaining`` is research_only rows with no promotion verdict yet; rejected rows stay research_only but
+    carry a verdict, so they are not counted again. Rows marked needs_verification wait for a person, not for
+    this job, and are left out too.
     """
-    has_log = bool(conn.execute("SELECT 1 FROM sqlite_master WHERE name='library_promotion_log'").fetchone())
-    total = conn.execute("SELECT COUNT(*) FROM normalized_artworks WHERE archive_tier='publish_ready'").fetchone()[0]
-    research = conn.execute("SELECT COUNT(*) FROM normalized_artworks WHERE archive_tier='research_only'").fetchone()[0]
-    checked = 0
-    remaining = research
-    if has_log:  # read-only safe: the table may not exist yet
+    sources = sorted(exclude_sources)
+    counted = f"COALESCE(n.museum_code, '') NOT IN ({','.join('?' * len(sources))})"
+    total, research = conn.execute(
+        "SELECT COALESCE(SUM(n.archive_tier = 'publish_ready'), 0), COALESCE(SUM(n.archive_tier = 'research_only'), 0) "
+        f"FROM normalized_artworks n WHERE {counted}", sources).fetchone()
+    checked, unlogged = 0, ""
+    if _has_log(conn):
         checked = conn.execute("SELECT COUNT(*) FROM library_promotion_log").fetchone()[0]
-        remaining = conn.execute(
-            "SELECT COUNT(*) FROM normalized_artworks n WHERE n.archive_tier='research_only' AND NOT EXISTS "
-            "(SELECT 1 FROM library_promotion_log l WHERE l.canonical_id = n.canonical_id)").fetchone()[0]
+        unlogged = "AND NOT EXISTS (SELECT 1 FROM library_promotion_log l WHERE l.canonical_id = n.canonical_id)"
+    remaining = conn.execute(
+        f"SELECT COUNT(*) FROM normalized_artworks n WHERE n.archive_tier = 'research_only' AND {counted} {unlogged} "
+        "AND NOT EXISTS (SELECT 1 FROM collection_items c WHERE c.canonical_id = n.canonical_id "
+        "AND c.verify_status = 'needs_verification')", sources).fetchone()[0]
     return {"publish_ready": int(total), "research_only": int(research), "remaining": int(remaining),
             "checked_total": int(checked)}
 
 
-def daily_library_line(conn: sqlite3.Connection, day_prefix: str) -> str:
-    """Report line: publish_ready total, rows promoted on ``day_prefix`` (YYYY-MM-DD, UTC), rows left."""
-    status = library_status(conn)
-    today = 0
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='library_promotion_log'").fetchone():  # read-only safe
-        today = conn.execute("SELECT COUNT(*) FROM library_promotion_log WHERE verdict='promoted' AND checked_at LIKE ?",
-                             (f"{day_prefix}%",)).fetchone()[0]
-    return f"Library: {status['publish_ready']} publish_ready, {today} added today, {status['remaining']} left to check"
+def checked_since(conn: sqlite3.Connection, since: str, *, exclude_sources: Collection[str] = ()) -> dict[str, int]:
+    """Works that verify or promote judged since ``since`` (UTC, a date or a full timestamp), each counted once,
+    and how many of them are publish_ready."""
+    sources = sorted(exclude_sources)
+    logged = "OR n.canonical_id IN (SELECT canonical_id FROM library_promotion_log WHERE checked_at >= ?)"
+    has_log = _has_log(conn)
+    checked, added = conn.execute(
+        "SELECT COUNT(*), COALESCE(SUM(n.archive_tier = 'publish_ready'), 0) FROM normalized_artworks n "
+        f"WHERE COALESCE(n.museum_code, '') NOT IN ({','.join('?' * len(sources))}) "
+        "AND (n.canonical_id IN (SELECT canonical_id FROM collection_items WHERE verified_at >= ?) "
+        f"{logged if has_log else ''})", (*sources, since, *([since] if has_log else []))).fetchone()
+    return {"checked": int(checked), "added": int(added)}
+
+
+def daily_library_line(conn: sqlite3.Connection, since: str, *, exclude_sources: Collection[str] = ()) -> str:
+    """Log line: publish_ready total, works added since ``since`` (see ``checked_since``), rows left."""
+    status = library_status(conn, exclude_sources=exclude_sources)
+    added = checked_since(conn, since, exclude_sources=exclude_sources)["added"]
+    return f"Library: {status['publish_ready']} publish_ready, {added} added, {status['remaining']} left to check"

@@ -82,14 +82,14 @@ become topics, or note their archive sources on an existing topic of the same ar
 ## Nightly library job
 
 `scripts/library_nightly.py` runs at 01:30 (launchd) and stops within about 4 hours, before
-the 07:15 autopilot run. It uses free sources only: local museum dumps, image probes and the
-Met open API. No model and no paid API.
+the 07:15 autopilot run. It uses free sources only: local museum dumps, image probes and
+open museum APIs. No model and no paid API.
 
-1. `collect_artwork_library.py nightly`: backup (seven weekday slots), collect, verify, the
-   Japan Search licence check, then promote research_only rows with the publish rules (open
-   licence, 1080 px short edge, aspect, quality floor, dedup). No museum or type quotas here:
-   they bound publishing (see Diversity above). Order: weak topics, museums, and Wikidata last
-   with stricter metadata.
+1. `collect_artwork_library.py nightly`: backup (seven weekday slots), collect (see
+   "Backlog" below), verify, the Japan Search licence check, then promote research_only rows
+   with the publish rules (open licence, 1080 px short edge, aspect, quality floor, dedup). No
+   museum or type quotas here: they bound publishing (see Diversity above). Order: weak topics,
+   museums, and Wikidata last with stricter metadata.
 
    Japan Search (`src/jpsearch_licence.py`): each row's licence is read from the Japan Search
    item API (`contentsRightsType`). Only public domain, PDM or CC0 opens the row for promotion,
@@ -105,14 +105,37 @@ Met open API. No model and no paid API.
    or an hour; visible in `collect_artwork_library.py status`). Two runs in a row ending in 429
    halve the quota (never below 10). Promotion gets the 4 hours minus the
    time already spent and a 30-minute tail. Then size-only exclusions are re-measured. The
-   research_only backlog drains over several nights at about 4,500 checks an hour.
+   research_only backlog drains over several nights.
+
+   Backlog: a night verifies up to 4,000 works (`--verify-limit`) and stops the step after two
+   hours (`--verify-runtime`). At the paces measured so far (0.9 to 1.1 s a work in bulk, 1.1 s
+   between requests to the Art Institute of Chicago) that is 40 to 105 minutes and leaves
+   promotion at least an hour of the four. Collect, verify and promote also end at one
+   wall-clock time, four hours after the start less the 30-minute tail, so a night during which
+   the Mac slept does not run on into the morning. The tail is about used up: on 2026-12-23, the
+   first night at normal priority, the library step took 28.5 minutes (400 works to verify) and
+   the coverage step 23.5.
+   A host that fails five times in a row (timeouts, no DNS) is left alone for the rest of the
+   night and its works keep waiting.
+   New works are collected only as far as the same night's verify can reach: none while 4,000 or
+   more wait, up to 1,500 (`--collect-target`) once fewer do. On 2026-12-23, 42,975 works waited:
+   about 11 nights without collection, if the museums answer. Works that answered 403 do not
+   count as waiting, but the unread works of a museum that refuses for good do, so the count can
+   stay above 4,000. The daily report says every day that collection is paused; there is no
+   other alarm.
+   Museums the publisher refuses for the Feed (`EMBARGOED_SOURCES` in
+   `src/publication_state.py`, today Met and Smithsonian) take no place in collect, verify or
+   promote. The manual commands (`collect`, `verify`, `promote`, `add-object`) ignore both
+   rules, so a Met work for a Story can still be added by hand.
 2. `refresh_library_coverage.py --overlay`: re-measure the series and cluster topics. A
    needs_research topic that reaches its `min_works` becomes verified_ready. The result goes
    to `data/autopilot/state/library_coverage.json` (git-ignored), never to the tracked pool;
    the autopilot merges it in when it is newer than the pool's own measurement.
 3. The counts go to R2 `feed-queue/v1/autopilot/library.json`. The daily report shows one
-   line: publish_ready total, rows checked and promoted last night, rows left, and topics
-   that became ready. A job silent for 48 hours is a report problem.
+   line: publish_ready total, works checked and added last night (verify and promote together,
+   each work once), works left, whether collection waited for the backlog, and topics that
+   became ready. Works of embargoed museums, which no Feed post can use, are in none of these
+   numbers. A job silent for 48 hours is a report problem.
 
 Install, and check a run:
 

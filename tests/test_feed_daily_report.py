@@ -100,11 +100,22 @@ def test_mac_report_tick_runs_the_report_once_per_day():
     assert '--heading "## Artfolio günlük rapor · $(date -u +%F)"' in first["run"]
 
 
-def test_library_line_shows_checked_promoted_and_remaining():
-    text = render_daily_markdown(_report())
-    assert ("- Kütüphane: 7.650 publish_ready; son gece 11.800 eser kontrol edildi, 2.350 terfi etti; "
-            "kalan 24.900.") in text
+def test_library_line_shows_checked_added_and_remaining():
+    text = render_daily_markdown(_report())  # a summary from before the "night" counts
+    assert ("- Kütüphane: Feed'in kullanabileceği 7.650 eser hazır; son gece 11.800 eser kontrol edildi, "
+            "2.350 eser eklendi; kalan 24.900.") in text
     assert text.rstrip().endswith("Bugün sorun yok.")
+
+
+def test_library_line_counts_the_whole_night_and_says_why_nothing_was_collected():
+    library = {"finished_at": "2026-12-18T05:30:00+00:00", "promote": {"checked": 10, "promoted": 2},
+               "night": {"checked": 4010, "added": 1900}, "library": {"publish_ready": 51000, "remaining": 39000},
+               "collect": {"status": "skipped_backlog", "accepted": 0, "waiting": 38975}}
+    text = render_daily_markdown(_report(library=library))
+    assert "4.010 eser kontrol edildi, 1.900 eser eklendi" in text
+    assert "Denetim sırasında 38.975 eser var, bu yüzden yeni eser toplanmadı." in text
+    library["collect"] = {"status": "completed", "accepted": 1500, "waiting": 100}
+    assert "toplanmadı" not in render_daily_markdown(_report(library=library))
 
 
 def test_library_line_names_topics_that_reached_min_works():
