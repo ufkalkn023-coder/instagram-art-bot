@@ -53,6 +53,7 @@ SUNDAY = SATURDAY + timedelta(days=1)
     ({"style_or_period": "Post-Byzantine", "creation_date": "1820"}, "More", "low"),
     ({"classification": "Portrait Miniature", "region": "europe", "creation_date": "1810"}, "Miniature", "high"),
     ({"region": "europe", "creation_date": "1899-1904"}, "More", "high"),
+    ({"region": "middle_east_north_africa", "creation_date": "c. 1859\u20131814 BCE", "century": 19}, "More", "high"),
     ({"region": "europe", "creation_date": "1799"}, "More", "high"),
     ({}, "More", "low"),
 ])
