@@ -502,7 +502,8 @@ def run_scheduled_carousel_publish(
         return ScheduledPublishOutcome(status=PUBLISH_STATUS_WAITING)
 
     content = claim.content
-    if timestamp >= claim.expires_at:
+    # The rights check inside the claim can take minutes, so expiry needs the time after it.
+    if (now or datetime.now(timezone.utc)) >= claim.expires_at:
         queue.finish(claim.package_id, owner=owner, successful=False, reason="expired")
         record_carousel_publish_status(
             resolved_status_path,

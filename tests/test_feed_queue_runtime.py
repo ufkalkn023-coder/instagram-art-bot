@@ -88,9 +88,6 @@ def test_refused_source_rights_leave_nothing_to_publish(scheduled):
     assert rows == [] and scheduled.sent == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "run_scheduled_carousel_publish compares expires_at with the time taken before the claim, so its expiry branch "
-    "can never run and a package that expires during the rights check is still published"))
 def test_expiry_during_revalidation_stops_before_reservation_or_media_staging(scheduled, monkeypatch):
     def slow_check(content):
         class Later(datetime):
@@ -102,5 +99,5 @@ def test_expiry_during_revalidation_stops_before_reservation_or_media_staging(sc
         return True
 
     code, package, rows, _ = scheduled("r2", _lost, rights=slow_check)
-    assert code == 1 and package[0] == "QUARANTINED"
+    assert code == 1 and package == ("QUARANTINED", "expired")
     assert rows == [] and scheduled.sent == []

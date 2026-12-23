@@ -1,0 +1,55 @@
+{
+  "id": "EXP-BOT-108",
+  "title": "A 4xx or 429 from Instagram media_publish does not prove that nothing was published",
+  "project": "instagram-art-bot-push",
+  "component": "live-publisher",
+  "task_type": "bugfix",
+  "category": "publish-safety",
+  "file_paths": [
+    "src/instagram_poster.py",
+    "main.py",
+    "src/instagram_stories.py",
+    "src/story_schedule.py",
+    "docs/AUTOPILOT.md"
+  ],
+  "symptoms": [
+    "Any HTTP 429 from media_publish left the works AMBIGUOUS and paused the Feed",
+    "Action blocked with HTTP 400 or 403 freed the works although the post may be live"
+  ],
+  "error_signature": "transient_post_boundary_error:InstagramTransientError",
+  "root_cause": "The outcome was decided by HTTP status and exception class: a 429 was caught as InstagramTransientError before the definitive rejection branch, and every other 4xx counted as proof that nothing was published.",
+  "failed_approaches": [
+    "Freeing the works after every 429: code 4 with subcode 2207051 (action blocked) has been reported by other publishers for posts that were live, after 429 and after 403",
+    "Deciding in main.py: the Story publisher uses the same client and kept recording these answers as failed"
+  ],
+  "verified_solution": "_proves_not_published in src/instagram_poster.py decides from Meta's code and subcode. Action blocked (2207051) with any status, an unreadable subcode, and any 429 outside PUBLISH_LIMIT_REFUSALS (9/2207042, 17, 613, 80002) raise InstagramPublishAmbiguousError, so the Feed keeps the lock and a Story becomes unknown. The container status is no proof either: live posts were reported with FINISHED and ERROR.",
+  "working_commands": [
+    ".venv/bin/python -m pytest -q -p no:cacheprovider tests/test_live_publisher_branches.py tests/test_instagram_poster.py tests/test_instagram_stories.py tests/test_story_schedule.py"
+  ],
+  "preconditions": [
+    "Open on 2026-12-23: no command releases an AMBIGUOUS unit that is not live, the recovery command needs container status PUBLISHED, and scripts/story.py status turns an unknown Story into failed when the container reads ERROR"
+  ],
+  "verification_method": "Publisher, client and Story tests with a stubbed Graph API, plus an independent review; no real 429 or block has been observed on this account",
+  "test_results": "45 live publisher tests passed; client and Story cases passed",
+  "source_refs": [
+    "PR 136"
+  ],
+  "preventive_control": "Before treating a media_publish error as not published, find the exact code and subcode in Meta's documentation and check for reports of live posts.",
+  "regression_test": "tests/test_live_publisher_branches.py",
+  "related_ids": [],
+  "tags": [
+    "instagram",
+    "rate-limit",
+    "media_publish",
+    "double-post"
+  ],
+  "status": "VERIFIED",
+  "confidence": 0.85,
+  "occurrences": 1,
+  "recorded_at": "2026-12-23",
+  "last_verified": "2026-12-23",
+  "superseded_by": null,
+  "dependency_versions": {
+    "python": "3.10"
+  }
+}

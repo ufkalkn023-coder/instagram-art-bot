@@ -209,6 +209,19 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   can be on Instagram. The reservation expires at once, so the next window publishes the next
   package. A container Meta already reports as `PUBLISHED` is the exception: it becomes `AMBIGUOUS`
   with its container id, and only the media-id recovery command can close it.
+- **A 4xx answer to `media_publish`** counts as a refusal and frees the works, with three exceptions
+  (`_proves_not_published` in `src/instagram_poster.py`). These become `AMBIGUOUS` and pause the Feed;
+  a Story is recorded as `unknown`:
+  - "Action blocked" (subcode 2207051) with any HTTP status: other publishers found the post live
+    (owner decision 2026-12-23).
+  - An HTTP 429, unless Meta names a limit it documents as a refused call (`PUBLISH_LIMIT_REFUSALS`).
+  - A subcode that is not a whole number. The log shows it as `None`.
+
+  The error in the run log names Meta's status, code and subcode. Check the profile first:
+  - **The post is live:** `main.py --recover-publication-id ... --recover-media-id ...` closes it, but
+    only while Meta reports the container as `PUBLISHED`. The Feed stays paused until `acknowledge`
+    (after the window has closed) and then `enable-continuous` in `scripts/manage_feed_schedule.py`.
+  - **The post is not live:** no command closes it, so the Feed stays stopped.
 - **Once a day (`daily_once_utc1717`) a failed window gets one more attempt**, an hour later and with
   the next package (owner decision 2026-12-19, `window_retry_allowed` in `src/models.py`). Only a
   safely closed failure counts, so nothing can have been published; there is never a third. At four

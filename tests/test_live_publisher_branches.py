@@ -214,25 +214,65 @@ def test_lost_connections_before_the_boundary_publish_once(live):
     assert len(live.meta.created) == SLIDES + 1 and len(live.meta.published) == 1
 
 
-def _rate_limited(live):
-    live.meta.publish = FakeResponse(429, {"error": {"message": "too many publishing actions"}})
+def _rate_limited(live, **error):
+    live.meta.publish = FakeResponse(429, {"error": {"message": "too many publishing actions", **error}})
     return live.run()
 
 
-def test_transient_error_from_media_publish_is_never_retried(live):
-    """HTTP 429 is the only transient error ``media_publish`` can raise (5xx and lost answers are ambiguous)."""
-    result = _rate_limited(live)
+@pytest.mark.parametrize("error", [
+    {"code": 9, "error_subcode": 2207042},
+    {"code": 17},
+    {"code": 613},
+    {"code": 80002},
+], ids=["daily_publishing_limit", "user_limit", "custom_limit", "instagram_account_limit"])
+def test_rate_limited_media_publish_frees_the_works(live, error):
+    """Meta documents these limits as a refused call, so the post cannot be live."""
+    result = _rate_limited(live, **error)
+    assert len(live.meta.published) == 1 and len(live.meta.created) == SLIDES + 1  # asked once, never again
+    assert live.cleaned == ["definitive_media_publish_rejection"]
+    _assert_freed(live, result, "definitive_media_publish_rejection:InstagramAPIError")
+
+
+def test_rate_limited_works_stay_locked_when_the_release_is_not_written(live, monkeypatch):
+    monkeypatch.setattr(history_tracker, "mark_publication_not_published", _failed_write)
+    result = _rate_limited(live, code=80002)
+    assert len(live.meta.published) == 1 and live.cleaned == []
+    _assert_locked(live, result, "PUBLISHING")
+
+
+@pytest.mark.parametrize("error", [
+    {"code": 4, "error_subcode": 2207051},
+    {"code": 4},
+    {"code": 9},
+    {"code": 17, "error_subcode": 2207051},
+    {"code": "17"},
+    {"code": 17, "error_subcode": "2207051"},
+    {"code": 190},
+    {},
+], ids=["action_blocked", "app_limit", "unknown_subcode", "blocked_under_another_code", "text_code", "text_subcode",
+        "expired_token", "no_code"])
+def test_unproven_429_from_media_publish_keeps_the_lock_and_is_never_retried(live, error):
+    """"Action blocked" (4/2207051) has come back for posts that were live, so a bare 429 proves nothing."""
+    result = _rate_limited(live, **error)
     assert len(live.meta.published) == 1 and len(live.meta.created) == SLIDES + 1
     assert live.cleaned == []
     _assert_locked(live, result, "AMBIGUOUS")
     assert {row["container_id"] for row in result.rows} == {f"container-{SLIDES + 1}"}  # reconciliation needs it
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "_publish_container calls every parsed 4xx, 429 included, a definitive rejection, but the live publisher "
-    "catches InstagramTransientError first and stores AMBIGUOUS, so one rate limit pauses the whole Feed"))
-def test_rate_limited_media_publish_frees_the_works(live):
-    _assert_freed(live, _rate_limited(live), "definitive_media_publish_rejection:InstagramTransientError")
+@pytest.mark.parametrize("answer", [
+    FakeResponse(500, {"error": {"message": "limit", "code": 9, "error_subcode": 2207042}}),
+    FakeResponse(503, {"error": {"message": "limit", "code": 80002}}),
+    FakeResponse(429, json_error=True),
+    FakeResponse(200, {}),
+    requests.Timeout(),
+    requests.ConnectionError(),
+], ids=["http_500", "http_503", "malformed_429", "no_media_id", "timeout", "connection_lost"])
+def test_uncertain_answers_from_media_publish_keep_the_lock(live, answer):
+    live.meta.publish = answer
+    result = live.run()
+    assert len(live.meta.published) == 1 and live.cleaned == []
+    _assert_locked(live, result, "AMBIGUOUS")
 
 
 @pytest.mark.parametrize("landed", [False, True], ids=["write_refused", "write_landed_answer_lost"])
@@ -251,12 +291,46 @@ def test_failed_boundary_write_publishes_nothing(live, monkeypatch, landed):
     _assert_freed(live, result, "pre_publish_boundary_failure")
 
 
-def test_definitive_rejection_after_the_boundary_frees_the_works(live):
-    live.meta.publish = FakeResponse(400, {"error": {"message": "media could not be published"}})
+@pytest.mark.parametrize("status", [400, 403])
+@pytest.mark.parametrize("error", [
+    {"code": 4, "error_subcode": 2207051},
+    {"code": 200, "error_subcode": 2207051},
+    {"code": 4, "error_subcode": "2207051"},
+], ids=["action_blocked", "blocked_under_another_code", "text_subcode"])
+def test_blocked_action_keeps_the_lock_whatever_the_status(live, status, error):
+    """Meta documents "action blocked" with 400; other publishers got it with 403 for posts that were live."""
+    live.meta.publish = FakeResponse(status, {"error": {"message": "action is blocked", **error}})
+    result = live.run()
+    assert len(live.meta.published) == 1 and live.cleaned == []
+    _assert_locked(live, result, "AMBIGUOUS")
+    assert {row["container_id"] for row in result.rows} == {f"container-{SLIDES + 1}"}
+
+
+def test_transient_error_after_the_boundary_would_keep_the_lock(live, monkeypatch):
+    """The client never raises one there today; if it ever does, it proves nothing."""
+    def transient(*_):
+        raise instagram_poster.InstagramTransientError("HTTP 429", status_code=429, error_code=80002)
+
+    monkeypatch.setattr(instagram_poster, "_publish_container", transient)
+    result = live.run()
+    assert live.cleaned == []
+    _assert_locked(live, result, "AMBIGUOUS")
+
+
+@pytest.mark.parametrize("status,error", [
+    (400, {}),
+    (400, {"code": 9, "error_subcode": 2207042}),
+    (400, {"code": 36003, "error_subcode": 2207009}),
+    (401, {"code": 190}),
+    (403, {"code": 10}),
+], ids=["no_code", "daily_publishing_limit", "bad_aspect_ratio", "expired_token", "no_permission"])
+def test_definitive_rejection_after_the_boundary_frees_the_works(live, status, error):
+    live.meta.publish = FakeResponse(status, {"error": {"message": "media could not be published", **error}})
     result = live.run()
     assert len(live.meta.published) == 1  # asked once, refused once, never asked again
     assert live.cleaned == ["definitive_media_publish_rejection"]
-    _assert_freed(live, result, "definitive_media_publish_rejection:InstagramAPIError")
+    _assert_freed(live, result, "definitive_media_publish_rejection:"
+                 + ("InstagramAuthError" if error.get("code") == 190 else "InstagramAPIError"))
 
 
 def test_unexpected_error_after_the_boundary_keeps_the_lock(live):
