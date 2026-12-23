@@ -57,15 +57,17 @@ jobs:
           alarm="$RUNNER_TEMP/watchdog/alarm.md"
           if [ ! -f "$alarm" ]; then echo "No alarms"; exit 0; fi
           fp="$(cat "$RUNNER_TEMP/watchdog/alarm.fp")"
-          number="$(gh issue list --state open --search 'in:title "Daily Feed report"' --json number,title \
-            --jq 'map(select(.title == "Daily Feed report")) | .[0].number // empty')"
+          # Anyone can open an issue or comment here: only what github-actions itself wrote counts, so
+          # someone else's issue title or marker cannot redirect or silence an alarm.
+          number="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq 'map(select(.title == "Daily Feed report" and .pull_request == null)) | .[0].number // empty')"
           if [ -z "$number" ]; then
             url="$(gh issue create --title "Daily Feed report" --body "Artfolio daily reports (one comment per day).")"
             number="${url##*/}"
           fi
           today="$(date -u +%F)"
           seen="$(gh api "repos/$GH_REPO/issues/$number/comments?since=${today}T00:00:00Z&per_page=100" \
-            --jq "map(select(.body | contains(\"<!-- watchdog:$fp -->\"))) | length")" || seen=0
+            --jq "map(select(.user.login == \"github-actions[bot]\" and (.body | contains(\"<!-- watchdog:$fp -->\")))) | length")" || seen=0
           if [ "${seen:-0}" -gt 0 ]; then echo "Alarm set $fp already posted today"; exit 0; fi
           gh issue comment "$number" --body-file "$alarm"
       - name: Attach alarms to job summary

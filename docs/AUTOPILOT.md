@@ -20,8 +20,8 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | GitHub Actions (existing) | Publication, four a day: one per six_hourly_utc17 window (00:17, 06:17, 12:17, 18:17 UTC), and auto re-arm | `instagram_bot.yml`, `auto_rearm_feed_schedule.yml` |
 | Production Mac (launchd, hourly at :25) | Feed tick: a `repository_dispatch` "feed-tick" every hour, because GitHub drops most cron runs (2026-12-11/12: two of about forty fired, none in the window). The workflow checks it like a schedule run (flag, permit, cadence, run identity). Also "daily-report-tick" at 05:25 UTC for the daily report, which skips itself when the day's report is already posted | `scripts/feed_tick.py`, `ops/launchd/com.artfolio.feed-tick.plist` |
 | Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
-| GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue, plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py` |
-| GitHub Actions, Monday 06:23 UTC | Weekly report (artifact) plus a short comment on the same issue: the best and worst three posts of the week by reach at the 24-hour Insights window (owner decision 2026-12-18) | `feed_weekly_report.yml`, `src/audience_summary.py` |
+| GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue of the private `artfolio-reports` repository (see "Private reports"), plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py`, `scripts/private_report.py` |
+| GitHub Actions, Monday 06:23 UTC | Weekly report on the same private issue: the best and worst three posts of the week by reach at the 24-hour Insights window (owner decision 2026-12-18), with the full report folded below | `feed_weekly_report.yml`, `src/audience_summary.py` |
 | GitHub Actions, hourly at :43 | Instagram Insights snapshots to R2, the only collector since 2026-12-18 (the local launchd copy duplicated it and its Reels folder no longer exists; its plist is parked in `~/Library/LaunchAgents/disabled/`) | `instagram_insights.yml`, `scripts/collect_insights.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
@@ -82,14 +82,14 @@ become topics, or note their archive sources on an existing topic of the same ar
 ## Nightly library job
 
 `scripts/library_nightly.py` runs at 01:30 (launchd) and stops within about 4 hours, before
-the 07:15 autopilot run. It uses free sources only: local museum dumps, image probes and the
-Met open API. No model and no paid API.
+the 07:15 autopilot run. It uses free sources only: local museum dumps, image probes and
+open museum APIs. No model and no paid API.
 
-1. `collect_artwork_library.py nightly`: backup (seven weekday slots), collect, verify, the
-   Japan Search licence check, then promote research_only rows with the publish rules (open
-   licence, 1080 px short edge, aspect, quality floor, dedup). No museum or type quotas here:
-   they bound publishing (see Diversity above). Order: weak topics, museums, and Wikidata last
-   with stricter metadata.
+1. `collect_artwork_library.py nightly`: backup (seven weekday slots), collect (see
+   "Backlog" below), verify, the Japan Search licence check, then promote research_only rows
+   with the publish rules (open licence, 1080 px short edge, aspect, quality floor, dedup). No
+   museum or type quotas here: they bound publishing (see Diversity above). Order: weak topics,
+   museums, and Wikidata last with stricter metadata.
 
    Japan Search (`src/jpsearch_licence.py`): each row's licence is read from the Japan Search
    item API (`contentsRightsType`). Only public domain, PDM or CC0 opens the row for promotion,
@@ -105,14 +105,37 @@ Met open API. No model and no paid API.
    or an hour; visible in `collect_artwork_library.py status`). Two runs in a row ending in 429
    halve the quota (never below 10). Promotion gets the 4 hours minus the
    time already spent and a 30-minute tail. Then size-only exclusions are re-measured. The
-   research_only backlog drains over several nights at about 4,500 checks an hour.
+   research_only backlog drains over several nights.
+
+   Backlog: a night verifies up to 4,000 works (`--verify-limit`) and stops the step after two
+   hours (`--verify-runtime`). At the paces measured so far (0.9 to 1.1 s a work in bulk, 1.1 s
+   between requests to the Art Institute of Chicago) that is 40 to 105 minutes and leaves
+   promotion at least an hour of the four. Collect, verify and promote also end at one
+   wall-clock time, four hours after the start less the 30-minute tail, so a night during which
+   the Mac slept does not run on into the morning. The tail is about used up: on 2026-12-23, the
+   first night at normal priority, the library step took 28.5 minutes (400 works to verify) and
+   the coverage step 23.5.
+   A host that fails five times in a row (timeouts, no DNS) is left alone for the rest of the
+   night and its works keep waiting.
+   New works are collected only as far as the same night's verify can reach: none while 4,000 or
+   more wait, up to 1,500 (`--collect-target`) once fewer do. On 2026-12-23, 42,975 works waited:
+   about 11 nights without collection, if the museums answer. Works that answered 403 do not
+   count as waiting, but the unread works of a museum that refuses for good do, so the count can
+   stay above 4,000. The daily report says every day that collection is paused; there is no
+   other alarm.
+   Museums the publisher refuses for the Feed (`EMBARGOED_SOURCES` in
+   `src/publication_state.py`, today Met and Smithsonian) take no place in collect, verify or
+   promote. The manual commands (`collect`, `verify`, `promote`, `add-object`) ignore both
+   rules, so a Met work for a Story can still be added by hand.
 2. `refresh_library_coverage.py --overlay`: re-measure the series and cluster topics. A
    needs_research topic that reaches its `min_works` becomes verified_ready. The result goes
    to `data/autopilot/state/library_coverage.json` (git-ignored), never to the tracked pool;
    the autopilot merges it in when it is newer than the pool's own measurement.
 3. The counts go to R2 `feed-queue/v1/autopilot/library.json`. The daily report shows one
-   line: publish_ready total, rows checked and promoted last night, rows left, and topics
-   that became ready. A job silent for 48 hours is a report problem.
+   line: publish_ready total, works checked and added last night (verify and promote together,
+   each work once), works left, whether collection waited for the backlog, and topics that
+   became ready. Works of embargoed museums, which no Feed post can use, are in none of these
+   numbers. A job silent for 48 hours is a report problem.
 
 Install, and check a run:
 
@@ -186,6 +209,20 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   can be on Instagram. The reservation expires at once, so the next window publishes the next
   package. A container Meta already reports as `PUBLISHED` is the exception: it becomes `AMBIGUOUS`
   with its container id, and only the media-id recovery command can close it.
+- **A 4xx answer to `media_publish`** counts as a refusal and frees the works, with three exceptions
+  (`_proves_not_published` in `src/instagram_poster.py`). These become `AMBIGUOUS` and pause the Feed;
+  a Story is recorded as `unknown`:
+  - "Action blocked" (subcode 2207051) with any HTTP status: other publishers found the post live
+    (owner decision 2026-12-23).
+  - An HTTP 429, unless Meta names a limit it documents as a refused call (`PUBLISH_LIMIT_REFUSALS`).
+  - A subcode that is not a whole number. The log shows it as `None`.
+
+  The error in the run log names Meta's status, code and subcode. Check the profile first:
+  - **The post is live:** `main.py --recover-publication-id ... --recover-media-id ...` closes it, but
+    only while Meta reports the container as `PUBLISHED`. The Feed stays paused until `acknowledge`
+    (after the window has closed) and then `enable-continuous` in `scripts/manage_feed_schedule.py`.
+  - **The post is not live:** follow "Close a post that is not live" below. Until then, post no image or
+    carousel by hand: the command could not tell it from the missing post and would refuse. A Reel is fine.
 - **Once a day (`daily_once_utc1717`) a failed window gets one more attempt**, an hour later and with
   the next package (owner decision 2026-12-19, `window_retry_allowed` in `src/models.py`). Only a
   safely closed failure counts, so nothing can have been published; there is never a third. At four
@@ -237,8 +274,8 @@ is nothing to clean up. `ARTFOLIO_HEAVY_JOB_LOCK=off` turns it off; another path
 ## Cover experiment (`ARTFOLIO_DESIGN_LIBRARY_V2`)
 
 Owner decision 2026-12-18: curated packages get an arm (`src/cover_experiment.py`); `v2` ones a
-Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. Off unless
-the autopilot plist sets the flag:
+Design Library V2 cover (docs/DESIGN_LIBRARY_V2.md), `control` ones the Studio cover. On: the
+autopilot plist sets the flag, in the repo template too (see "Feature flags in the job files").
 
 ```bash
 plutil -insert EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 -string autopilot ~/Library/LaunchAgents/com.artfolio.autopilot.plist   # on
@@ -267,6 +304,31 @@ expiry or data-access expiry (`debug_token`, the token inspecting itself; no pai
 same alarm set is posted once a day; a new set at once. Checks: `src/ops_watchdog.py`.
 `python scripts/feed_watchdog.py --sample --output /tmp/alarm.md` shows the format.
 
+### Private reports (owner decision 2026-12-23)
+
+This repository is public, and so are its issues, job summaries, artifacts and logs. The daily and
+weekly reports carry audience numbers, so they go to the private repository
+`<owner>/artfolio-reports`: `scripts/private_report.py` sends the text as a `repository_dispatch`,
+and the workflow there (source: `ops/reports_repo/post_report.yml`, copied to
+`.github/workflows/post_report.yml`) writes the comment. The comment has to come from
+`github-actions`, because GitHub does not email you about comments made with your own token. The
+sender refuses a repository that is not private. Watchdog alarms carry no audience numbers and
+stay on the public issue, so they do not depend on this token.
+
+The secret `ARTFOLIO_REPORTS_TOKEN` is a fine-grained personal access token:
+
+- Repository access: only `artfolio-reports`.
+- Permissions: Contents read and write (sends the report), Issues read (is today's report there?).
+- Expiration: up to one year; put the renewal date in the calendar.
+
+```bash
+gh secret set ARTFOLIO_REPORTS_TOKEN --repo <owner>/instagram-art-bot   # asks for the value
+gh workflow run feed_daily_report.yml                                   # a manual run always reports
+```
+
+Without a valid token the brake still works, the run fails, and one comment a day on the public
+"Daily Feed report" issue says that the report was not delivered.
+
 ### Stop everything
 
 ```bash
@@ -277,6 +339,46 @@ launchctl bootout gui/$(id -u)/com.artfolio.feed-tick                # stop the 
 launchctl bootout gui/$(id -u)/com.artfolio.spec-writer              # stop the Claude spec writer
 # Cloudflare Worker ticks: see "Feed tick from Cloudflare", "Stop or change"
 ```
+
+### Close a post that is not live
+
+For a publication that stays `AMBIGUOUS` although the post is not on the profile. The commands read the
+Instagram, R2 and state variables from the environment (`COLLECTOR_CREDENTIALS` in
+`src/local_credentials.py`), and steps 3 and 4 also need `GITHUB_TOKEN`. Each write raises
+`safety_generation`, so read it again with `inspect` before every step.
+
+```bash
+# 1. Open the profile and look. Then read safety_generation and the last permit's publication_id:
+python scripts/manage_feed_schedule.py inspect
+# 2. Dry run: reads Meta, writes nothing. If it does not refuse, repeat it with --apply:
+python scripts/manage_feed_schedule.py close-unpublished --publication-id <ID> --expected-generation <N> \
+  --evidence-ref "profile checked <date and time>, no post"
+# 3. Once the window has closed (prints nothing when it worked):
+python scripts/manage_feed_schedule.py acknowledge --apply --expected-generation <N> --evidence-ref "<same text>"
+# 4. Switch the Feed on again, with the cadence that `status` prints:
+python scripts/manage_feed_schedule.py enable-continuous --apply --expected-generation <N> \
+  --approved-sha <main SHA> --cadence <cadence> --evidence-ref <green CI run URL>
+```
+
+Step 2 frees the works and deletes the staged media. It never posts, and the package is not sent again:
+the next autopilot run settles it as `not_published`, and the Feed goes on with the next one. It refuses when:
+
+- Meta reports the container as `PUBLISHED` or `IN_PROGRESS`.
+- An image or carousel without a receipt went up since an hour before the attempt.
+- Meta's answer cannot be read, or its list of posts holds no older post with a receipt.
+- The attempt is less than 50 minutes old.
+
+If something else happens:
+
+- **`"media_cleanup_complete": false`:** run `python main.py --reconcile-publications`, then step 3.
+- **`StateWriteUncertainError`:** repeat the dry run. If it now answers
+  `CLOSE_REQUIRES_AN_AMBIGUOUS_PUBLICATION_WITHOUT_A_MEDIA_ID`, the close was written: run
+  `python main.py --reconcile-publications` to delete the media, then step 3.
+- **The run died while posting and the row says `PUBLISHING`:** run `python main.py --reconcile-publications`
+  first; it turns the row into `AMBIGUOUS`.
+- **Step 3 stops with `SCHEDULE_RUN_REVIEW_INVALID_OR_NONTERMINAL`:** a merge reached `main` during that
+  window. There is no command for that yet.
+- **The container is `PUBLISHED` but the post is gone** (deleted or removed): no command closes this yet.
 
 ### Release the brake after fixing the cause
 
@@ -302,6 +404,20 @@ python scripts/sync_research_briefs.py          # once, and after the archive ch
 ```
 
 R2 credentials come from the Keychain `collector` profile, as Studio `--r2` does.
+
+### Feature flags in the job files
+
+The repo templates carry the flags that are live, so installing from them keeps every feature as
+it is. When a flag is switched with `plutil`, change the template in the same step. This prints
+nothing when the installed jobs match the repo:
+
+```bash
+for f in ops/launchd/*.plist; do
+  installed=~/Library/LaunchAgents/$(basename "$f"); [ -f "$installed" ] || { echo "not installed: $f"; continue; }
+  diff <(sed -e "s#__REPO__#$PWD#g" -e "s#__HOME__#$HOME#g" "$f" | plutil -convert xml1 -o - -) \
+       <(plutil -convert xml1 -o - "$installed") || echo "differs: $f"
+done
+```
 
 ### Off-site backup (backlog #20, owner installs)
 
@@ -503,7 +619,10 @@ feed tick hours (`scripts/feed_tick.py`, `workers/feed-tick/src/index.js`,
 `workers/feed-tick/wrangler.toml`) and the Feed workflow crons. Back to one a day: re-approve
 with `daily_once_utc1717`, set the constant to 1 and restore the 17-22 UTC tick hours.
 
-## Closed loops (owner brief 2026-12-15, both off by default)
+## Closed loops (owner brief 2026-12-15)
+
+Both are off in the code and on in production: learning selection through the job files, museum
+tagging through the repository variable.
 
 ### Learning selection (`ARTFOLIO_LEARNING_SELECTION`)
 
@@ -521,7 +640,8 @@ adds or drops a package; the gate, curation rules and cover rules are untouched.
   "Öğrenme seçimi nasıl etkiledi" section.
 - An unreadable Insights archive keeps today's order and prints the reason on stderr.
 
-Turn on (both Mac jobs), then reload them:
+On since 2026-12-15 (both Mac jobs, and both repo templates). To turn it on again after a stop,
+set it in both jobs and reload them:
 
 ```bash
 for job in autopilot spec-writer; do
@@ -594,7 +714,7 @@ python scripts/dry_run_museum_tagging.py --r2           # what the queue would g
 python scripts/verify_museum_locations.py <facebook page name or id> ...   # before adding a location_id
 ```
 
-### Work-first topics (`ARTFOLIO_WORK_FIRST`, off)
+### Work-first topics (`ARTFOLIO_WORK_FIRST`, on since 2026-12-18)
 
 Owner decisions 2026-12-16 (backlog #298). Besides artist topics, the nightly spec writer
 can start from the works: it takes 4 seed groups of publish_ready works that share one
@@ -607,7 +727,8 @@ topic fit is the review's call (see the autonomous gate section). Tried groups a
 Measured before wiring (`output/curation/workfirst2_2026-12/REPORT.md`): 56 of 56 promoted
 works fit their topic; written topics scored 74% on holdout2.
 
-The spec writer runs from launchd, so the flag goes into its plist environment:
+The spec writer runs from launchd, so the flag goes into its plist environment (the repo template
+has it):
 
 ```bash
 plutil -insert EnvironmentVariables.ARTFOLIO_WORK_FIRST -string true ~/Library/LaunchAgents/com.artfolio.spec-writer.plist   # on

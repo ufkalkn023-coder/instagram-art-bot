@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from src import content_diversity, history_tracker, publication_state
+from src import history_tracker, publication_state
 from tests.test_publication_state import safety_candidate
 
 
@@ -500,29 +500,6 @@ def test_recent_window_uses_publication_order_not_reservation_order(monkeypatch)
     assert [item["id"] for item in history_tracker.get_recent_artworks_by_publication(1)] == [
         "aic_a"
     ]
-
-
-def test_diversity_window_flattens_every_artwork_in_one_carousel_slot():
-    recent_history = [
-        *[
-            {
-                "id": f"aic_{index}",
-                "publication_id": "publication-carousel",
-                "region": "europe",
-            }
-            for index in range(8)
-        ],
-        *[
-            {
-                "id": f"met_{index}",
-                "publication_id": f"publication-single-{index}",
-                "region": "east_asia",
-            }
-            for index in range(5)
-        ],
-    ]
-
-    assert content_diversity.analyze_regional_diversity("europe", recent_history) == -30.0
 
 
 def test_malformed_publications_fail_closed_without_upload(monkeypatch):
@@ -1059,6 +1036,15 @@ def test_stale_recovery_preserves_publication_and_grid_metadata(monkeypatch):
     assert history["grid_publication_count"] == 1
     assert history["active_color_tone"] == "cool"
     assert len(uploads) == 1
+
+
+def test_read_only_grid_tone_never_writes_history(monkeypatch):
+    history = {"posted_artworks": [], "active_color_tone": "warm"}
+    monkeypatch.setattr(history_tracker, "load_history_with_etag", lambda: (history, "etag"))
+    monkeypatch.setattr(history_tracker, "_upload_history", lambda *args: pytest.fail("history write"))
+
+    assert history_tracker.get_grid_color_tone(read_only=True) == "warm"
+    assert history == {"posted_artworks": [], "active_color_tone": "warm"}
 
 
 def test_legacy_history_reads_never_generate_publication_uuid(monkeypatch):

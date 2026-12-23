@@ -3,17 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 from PIL import Image, ImageDraw
-import requests
 
-import main
-from src import instagram_poster, r2_media
 from src.editorial_v2 import SourceArtwork
 from src.models import NormalizedArtwork
-from tests.test_feed_schedule_runtime import runtime
-from tests.test_instagram_poster import FakeResponse
 
 NOW = datetime(2026, 10, 7, 19, tzinfo=timezone.utc)
 
@@ -88,63 +82,6 @@ def _candidate(
         is_public_domain=True,
         rights_status="CONFIRMED_PUBLIC_DOMAIN",
     )
-
-
-def single_runtime(monkeypatch, tmp_path, *, phase="success"):
-    store, client = runtime(monkeypatch)
-    source = tmp_path / "raw_artwork.jpg"
-    Image.new("RGB", (1080, 1350), "navy").save(source)
-    monkeypatch.setattr(main.config, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(main.config, "OUTPUT_IMAGE_PATH", str(tmp_path / "output_post.jpg"))
-    monkeypatch.setenv("INSTAGRAM_ACCOUNT_ID", "123456")
-    monkeypatch.setenv("INSTAGRAM_ACCESS_TOKEN", "fixture-token")
-    artwork = {
-        "id": "aic_987654",
-        "title": "Test Artwork",
-        "artist": "Artist unknown",
-        "date": "1900",
-        "museum": "Fixture Museum",
-        "local_image_path": str(source),
-        "alt_text": "A blue artwork",
-        "region": "europe",
-    }
-
-    def candidate_iterator(_, *, max_candidates):
-        yield artwork
-
-    monkeypatch.setattr(main.art_fetcher, "iter_single_post_candidates", candidate_iterator)
-    monkeypatch.setattr(main.gemini_ai, "analyze_artwork", lambda **_: None)
-
-    def upload(path, publication_id):
-        if phase == "staging":
-            raise RuntimeError("staging unavailable")
-        return r2_media.TempMediaUpload(
-            f"images/publications/{publication_id}/20261004171700_{'a' * 32}.jpg",
-            "https://media.example/single.jpg",
-            publication_id,
-        )
-
-    monkeypatch.setattr(main.image_processor, "upload_temp_media", upload)
-    monkeypatch.setattr(main, "_get_published_instagram_permalink", lambda *_: None)
-    monkeypatch.setattr(main, "_cleanup_authoritatively_expired_media", lambda *_, **__: None)
-    monkeypatch.setattr(r2_media, "rollback_temp_media_uploads", lambda *_: None)
-    monkeypatch.setattr(r2_media, "cleanup_publication_media", lambda *_, **__: SimpleNamespace(complete=False))
-    requests_sent = []
-
-    def post(url, **kwargs):
-        requests_sent.append((url, kwargs["data"]))
-        if url.endswith("/media_publish"):
-            if phase == "ambiguous":
-                raise requests.Timeout()
-            if phase == "rejection":
-                return FakeResponse(400, {"error": {"message": "rejected"}})
-            return FakeResponse(200, {"id": "fixture-single-media"})
-        return FakeResponse(200, {"id": "fixture-container"})
-
-    monkeypatch.setattr(instagram_poster.requests, "post", post)
-    monkeypatch.setattr(instagram_poster.requests, "get", lambda *_, **__: FakeResponse(200, {"status_code": "FINISHED"}))
-    monkeypatch.setattr(instagram_poster.time, "sleep", lambda _: None)
-    return store, client, requests_sent, artwork
 
 
 # Studio stub drafts stand for model-written copy; the publish gate (2026-12-07) keeps

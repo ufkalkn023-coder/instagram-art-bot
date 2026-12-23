@@ -31,7 +31,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Collection, Iterable, Mapping, Sequence
 
 import requests
 from urllib.parse import urlparse
@@ -52,8 +52,10 @@ from src.library_collectors import (
     SourceBlocked,
     SourceUnavailable,
     USER_AGENT,
+    cleveland_creators,
 )
 
+from src.museum_attribution import attribution_gaps, museum_qualifier
 from src.quality_filter import MIN_CAROUSEL_HIGH_RES_SHORT_EDGE
 from src.region import infer_region, normalize_region
 
@@ -1207,16 +1209,16 @@ def _is_local_host(host: str) -> bool:
 
 def _host_allowed(host: str, resolve: Callable[[str], list[str]] | None = None,
                   hosts: tuple[str, ...] | None = None) -> bool:
-    """Allowlisted museum host whose every resolved address is public (blocks DNS names pointing inward)."""
+    """Allowlisted museum host whose every resolved address is public (blocks DNS names pointing inward).
+
+    Raises ``OSError`` when an allowlisted host does not resolve: that says nothing about the address.
+    """
     host = str(host or "").lower().rstrip(".")
     if not host or _is_local_host(host):
         return False
     if not any(host == d or host.endswith("." + d) for d in (IMAGE_HOST_ALLOWLIST if hosts is None else hosts)):
         return False
-    try:
-        addresses = (resolve or _resolve_host)(host)
-    except OSError:
-        return False
+    addresses = (resolve or _resolve_host)(host)
     return bool(addresses) and not any(_is_local_host(a) for a in addresses)
 
 
@@ -1240,7 +1242,11 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
     resp = None
     for _hop in range(4):  # follow redirects by hand so every hop is checked
         parsed = urlparse(str(url or ""))
-        if parsed.scheme != "https" or not _host_allowed(parsed.hostname or "", resolve, hosts):
+        try:
+            allowed = parsed.scheme == "https" and _host_allowed(parsed.hostname or "", resolve, hosts)
+        except OSError:  # no network or no DNS: the work must stay readable on a later night
+            return {"ok": False, "reason": "dns_lookup_failed", "transient": True, "bytes": 0, "status": None}
+        if not allowed:
             if resp is not None:
                 resp.close()
             return {"ok": False, "reason": "url_not_allowed", "transient": False, "bytes": 0, "status": None}
@@ -1282,6 +1288,35 @@ def probe_image(url: str, *, session: requests.Session | None = None, max_bytes:
 
 VERIFY_HOST_INTERVAL = {"www.artic.edu": 1.1}
 DEFAULT_HOST_INTERVAL = 0.5
+# A 403 speaks for one work: AIC served 14 of 14 other works in the same minute as two it refused (December
+# 2026). Only a run of them speaks for the host. Mia refuses about half of its works, so three in a row (the
+# download limit in src/aic_image_policy.py) would stop it after about ten works; ten in a row take over a
+# thousand on average, and then the rest of the museum waits one night.
+HOST_403_LIMIT = 10
+MAX_HOST_FAILURES = 5  # transient failures in a row (timeouts, no DNS, 5xx) before a run leaves a host alone
+# When each work last answered 403. The steps read these works after every never-tried one, so a refused work
+# waits at the back and holds nobody up.
+LAST_403_SQL = ("(SELECT item_ref, MAX(last_at) AS last_403 FROM collection_failures "
+                "WHERE category = 'http_403' GROUP BY item_ref)")
+
+
+class HostRefusals:
+    """Tells a host that refuses us from a host that refuses single works, within one run."""
+
+    def __init__(self) -> None:
+        self.streak: Counter = Counter()
+
+    def refused(self, host: str, result: Mapping[str, Any]) -> bool:
+        """True when ``host`` must not be asked again in this run: a 429, a 403 for a whole Commons API batch
+        (marked transient), or ``HOST_403_LIMIT`` works in a row with a 403."""
+        status = result.get("status")
+        if status == 429 or (status == 403 and result.get("transient")):
+            return True
+        if status == 403:
+            self.streak[host] += 1
+        elif not result.get("transient"):
+            self.streak[host] = 0
+        return self.streak[host] >= HOST_403_LIMIT
 
 
 def _official_facts_from_cache(conn: sqlite3.Connection, cid: str, museum: str) -> int | None:
@@ -1319,9 +1354,27 @@ _VERIFY_TIER_SQL = """
 PROMOTION_OWNED_ITEMS_SQL = "c.museum_code = 'wikidata' AND c.quality_class = 'research_ready'"
 
 
-def select_for_verification(conn: sqlite3.Connection, limit: int) -> list[dict[str, Any]]:
+def _verify_queue_sql(exclude_sources: Collection[str]) -> tuple[str, list[str]]:
+    """FROM and WHERE of the works waiting for verify, and their parameters."""
+    return (f"""FROM collection_items c JOIN normalized_artworks n ON n.canonical_id = c.canonical_id
+            LEFT JOIN {LAST_403_SQL} f ON f.item_ref = c.canonical_id
+            WHERE c.verify_status IS NULL AND c.quality_class NOT LIKE 'rejected:%'
+              AND NOT ({PROMOTION_OWNED_ITEMS_SQL})
+              AND c.museum_code NOT IN ({','.join('?' * len(exclude_sources))})""", sorted(exclude_sources))
+
+
+def waiting_for_verification(conn: sqlite3.Connection, *, exclude_sources: Collection[str] = ()) -> int:
+    """How many works verify has yet to read. Works that answered 403 are left out, because a museum can refuse
+    them for good. Works of such a museum that were never asked still count."""
+    queue_sql, params = _verify_queue_sql(exclude_sources)
+    return int(conn.execute(f"SELECT COUNT(*) {queue_sql} AND f.last_403 IS NULL", params).fetchone()[0])
+
+
+def select_for_verification(conn: sqlite3.Connection, limit: int, *,
+                            exclude_sources: Collection[str] = ()) -> list[dict[str, Any]]:
     """Highest value tier first (see _VERIFY_TIER_SQL); within a tier, round-robin across museums so one
-    source never fills the verification budget."""
+    source never fills the verification budget. Works that answered 403 before come after all others."""
+    queue_sql, params = _verify_queue_sql(exclude_sources)
     conn.row_factory = sqlite3.Row
     rows = conn.execute(
         f"""
@@ -1329,18 +1382,24 @@ def select_for_verification(conn: sqlite3.Connection, limit: int) -> list[dict[s
             SELECT c.canonical_id, c.museum_code, c.quality_class, c.art_type, n.image_url, n.image_width,
                    n.image_height, n.image_license, n.rights_state, n.curator_score, n.source_object_id,
                    n.title, n.artist_name, n.creation_date, n.subjects_json, n.classification,
-                   {_VERIFY_TIER_SQL} AS tier,
-                   ROW_NUMBER() OVER (PARTITION BY {_VERIFY_TIER_SQL}, c.museum_code
-                                      ORDER BY c.collected_at, c.canonical_id) AS rn
-            FROM collection_items c JOIN normalized_artworks n ON n.canonical_id = c.canonical_id
-            WHERE c.verify_status IS NULL AND c.quality_class NOT LIKE 'rejected:%'
-              AND NOT ({PROMOTION_OWNED_ITEMS_SQL})
-        ) ORDER BY tier, rn, museum_code LIMIT ?
+                   {_VERIFY_TIER_SQL} AS tier, f.last_403,
+                   ROW_NUMBER() OVER (PARTITION BY {_VERIFY_TIER_SQL}, c.museum_code, f.last_403 IS NOT NULL
+                                      ORDER BY f.last_403, c.collected_at, c.canonical_id) AS rn
+            {queue_sql}
+        ) ORDER BY last_403 IS NOT NULL, tier, rn, museum_code LIMIT ?
         """,
-        (limit,),
+        (*params, limit),
     ).fetchall()
     conn.row_factory = None
     return [dict(r) for r in rows]
+
+
+def museum_record(conn: sqlite3.Connection, cid: str, museum: str) -> Any:
+    """The museum's own record of a work as stored, or None."""
+    for source in (f"museum:{museum}", f"collect:{museum}"):
+        if (cached := ae.get_raw(conn, cid, source)) and cached[1]:
+            return cached[1]
+    return None
 
 
 def verify(
@@ -1353,16 +1412,29 @@ def verify(
     enrich_official: Callable[[sqlite3.Connection, list[dict[str, Any]], Counter], None] | None = None,
     enrich_wikidata: Callable[[sqlite3.Connection, list[dict[str, Any]], Counter], None] | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    exclude_sources: Collection[str] = (),
+    max_runtime_s: float | None = None,
+    max_host_failures: int = MAX_HOST_FAILURES,
+    ask_creators: Callable[[str], list[dict[str, Any]] | None] | None = None,
 ) -> dict[str, Any]:
-    run_id = start_run(conn, "verify", {"limit": limit, "with_wikidata": with_wikidata})
+    """Judge up to ``limit`` waiting works by their image. A host that refuses us, or fails ``max_host_failures``
+    times in a row, is left alone for the rest of the run; its works keep waiting for a later one.
+
+    ``ask_creators``: makers of a Cleveland work whose stored record cannot tell "follower of" (``cleveland_creators``)."""
+    run_id = start_run(conn, "verify", {"limit": limit, "with_wikidata": with_wikidata,
+                                        "exclude_sources": sorted(exclude_sources), "max_runtime_s": max_runtime_s})
     t_start = time.perf_counter()
     session = requests.Session()
     probe = probe or (lambda url: probe_image(url, session=session))
-    rows = select_for_verification(conn, limit)
+    ask_creators = ask_creators or (lambda oid: cleveland_creators(oid, session=session))
+    rows = select_for_verification(conn, limit, exclude_sources=exclude_sources)
     stats: Counter = Counter()
     timing = Counter()
     last_hit: dict[str, float] = {}
     refused_hosts: set[str] = set()
+    paused_hosts: set[str] = set()
+    failures: Counter = Counter()
+    refusals = HostRefusals()
     done: list[str] = []
     status = "completed"
     t0 = time.perf_counter()
@@ -1370,11 +1442,35 @@ def verify(
         if should_stop():
             status = "stopped"
             break
+        if max_runtime_s and time.perf_counter() - t_start > max_runtime_s:
+            status = "time_budget"
+            break
         url = r["image_url"]
         host = requests.utils.urlparse(url).netloc.lower()
         if host in refused_hosts:
             stats["skipped_refused_host"] += 1
             continue
+        if host in paused_hosts:
+            stats["skipped_paused_host"] += 1
+            continue
+        record = museum_record(conn, r["canonical_id"], r["museum_code"])
+        if r["museum_code"] == "cleveland" and isinstance(record, dict) and museum_qualifier("cleveland", record) is None:
+            if failures["creators"] >= max_host_failures:
+                stats["skipped_creators_unanswered"] += 1
+                continue
+            try:
+                creators = ask_creators(r["source_object_id"])
+            except (requests.RequestException, ValueError) as error:  # no verdict without the museum's own words
+                failures["creators"] += 1
+                record_failure(conn, "verify:cleveland", r["canonical_id"], "verify", f"creators_{type(error).__name__}")
+                stats["transient_failures"] += 1
+                continue
+            failures["creators"] = 0
+            if creators is not None:
+                record = {**record, "creators": creators}
+                with conn:
+                    conn.execute("UPDATE artwork_source_records SET payload_json=? WHERE canonical_id=? AND source=?",
+                                 (json.dumps(record, ensure_ascii=False), r["canonical_id"], "museum:cleveland"))
         gap = VERIFY_HOST_INTERVAL.get(host, DEFAULT_HOST_INTERVAL) - (time.monotonic() - last_hit.get(host, 0.0))
         if gap > 0:
             sleep(gap)
@@ -1384,15 +1480,23 @@ def verify(
         stats["image_bytes"] += int(result.get("bytes") or 0)
         reasons: list[str] = []
         cid = r["canonical_id"]
+        refused = refusals.refused(host, result)
+        failures[host] = failures[host] + 1 if not result["ok"] and result.get("transient") else 0
         if not result["ok"]:
             if result.get("status") in (403, 429):
-                refused_hosts.add(host)  # never push past a refusal; retry in a later run
                 record_failure(conn, f"verify:{r['museum_code']}", cid, "verify", f"http_{result.get('status')}")
-                stats[f"host_refused:{host}"] += 1
+                if refused:
+                    refused_hosts.add(host)  # never push past a refusal; retry in a later run
+                    stats[f"host_refused:{host}"] += 1
+                else:
+                    stats[f"forbidden_works:{host}"] += 1
                 continue
             if result.get("transient"):
                 record_failure(conn, f"verify:{r['museum_code']}", cid, "verify", result["reason"])
                 stats["transient_failures"] += 1
+                if failures[host] >= max_host_failures:
+                    paused_hosts.add(host)
+                    stats[f"host_paused:{host}"] += 1
                 continue
             with conn:
                 conn.execute(
@@ -1420,8 +1524,10 @@ def verify(
                             (f'%"possible_match:{cid}"%',)).fetchone()
         if twin:
             reasons.append(f"possible_duplicate_of:{twin[0]}")
+        attribution = attribution_gaps(r, record)
+        reasons += attribution
         publish = not reasons
-        needs_check = r["quality_class"] != "research_ready" or bool(twin)
+        needs_check = r["quality_class"] != "research_ready" or bool(twin) or bool(attribution)
         verdict = "publish_ready" if publish else ("needs_verification" if needs_check else "research_only")
         with conn:
             conn.execute(

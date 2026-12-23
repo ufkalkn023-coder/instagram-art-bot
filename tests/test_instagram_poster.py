@@ -334,6 +334,11 @@ def test_publish_redirect_is_ambiguous_and_never_followed(monkeypatch, status_co
          instagram_poster.InstagramPublishAmbiguousError),
         (FakeResponse(400, {"error": {"message": "rejected"}}),
          instagram_poster.InstagramAPIError),
+        *[(FakeResponse(status, {"error": {"code": 4, "error_subcode": 2207051}}),
+           instagram_poster.InstagramPublishAmbiguousError) for status in (400, 403, 429)],
+        (FakeResponse(429, {"error": {"code": 190}}), instagram_poster.InstagramPublishAmbiguousError),
+        (FakeResponse(401, {"error": {"code": 190}}), instagram_poster.InstagramAuthError),
+        (FakeResponse(429, {"error": {"code": 80002}}), instagram_poster.InstagramAPIError),
     ],
 )
 def test_media_publish_outcome_is_never_automatically_retried(
@@ -348,9 +353,18 @@ def test_media_publish_outcome_is_never_automatically_retried(
         return outcome
 
     monkeypatch.setattr(instagram_poster.requests, "post", post)
-    with pytest.raises(expected_error):
+    with pytest.raises(expected_error) as caught:
         instagram_poster._publish_container("account", "token", "container-1")
+    assert type(caught.value) is expected_error  # the ambiguous error is also an InstagramAPIError
     assert calls == [1]
+
+
+def test_unproven_rejection_names_metas_codes(monkeypatch):
+    """The operator decides from the log, so the message needs the status, code and subcode."""
+    monkeypatch.setattr(instagram_poster.requests, "post", response_sequence(
+        FakeResponse(403, {"error": {"code": 4, "error_subcode": 2207051, "message": "blocked"}})))
+    with pytest.raises(instagram_poster.InstagramPublishAmbiguousError, match="HTTP 403 .code 4, subcode 2207051"):
+        instagram_poster._publish_container("account", "token", "container-1")
 
 
 def test_carousel_stops_when_child_or_parent_is_not_finished(monkeypatch):

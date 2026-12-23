@@ -8,7 +8,7 @@ import pytest
 import main
 from src import feed_schedule, history_tracker, publication_state, r2_media
 from tests.test_feed_schedule import NOW, SHA, auth, fixture_store, initialize, manager, armed
-from tests._helpers import single_runtime
+from tests.test_feed_schedule_runtime import SCHEDULED
 from scripts import manage_feed_schedule
 
 
@@ -139,30 +139,14 @@ def test_operator_pause_revokes_persistent_approval_and_pre_publish_owner(monkey
         feed_schedule.require_owner(store.load_safety()[0], auth(), status="ADMITTED", now=NOW)
 
 
-def test_cooldown_skip_returns_before_acquisition_and_reconciliation(monkeypatch):
+def test_cooldown_skip_returns_before_claim_and_reconciliation(monkeypatch):
     monkeypatch.setattr(main, "validate_carousel_production_preflight", lambda: {})
     monkeypatch.setattr(main, "load_workflow_authorization", auth)
     monkeypatch.setattr(feed_schedule, "FeedScheduleManager", lambda: SimpleNamespace(admit=lambda _: None))
-    monkeypatch.setattr(main.history_tracker, "get_recent_publications", lambda: [])
     monkeypatch.setattr(main, "_snapshot_generated_artifacts", lambda: pytest.fail("skip snapshot"))
     monkeypatch.setattr(main.publication_reconciliation, "reconcile_publications", lambda **_: pytest.fail("skip reconciliation"))
-    monkeypatch.setattr(main, "run_carousel_post", lambda *_: pytest.fail("skip acquisition"))
-    assert main.main(["--mode", "auto"]) == 0
-
-
-@pytest.mark.parametrize("phase,paused,status", [
-    ("success", False, "SUCCESS"), ("ambiguous", True, "AMBIGUOUS"),
-])
-def test_continuous_single_uses_real_durable_publisher_lifecycle(monkeypatch, tmp_path, phase, paused, status):
-    store, _, sent, _ = single_runtime(monkeypatch, tmp_path, phase=phase)
-    manager(store).enable_continuous(
-        expected_generation=3, approved_sha=SHA, main_sha=SHA,
-        review_ref="operator:continuous", now=NOW - timedelta(minutes=30),
-    )
-    assert main.main(["--mode", "single"]) == (1 if paused else 0)
-    control = store.load_safety()[0].feed_schedule_control
-    assert control.paused is paused and control.permits[-1].status == status
-    assert sum(url.endswith("/media_publish") for url, _ in sent) == 1
+    monkeypatch.setattr(main, "run_scheduled_carousel_publish", lambda **_: pytest.fail("skip claim"))
+    assert main.main(SCHEDULED) == 0
 
 
 def test_operator_cli_enables_only_exact_authenticated_main(capsys):

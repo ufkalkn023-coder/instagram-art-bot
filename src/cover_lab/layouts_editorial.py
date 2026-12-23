@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from src.artwork_metadata import is_worded_date, states_bce
 from src.cover_lab.design_system import (
     CompositionSpec,
     PaletteSpec,
@@ -84,7 +85,8 @@ class EditorialContext:
 
     @property
     def year(self) -> str:
-        m = re.search(r"(1[0-9]{3}|20[0-2][0-9])", str(self.brief.artwork_date or ""))
+        date = str(self.brief.artwork_date or "")
+        m = None if states_bce(date) else re.search(r"(1[0-9]{3}|20[0-2][0-9])", date)
         return m.group(1) if m else ""
 
     @property
@@ -896,6 +898,9 @@ def ac_mounted_proof(ctx: EditorialContext) -> tuple[str, str]:
         )
     chips = "".join(f'<i style="background:{c}"></i>' for c in (sorted_swatches(ctx)[:5] + [p.accent]))
     bar_top = ay + ah + 36
+    # A century or BCE date is in the credit; it has no single year to print and is not undated either.
+    year = ctx.year or ("" if is_worded_date(ctx.brief.artwork_date) or states_bce(ctx.brief.artwork_date) else "UNDATED")
+    proof = f'<div class="proof mono" data-role="meta">{esc(year)}</div>' if year else ""
     size = hl_size(ctx.hl, 96, 62, ctx.font_scale, ref_chars=16)
     css = base_css(ctx) + f"""
     .brand {{ top:64px; left:72px; color:{p.ink}; }}
@@ -916,7 +921,7 @@ def ac_mounted_proof(ctx: EditorialContext) -> tuple[str, str]:
     <figure class="art"><img src="{ctx.assets.main_uri}" alt="" /></figure>
     <svg class="marks" width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" fill="none">{''.join(marks)}{reg}</svg>
     <div class="chips">{chips}</div>
-    <div class="proof mono" data-role="meta">{esc(ctx.year or 'UNDATED')}</div>
+    {proof}
     <div class="hl-zone"><h1 class="hl" {hl_attrs(2, 54)}>{esc(ctx.hl)}</h1></div>
     <div class="cap meta" data-role="meta"><span>{esc(ctx.credit)}</span><span>{esc(ctx.museum)}</span></div>
     """

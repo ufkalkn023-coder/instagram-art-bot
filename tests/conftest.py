@@ -105,10 +105,6 @@ _LOCAL_POOL_FILES = (
 # (test file relative to tests/, test function name)
 _NEEDS_LOCAL_POOL = {
     ("cover_lab/test_artwork_bridge.py", "test_artwork_bridge_reads_sqlite_and_local_pool"),
-    ("test_editorial_research_packet.py", "test_verified_artfolio_example_loads_local_pool_and_produces_both_formats"),
-    ("test_editorial_research_packet.py", "test_cli_builds_packet_from_local_pool_selection"),
-    ("test_editorial_research_packet.py", "test_cli_example_and_subprocess_end_to_end"),
-    ("test_editorial_research_packet.py", "test_cli_reports_clear_errors_for_ambiguous_or_missing_input"),
 }
 _NEEDS_POOL_AND_CHROMIUM = {
     ("cover_lab/test_font_var_resolution.py", "test_probe_reports_undefined_font_vars"),

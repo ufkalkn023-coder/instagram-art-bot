@@ -103,6 +103,12 @@ CLEAN_TR = (
         ("1870'lerde", "tr", [("y", 1870, 1879)]),
         ("1872'de", "tr", [("y", 1872, 1872)]),
         ("7. yüzyıl", "tr", [("c", 7, 7)]),
+        ("c. 1479\u20131425 BCE", "en", [("y", -1479, -1479), ("y", -1425, -1425)]),
+        ("between 1479 and 1425 b.c.", "en", [("y", -1479, -1479), ("y", -1425, -1425)]),
+        ("the fifteenth century BCE", "en", [("c", -15, -15)]),
+        ("3rd century BCE\u20133rd century CE", "en", [("c", -3, -3), ("c", 3, 3)]),
+        ("MÖ 1479\u20131425", "tr", [("y", -1479, -1479), ("y", -1425, -1425)]),
+        ("M.Ö. 15. yüzyıl", "tr", [("c", -15, -15)]),
     ],
 )
 def test_extract_date_mentions_normalizes_years_decades_and_centuries(text, lang, expected):
@@ -154,6 +160,27 @@ def test_roman_and_ordinal_forms_count_as_the_same_century():
     en = "Both belong to the nineteenth century."
     tr = "İkisi de XIX. yüzyıla ait."
     assert check_caption_facts(_manifest(_caption(en), _caption_tr(tr))).errors == ()
+
+
+@pytest.mark.parametrize("prose, codes", [
+    ("Relief of Hatshepsut was carved in the fifteenth century BCE.", []),
+    ("Relief of Hatshepsut was carved around 1450 BCE.", []),
+    ("Relief of Hatshepsut was carved in the fifteenth century.", ["century_mismatch"]),
+    ("Relief of Hatshepsut was carved in 1450.", ["date_mismatch"]),
+    ("Relief of Hatshepsut was carved in the thirteenth century BCE.", ["century_mismatch"]),
+])
+def test_a_bce_work_is_not_a_work_of_the_same_ce_century(prose, codes):
+    work = _work("cleveland_101382", "Relief of Hatshepsut", "Unknown Artist", "c. 1479\u20131425 BCE", medium="limestone")
+    report = check_caption_facts(_manifest(_caption(prose, works=[work], cover=None), works=[work], cover=None))
+    assert _codes(report.to_dict()["errors"]) == codes
+
+
+def test_a_credit_that_drops_the_era_is_an_error():
+    work = _work("cleveland_101382", "Relief of Hatshepsut", "Unknown Artist", "c. 1479\u20131425 BCE", medium="limestone")
+    caption = _caption("A king in stone.", works=[work], cover=None)
+    assert _codes(check_caption_facts(_manifest(caption, works=[work], cover=None)).to_dict()["errors"]) == []
+    report = check_caption_facts(_manifest(caption.replace(" BCE", ""), works=[work], cover=None))
+    assert _codes(report.to_dict()["errors"]) == ["credit_date_mismatch"]
 
 
 def test_century_boundary_year_accepts_both_conventions():

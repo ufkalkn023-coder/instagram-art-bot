@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from src import artwork_enrichment as ae
 from src import library_collection as lc
 from src import library_promotion as lp
 
@@ -23,7 +24,7 @@ def conn(tmp_path):
 
 def _add(conn, cid, *, museum="nga", tier="research_only", url=None, w=None, h=None, score=85.0,
          licence="CC0-1.0", rights="verified_open_usable", artist="Jan Steen", title=None, cls="Painting",
-         date="1660"):
+         date="1660", record=None):
     title = title or f"Work {cid}"
     conn.execute(
         "INSERT INTO normalized_artworks (artistic_technique_json, subjects_json, work_copyright_status, canonical_id, source_object_id, museum_name, museum_code, title, artist_name, creation_date, classification, "
@@ -32,6 +33,8 @@ def _add(conn, cid, *, museum="nga", tier="research_only", url=None, w=None, h=N
         (cid, cid, museum, museum, title, artist, date, cls, url or f"https://api.nga.gov/iiif/{cid}/full/full/0/default.jpg",
          w, h, licence, rights, score, tier, f"{artist.lower()}::{title.lower()}"),
     )
+    if museum in ("aic", "cleveland", "met"):  # their record says whether the museum limits the attribution
+        ae.store_raw(conn, cid, f"museum:{museum}", status="ok", payload=record or {"artist_display": artist, "artistPrefix": "", "creators": []})
     conn.commit()
 
 
@@ -91,6 +94,73 @@ def test_transient_and_refused_hosts_are_retried_later(conn):
     assert out["checked"] == 0
     assert out["stats"]["skipped_refused_host"] == 1   # stops at the first refusal
     assert _log(conn, "nga_1") is None and _tier(conn, "nga_1") == "research_only"
+
+
+def _refusing(bad, calls):
+    def probe(url):
+        cid = url.split("/iiif/")[1].split("/")[0]
+        calls.append(cid)
+        return {"ok": False, "reason": "http_403", "status": 403, "transient": False} if cid in bad else _ok()(url)
+    return probe
+
+
+def test_a_forbidden_work_does_not_stop_its_museum_and_waits_at_the_back(conn):
+    for i, score in enumerate((99, 95, 90)):
+        _add(conn, f"nga_{i}", score=score)
+    calls = []
+    out = lp.promote(conn, phases=("museums",), limit=10, probe=_refusing({"nga_0"}, calls), sleep=lambda s: None)
+    assert calls == ["nga_0", "nga_1", "nga_2"] and out["promoted"] == 2
+    assert out["stats"]["forbidden_works:api.nga.gov"] == 1 and "skipped_refused_host" not in out["stats"]
+    assert _log(conn, "nga_0") is None
+    # Next night the best score no longer puts it first, and an image still promotes it.
+    for i in (3, 4, 5):
+        _add(conn, f"nga_{i}", score=61)
+    _add(conn, "walters_1", museum="walters", score=61, url="https://art.thewalters.org/walters_1.jpg")
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "museums", 10)] == [
+        "nga_3", "walters_1", "nga_4", "nga_5", "nga_0"]
+    assert _log(conn, "nga_0") is None
+    conn.execute("DELETE FROM normalized_artworks WHERE canonical_id = 'walters_1'")
+    assert lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)["promoted"] == 4
+
+
+def test_refused_weak_topic_works_never_block_the_rest_of_their_museum(conn):
+    """Ten works that always answer 403 at the end of weak_topics would drop the host every night."""
+    bad = {f"nga_goya_{i:02d}" for i in range(12)}
+    for i in range(24):  # every second one is refused, so the first night never sees ten in a row
+        _add(conn, f"nga_goya_{i // 2:02d}" if i % 2 else f"nga_good_{i:02d}", artist="Francisco Goya", score=99 - i)
+    for night in (1, 2, 3):
+        fresh = {f"nga_n{night}_{i}" for i in range(5)}
+        for cid in fresh:
+            _add(conn, cid, score=61)
+        calls = []
+        lp.promote(conn, limit=100, probe=_refusing(bad, calls), sleep=lambda s: None)
+        assert fresh <= set(calls)
+        if night > 1:
+            assert set(calls[:5]) == fresh and len(calls) == len(set(calls))
+
+
+def test_works_refused_longest_ago_are_asked_first(conn):
+    for cid, when in (("nga_1", "2026-12-20"), ("nga_2", "2026-12-18"), ("nga_3", "2026-12-19")):
+        _add(conn, cid, score=90)
+        _lq(conn, f"x_{cid}", w=500, h=600, score=50)
+        for item in (cid, f"x_{cid}"):
+            lc.record_failure(conn, "promote:nga", item, "promote", "http_403")
+            conn.execute("UPDATE collection_failures SET last_at = ? WHERE item_ref = ?", (when, item))
+    order = ["nga_2", "nga_3", "nga_1"]
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "museums", 10)] == order
+    assert [r["canonical_id"] for r in lp.resolution_only_excluded(conn, 10)] == [f"x_{c}" for c in order]
+
+
+def test_ten_forbidden_works_in_a_row_stop_the_host_for_every_phase(conn):
+    works = {f"nga_{i:02d}" for i in range(15)}
+    for cid in works:
+        _add(conn, cid, artist="Francisco Goya")
+    calls = []
+    out = lp.promote(conn, phases=("weak_topics", "museums"), limit=50, probe=_refusing(works, calls),
+                     sleep=lambda s: None)
+    assert len(calls) == lc.HOST_403_LIMIT and out["checked"] == 0
+    assert out["stats"]["host_refused:api.nga.gov"] == 1
+    assert conn.execute("SELECT COUNT(*) FROM library_promotion_log").fetchone()[0] == 0
 
 
 def test_duplicate_of_publish_ready_is_rejected(conn):
@@ -209,6 +279,29 @@ def test_remeasure_recovers_with_real_measurement_and_rescores(conn):
     assert tier == "research_only" and score >= lc.QUALITY_FLOOR and w == 3000
 
 
+def test_remeasure_stops_at_ten_forbidden_works_in_a_row(conn):
+    for i in range(14):
+        _lq(conn, f"c{i:02d}", w=500, h=600, score=50)
+    out = lp.remeasure_excluded(conn, sleep=lambda s: None, probe=lambda u: {
+        "ok": False, "reason": "http_403", "status": 403, "transient": False})
+    assert out == {"image_requests": 10, "probe_failed:http_403": 10, "skipped_host": 4}
+
+
+def test_remeasure_reads_past_a_forbidden_work_and_asks_it_last_next_time(conn):
+    for i, score in enumerate((55, 52, 50)):
+        _lq(conn, f"c{i}", w=500, h=600, score=score)
+    calls = []
+
+    def probe(url):
+        calls.append(url)
+        return {"ok": False, "reason": "http_403", "status": 403, "transient": False} if len(calls) == 1 else _ok(800, 900)(url)
+
+    out = lp.remeasure_excluded(conn, probe=probe, sleep=lambda s: None)
+    assert out == {"image_requests": 3, "probe_failed:http_403": 1, "still_excluded": 2}
+    _lq(conn, "c3", w=500, h=600, score=45)
+    assert [r["canonical_id"] for r in lp.resolution_only_excluded(conn, 10)] == ["c3", "c0"]
+
+
 def test_remeasure_keeps_still_small_images_excluded(conn):
     _lq(conn, "c1", w=500, h=600, score=50)
     out = lp.remeasure_excluded(conn, probe=_ok(800, 900), sleep=lambda s: None)
@@ -220,7 +313,47 @@ def test_daily_line(conn):
     _add(conn, "nga_1")
     lp.promote(conn, phases=("museums",), limit=10, probe=_ok(), sleep=lambda s: None)
     day = conn.execute("SELECT substr(checked_at, 1, 10) FROM library_promotion_log").fetchone()[0]
-    assert lp.daily_library_line(conn, day) == "Library: 1 publish_ready, 1 added today, 0 left to check"
+    assert lp.daily_library_line(conn, day) == "Library: 1 publish_ready, 1 added, 0 left to check"
+
+
+def _item(conn, cid, *, museum="nga", status=None, at=None):
+    conn.execute("INSERT INTO collection_items (canonical_id, museum_code, stream, run_id, art_type, quality_class, "
+                 "collected_at, verify_status, verified_at) VALUES (?, ?, 's', 'r0', 'painting', 'research_ready', "
+                 "'2026-12-11', ?, ?)", (cid, museum, status, at))
+    conn.commit()
+
+
+def test_a_work_marked_for_a_person_is_not_promoted_or_left_to_check(conn):
+    for cid, status in (("nga_1", "needs_verification"), ("nga_2", "research_only")):
+        _add(conn, cid)
+        _item(conn, cid, status=status, at="2026-12-20T00:00:00Z")
+    assert [r["canonical_id"] for r in lp.select_candidates(conn, "museums", 10)] == ["nga_2"]
+    assert lp.library_status(conn)["remaining"] == 1
+
+
+def test_excluded_sources_take_no_promotion_place(conn):
+    _add(conn, "met_1", museum="met", artist="Francisco Goya")
+    _add(conn, "aic_1", museum="aic", artist="Francisco Goya")
+    assert {r["canonical_id"] for r in lp.select_candidates(conn, "weak_topics", 10)} == {"met_1", "aic_1"}
+    out = lp.promote(conn, phases=("weak_topics",), limit=10, probe=_ok(), sleep=lambda s: None, exclude_sources={"met"})
+    assert out["promoted_by_museum"] == {"aic": 1} and _tier(conn, "met_1") == "research_only"
+
+
+def test_report_counts_leave_out_works_the_feed_cannot_use(conn):
+    _add(conn, "met_1", museum="met", tier="publish_ready")
+    _item(conn, "met_1", museum="met", status="publish_ready", at="2026-12-20T01:00:00Z")
+    _add(conn, "met_2", museum="met")
+    _add(conn, "nga_1", tier="publish_ready")
+    _item(conn, "nga_1", status="publish_ready", at="2026-12-20T01:00:00Z")
+    _add(conn, "nga_2")
+    _item(conn, "nga_2", status="research_only", at="2026-12-20T01:00:00Z")
+    lp.promote(conn, phases=("museums",), limit=10, probe=_ok(900, 1200), sleep=lambda s: None)  # judges nga_2 again
+    _add(conn, "nga_3", tier="publish_ready")
+    _item(conn, "nga_3", status="publish_ready", at="2026-12-19T01:00:00Z")  # the night before
+    status = lp.library_status(conn, exclude_sources={"met"})
+    assert (status["publish_ready"], status["remaining"]) == (2, 0)
+    assert lp.library_status(conn)["publish_ready"] == 3
+    assert lp.checked_since(conn, "2026-12-20T00:00:00Z", exclude_sources={"met"}) == {"checked": 2, "added": 1}
 
 
 def test_library_status_counts_rejected_rows_as_checked_not_remaining(conn):
@@ -259,7 +392,7 @@ def test_cli_promote_and_nightly_share_the_lock_and_back_up(tmp_path, monkeypatc
     assert cli.main(["--control-dir", str(tmp_path), "nightly", "--db", str(db)]) == 0
     out = json.loads(capsys.readouterr().out)
     assert [c[0] for c in calls] == ["collect", "verify", "promote", "remeasure"]
-    assert calls[0][1] == cli.NIGHTLY_SOURCES and calls[1][1] is False
+    assert calls[0][1] == ("aic", "mia", "nga", "walters") and calls[1][1] is False
     assert out["report_line"].startswith("Library: 0 publish_ready")
     assert len(list((tmp_path / "backups").glob("*.sqlite3"))) == 2
     assert not (tmp_path / lc.LOCK_FILENAME).exists()

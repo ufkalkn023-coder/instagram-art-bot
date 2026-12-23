@@ -94,3 +94,18 @@ def test_single_reservation_rejects_dirty_production_state_without_write(monkeyp
     with pytest.raises(ProductionConfigurationError, match="cleanup_queue_unresolved"):
         history_tracker.reserve_single_publication(artwork(), authorization=auth())
     assert client.puts == before
+
+
+def test_single_editorial_pair_survives_reservation_and_reconciliation(monkeypatch):
+    from tests.test_feed_schedule import setup_runtime, auth
+    from tests.test_single_feed_reservation import artwork
+    from src import history_tracker
+    setup_runtime(monkeypatch)
+    pair = {'pair_id': 'a' * 32, 'theme_id': 'flowers', 'role': 'followup', 'status': 'matched'}
+    identifier = history_tracker.reserve_single_publication(
+        artwork(), authorization=auth(), publication_metadata={'editorial_pair': pair})
+    history_tracker.start_publication_attempt(['cleveland_990001'], 'parent', expected_publication_id=identifier,
+                                             authorization=auth())
+    pub = history_tracker.confirm_artworks_and_record_publication(
+        ['cleveland_990001'], 'media', 'single', publication_id=identifier)
+    assert pub['editorial_pair'] == pair

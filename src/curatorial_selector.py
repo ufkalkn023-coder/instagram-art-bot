@@ -15,10 +15,12 @@ from typing import Any
 from PIL import Image
 
 from src.artwork_enrichment import load_enrichment, merge_into_record as merge_enrichment
+from src.artwork_metadata import states_bce
 from src.image_cache_policy import cache_size_bytes, cache_soft_limit_bytes, quarantine, write_sidecar
 from src.production_metrics import count, stage
 from src.editorial_memory import normalize_text
 from src.models import NormalizedArtwork
+from src.museum_attribution import names_a_forger
 from src.museum_pool import (
     VERIFIED_RIGHTS_STATUSES,
     _download_verified_image,
@@ -42,7 +44,9 @@ _YEAR_RANGE_RE = re.compile(r"\b\d{4}\s*[-–—/]\s*\d{2,4}\b|\b\d{4}s\b")
 _FOUR_DIGIT_YEAR_RE = re.compile(r"\b(1[0-9]{3}|20[0-2][0-9])\b")
 
 _FOLLOWER_PREFIX_RE = re.compile(
-    r"^(?:after|follower of|school of|workshop of|circle of|manner of|style of|attributed to|studio of|imitator of)\b",
+    r"^(?:after|follower of|school of|workshop of|circle of|manner of|style of|attributed to|studio of|imitator of|"
+    r"possibly|probably|perhaps|formerly|copy after|cast (?:possibly )?(?:after|by)|in the (?:style|manner) of|"
+    r"assistant of|workshop or)\b",
     re.IGNORECASE,
 )
 
@@ -312,7 +316,7 @@ def parse_exact_year(date_str: Any) -> int | None:
     text = str(date_str or "").strip()
     if not text:
         return None
-    if _APPROXIMATE_DATE_RE.search(text) or _YEAR_RANGE_RE.search(text):
+    if _APPROXIMATE_DATE_RE.search(text) or _YEAR_RANGE_RE.search(text) or states_bce(text):
         return None
     years = _FOUR_DIGIT_YEAR_RE.findall(text)
     if len(years) != 1:
@@ -321,11 +325,11 @@ def parse_exact_year(date_str: Any) -> int | None:
 
 
 def parse_year_span(date_str: Any) -> tuple[int, int] | None:
-    """Parse a single year or year range (start, end) for bounded period checks."""
+    """Parse a single year or year range (start, end) for bounded period checks. BCE dates have no CE span."""
     if isinstance(date_str, int) and 1000 <= date_str <= 2029:
         return (date_str, date_str)
     text = str(date_str or "").strip()
-    if not text:
+    if not text or states_bce(text):
         return None
     # Handle short ranges like "1885-89"
     short_range = re.search(r"\b(1[0-9]{3}|20[0-2][0-9])\s*[-–—/]\s*(\d{2})\b", text)
@@ -389,7 +393,7 @@ def matches_artist_criteria(candidate_artist: Any, required_artist: str) -> bool
     from src.artist_aliases import GENERATION_TOKENS, artist_name_forms
 
     raw = str(candidate_artist or "").strip()
-    if not raw or _FOLLOWER_PREFIX_RE.search(raw):
+    if not raw or _FOLLOWER_PREFIX_RE.search(raw) or names_a_forger(raw):
         return False
     cand_tokens = set(normalize_artist_name(raw).split())
     if (cand_tokens & GENERATION_TOKENS) - set(normalize_artist_name(required_artist).split()):

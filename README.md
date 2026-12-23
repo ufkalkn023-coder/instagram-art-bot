@@ -35,7 +35,7 @@ python scripts/manage_feed_schedule.py status
 python main.py --publish-scheduled
 ```
 
-For local offline preview without publishing, use `python main.py --dry-run`.
+The publisher only takes packages that are already in the queue; with none ready it records `waiting` and posts nothing. To preview a post without publishing, open its draft in the Studio.
 
 ## Troubleshooting
 

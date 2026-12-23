@@ -181,8 +181,8 @@ def _collect_follower_count(storage: InsightsStorage, client: InstagramInsightsC
     except (InsightsStorageError, InstagramInsightsError) as exc:
         logging.getLogger(__name__).warning("[insights] followers_count=unavailable reason=%s", exc)
         return "[insights] followers_count=unavailable"
-    return (f"[insights] followers_count={result['status']}"
-            + (f" value={result['followers']}" if "followers" in result else "") + f" api_calls={result['api_calls']}")
+    # Without the value: these lines are public in the Actions log.
+    return f"[insights] followers_count={result['status']} api_calls={result['api_calls']}"
 
 
 def main() -> int:

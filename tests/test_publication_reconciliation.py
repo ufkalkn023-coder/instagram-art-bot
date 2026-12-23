@@ -5,6 +5,7 @@ import pytest
 
 import main
 from src import history_tracker, publication_reconciliation, r2_media
+from tests.test_feed_schedule_runtime import PUBLISHED, SCHEDULED
 
 
 NOW = datetime(2026, 8, 26, 12, 0, tzinfo=timezone.utc)
@@ -661,8 +662,8 @@ def test_operator_media_id_recovery_cli_runs_only_explicit_recovery(monkeypatch)
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda args: pytest.fail("operator recovery must not acquire or publish media"),
+        "run_scheduled_carousel_publish",
+        lambda **_: pytest.fail("operator recovery must not claim or publish a package"),
     )
 
     assert main.main(
@@ -800,7 +801,7 @@ def test_terminal_lifecycle_transitions_are_rejected(monkeypatch, status, operat
     assert record["status"] == status
 
 
-def test_reconcile_only_cli_performs_no_acquisition_or_publish(monkeypatch):
+def test_reconcile_only_cli_performs_no_claim_or_publish(monkeypatch):
     monkeypatch.setattr(main, "validate_reconciliation_configuration", lambda: None)
     monkeypatch.setattr(
         main.publication_reconciliation,
@@ -815,8 +816,8 @@ def test_reconcile_only_cli_performs_no_acquisition_or_publish(monkeypatch):
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda args: pytest.fail("reconcile-only acquired carousel artworks"),
+        "run_scheduled_carousel_publish",
+        lambda **_: pytest.fail("reconcile-only claimed a package"),
     )
 
     assert main.main(["--reconcile-publications"]) == 0
@@ -842,8 +843,7 @@ def test_reconcile_only_cli_reports_cleanup_failure_separately(monkeypatch):
     assert main.main(["--reconcile-publications"]) == 1
 
 
-def test_startup_reconciliation_runs_before_new_acquisition(monkeypatch):
-    monkeypatch.setenv('ARTFOLIO_FEED_CONTENT_MODE', 'legacy')
+def test_startup_reconciliation_runs_before_publication(monkeypatch):
     events = []
     monkeypatch.setattr(main, "load_workflow_authorization", lambda: object())
     monkeypatch.setattr(main, "validate_carousel_production_preflight", lambda: {})
@@ -861,12 +861,12 @@ def test_startup_reconciliation_runs_before_new_acquisition(monkeypatch):
     )
     monkeypatch.setattr(
         main,
-        "run_carousel_post",
-        lambda args, authorization=None: events.append("acquire"),
+        "run_scheduled_carousel_publish",
+        lambda **_: events.append("publish") or PUBLISHED,
     )
 
-    assert main.main(["--mode", "carousel"]) == 0
-    assert events == ["reconcile", "acquire"]
+    assert main.main(SCHEDULED) == 0
+    assert events == ["reconcile", "publish"]
 
 
 @pytest.mark.parametrize("status", ["PUBLISHING", "AMBIGUOUS"])

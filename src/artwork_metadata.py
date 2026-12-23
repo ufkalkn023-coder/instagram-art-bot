@@ -156,6 +156,30 @@ def parse_artwork_date(value: object) -> ArtworkDateInfo | None:
     return None
 
 
+# Dates museums state without a three- or four-digit year. Eras are written in capitals; "c." is circa.
+_BCE_RE = re.compile(r"\b(?:BCE?\b|B\.\s?C\.)")
+_WORDED_DATE_RE = re.compile(
+    r"(?:st|nd|rd|th)[\s-]+centur(?:y|ies)\b"                                       # late 15th/early 16th century
+    r"|(?<!\d)\d{1,2}\s*(?:BCE?\b|CE\b|AD\b|B\.\s?C\.|C\.\s?E\.|A\.\s?D\.)"  # c. 50 BCE, 1-25 CE
+    r"|\b(?!un(?:known|certain|dated|identified)\b)\w+\s+(?:period|dynasty)\b"     # Qianlong period
+    r"|\b(?:edo|meiji)\b",                                                         # late Edo
+    re.IGNORECASE,
+)
+# "20th century fake": the date of the imitation, not of the work it looks like.
+_IMITATION_RE = re.compile(r"\b(?:fake|forgery|imitation|reproduction|copy)\b", re.IGNORECASE)
+
+
+def states_bce(value: object) -> bool:
+    """True when the date names the BCE era, so its numbers are not CE years ("c. 1479\u20131425 BCE")."""
+    return bool(_BCE_RE.search(str(value or "")))
+
+
+def is_worded_date(value: object) -> bool:
+    """True for a date stated as a century, an era year or a period; blank, "n.d." and "Unknown" are none."""
+    text = str(value or "")
+    return bool(_WORDED_DATE_RE.search(text)) and not _IMITATION_RE.search(text)
+
+
 def period_bucket(value: object) -> str | None:
     info = parse_artwork_date(value)
     if info is None:

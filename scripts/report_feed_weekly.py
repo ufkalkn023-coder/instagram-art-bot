@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Create exclusive Markdown/JSON weekly reports from guarded stored inputs."""
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -85,7 +84,7 @@ def run(argv=None) -> int:
             destination.write(markdown)
         with json_path.open('x', encoding='utf-8') as destination:
             destination.write(encoded + '\n')
-        summary_path.write_text(render_weekly_summary(report, os.environ.get('ARTFOLIO_RUN_URL', '')), encoding='utf-8')
+        summary_path.write_text(render_weekly_summary(report), encoding='utf-8')
         return 0
     except Exception as error:
         print(f'Weekly report failed ({type(error).__name__})', file=sys.stderr)

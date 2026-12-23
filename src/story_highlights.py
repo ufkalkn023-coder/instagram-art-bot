@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from src.artwork_metadata import parse_artwork_date
+from src.artwork_metadata import parse_artwork_date, states_bce
 from src.instagram_stories import StoryError
 from src.story_schedule import RESULT_PREFIX, StoryStore
 
@@ -62,6 +62,8 @@ def _found(terms: Sequence[str] | None, text: str) -> str | None:
 
 
 def _year_span(meta: Mapping[str, Any]) -> tuple[int, int] | None:
+    if states_bce(meta.get("creation_date")):  # the library's century column counts "1890-1800 BCE" as the 19th
+        return None
     date = parse_artwork_date(meta.get("creation_date"))
     if date is not None and date.earliest_year is not None and date.latest_year is not None:
         return date.earliest_year, date.latest_year

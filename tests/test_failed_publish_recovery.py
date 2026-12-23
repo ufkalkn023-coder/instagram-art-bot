@@ -14,17 +14,14 @@ from src import feed_schedule, history_tracker, instagram_poster, r2_media
 from src.feed_queue import CLAIM_ABANDONED_AFTER, NOT_PUBLISHED_REASON, UNVERIFIED_REASON, QueueWithdrawRefused
 from src.feed_queue_sync import reconcile_local_queue, settle_open_outcomes
 from src.production_config import ProductionConfigurationError
-from tests._helpers import single_runtime
 from tests.test_carousel_publish_pipeline import _make_carousel_content, _stub_publish_env
 from tests.test_feed_queue import NOW as QUEUE_NOW
 from tests.test_feed_queue_sync import FlakyS3, _queues, _remote
 from tests.test_feed_queue_withdraw import _states
 from tests.test_feed_schedule import NOW, SHA, auth, manager
-from tests.test_feed_schedule_runtime import runtime
+from tests.test_feed_schedule_runtime import PUBLISHED, SCHEDULED, runtime
 from tests.test_instagram_poster import FakeResponse
 
-_REAL_CLEANUP = main._cleanup_authoritatively_expired_media  # single_runtime stubs it out
-_REAL_CAROUSEL = main.run_carousel_post
 _REAL_RECONCILE = main.publication_reconciliation.reconcile_publications
 SETTLE_AT = QUEUE_NOW + CLAIM_ABANDONED_AFTER
 
@@ -63,32 +60,26 @@ def _content(tmp_path):
     return replace(content, artworks=tuple({**art, "id": f"cleveland_99000{n}"} for n, art in enumerate(content.artworks)))
 
 
-@pytest.fixture(params=["scheduled", "fresh", "single"])
-def feed(request, monkeypatch, tmp_path):
+@pytest.fixture
+def feed(monkeypatch, tmp_path):
     """A continuous schedule around the real publish code; ``feed(phase)`` runs one attempt."""
-    if request.param == "single":
-        store, _, _, _ = single_runtime(monkeypatch, tmp_path)
-        monkeypatch.setattr(main, "_cleanup_authoritatively_expired_media", _REAL_CLEANUP)
-    else:
-        store, _ = runtime(monkeypatch)
-        monkeypatch.setenv("INSTAGRAM_ACCOUNT_ID", "123456")
-        monkeypatch.setenv("INSTAGRAM_ACCESS_TOKEN", "fixture-token")
-        monkeypatch.setattr(main.image_processor, "upload_temp_media",
-                            lambda path, publication_id: SimpleNamespace(public_url="https://media.example/a.jpg"))
-        if request.param == "scheduled":
-            def publish(args, authorization):
-                return main._publish_carousel_with_idempotent_retry(_content(tmp_path), authorization=authorization)
-        else:
-            def publish(args, authorization):
-                content = replace(_content(tmp_path), publication_metadata=None)
-                return _REAL_CAROUSEL(args, authorization, prepared_content=content)
-        monkeypatch.setattr(main, "run_carousel_post", publish)
+    store, _ = runtime(monkeypatch)
+    monkeypatch.setenv("INSTAGRAM_ACCOUNT_ID", "123456")
+    monkeypatch.setenv("INSTAGRAM_ACCESS_TOKEN", "fixture-token")
+    monkeypatch.setattr(main.image_processor, "upload_temp_media",
+                        lambda path, publication_id: SimpleNamespace(public_url="https://media.example/a.jpg"))
+
+    def publish(*, queue, authorization):
+        main._publish_carousel_with_idempotent_retry(_content(tmp_path), authorization=authorization)
+        return PUBLISHED
+
+    monkeypatch.setattr(main, "run_scheduled_carousel_publish", publish)
     monkeypatch.setattr(r2_media, "cleanup_publication_media", lambda *a, **k: SimpleNamespace(complete=True))
     _continuous(store)
 
     def attempt(phase):
         publishes = _meta(monkeypatch, phase)
-        code = main.main(["--mode", "single" if request.param == "single" else "carousel"])
+        code = main.main(SCHEDULED)
         state = store.load_safety()[0]
         statuses = {row["status"] for row in state.active_publication_state.posted_artworks
                     if row["publication_id"] == state.feed_schedule_control.permits[-1].publication_id}
@@ -141,8 +132,7 @@ def test_published_container_keeps_its_id_and_survives_reconciliation(feed, monk
 
 def test_live_post_is_never_released_when_the_ambiguity_write_fails_too(feed, monkeypatch):
     """No boundary callback and no AMBIGUOUS record: the in-process flag is the last guard."""
-    for name in ("post_carousel_to_instagram_graph_api", "post_to_instagram_graph_api"):
-        monkeypatch.setattr(instagram_poster, name, lambda **_: "media-without-boundary")
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", lambda **_: "media-without-boundary")
 
     def failed_write(*_, **__):
         raise RuntimeError("R2 write failed")
@@ -154,8 +144,7 @@ def test_live_post_is_never_released_when_the_ambiguity_write_fails_too(feed, mo
 
 def test_publisher_that_skips_the_boundary_stays_ambiguous(feed, monkeypatch):
     """A media id without the boundary callback may be a live post: never released."""
-    for name in ("post_carousel_to_instagram_graph_api", "post_to_instagram_graph_api"):
-        monkeypatch.setattr(instagram_poster, name, lambda **_: "media-without-boundary")
+    monkeypatch.setattr(instagram_poster, "post_carousel_to_instagram_graph_api", lambda **_: "media-without-boundary")
     _, _, statuses, control = feed("success")
     assert statuses == {"AMBIGUOUS"}
     later = NOW + timedelta(days=1)

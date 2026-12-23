@@ -6,6 +6,7 @@
   Runs twice a day; a run with enough stock exits at once. Owner decision 2026-12-14: no
   Gemini (ARTFOLIO_GEMINI_ENABLED false). Copy comes from Claude-written curated specs
   (com.artfolio.spec-writer), and with the model off the autopilot packages only those.
+  The flags below are the live ones: change them here too, or a reinstall undoes the change.
 -->
 <plist version="1.0">
 <dict>
@@ -24,8 +25,12 @@
   <dict>
     <key>ARTFOLIO_CONTAIN_ONLY</key>
     <string>1</string>
+    <key>ARTFOLIO_DESIGN_LIBRARY_V2</key>
+    <string>autopilot</string>
     <key>ARTFOLIO_GEMINI_ENABLED</key>
     <string>false</string>
+    <key>ARTFOLIO_LEARNING_SELECTION</key>
+    <string>true</string>
   </dict>
   <key>StartCalendarInterval</key>
   <array>

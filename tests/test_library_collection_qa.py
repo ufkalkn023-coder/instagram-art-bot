@@ -103,7 +103,7 @@ def _cand(
     base.update(extra)
     return Candidate(
         row=base,
-        raw={"id": oid, "title": title},
+        raw={"id": oid, "title": title, "creators": []},
         raw_ref=f"https://api.example.org/{museum}/{oid}",
         type_hint=type_hint,
     )

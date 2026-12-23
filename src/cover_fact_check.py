@@ -21,7 +21,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from src.artwork_metadata import display_artist_name, display_museum_text, display_title
+from src.artwork_metadata import display_artist_name, display_museum_text, display_title, states_bce
 
 EM_DASH = "—"
 
@@ -91,7 +91,7 @@ _YEAR_RE = re.compile(r"\b(1\d{3}|20\d{2})\b")
 
 def date_span(text: object) -> DateSpan | None:
     raw = " ".join(str(text or "").split())
-    if not raw:
+    if not raw or states_bce(raw):  # no CE span: a claim about such a work goes to review
         return None
     circa = bool(_CIRCA_RE.search(raw))
     if m := _RANGE_RE.search(raw):

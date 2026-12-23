@@ -1,0 +1,47 @@
+name: Post Feed report
+
+# Lives in the private repository <owner>/artfolio-reports as .github/workflows/post_report.yml;
+# the source is ops/reports_repo/post_report.yml in instagram-art-bot. The public repository sends
+# a report as a repository_dispatch (scripts/private_report.py), and this job writes it as a
+# comment. The comment has to come from github-actions: GitHub does not email the owner about
+# comments made with the owner's own token.
+
+"on":
+  repository_dispatch:
+    types: [feed-report]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: post-feed-report
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comment on the Daily Feed report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          # Read from the event file: the report text never becomes part of this script.
+          jq -er '.client_payload.body' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/report.md"
+          heading="$(head -n 1 "$RUNNER_TEMP/report.md")"
+          number="$(gh issue list --state open --limit 100 --json number,title \
+            --jq 'map(select(.title == "Daily Feed report")) | .[0].number // empty')"
+          if [ -z "$number" ]; then
+            # Assigned to the owner, so every comment is a notification.
+            url="$(gh issue create --title "Daily Feed report" --assignee "$OWNER" \
+              --body "Artfolio daily and weekly reports.")"
+            number="${url##*/}"
+          fi
+          today="$(date -u +%F)"
+          seen="$(gh api "repos/$GH_REPO/issues/$number/comments?since=${today}T00:00:00Z&per_page=100" \
+            | jq --arg heading "$heading" 'map(select(.body | startswith($heading))) | length')"
+          if [ "$seen" -gt 0 ]; then echo "Already posted today"; exit 0; fi
+          gh issue comment "$number" --body-file "$RUNNER_TEMP/report.md"

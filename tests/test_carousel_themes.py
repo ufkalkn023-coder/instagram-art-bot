@@ -2,8 +2,10 @@ import logging
 import random
 
 import pytest
+from pydantic import ValidationError
 
 from src.carousel_themes import (
+    FORMAT_POLICIES,
     MAX_SEASONAL_BOOST,
     CarouselFormat,
     CarouselThemeDefinition,
@@ -257,3 +259,45 @@ def test_production_theme_logging_uses_only_metadata_eligible_ranking(caplog):
     assert "theme_selected id=metadata_theme" in caplog.text
     assert "theme_selected id=hybrid_theme" not in caplog.text
     assert "theme_runner_up_summary none" in caplog.text
+
+
+def test_registry_classifies_visual_formats_without_changing_metadata_themes():
+    registry = get_default_theme_registry()
+
+    assert registry.by_id("winter_light").evidence_mode is ThemeEvidenceMode.HYBRID
+    assert registry.by_id("study_in_blue").evidence_mode is ThemeEvidenceMode.HYBRID
+    for theme_id in (
+        "women_reading",
+        "madonna_and_child",
+        "storm_at_sea",
+        "artists_at_work",
+        "cats_in_art",
+    ):
+        assert registry.by_id(theme_id).evidence_mode is ThemeEvidenceMode.METADATA
+
+
+def test_every_format_has_one_policy_and_constrained_targets_are_required():
+    assert set(FORMAT_POLICIES) == set(CarouselFormat)
+
+    valid = _theme("contract").model_dump(mode="json")
+    with pytest.raises(ValidationError, match="artist_name"):
+        CarouselThemeDefinition(**{**valid, "format": "MONOGRAPHIC"})
+    with pytest.raises(ValidationError, match="museum_name"):
+        CarouselThemeDefinition(**{**valid, "format": "MUSEUM_SPOTLIGHT"})
+
+    malformed = dict(valid)
+    malformed.update(format="MONOGRAPHIC", format_target={"museum_name": "The Met"})
+    with pytest.raises(ThemeRegistryError, match="artist_name"):
+        parse_theme_registry({"themes": [malformed]})
+
+
+def test_legacy_soft_format_target_is_optional():
+    legacy_regional = CarouselThemeDefinition(
+        id="legacy_regional",
+        title="Legacy Regional",
+        family=ThemeFamily.REGIONAL,
+        format=CarouselFormat.REGIONAL,
+        description="A backward-compatible general regional definition.",
+        primary_queries=["regional art"],
+    )
+    assert legacy_regional.format_target is None
