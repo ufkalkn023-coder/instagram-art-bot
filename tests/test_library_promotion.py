@@ -32,7 +32,7 @@ def _add(conn, cid, *, museum="nga", tier="research_only", url=None, w=None, h=N
          w, h, licence, rights, score, tier, f"{artist.lower()}::{title.lower()}"),
     )
     if museum in ("aic", "cleveland", "met"):  # their record says whether the museum limits the attribution
-        ae.store_raw(conn, cid, f"museum:{museum}", status="ok", payload=record or {"artist_display": artist})
+        ae.store_raw(conn, cid, f"museum:{museum}", status="ok", payload=record or {"artist_display": artist, "artistPrefix": "", "creators": []})
     conn.commit()
 
 

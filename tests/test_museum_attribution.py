@@ -62,6 +62,10 @@ def test_a_name_that_lost_its_limit_is_found() -> None:
     assert attribution_gaps(row, {"artist_display": "Raphael"}) == []
     assert attribution_gaps(row, None) == ["attribution_unchecked"]  # no record, no claim
     assert attribution_gaps({**row, "museum_code": "nga"}, None) == []  # NGA states it in the name we store
+    # A record fetched without the field that states it is no answer either.
+    for museum in ("aic", "met", "cleveland"):
+        assert museum_qualifier(museum, {"id": 1, "title": "T"}) is None
+    assert museum_qualifier("aic", {"artist_display": ""}) == museum_qualifier("met", {"artistPrefix": ""}) == ""
     # Cleveland's open-access CSV has no qualifier: the record cannot tell.
     assert museum_qualifier("cleveland", {"creators": [{"description": "Rubens"}]}) is None
     assert museum_qualifier("cleveland", {"creators": []}) == ""

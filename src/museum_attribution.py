@@ -25,7 +25,8 @@ _TYPOS = ((re.compile(r"\bat+r?ib+uted\b", re.I), "attributed"), (re.compile(r"\
 _NOT_A_DOUBT = frozenset({"and", "assisted by"})
 _NOT_ORIGINAL = re.compile(r"\b(?:forgers?|forger(?:y|ies)|fakes?|spurious|counterfeits?)\b", re.IGNORECASE)
 _REPRODUCTION = re.compile(r"\breproductions?\b", re.IGNORECASE)
-RECORD_NEEDED = frozenset({"aic", "cleveland", "met"})
+# Museums whose stored name can lack the qualifier, and the field of their record that states it.
+QUALIFIER_FIELD = {"aic": "artist_display", "cleveland": "creators", "met": "artistPrefix"}
 
 
 def name_qualifier(text: Any) -> str:
@@ -40,11 +41,12 @@ def name_qualifier(text: Any) -> str:
 def museum_qualifier(museum: str, record: Mapping[str, Any] | None) -> str | None:
     """How the museum limits its attribution ("after", "school of"); "" when it does not.
 
-    None when the stored record cannot tell: Cleveland's open-access CSV leaves the qualifier out.
+    None when the stored record cannot tell: there is none, it was fetched without that field, or it comes from
+    Cleveland's open-access CSV, which leaves the qualifier out.
     """
-    if museum not in RECORD_NEEDED:
+    if museum not in QUALIFIER_FIELD:
         return ""
-    if not isinstance(record, Mapping):
+    if not isinstance(record, Mapping) or QUALIFIER_FIELD[museum] not in record:
         return None
     if museum == "aic":
         return name_qualifier(str(record.get("artist_display") or "").split("\n")[0])
