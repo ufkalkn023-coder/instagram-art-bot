@@ -512,6 +512,23 @@ def get_live_stories(account_id: str, access_token: str) -> list[dict[str, Any]]
     return rows
 
 
+def get_recent_media(account_id: str, access_token: str) -> list[dict[str, Any]]:
+    """Read the account's newest posts, Reels included and Stories not (read-only, one page)."""
+    account_id, access_token = validate_instagram_credentials(account_id, access_token)
+    payload = _request_json(
+        requests.get,
+        "recent media",
+        retry_transient=True,
+        url=f"{config.GRAPH_API_BASE_URL}/{account_id}/media",
+        params={"fields": "id,media_type,timestamp", "limit": 100},
+        headers=_auth_headers(access_token),
+    )
+    rows = payload.get("data")
+    if not isinstance(rows, list):
+        raise InstagramAPIError("Instagram recent media response did not include a list.")
+    return rows
+
+
 def post_comment(media_id: str, message: str, access_token: str) -> str:
     """Comment once on our own media (``POST /{ig-media-id}/comments``); never retried.
 

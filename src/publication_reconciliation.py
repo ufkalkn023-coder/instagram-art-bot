@@ -303,6 +303,84 @@ def recover_publication_media_id(
     )
 
 
+def _unexplained_posts(rows: list, since: datetime, explained: set[str]) -> list[str]:
+    """Posts from ``since`` on that no receipt explains.
+
+    Raises unless the list holds an older post with a receipt: that shows it is this account's list and
+    reaches back past ``since``. An empty, foreign or cut-off list would otherwise look like "no post".
+    """
+    posts = [(row["id"], row["media_type"], datetime.strptime(row["timestamp"], "%Y-%m-%dT%H:%M:%S%z"))
+             for row in rows]
+    if not any(posted < since and media_id in explained for media_id, _, posted in posts):
+        raise ValueError("The recent media list does not reach back to a post with a receipt")
+    # A Feed publication holds only images, so a video is a Reel someone posted by hand.
+    return [media_id for media_id, kind, posted in posts
+            if posted >= since and kind != "VIDEO" and media_id not in explained]
+
+
+def close_unpublished(
+    *,
+    publication_id: str,
+    expected_generation: int,
+    evidence: str,
+    account_id: str,
+    access_token: str,
+    apply: bool = False,
+    now: datetime | None = None,
+) -> dict[str, object]:
+    """Release one AMBIGUOUS Feed publication that a person checked is not on the profile.
+
+    Meta is only read, and any sign of a live post or any unreadable answer refuses. Without
+    ``apply`` nothing is written.
+    """
+    from src import publication_state
+    from src.feed_schedule import FeedScheduleError
+
+    now = now or datetime.now(timezone.utc)
+    evidence = " ".join(evidence.split())
+    if not evidence:
+        raise FeedScheduleError("CLOSE_EVIDENCE_REQUIRED")
+    store = publication_state.PublicationStateStore()
+    if store.load_safety()[0].generation != expected_generation:
+        raise publication_state.StateConflictError("Schedule expected generation changed")
+    units = history_tracker.list_unresolved_publication_units(
+        limit=1, now=now, max_age=None, publication_id=publication_id)
+    unit = units[0] if units else None
+    if (unit is None or unit.status is not history_tracker.PublicationStatus.AMBIGUOUS
+            or not unit.container_id or unit.publish_started_at is None or unit.publish_response_media_id):
+        raise FeedScheduleError("CLOSE_REQUIRES_AN_AMBIGUOUS_PUBLICATION_WITHOUT_A_MEDIA_ID")
+    if now - unit.publish_started_at < PUBLISHING_RECONCILIATION_GRACE:
+        raise FeedScheduleError("CLOSE_ATTEMPT_TOO_RECENT")
+    try:
+        container_status = instagram_poster.get_container_status(unit.container_id, access_token)
+        # An hour of margin: Meta may date a post by its container, which is older than the attempt.
+        unexplained = _unexplained_posts(
+            instagram_poster.get_recent_media(account_id, access_token),
+            unit.publish_started_at - timedelta(hours=1),
+            {receipt.instagram_media_id for receipt in store.load_receipts()[0].records},
+        )
+    except Exception as error:
+        logger.warning("close_unpublished_evidence_unreadable error=%s", type(error).__name__)
+        raise FeedScheduleError("CLOSE_META_ANSWER_UNREADABLE") from error
+    if container_status not in {"FINISHED", "ERROR", "EXPIRED"}:  # IN_PROGRESS may still go live
+        raise FeedScheduleError(f"CLOSE_REFUSED_CONTAINER_IS_{container_status}")
+    if unexplained:
+        raise FeedScheduleError(f"CLOSE_REFUSED_UNEXPLAINED_POSTS: {','.join(unexplained)}")
+
+    result: dict[str, object] = {"publication_id": publication_id, "works": len(unit.artwork_ids),
+                                 "container_status": container_status, "applied": apply}
+    if apply:
+        reason = publication_state.OPERATOR_NOT_PUBLISHED
+        history_tracker.mark_publication_not_published(
+            unit.artwork_ids, f"{reason}:{evidence}", authoritative=True, expected_publication_id=publication_id)
+        cleanup = r2_media.cleanup_publication_media(publication_id, reason=reason)
+        if cleanup.complete:
+            history_tracker.acknowledge_staging_media_cleanup(publication_id)
+        result["media_cleanup_complete"] = cleanup.complete
+    result["safety_generation"] = store.load_safety()[0].generation
+    return result
+
+
 def reconcile_publications(
     *,
     access_token: str,

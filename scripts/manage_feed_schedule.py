@@ -178,6 +178,13 @@ def main(
                 "--cadence", choices=("daily_utc1717", "daily_once_utc1717", "hourly_utc17", "six_hourly_utc17"),
                 default="daily_utc1717",
             )
+    close = commands.add_parser(
+        "close-unpublished",
+        help="Release an AMBIGUOUS publication you checked is not on the profile (dry run without --apply)")
+    close.add_argument("--apply", action="store_true")
+    close.add_argument("--publication-id", required=True)
+    close.add_argument("--expected-generation", type=int, required=True)
+    close.add_argument("--evidence-ref", required=True, help="What you looked at, and when")
     args = parser.parse_args(argv)
     try:
         manager = manager or FeedScheduleManager()
@@ -228,6 +235,18 @@ def main(
                         print(f"::error title=Feed publication stalled::{alert}")
                     print(alert, file=sys.stderr)
                     return 1
+        elif args.command == "close-unpublished":
+            from src.publication_reconciliation import close_unpublished
+
+            print(json.dumps(close_unpublished(
+                publication_id=args.publication_id,
+                expected_generation=args.expected_generation,
+                evidence=args.evidence_ref,
+                account_id=os.environ.get("INSTAGRAM_ACCOUNT_ID", ""),
+                access_token=os.environ.get("INSTAGRAM_ACCESS_TOKEN", ""),
+                apply=args.apply,
+                now=now,
+            ), sort_keys=True))
         elif args.command == "arm":
             permit_id = manager.arm(
                 expected_generation=args.expected_generation,
