@@ -4,7 +4,9 @@
   Artfolio nightly library job. Template: replace __REPO__ and __HOME__, then load it;
   see docs/AUTOPILOT.md ("Nightly library job").
   01:30 local, about 4 hours (the total runtime argument of scripts/library_nightly.py), so it ends before
-  the 07:15 autopilot run. One thread, low CPU and I/O priority: sized for a 16 GB M2 Air.
+  the 07:15 autopilot run. One thread at normal priority (owner decision 2026-12-23): as a
+  Background job with low-priority I/O the coverage step took about 1 h 45 min of a night and
+  held the heavy-job lock past the 04:10 spec writer.
   Free sources only (local dumps, image probes, the Met open API); no model, no paid API.
 -->
 <plist version="1.0">
@@ -27,10 +29,6 @@
   <key>StandardErrorPath</key>
   <string>__HOME__/Library/Logs/Artfolio/library-nightly.err.log</string>
   <key>ProcessType</key>
-  <string>Background</string>
-  <key>LowPriorityIO</key>
-  <true/>
-  <key>Nice</key>
-  <integer>10</integer>
+  <string>Standard</string>
 </dict>
 </plist>
