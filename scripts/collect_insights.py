@@ -185,6 +185,20 @@ def _collect_follower_count(storage: InsightsStorage, client: InstagramInsightsC
     return f"[insights] followers_count={result['status']} api_calls={result['api_calls']}"
 
 
+def _collect_reach_split(storage: InsightsStorage, client: InstagramInsightsClient | None) -> str:
+    """Follower / non-follower reach of the last days; never fails the media collection."""
+    from src import reach_split
+
+    if client is None:
+        return "[insights] reach_split=skipped"
+    try:
+        status = reach_split.collect(storage, client, datetime.now(timezone.utc))
+    except (InsightsStorageError, InstagramInsightsError) as exc:
+        logging.getLogger(__name__).warning("[insights] reach_split=unavailable reason=%s", exc)
+        return "[insights] reach_split=unavailable"
+    return f"[insights] reach_split={status}"  # without the values: the Actions log is public
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Collect due Instagram media Insights snapshots")
     parser.add_argument("--reels-root", type=Path, default=_default_reels_root(), help="Path to the Artfolio Reels repository")
@@ -240,6 +254,7 @@ def main() -> int:
     if not args.dry_run:
         rendered_summary += "\n" + _collect_follower_activity(storage, client)
         rendered_summary += "\n" + _collect_follower_count(storage, client)
+        rendered_summary += "\n" + _collect_reach_split(storage, client)
     print(rendered_summary)
     if args.log_file is not None:
         logging.getLogger(__name__).info("\n%s", rendered_summary)

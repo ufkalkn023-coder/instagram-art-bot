@@ -26,7 +26,10 @@ FOLLOWER_ACTIVITY_OBJECT_KEY = "insights/account/online-followers.json"
 SNAPSHOT_SCHEMA_VERSION = 1
 ASSOCIATION_SCHEMA_VERSION = 1
 SNAPSHOT_SLOTS = {1, 6, 24, 72, 168}
-MATCH_METHODS = {"caption_exact", "caption_normalized", "title_artist_timestamp", "manual", "bot_publication"}
+# A Reel read from the account itself, with no local record: its artwork is unknown.
+ACCOUNT_MATCH_METHOD = "account_media"
+MATCH_METHODS = {"caption_exact", "caption_normalized", "title_artist_timestamp", "manual", "bot_publication",
+                 ACCOUNT_MATCH_METHOD}
 SNAPSHOT_PARTITION_PATTERN = re.compile(r"^insights/\d{4}-\d{2}\.json$")
 
 
@@ -181,7 +184,12 @@ def _is_valid_snapshot(snapshot: Any) -> bool:
 def _is_valid_association(association: Any) -> bool:
     if not isinstance(association, dict):
         return False
-    for key in ("canonical_artwork_id", "reel_id", "instagram_media_id"):
+    required = ["reel_id", "instagram_media_id"]
+    if association.get("match_method") != ACCOUNT_MATCH_METHOD or "canonical_artwork_id" in association:
+        required.append("canonical_artwork_id")
+    if "title" in association:
+        required.append("title")
+    for key in required:
         if not isinstance(association.get(key), str) or not association[key].strip():
             return False
     if parse_aware_timestamp(association.get("published_at")) is None:
@@ -197,6 +205,8 @@ def _is_valid_association(association: Any) -> bool:
 def _validated_associations_object(data: Any) -> dict[str, Any]:
     if not isinstance(data, dict) or data.get("schema_version") != ASSOCIATION_SCHEMA_VERSION:
         raise InsightsStorageError("Malformed media associations object")
+    if "media_checked_at" in data and parse_aware_timestamp(data["media_checked_at"]) is None:
+        raise InsightsStorageError("Malformed media associations check time")
     associations = data.get("associations")
     if not isinstance(associations, list):
         raise InsightsStorageError("Malformed media associations")
@@ -451,6 +461,36 @@ class InsightsStorage:
         except ClientError as exc:
             raise InsightsStorageError("Unable to write follower counts to R2") from exc
 
+    def load_reach_split(self) -> tuple[dict[str, Any], str | None]:
+        from src.reach_split import OBJECT_KEY, empty_archive, validate_archive
+
+        try:
+            response = self._s3.get_object(Bucket=self._bucket, Key=OBJECT_KEY)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in {"NoSuchKey", "404"}:
+                return empty_archive(), None
+            raise InsightsStorageError("Unable to read the reach split from R2") from exc
+        try:
+            data = validate_archive(json.loads(response["Body"].read().decode("utf-8")))
+        except (KeyError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            raise InsightsStorageError("Reach split is unreadable or malformed") from exc
+        return data, response.get("ETag", "").strip('"')
+
+    def write_reach_split(self, data: dict[str, Any], etag: str | None) -> None:
+        from src.reach_split import OBJECT_KEY, validate_archive
+
+        try:
+            validated = validate_archive(data)
+        except ValueError as exc:
+            raise InsightsStorageError(str(exc)) from exc
+        try:
+            self._s3.put_object(
+                Bucket=self._bucket, Key=OBJECT_KEY,
+                Body=(json.dumps(validated, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8"),
+                ContentType="application/json", **({"IfMatch": etag} if etag else {"IfNoneMatch": "*"}))
+        except ClientError as exc:
+            raise InsightsStorageError("Unable to write the reach split to R2") from exc
+
     def write_follower_activity(self, data: dict[str, Any], etag: str | None) -> None:
         from src.follower_activity import validate_archive
 
@@ -480,6 +520,7 @@ class InsightsStorage:
         ordered = {
             "schema_version": ASSOCIATION_SCHEMA_VERSION,
             "associations": sorted(validated["associations"], key=lambda item: item["reel_id"]),
+            **({"media_checked_at": validated["media_checked_at"]} if "media_checked_at" in validated else {}),
         }
         kwargs: dict[str, Any] = {
             "Bucket": self._bucket,

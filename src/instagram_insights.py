@@ -7,7 +7,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
 import requests
@@ -35,6 +35,9 @@ TARGET_METRICS = CORE_METRICS + OPTIONAL_METRICS
 # brought follows (backlog #124/#265; Meta has no follower/non-follower media breakdown).
 # Fetched in a separate best-effort request so a Reel's rejection never costs its snapshot.
 FEED_DISCOVERY_METRICS = ("follows", "profile_visits")
+# Documented for STORY (checked 2026-12-23). Meta drops them about 24 hours after publishing.
+STORY_METRICS = ("views", "reach", "replies", "shares", "follows", "profile_visits", "navigation",
+                 "total_interactions")
 MEDIA_FIELDS = ("id", "media_type", "media_product_type", "caption", "permalink", "timestamp")
 REQUEST_TIMEOUT_SECONDS = 20
 DISCOVERY_PAGE_LIMIT = 100
@@ -60,6 +63,10 @@ class InstagramInsightsRequestError(InstagramInsightsError):
 
 class InstagramInsightsPermissionError(InstagramInsightsRequestError):
     """The access token lacks permission for the requested read."""
+
+
+class InstagramInsightsNotEnoughViewersError(InstagramInsightsRequestError):
+    """Meta holds back a Story metric below five. It uses the permission error code for this."""
 
 
 class InstagramInsightsAuthenticationError(InstagramInsightsRequestError):
@@ -181,6 +188,22 @@ def _parse_metrics(payload: Any, requested_metrics: Iterable[str] = TARGET_METRI
         if value is not None:
             metrics[name] = value
     return metrics
+
+
+def _parse_breakdown(payload: Any, breakdowns: tuple[str, ...]) -> dict[tuple[str, ...], int]:
+    """Values of the first metric keyed by the dimension values, in the order of ``breakdowns``."""
+    try:
+        parts = payload["data"][0]["total_value"]["breakdowns"]
+    except (KeyError, IndexError, TypeError):
+        return {}
+    split: dict[tuple[str, ...], int] = {}
+    for part in parts if isinstance(parts, list) else []:
+        for row in (part.get("results") or []) if isinstance(part, dict) else []:
+            named = dict(zip(part.get("dimension_keys") or [], row.get("dimension_values") or []))
+            value = _usable_metric_value(row.get("value"))
+            if value is not None and set(named) == set(breakdowns):
+                split[tuple(str(named[name]).upper() for name in breakdowns)] = int(value)
+    return split
 
 
 def _numeric_usage(prefix: str, value: Any, output: dict[str, int | float]) -> None:
@@ -313,6 +336,10 @@ class InstagramInsightsClient:
     def _raise_for_error(self, response, payload: Any, context: str, endpoint: str) -> None:
         if response.status_code < 400:
             return
+        error = payload.get("error") if isinstance(payload, dict) else None
+        if isinstance(error, dict) and error.get("code") == 10 and "not enough viewers" in str(error.get("message")).casefold():
+            # Not logged: workflow logs are public and this says how small the audience was.
+            raise InstagramInsightsNotEnoughViewersError("Too few viewers for Meta to show insights")
         diagnostic, error_code = self._meta_error_diagnostic(
             response,
             payload,
@@ -331,6 +358,16 @@ class InstagramInsightsClient:
         raise InstagramInsightsRequestError(diagnostic)
 
     def discover_recent_media(self, account_id: str | None = None) -> MediaDiscoveryResponse:
+        """Every Reel among the account's newest media."""
+        return self._list_media("media", account_id, is_reel_media)
+
+    def discover_live_stories(self, account_id: str | None = None) -> MediaDiscoveryResponse:
+        """Every Story of the last 24 hours, also those posted by hand."""
+        return self._list_media("stories", account_id, lambda _media: True)
+
+    def _list_media(
+        self, edge: str, account_id: str | None, keep: Callable[[InstagramMedia], bool]
+    ) -> MediaDiscoveryResponse:
         account = _validated_identifier(
             account_id if account_id is not None else os.environ.get("INSTAGRAM_ACCOUNT_ID"),
             "INSTAGRAM_ACCOUNT_ID",
@@ -339,7 +376,7 @@ class InstagramInsightsClient:
             raise InstagramInsightsConfigurationError(
                 "INSTAGRAM_ACCESS_TOKEN contains INSTAGRAM_ACCOUNT_ID instead of a Meta access token"
             )
-        url = f"{config.GRAPH_API_BASE_URL}/{account}/media"
+        url = f"{config.GRAPH_API_BASE_URL}/{account}/{edge}"
         params: dict[str, Any] = {"fields": ",".join(MEDIA_FIELDS), "limit": DISCOVERY_PAGE_LIMIT}
         media: list[InstagramMedia] = []
         usage: dict[str, int | float] = {}
@@ -354,7 +391,7 @@ class InstagramInsightsClient:
                 raise InstagramInsightsRequestError("Instagram media discovery response is malformed")
             for entry in entries:
                 parsed = _media_from_payload(entry)
-                if parsed is not None and is_reel_media(parsed):
+                if parsed is not None and keep(parsed):
                     media.append(parsed)
             paging = payload.get("paging") if isinstance(payload, dict) else None
             cursors = paging.get("cursors") if isinstance(paging, dict) else None
@@ -463,6 +500,39 @@ class InstagramInsightsClient:
                 result.permanent_failures[metric] for metric in permanently_failed
             ),
         )
+
+    def fetch_story_insights(self, media_id: str) -> dict[str, int | float]:
+        """Metrics of a live Story. Raises when Meta shows nothing because too few people saw it."""
+        normalized = _validated_identifier(media_id, "Instagram media ID")
+        usage: dict[str, int | float] = {}
+        try:
+            return self._fetch_metric_group(normalized, STORY_METRICS, usage).metrics
+        except InstagramInsightsNotEnoughViewersError:
+            # One small number may refuse the whole request, so ask for the two that matter alone.
+            metrics: dict[str, int | float] = {}
+            for metric in ("views", "reach"):
+                try:
+                    metrics.update(self._fetch_metric_group(normalized, (metric,), usage).metrics)
+                except InstagramInsightsNotEnoughViewersError:
+                    continue
+            if not metrics:
+                raise
+            return metrics
+
+    def fetch_reach_by(self, breakdowns: tuple[str, ...], since: int, until: int,
+                       account_id: str | None = None) -> dict[tuple[str, ...], int]:
+        """Account reach between two Unix times, split by ``breakdowns``; empty when Meta sends no split."""
+        account = _validated_identifier(
+            account_id if account_id is not None else os.environ.get("INSTAGRAM_ACCOUNT_ID"),
+            "INSTAGRAM_ACCOUNT_ID",
+        )
+        endpoint = f"{config.GRAPH_API_BASE_URL}/{account}/insights"
+        response, payload, _ = self._get(endpoint, {
+            "metric": "reach", "period": "day", "metric_type": "total_value",
+            "breakdown": ",".join(breakdowns), "since": since, "until": until,
+        })
+        self._raise_for_error(response, payload, f"account Insights reach by {','.join(breakdowns)}", endpoint)
+        return _parse_breakdown(payload, breakdowns)
 
     def fetch_online_followers(self, account_id: str | None = None) -> "OnlineFollowersResponse":
         """Account-level ``online_followers`` (about the last 30 days, hourly). Read-only GET.

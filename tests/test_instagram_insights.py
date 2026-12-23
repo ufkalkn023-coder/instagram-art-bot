@@ -5,9 +5,11 @@ from src.instagram_insights import (
     InstagramInsightsAuthenticationError,
     InstagramInsightsClient,
     InstagramInsightsConfigurationError,
+    InstagramInsightsNotEnoughViewersError,
     InstagramInsightsPermissionError,
     InstagramInsightsRequestError,
     OPTIONAL_METRICS,
+    STORY_METRICS,
     TARGET_METRICS,
     parse_rate_limit_headers,
 )
@@ -391,3 +393,110 @@ def test_feed_discovery_is_skipped_while_insights_are_pending():
 
     assert response.metrics == {}
     assert len(calls) == 1
+
+
+# Meta's answer for a Story metric below five (Media Insights reference, checked 2026-12-23).
+TOO_FEW = {"error": {"type": "OAuthException", "code": 10,
+                     "message": "(#10) Not enough viewers for the media to show insights"}}
+
+
+class StorySession:
+    """Answers insights requests; metrics in ``small`` are below Meta's limit."""
+
+    def __init__(self, small=(), status=400, error=None):
+        self.small, self.status, self.error, self.asked = set(small), status, error, []
+
+    def get(self, url, params, timeout):
+        names = params["metric"].split(",")
+        self.asked.append(names)
+        if self.error:
+            return FakeResponse(self.status, self.error)
+        if self.small & set(names):
+            return FakeResponse(self.status, TOO_FEW)
+        return FakeResponse(200, {"data": [{"name": name, "values": [{"value": 7}]} for name in names]})
+
+
+def test_live_stories_are_read_from_the_stories_edge():
+    calls = []
+
+    class Session:
+        def get(self, url, params, timeout):
+            calls.append((url, params))
+            return FakeResponse(200, {"data": [
+                {"id": "story-1", "media_type": "IMAGE", "media_product_type": "STORY",
+                 "permalink": "https://www.instagram.com/stories/artfolio.db/1", "timestamp": "2026-12-23T14:01:00+0000"},
+                {"id": "broken"}]})
+
+    found = InstagramInsightsClient("secret-token", Session()).discover_live_stories("17841400000000000")
+    assert [(item.id, item.timestamp) for item in found.media] == [("story-1", "2026-12-23T14:01:00Z")]
+    assert calls[0][0].endswith("/17841400000000000/stories")
+
+
+def test_story_metrics_come_in_one_request():
+    session = StorySession()
+    assert InstagramInsightsClient("t", session).fetch_story_insights("story") == {name: 7 for name in STORY_METRICS}
+    assert len(session.asked) == 1
+
+
+@pytest.mark.parametrize("status", [400, 403])
+def test_a_story_with_too_few_viewers_is_told_apart_from_a_permission_error_and_never_logged(status, caplog):
+    # Both are code 10. The logs are public, and this message says how small the audience was.
+    caplog.set_level("DEBUG")
+    with pytest.raises(InstagramInsightsNotEnoughViewersError):
+        InstagramInsightsClient("t", StorySession(STORY_METRICS, status)).fetch_story_insights("story")
+    assert caplog.text == ""
+
+    denied = {"error": {"type": "OAuthException", "code": 10, "message": "(#10) Application does not have permission"}}
+    with pytest.raises(InstagramInsightsPermissionError):
+        InstagramInsightsClient("t", StorySession(status=status, error=denied)).fetch_story_insights("story")
+
+
+def test_one_small_story_number_does_not_hide_views_and_reach():
+    client = InstagramInsightsClient("t", StorySession(["replies"]))
+    assert client.fetch_story_insights("story") == {"views": 7, "reach": 7}
+    client = InstagramInsightsClient("t", StorySession(["replies", "reach"]))
+    assert client.fetch_story_insights("story") == {"views": 7}
+
+
+def _breakdown(keys, rows):
+    return {"data": [{"name": "reach", "period": "day", "total_value": {"value": 9, "breakdowns": [
+        {"dimension_keys": keys, "results": [{"dimension_values": list(names), "value": value}
+                                             for names, value in rows]}]}}]}
+
+
+def test_account_reach_is_split_by_the_asked_breakdowns_in_their_order():
+    calls = []
+
+    class Session:
+        def get(self, url, params, timeout):
+            calls.append((url, params))
+            return FakeResponse(200, _breakdown(["follow_type", "media_product_type"],
+                                                [(("NON_FOLLOWER", "REEL"), 6), (("FOLLOWER", "REEL"), True)]))
+
+    split = InstagramInsightsClient("t", Session()).fetch_reach_by(
+        ("media_product_type", "follow_type"), 1000, 2000, "17841400000000000")
+    assert split == {("REEL", "NON_FOLLOWER"): 6}
+    url, params = calls[0]
+    assert url.endswith("/17841400000000000/insights")
+    assert {key: params[key] for key in ("metric", "period", "metric_type", "breakdown", "since", "until")} == {
+        "metric": "reach", "period": "day", "metric_type": "total_value",
+        "breakdown": "media_product_type,follow_type", "since": 1000, "until": 2000}
+
+
+@pytest.mark.parametrize("payload", [{"data": []}, {"data": [{"name": "reach", "total_value": {"value": 0}}]},
+                                     {"data": [{"name": "reach", "total_value": {"breakdowns": [{}]}}]}])
+def test_a_missing_reach_split_is_empty_not_zero(payload):
+    class Session:
+        def get(self, *args, **kwargs):
+            return FakeResponse(200, payload)
+
+    assert InstagramInsightsClient("t", Session()).fetch_reach_by(("follow_type",), 1, 2, "17841400000000000") == {}
+
+
+def test_a_refused_reach_split_raises():
+    class Session:
+        def get(self, *args, **kwargs):
+            return FakeResponse(400, {"error": {"code": 100, "message": "(#100) breakdown not supported"}})
+
+    with pytest.raises(InstagramInsightsRequestError):
+        InstagramInsightsClient("t", Session()).fetch_reach_by(("follow_type",), 1, 2, "17841400000000000")

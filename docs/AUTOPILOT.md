@@ -3,6 +3,7 @@
 Owner decision, 2026-12-11. Topic choice, artwork choice, copy, cover, approval and
 publishing run without manual steps. The owner receives only a daily report (05:00 UTC), which since 2026-12-18 also has an
 "İzleyici" line: reach, saves and follows of the last 7 days' posts at their 24-hour Insights window.
+Since 2026-12-23 it also shows what Reels and Stories reached (see "Reach lines").
 While the cadence experiment runs (`ops/experiments/cadence_2026_12.json`: one post a day from
 2026-12-18, four a day from 2026-12-25 18:00 UTC to 2027-01-01) a "Sıklık denemesi" line shows
 each arm at the same 24-hour age. Stock days still divide by `FEED_POSTS_PER_DAY` (4), so they read
@@ -22,7 +23,8 @@ is logged in `data/editorial_memory.json` (`decisions`) and in `AGENTS.md` secti
 | Cloudflare Worker (cron, always on) | Same two ticks without the Mac: "feed-tick" every hour at :35 and "daily-report-tick" at 05:35 UTC. The Mac tick stays as a fallback; duplicate ticks are harmless (see "Feed tick from Cloudflare") | `workers/feed-tick/` |
 | GitHub Actions, 05:00 UTC (08:00 Istanbul) | Daily report (last 24 h: publication, the nightly library job, the morning autopilot run) as a comment on the "Daily Feed report" issue of the private `artfolio-reports` repository (see "Private reports"), plus the publication brake | `feed_daily_report.yml`, `scripts/report_feed_daily.py`, `scripts/private_report.py` |
 | GitHub Actions, Monday 06:23 UTC | Weekly report on the same private issue: the best and worst three posts of the week by reach at the 24-hour Insights window (owner decision 2026-12-18), with the full report folded below | `feed_weekly_report.yml`, `src/audience_summary.py` |
-| GitHub Actions, hourly at :43 | Instagram Insights snapshots to R2, the only collector since 2026-12-18 (the local launchd copy duplicated it and its Reels folder no longer exists; its plist is parked in `~/Library/LaunchAgents/disabled/`) | `instagram_insights.yml`, `scripts/collect_insights.py` |
+| GitHub Actions, hourly at :43 | Instagram Insights snapshots to R2 for every Feed post and every Reel on the account, the follower count and the follower / non-follower reach. The only collector since 2026-12-18 (the local launchd copy duplicated it; its plist is parked in `~/Library/LaunchAgents/disabled/`) | `instagram_insights.yml`, `scripts/collect_insights.py` |
+| GitHub Actions, hourly after the Story run | Metrics of the live Stories, before Meta drops them (`docs/STORIES.md`, "Metrics") | `instagram_stories.yml`, `src/story_insights.py` |
 
 Works come only from Artfolio's own library: `archive_tier = 'publish_ready'` in
 `artfolio_knowledge_v1_4_1.sqlite3` (owner rule 2026-12-11). The autopilot runs Studio with
@@ -289,6 +291,22 @@ plutil -remove EnvironmentVariables.ARTFOLIO_DESIGN_LIBRARY_V2 ~/Library/LaunchA
 - **A curated spec that cannot be built or fails the gate** is skipped (owner decision 2026-12-18) and the run goes on with the next curated spec; no library topic is produced in its place. The skip lasts until the spec file changes (`spec_skipped` in `rotation.json` keeps its content hash), and the daily report lists skipped specs. Three failures in a row still engage the brake.
 - **Infrastructure failures do not count** (owner decision 2026-12-18, `is_infra_failure` in `src/autopilot.py`): an R2 or network timeout, a 5xx, or a queue sync whose write outcome is uncertain says nothing about the package. The spec waits for the next run, the brake counter stays as it is, and two such failures in a row end the run without the brake. The daily report counts them on their own line and leaves them out of the pass rate.
 - **Silence**: the report warns when the autopilot has not run for 48 hours. A run that crashed, or gave up waiting for the heavy job lock, leaves a short record, and the report names it. The spec writer does the same when it crashes; every writer run that did not end well is a problem line in the report.
+
+### Reach lines (`src/reach_report.py`, since 2026-12-23)
+
+- **Reel:** one line per Reel of the last 48 hours, with the age of its newest reading, so
+  yesterday's Reel appears early and once more at its 24-hour window. The collector asks the
+  account for its Reels on every run and needs no local file; a hand-posted Reel is stored as
+  `reel-<media id>` in `insights/media-associations.json`. Meta has no follows metric for a single
+  Reel. Average watch time is shown only when the value is 1000 or more: Meta does not document
+  the unit, and such a value can only be milliseconds.
+- **Reel list unread for 24 hours** is a problem line. The collector used to skip the account when
+  the local Reels folder was missing, as it was from 2026-11-23, and nothing said so.
+- **Story:** the last 24 hours so far, and the 24 hours before that as the final result.
+- **Erişim ayrımı:** account reach of followers and non-followers for Meta's newest whole day
+  (Pacific time), in total and for Reels (`src/reach_split.py`). Meta offers this split only for
+  the whole account. If it returns none, the line says that; nothing is estimated.
+- A part that cannot be read is one line and never costs the report, the brake or a publication.
 
 ### Watchdog (`.github/workflows/feed_watchdog.yml`, every 3 hours)
 
