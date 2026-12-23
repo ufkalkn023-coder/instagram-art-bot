@@ -198,7 +198,8 @@ that is published. `src/feed_queue_sync.py` keeps the local copy from blocking a
   - **The post is live:** `main.py --recover-publication-id ... --recover-media-id ...` closes it, but
     only while Meta reports the container as `PUBLISHED`. The Feed stays paused until `acknowledge`
     (after the window has closed) and then `enable-continuous` in `scripts/manage_feed_schedule.py`.
-  - **The post is not live:** no command closes it, so the Feed stays stopped.
+  - **The post is not live:** follow "Close a post that is not live" below. Until then, post no image or
+    carousel by hand: the command could not tell it from the missing post and would refuse. A Reel is fine.
 - **Once a day (`daily_once_utc1717`) a failed window gets one more attempt**, an hour later and with
   the next package (owner decision 2026-12-19, `window_retry_allowed` in `src/models.py`). Only a
   safely closed failure counts, so nothing can have been published; there is never a third. At four
@@ -290,6 +291,46 @@ launchctl bootout gui/$(id -u)/com.artfolio.feed-tick                # stop the 
 launchctl bootout gui/$(id -u)/com.artfolio.spec-writer              # stop the Claude spec writer
 # Cloudflare Worker ticks: see "Feed tick from Cloudflare", "Stop or change"
 ```
+
+### Close a post that is not live
+
+For a publication that stays `AMBIGUOUS` although the post is not on the profile. The commands read the
+Instagram, R2 and state variables from the environment (`COLLECTOR_CREDENTIALS` in
+`src/local_credentials.py`), and steps 3 and 4 also need `GITHUB_TOKEN`. Each write raises
+`safety_generation`, so read it again with `inspect` before every step.
+
+```bash
+# 1. Open the profile and look. Then read safety_generation and the last permit's publication_id:
+python scripts/manage_feed_schedule.py inspect
+# 2. Dry run: reads Meta, writes nothing. If it does not refuse, repeat it with --apply:
+python scripts/manage_feed_schedule.py close-unpublished --publication-id <ID> --expected-generation <N> \
+  --evidence-ref "profile checked <date and time>, no post"
+# 3. Once the window has closed (prints nothing when it worked):
+python scripts/manage_feed_schedule.py acknowledge --apply --expected-generation <N> --evidence-ref "<same text>"
+# 4. Switch the Feed on again, with the cadence that `status` prints:
+python scripts/manage_feed_schedule.py enable-continuous --apply --expected-generation <N> \
+  --approved-sha <main SHA> --cadence <cadence> --evidence-ref <green CI run URL>
+```
+
+Step 2 frees the works and deletes the staged media. It never posts, and the package is not sent again:
+the next autopilot run settles it as `not_published`, and the Feed goes on with the next one. It refuses when:
+
+- Meta reports the container as `PUBLISHED` or `IN_PROGRESS`.
+- An image or carousel without a receipt went up since an hour before the attempt.
+- Meta's answer cannot be read, or its list of posts holds no older post with a receipt.
+- The attempt is less than 50 minutes old.
+
+If something else happens:
+
+- **`"media_cleanup_complete": false`:** run `python main.py --reconcile-publications`, then step 3.
+- **`StateWriteUncertainError`:** repeat the dry run. If it now answers
+  `CLOSE_REQUIRES_AN_AMBIGUOUS_PUBLICATION_WITHOUT_A_MEDIA_ID`, the close was written: run
+  `python main.py --reconcile-publications` to delete the media, then step 3.
+- **The run died while posting and the row says `PUBLISHING`:** run `python main.py --reconcile-publications`
+  first; it turns the row into `AMBIGUOUS`.
+- **Step 3 stops with `SCHEDULE_RUN_REVIEW_INVALID_OR_NONTERMINAL`:** a merge reached `main` during that
+  window. There is no command for that yet.
+- **The container is `PUBLISHED` but the post is gone** (deleted or removed): no command closes this yet.
 
 ### Release the brake after fixing the cause
 
