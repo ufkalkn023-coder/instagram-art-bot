@@ -17,7 +17,6 @@ from src.engagement_features import (
     EngagementFeatureVector,
     previous_post_spacing_bucket,
 )
-from src.editorial_experiments import canonical_publish_slot
 
 
 NOW = datetime(2026, 8, 29, 12, tzinfo=timezone.utc)
@@ -481,7 +480,7 @@ def test_publish_slot_is_learned_with_the_same_shrinkage_as_content_features():
     [(5, "slot_1"), (10, "slot_2"), (15, "slot_3"), (20, "slot_4")],
 )
 def test_four_canonical_utc_publish_slots(hour, expected):
-    assert canonical_publish_slot(NOW.replace(hour=hour, minute=0)) == expected
+    assert main._canonical_publish_slot(NOW.replace(hour=hour, minute=0)) == expected
 
 
 @pytest.mark.skip(reason="main.py engagement runtime wiring was removed on this branch (05ca7f4); module kept for Insights reporting only")

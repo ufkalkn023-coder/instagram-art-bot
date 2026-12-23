@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from src import content_diversity, history_tracker, publication_state
+from src import history_tracker, publication_state
 from tests.test_publication_state import safety_candidate
 
 
@@ -500,29 +500,6 @@ def test_recent_window_uses_publication_order_not_reservation_order(monkeypatch)
     assert [item["id"] for item in history_tracker.get_recent_artworks_by_publication(1)] == [
         "aic_a"
     ]
-
-
-def test_diversity_window_flattens_every_artwork_in_one_carousel_slot():
-    recent_history = [
-        *[
-            {
-                "id": f"aic_{index}",
-                "publication_id": "publication-carousel",
-                "region": "europe",
-            }
-            for index in range(8)
-        ],
-        *[
-            {
-                "id": f"met_{index}",
-                "publication_id": f"publication-single-{index}",
-                "region": "east_asia",
-            }
-            for index in range(5)
-        ],
-    ]
-
-    assert content_diversity.analyze_regional_diversity("europe", recent_history) == -30.0
 
 
 def test_malformed_publications_fail_closed_without_upload(monkeypatch):

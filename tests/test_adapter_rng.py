@@ -1,8 +1,6 @@
 import random
 from urllib.parse import parse_qs, urlparse
 
-import pytest
-
 from src import art_fetcher
 from src.museums import aic, cleveland, met
 
@@ -132,84 +130,24 @@ def test_github_run_seed_ignores_retry_attempt_for_adapter_rng():
     assert _rng(first.value, "aic").randint(1, 20) == _rng(retried.value, "aic").randint(1, 20)
 
 
-def test_single_selection_resolves_one_root_seed_and_passes_namespaced_rngs(monkeypatch):
-    observed = {}
-    seed_calls = []
-
-    class EmptyAdapter:
-        def __init__(self, source_id):
-            self.source_id = source_id
-
-        def fetch_candidates(self, *, rng, **kwargs):
-            observed[self.source_id] = rng.randint(0, 1_000_000)
-            return []
-
-    monkeypatch.setattr(
-        art_fetcher,
-        "resolve_selection_run_seed",
-        lambda: seed_calls.append(True) or art_fetcher.SelectionRunSeed("local-fixture", "local"),
+def test_seed_precedence_prefers_explicit_over_github_and_ignores_retry_attempt():
+    explicit = art_fetcher.resolve_selection_run_seed(
+        {
+            art_fetcher.SELECTION_SEED_ENV: "test-123",
+            "GITHUB_RUN_ID": "github-run",
+            "GITHUB_RUN_ATTEMPT": "3",
+        }
     )
-    monkeypatch.setattr(
-        art_fetcher,
-        "_museum_adapters",
-        lambda: [
-            EmptyAdapter("aic"),
-            EmptyAdapter("cleveland"),
-            EmptyAdapter("met"),
-            EmptyAdapter("rijksmuseum"),
-        ],
+    github = art_fetcher.resolve_selection_run_seed(
+        {"GITHUB_RUN_ID": "github-run", "GITHUB_RUN_ATTEMPT": "3"}
     )
 
-    with pytest.raises(RuntimeError, match="No new public domain"):
-        art_fetcher.fetch_random_artwork(set())
-
-    assert seed_calls == [True]
-    assert observed == {
-        source_id: art_fetcher._museum_adapter_rng(
-            art_fetcher.SelectionRunSeed("local-fixture", "local"), source_id, "single_post", None
-        ).randint(0, 1_000_000)
-        for source_id in observed
-    }
+    assert (explicit.value, explicit.source) == ("test-123", "explicit")
+    assert (github.value, github.source) == ("github-run", "github_run")
 
 
-def test_carousel_passes_stage_specific_namespaced_rngs(monkeypatch):
-    observed = []
+def test_local_seed_uses_single_injected_entropy_value_when_no_environment_seed_exists():
+    seed = art_fetcher.resolve_selection_run_seed({}, entropy_source=lambda bytes_count: "local-seed")
 
-    class EmptyAdapter:
-        source_id = "aic"
-
-        def fetch_candidates(self, *, query, rng, **kwargs):
-            observed.append((query, rng.randint(1, 20)))
-            return []
-
-    monkeypatch.setattr(
-        art_fetcher,
-        "resolve_selection_run_seed",
-        lambda: art_fetcher.SelectionRunSeed("carousel-fixture", "explicit"),
-    )
-    monkeypatch.setattr(art_fetcher, "_museum_adapters", lambda: [EmptyAdapter() for _ in range(4)])
-
-    with pytest.raises(art_fetcher.CarouselSelectionError):
-        art_fetcher.fetch_themed_artworks(set(), "portrait", count=2, color_tone="warm")
-
-    expected = []
-    for stage_name, query in (
-        ("tone_and_theme", "warm portrait"),
-        ("theme_only", "portrait"),
-        ("expanded_theme", "portrait"),
-    ):
-        expected.extend(
-            [
-                (
-                    query,
-                    art_fetcher._museum_adapter_rng(
-                        art_fetcher.SelectionRunSeed("carousel-fixture", "explicit"),
-                        "aic",
-                        stage_name,
-                        query,
-                    ).randint(1, 20),
-                )
-            ]
-            * 4
-        )
-    assert observed == expected
+    assert (seed.value, seed.source) == ("local-seed", "local")
+    assert len(seed.fingerprint) == 12

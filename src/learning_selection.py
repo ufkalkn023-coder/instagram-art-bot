@@ -14,9 +14,7 @@ Rules:
   shrinkage result itself, so they are neither pushed up nor down.
 - A fixed exploration share (``EXPLORATION_SHARE`` = 25%) of slots goes to the first unproven
   topic in the original order, so the system keeps testing what it has not measured instead of
-  repeating what it already knows. 25% matches the exploration quota the design weights use
-  (``src/insights_feedback.compute_design_weights``); with about four posts a day it is one
-  exploration slot a day.
+  repeating what it already knows. With about four posts a day 25% is one exploration slot a day.
 - Without any proven topic the original order is returned unchanged.
 - Every decision is recorded: slot, kind, the item's old and new position, the learned score,
   the baseline, the effect, the confidence and the features that carried it.
