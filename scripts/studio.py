@@ -908,12 +908,15 @@ def build_studio_draft_generator(
                 raise StudioError(400, f"Yayına hazır kütüphanede olmayan eser: {', '.join(not_ready)}")
             archive_pool = [c for c in archive_rows if c.get("id") and c["id"] not in blocked_ids]
         local_rows = _load_local_pool_candidates(pool_dir)
-        discovered = discover_topics(archive_pool or local_rows, limit=80)
-        topic = next(
-            (t for t in [*load_topic_pool(), *(extra_topics() if extra_topics else ()), *discovered]
-             if str(t.get("topic_id") or "").strip().lower() == topic_id.strip().lower()),
-            None,
-        )
+        wanted = topic_id.strip().lower()
+
+        def _find_topic(topics: Iterable[Mapping[str, Any]]) -> Any:
+            return next((t for t in topics if str(t.get("topic_id") or "").strip().lower() == wanted), None)
+
+        topic = _find_topic([*load_topic_pool(), *(extra_topics() if extra_topics else ())])
+        if topic is None:
+            # Discovery reads the whole library, so it runs only for a topic no list knows.
+            topic = _find_topic(discover_topics(archive_pool or local_rows, limit=80))
         if topic is None:
             raise StudioError(404, f"Konu bulunamadı: {topic_id}")
         merged: dict[str, dict[str, Any]] = {}
