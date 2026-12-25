@@ -209,16 +209,16 @@ def test_rerun_collect_no_duplicates_for_preexisting_collected_and_dedup_key(see
     assert stats1["accepted"] == 3  # cleveland_10, cleveland_11 (possible_match), cleveland_12 (possible_match)
     assert stats1["duplicates"] == 3  # intra-page 10, pre-existing 1, alias of (cleveland, 1)
 
-    # Verify dedup_key collisions were routed to needs_verification with possible_match:<id>
+    # Verify dedup_key collisions carry possible_match:<id>; nothing is missing, so they are not marked
     items = dict(conn.execute("SELECT canonical_id, quality_class FROM collection_items").fetchall())
     reasons = {
         cid: json.loads(r)
         for cid, r in conn.execute("SELECT canonical_id, reasons_json FROM collection_items").fetchall()
     }
     assert items["cleveland_10"] == "research_ready"
-    assert items["cleveland_11"] == "needs_verification"
+    assert items["cleveland_11"] == "research_ready"
     assert "possible_match:met_9" in reasons["cleveland_11"]
-    assert items["cleveland_12"] == "needs_verification"
+    assert items["cleveland_12"] == "research_ready"
     assert "possible_match:cleveland_10" in reasons["cleveland_12"]
 
     # Re-run 1: with saved exhausted cursor -> zero fetches, zero new rows

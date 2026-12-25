@@ -11,7 +11,7 @@ the publish rules that already exist elsewhere; it adds no new acceptance rule:
 - measured short edge >= ``MIN_CAROUSEL_HIGH_RES_SHORT_EDGE`` (1080 px).
 - aspect ratio within ``artwork_intelligence`` bounds (0.32 .. 3.2).
 - curator score >= ``QUALITY_FLOOR``.
-- no publish_ready row with the same non-empty ``dedup_key``.
+- no publish_ready row with the same non-empty ``dedup_key`` (verify asks the same, ``lc.publish_ready_keys``).
 - the stored maker says what the museum says ("After Raphael"), and it is no forgery or reproduction
   (``src/museum_attribution.py``, the same check as ``verify``; such a row is held, not rejected).
 
@@ -248,12 +248,6 @@ def judge(row: Mapping[str, Any], probe: Mapping[str, Any], *, phase: str,
 
 
 # ----------------------------------------------------------------------------- run
-
-def _publish_dedup_index(conn: sqlite3.Connection) -> dict[str, str]:
-    return {dk: cid for dk, cid in conn.execute(
-        "SELECT dedup_key, canonical_id FROM normalized_artworks "
-        "WHERE archive_tier = 'publish_ready' AND COALESCE(dedup_key, '') != ''")}
-
 
 def _log(conn: sqlite3.Connection, cid: str, phase: str, j: Judgement) -> None:
     conn.execute(
@@ -495,7 +489,7 @@ def promote(
     stats: Counter = Counter()
     reasons: Counter = Counter()
     promoted_by: Counter = Counter()
-    dedup = _publish_dedup_index(conn)
+    dedup = lc.publish_ready_keys(conn)
     refused: set[str] = set()
     paused: set[str] = set()
     remaining = limit

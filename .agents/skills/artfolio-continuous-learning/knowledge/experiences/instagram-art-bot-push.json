@@ -4899,6 +4899,67 @@
       "superseded_by": null
     },
     {
+      "id": "EXP-BOT-109",
+      "title": "A regex for a four-digit year reads a BCE date as a CE year, on slides, covers and in topic selection",
+      "recorded_at": "2026-12-23",
+      "project": "instagram-art-bot-push",
+      "component": "artwork_metadata",
+      "file_paths": [
+        "src/artwork_metadata.py",
+        "src/curatorial_selector.py",
+        "src/editorial_slides/work.py",
+        "src/studio/editorial_inner.py",
+        "src/cover_lab/layouts_editorial.py",
+        "src/editorial_research_context.py",
+        "src/cover_fact_check.py",
+        "src/library_collection.py"
+      ],
+      "task_type": "bugfix",
+      "category": "data-pipeline",
+      "symptoms": [
+        "parse_year_span('c. 1479–1425 BCE') returned (1425, 1479), so an Egyptian relief matched a fifteenth-century topic",
+        "credits_for(...).year was '1479', which the Year Monument slide and several covers print in large type",
+        "library_collection marked every BCE range date_inconsistent because its years count down",
+        "The mounted proof cover printed UNDATED for a work dated '19th century'"
+      ],
+      "error_signature": "bce_read_as_ce",
+      "root_cause": "Each module finds a year with its own regex (1ddd or 20dd) and none looks at the era behind the number.",
+      "failed_approaches": [],
+      "verified_solution": "states_bce() in src/artwork_metadata.py; every reader that needs a CE year returns none for such a date. is_worded_date() recognises a century, an era year or a period, so 'no four-digit year' is not taken for 'no date'. The credit keeps the museum's own words.",
+      "working_commands": [
+        ".venv/bin/python -m pytest -q tests/test_library_collection.py tests/test_curatorial_selector.py tests/test_editorial_slides.py tests/cover_lab/test_editorial_library.py"
+      ],
+      "preconditions": [
+        "normalized_artworks.century is still a CE century for BCE rows starting with 1ddd; readers must not trust it for them"
+      ],
+      "dependency_versions": {
+        "python": "3.10"
+      },
+      "verification_method": "Every distinct date text of the collected rows on the 2026-12-23 nightly backup (read-only) judged by the old and the new rule and read by eye: 433 texts newly accepted, none newly marked; 13 mutations of the new rules were each caught by a test.",
+      "test_results": "Full suite on the Mac in four parallel parts: 4,415 passed, 39 skipped, 2 failed (Apple Vision OCR answered unavailable while other sessions loaded the Mac; the code under test is untouched).",
+      "source_refs": [
+        "branch:feat/verify-unmark-complete-works"
+      ],
+      "preventive_control": "Before letting a new kind of museum data into publish_ready, run the credit, cover, slide and selection code on real examples of it.",
+      "regression_test": "tests/test_curatorial_selector.py::test_a_bce_date_is_no_ce_year",
+      "confidence": 0.9,
+      "last_verified": "2026-12-23",
+      "status": "VERIFIED",
+      "tags": [
+        "dates",
+        "bce",
+        "library",
+        "slides",
+        "cover",
+        "topic-selection"
+      ],
+      "related_ids": [
+        "EXP-BOT-106"
+      ],
+      "occurrences": 1,
+      "superseded_by": null
+    },
+    {
       "id": "EXP-BOT-110",
       "title": "Museums state 'after' or 'follower of' in a field of its own; storing only the name credits a copy to the master",
       "recorded_at": "2026-12-23",
