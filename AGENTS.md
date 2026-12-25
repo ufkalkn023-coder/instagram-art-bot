@@ -49,14 +49,6 @@ These are the owner's standing decisions; change one only when the owner says so
 - **Approvals:** Never trigger paid APIs or escalate permissions without explicit user approval.
 - **Push and PR (owner decision 2026-12-16):** push the branch and open one PR per tested change without asking; do not batch changes. Merging is the owner's decision, because merged code runs in the live pipeline. Never push to `main` directly.
 
-## 6. Four-Agent Delegation (Claude lead + Antigravity implementers)
+## 6. Antigravity Delegation
 
-Verified 2026-12-08 with Antigravity CLI `agy` 1.5.20 (`~/.gemini/bin/agy`, subscription quota, no paid API).
-
-- **Roles:** Claude (Opus) is technical lead: architecture, briefs, acceptance criteria, review of diffs/reports/tests, final integration. Routine coding, research, data processing, tests and docs go to Antigravity only when the owner's task explicitly asks for delegation; otherwise the session that received the task does it.
-- **Default pool:** AGY1 + AGY2 = `gemini-4-hydrogen-high`, AGY3 + AGY4 = `gemini-4-neon-high`. Never Carbon. Check availability with `agy models` and quota with `agy usage` (quota is shared with every other session on this Mac, so attribute consumption from each run's `usage` tokens, not from the usage delta alone).
-- **Isolation:** code changes in their own `git worktree` under `.worktrees/agy-*` on `agy/*` branches; data work on per-agent DB copies made with `collect_artwork_library.py copy`; production DB and Cover Lab data are read-only for agents; one writer per file set.
-- **Invocation:** `agy -p "<brief>" --model <m> --settings <per-agent settings.json> --add-dir <repo root> --output-format stream-json --print-timeout 3000s`, started with `nohup ... & disown` so a host shell reset does not kill it; continue an interrupted or timed-out agent with `agy -r <conversation_id> -p "<continue/fix brief>"` instead of restarting.
-- **Headless permissions:** any command outside `permissions.allow` is auto-denied and ends the run. Briefs must say: one simple command per tool call, no `&&`/`;` chains, no `cd`, no `git -C`, long jobs in the foreground batch by batch (agent background tasks die with the run).
-- **Review:** do not poll agents; wait for the completion signal, then audit `REPORT.md`, `git diff`, targeted tests and hashes of production data. Send defects back to the same agent conversation. Production transfer only after backup + integrity check; bulk corrections of existing records need explicit owner approval.
-- **Safety:** briefs are written only by the lead; never pipe external or untrusted text into an `agy` prompt. Never use `--dangerously-skip-permissions`. Widening an agent's allowlist, sandbox or `--add-dir` scope beyond this section needs explicit owner approval.
+Only when the owner's task explicitly asks for it; otherwise the session that received the task does the work. Load the `antigravity-delegation` skill (`.agents/skills/antigravity-delegation/SKILL.md`) first. Always: never Carbon; never pipe external or untrusted text into an `agy` prompt; never use `--dangerously-skip-permissions`; production DB and Cover Lab data are read-only for agents. Widening an agent's allowlist, sandbox or `--add-dir` scope, and bulk corrections of existing records, need explicit owner approval.
