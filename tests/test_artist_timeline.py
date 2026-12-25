@@ -54,6 +54,20 @@ def test_timeline_orders_works_and_marks_uncertain_dates():
         ("c. 1592", "Boy Peeling Fruit"), ("1597", "The Musicians"), ("1610", "The Denial of Saint Peter")]
 
 
+@pytest.mark.parametrize("topic, museum, shown", [
+    ("Jean-Francois Millet", ["Jean-François Millet"], "Jean-François Millet"),
+    ("Jean Simeon Chardin", ["Jean-Baptiste-Siméon Chardin", "Jean Siméon Chardin"], "Jean Siméon Chardin"),
+    ("Edouard Vuillard", ["Edouard Vuillard", "Édouard Vuillard"], "Édouard Vuillard"),
+    ("Eugène Atget", ["Eugene Atget"], "Eugène Atget"),  # a museum without accents takes none away
+    ("Honore Daumier", ["HONORÉ DAUMIER"], "Honore Daumier"),  # more than accents differ
+])
+def test_the_name_is_spelled_as_the_museum_spells_it(topic, museum, shown):
+    works = [_art(f"Work {i}", str(1860 + i), museum[i % len(museum)]) for i in range(3)]
+    timeline = build_timeline(topic, works, LifeDates(1800, 1950, ("Cleveland Museum of Art",), 1))
+    assert timeline.artist == shown
+    assert f">{shown}<" in timeline_html(timeline)
+
+
 def test_no_slide_for_other_artists_dates_outside_life_or_too_few_works():
     assert build_timeline("Caravaggio", WORKS, None) is None
     assert build_timeline("Caravaggio", WORKS[:2], LIFE) is None
