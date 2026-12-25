@@ -113,6 +113,16 @@ def test_daily_report_flags_a_schedule_that_is_not_on_the_running_arm():
     assert not any("Sıklık denemesi" in p for p in switched["problems"])
 
 
+def test_a_closed_experiment_reports_nothing_and_asks_for_no_switch():
+    from src.audience_summary import CADENCE_EXPERIMENT, cadence_comparison
+
+    stored = json.loads(CADENCE_EXPERIMENT.read_text(encoding="utf-8"))
+    second = datetime.fromisoformat(stored["arms"][1]["start"].replace("Z", "+00:00")) + timedelta(days=1)
+    assert cadence_comparison([], [], now=second) is None  # the stored experiment is closed
+    running = cadence_comparison([], [], now=second, experiment={k: v for k, v in stored.items() if k != "closed"})
+    assert running["active_cadence"] == "six_hourly_utc17"  # without the decision the report would ask for it
+
+
 def test_cover_arms_are_matched_by_artwork_set_and_compared():
     from src.audience_summary import cover_arms_by_publication, cover_comparison, cover_line
 

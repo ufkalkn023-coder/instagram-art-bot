@@ -20,6 +20,7 @@ from src.insights_storage import parse_aware_timestamp
 
 TARGET_AGE_HOURS = 24
 # Owner decision 2026-12-18: one week at one post a day, one week at four (ops/experiments/).
+# Closed on 2026-12-23: the Feed stays at one a day.
 CADENCE_EXPERIMENT = Path(__file__).resolve().parents[1] / "ops" / "experiments" / "cadence_2026_12.json"
 
 
@@ -110,13 +111,15 @@ def cadence_comparison(publications: Sequence[Mapping[str, Any]], snapshots: Seq
                        target_age_hours: int = TARGET_AGE_HOURS) -> dict[str, Any] | None:
     """Each arm of the cadence experiment: posts, mean reach/saves at the same age, reach per day.
 
-    None when there is no experiment or it has not started. An arm still running is marked so;
+    None when there is no experiment, it has not started or the owner closed it. An arm still running is marked so;
     nothing here picks a winner, the owner reads the numbers.
     """
     if experiment is None:
         if not CADENCE_EXPERIMENT.is_file():
             return None
         experiment = json.loads(CADENCE_EXPERIMENT.read_text(encoding="utf-8"))
+    if experiment.get("closed"):  # the owner decided: no comparison line and no reminder to switch arms
+        return None
     arms = []
     active = next((arm for arm in experiment.get("arms") or ()
                    if (s := parse_aware_timestamp(arm["start"])) is not None
