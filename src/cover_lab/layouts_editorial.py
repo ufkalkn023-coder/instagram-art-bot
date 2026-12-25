@@ -843,7 +843,9 @@ def ac_label_strips(ctx: EditorialContext) -> tuple[str, str]:
     p = ctx.palette
     n_words = len(ctx.hl.split())
     groups = balanced_lines(ctx.hl, 2 if n_words <= 4 else (3 if n_words <= 6 else 4))
-    aw, ah = fit_box(ctx.ar, 800, 860)
+    border = 12
+    iw, ih = fit_box(ctx.ar, 800 - 2 * border, 860 - 2 * border)
+    aw, ah = iw + 2 * border, ih + 2 * border  # the border sits outside the work, not on it
     pitch = 100
     strips_h = (len(groups) - 1) * pitch + 110
     overlap = min(150, ah // 5)
@@ -858,7 +860,7 @@ def ac_label_strips(ctx: EditorialContext) -> tuple[str, str]:
     )
     css = base_css(ctx) + f"""
     .brand {{ top:56px; right:80px; color:{p.ink}; }}
-    .art {{ position:absolute; left:{(W - aw) // 2}px; top:{top}px; width:{aw}px; height:{ah}px; overflow:hidden; border:12px solid #FBFAF6; box-shadow:0 14px 32px rgba(0,0,0,0.22); }}
+    .art {{ position:absolute; left:{(W - aw) // 2}px; top:{top}px; width:{aw}px; height:{ah}px; overflow:hidden; border:{border}px solid #FBFAF6; box-shadow:0 14px 32px rgba(0,0,0,0.22); }}
     .strip {{ position:absolute; max-width:{W - 200}px; background:#FBFAF6; padding:12px 26px 14px; box-shadow:0 4px 12px rgba(0,0,0,0.22); z-index:20; white-space:nowrap; overflow:hidden; }}
     .hl {{ {_display_rule(ctx, size, lh=1.0, track='-0.01em', color='#141312')} white-space:nowrap; }}
     .cap {{ position:absolute; left:110px; right:110px; top:{first_strip + strips_h + 26}px; color:{p.ink}; font-family:"IBM Plex Mono", monospace; font-size:17px; z-index:20; }}

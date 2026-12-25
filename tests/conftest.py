@@ -138,6 +138,7 @@ _NEEDS_CHROMIUM = {
     ("cover_lab/test_letter_legibility.py", "test_brand_on_clear_ground_is_legible"),
     ("cover_lab/test_letter_legibility.py", "test_brand_dissolving_into_bright_patch_is_flagged"),
     ("cover_lab/test_letter_legibility.py", "test_brand_covered_by_layer_above_is_flagged"),
+    ("cover_lab/test_whole_work_covers.py", "test_the_browser_shows_every_edge_of_the_work"),
     ("test_studio_cover_lab.py", "test_real_cover_lab_render_produces_studio_cover"),
     ("test_studio_editorial_inner.py", "test_real_chromium_render_is_clean"),
     ("test_artist_timeline.py", "test_slide_renders_and_passes_slide_qa"),
