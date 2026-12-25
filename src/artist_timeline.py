@@ -194,6 +194,15 @@ def work_event(artwork: Mapping[str, Any]) -> TimelineEvent | None:
     return TimelineEvent(year, f"c. {year}" if circa else str(year), title) if title else None
 
 
+def museum_spelling(artist: str, artworks: Sequence[Mapping[str, Any]]) -> str:
+    """``artist`` as the carousel's works spell it when only accents differ: a topic record may say
+    "Jean-Francois Millet" where the museum, the cover and the credit say "Jean-François Millet"."""
+    forms = [artist, *(str(art.get("artist") or art.get("artist_name") or "").strip() for art in artworks)]
+    same = [form for form in forms if fold_diacritics(form) == fold_diacritics(artist)]
+    # The most accented form wins; max keeps the first of equals, so the topic's own spelling stays.
+    return max(same, key=lambda form: sum(not char.isascii() for char in form))
+
+
 def build_timeline(artist: str, artworks: Sequence[Mapping[str, Any]], life: LifeDates | None) -> ArtistTimeline | None:
     """The slide's content, or None when it would not be complete and consistent."""
     if life is None:
@@ -210,7 +219,7 @@ def build_timeline(artist: str, artworks: Sequence[Mapping[str, Any]], life: Lif
     if len(events) < MIN_WORKS:
         return None
     events.sort(key=lambda e: (e.year, e.title))
-    return ArtistTimeline(artist=artist, life=life, events=tuple(events))
+    return ArtistTimeline(artist=museum_spelling(artist, artworks), life=life, events=tuple(events))
 
 
 # ------------------------------------------------------------------ slide
