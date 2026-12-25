@@ -80,10 +80,6 @@ class EditorialContext:
         return str(self.brief.kicker or "ARTFOLIO EDITION")
 
     @property
-    def accession(self) -> str:
-        return f"AF-{str(self.brief.artwork_id).upper()[:10]}"
-
-    @property
     def year(self) -> str:
         date = str(self.brief.artwork_date or "")
         m = None if states_bce(date) else re.search(r"(1[0-9]{3}|20[0-2][0-9])", date)
@@ -357,7 +353,6 @@ def sg_hanging_columns(ctx: EditorialContext) -> tuple[str, str]:
     .sg-guide {{ position:absolute; top:0; bottom:0; width:1px; background:{p.ink}; opacity:0.07; z-index:1; }}
     .brand {{ top:64px; left:{_sg_x(0)}px; color:{p.ink}; }}
     .sg-kicker {{ position:absolute; top:66px; left:{_sg_x(2)}px; color:{p.muted_ink}; z-index:20; }}
-    .sg-acc {{ position:absolute; top:66px; left:{_sg_x(4)}px; color:{p.muted_ink}; z-index:20; }}
     .art {{ position:absolute; left:{ax}px; top:{top}px; width:{aw}px; height:{ah}px; overflow:hidden; z-index:10; background:{p.surface}; }}
     .art img {{ object-position:{ctx.obj_pos}; }}
     .sg-year {{ position:absolute; left:{_sg_x(0)}px; top:{top - 10}px; width:{_sg_span(0, 1)}px; font-family:{ctx.disp}; font-weight:{ctx.disp_weight}; font-size:92px; line-height:1; letter-spacing:-0.03em; color:{p.accent}; z-index:20; }}
@@ -372,7 +367,6 @@ def sg_hanging_columns(ctx: EditorialContext) -> tuple[str, str]:
     {_sg_guides(p.ink)}
     <div class="brand" data-role="brand">ARTFOLIO</div>
     <div class="sg-kicker mono" data-role="meta">{esc(ctx.kicker)}</div>
-    <div class="sg-acc mono" data-role="meta">{esc(ctx.accession)}</div>
     <figure class="art"><img src="{ctx.assets.main_uri}" alt="" /></figure>
     {year_block}
     {side}
@@ -558,7 +552,6 @@ def mc_plate_label(ctx: EditorialContext) -> tuple[str, str]:
     )
     css = base_css(ctx) + f"""
     .brand {{ top:48px; left:104px; color:{p.ink}; }}
-    .acc {{ position:absolute; top:50px; right:104px; color:{p.muted_ink}; }}
     .art {{ position:absolute; left:{px}px; top:{py}px; width:{pw}px; height:{ph}px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,0.16); }}
     .lab {{ position:absolute; left:104px; right:104px; top:{label_top}px; bottom:64px; border-top:2px solid {p.ink}; padding-top:22px; display:grid; grid-template-columns:1.25fr 1fr; gap:40px; }}
     .hl-zone {{ height:{H - 64 - label_top - 24}px; overflow:hidden; }}
@@ -569,7 +562,6 @@ def mc_plate_label(ctx: EditorialContext) -> tuple[str, str]:
     """
     body = f"""
     <div class="brand" data-role="brand">ARTFOLIO</div>
-    <div class="acc mono" data-role="meta">{esc(ctx.accession)}</div>
     <figure class="art"><img src="{ctx.assets.main_uri}" alt="" /></figure>
     <section class="lab">
       <div class="hl-zone"><h1 class="hl" {hl_attrs(3, 54)}>{esc(ctx.hl)}</h1></div>
@@ -701,7 +693,7 @@ def bs_table_cover(ctx: EditorialContext) -> tuple[str, str]:
     .tbl {{ position:absolute; left:{m}px; right:{m}px; top:{m}px; border:{b}px solid {p.ink}; display:grid; grid-template-rows:{hdr}px {art_h}px {hl_h}px {data_h}px; }}
     .tbl > * {{ border-bottom:{b}px solid {p.ink}; min-height:0; }}
     .tbl > *:last-child {{ border-bottom:none; }}
-    .hdr {{ display:grid; grid-template-columns:1fr 1fr 1fr; }}
+    .hdr {{ display:grid; grid-template-columns:1fr 1fr; }}
     .hdr > div {{ display:flex; align-items:center; padding:0 20px; border-right:{b}px solid {p.ink}; color:{p.ink}; }}
     .hdr > div:last-child {{ border-right:none; justify-content:flex-end; }}
     .brand {{ position:static; color:{p.ink}; }}
@@ -717,7 +709,7 @@ def bs_table_cover(ctx: EditorialContext) -> tuple[str, str]:
     """
     body = f"""
     <section class="tbl">
-      <div class="hdr"><div><span class="brand" data-role="brand">ARTFOLIO</span></div><div class="mono" data-role="meta">{esc(ctx.kicker)}</div><div class="mono" data-role="meta">{esc(ctx.accession)}</div></div>
+      <div class="hdr"><div><span class="brand" data-role="brand">ARTFOLIO</span></div><div class="mono" data-role="meta">{esc(ctx.kicker)}</div></div>
       <figure class="art"><img src="{ctx.assets.main_uri}" alt="" /></figure>
       <div class="hlc"><h1 class="hl" {hl_attrs(2, 58)}>{esc(ctx.hl)}</h1></div>
       <div class="data">{data_html}</div>
@@ -736,7 +728,6 @@ def bs_spec_sheet(ctx: EditorialContext) -> tuple[str, str]:
         ("Artist", ctx.brief.artist or ctx.credit),
         ("Date", ctx.brief.artwork_date or "Undated"),
         ("Collection", ctx.museum),
-        ("File", ctx.accession),
     ]
     rows_html = "".join(
         f'<div class="r"><div class="k mono">{esc(k)}</div><div class="v" data-role="meta">{esc(v)}</div></div>' for k, v in rows
@@ -778,6 +769,7 @@ def ac_taped_print(ctx: EditorialContext) -> tuple[str, str]:
     left = (W - pw) // 2 - 20
     size = hl_size(ctx.hl, 92, 58, ctx.font_scale, ref_chars=16)
     tape = "rgba(232,222,196,0.82)"
+    stamp = f'<div class="stamp mono" data-role="meta"><span>FILE</span><span>{esc(ctx.year)}</span></div>' if ctx.year else ""
     css = base_css(ctx) + f"""
     .brand {{ top:64px; left:88px; color:{p.ink}; }}
     .print {{ position:absolute; left:{left}px; top:{top}px; width:{pw}px; height:{ph}px; background:#FBFAF6; padding:{border}px; transform:rotate(-2deg); box-shadow:0 16px 34px rgba(0,0,0,0.24), 0 2px 4px rgba(0,0,0,0.12); z-index:10; }}
@@ -792,7 +784,7 @@ def ac_taped_print(ctx: EditorialContext) -> tuple[str, str]:
     """
     body = f"""
     <div class="brand" data-role="brand">ARTFOLIO</div>
-    <div class="stamp mono" data-role="meta"><span>FILE</span><span>{esc(ctx.accession[3:9])}</span></div>
+    {stamp}
     <div class="print"><figure class="art"><img src="{ctx.assets.main_uri}" alt="" /></figure></div>
     <div class="tape t1"></div><div class="tape t2"></div>
     <div class="strip"><h1 class="hl" {hl_attrs(3, 54)}>{esc(ctx.hl)}</h1></div>
@@ -917,7 +909,7 @@ def ac_mounted_proof(ctx: EditorialContext) -> tuple[str, str]:
     """
     body = f"""
     <div class="brand" data-role="brand">ARTFOLIO</div>
-    <div class="acc mono" data-role="meta">PROOF · {esc(ctx.accession)}</div>
+    <div class="acc mono" data-role="meta">PROOF</div>
     <figure class="art"><img src="{ctx.assets.main_uri}" alt="" /></figure>
     <svg class="marks" width="{W}" height="{H}" viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" fill="none">{''.join(marks)}{reg}</svg>
     <div class="chips">{chips}</div>

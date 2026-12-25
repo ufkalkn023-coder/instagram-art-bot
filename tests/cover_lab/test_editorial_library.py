@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from src.cover_lab.creative_director import CreativeDirector, suitability_fit
 from src.cover_lab.design_system import CoverDesignSystem, apca_contrast_lc
-from src.cover_lab.layouts import PreparedAssets
+from src.cover_lab.layouts import PreparedAssets, render_cover_html
 from src.cover_lab.layouts_editorial import (
     EDITORIAL_LAYOUTS,
     EditorialContext,
@@ -150,3 +151,31 @@ def test_harmony_hint_moves_palette_choice_toward_inner_slide_ground() -> None:
         hits_with += color_distance_lab_approx(a.ground, target) < 0.12
         hits_without += color_distance_lab_approx(b.ground, target) < 0.12
     assert hits_with >= hits_without
+
+
+@pytest.mark.parametrize("comp_id", sorted(DS.compositions))
+def test_no_cover_prints_our_own_record_code(comp_id: str) -> None:
+    """Covers once showed "AF-WIKIDATA_Q", the first letters of our database id, as if it were a museum number."""
+    comp = DS.compositions[comp_id]
+    brief = _brief("Quiet Rooms")
+    brief.artwork_id, brief.headline_lines, brief.italic_connector = "wikidata_Q1764395", ["Quiet", "Rooms"], ""
+    brief.texture_id = "cotton_paper"
+    palette, typo = DS.palettes[comp.default_palette_ids[0]], DS.typography_pairings[comp.default_typography_ids[0]]
+    html = render_cover_html(brief=brief, comp=comp, palette=palette, typo=typo,
+                             visual_profile=_profile(aspect_ratio=1.3), fonts_dir=Path("."), legacy_fonts_dir=Path("."),
+                             assets=PreparedAssets(main_uri="file:///x.jpg", roi_uris=["file:///r.jpg"] * 4,
+                                                   strip_uris=["file:///s.jpg"] * 12))
+    assert "WIKIDATA" not in html.upper() and "AF-" not in html
+
+
+def test_the_taped_print_stamp_shows_the_year_or_nothing() -> None:
+    comp = next(DS.compositions[c["id"]] for c in PHASE6 if c["layout_engine"] == "ac_taped_print")
+    for date, stamp in (("c. 1670", "<span>1670</span>"), ("19th century", None)):
+        brief = _brief("Quiet Rooms")
+        brief.artwork_date = date
+        ctx = EditorialContext(
+            brief=brief, comp=comp, palette=DS.palettes[comp.default_palette_ids[0]],
+            typo=DS.typography_pairings[comp.default_typography_ids[0]], profile=_profile(),
+            assets=PreparedAssets(main_uri="file:///x.jpg", roi_uris=["file:///r.jpg"] * 4, strip_uris=["file:///s.jpg"] * 3))
+        _, body = EDITORIAL_LAYOUTS["ac_taped_print"](ctx)
+        assert (stamp in body) if stamp else ('class="stamp' not in body)

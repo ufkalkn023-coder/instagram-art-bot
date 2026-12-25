@@ -253,16 +253,14 @@ def ty_axis_frame(ctx: EditorialContext) -> tuple[str, str]:
     .side {{ {_display_rule(ctx, sr or 60, lh=0.86, track='-0.01em', color=p.accent)} writing-mode:vertical-rl; white-space:nowrap; max-height:{ph}px; }}
     .bot-zone {{ position:absolute; left:{px}px; width:{pw}px; top:{py + ph + gap}px; height:{bot_h + 8}px; overflow:hidden; display:flex; justify-content:flex-end; }}
     .bot {{ {_display_rule(ctx, sb or 60, lh=0.86, track='-0.01em', color=p.ink)} white-space:nowrap; }}
-    .leg {{ position:absolute; left:{max(24, px - 44)}px; top:{py}px; height:{ph}px; writing-mode:vertical-rl; transform:rotate(180deg); color:{p.muted_ink}; white-space:nowrap; overflow:hidden; font-size:17px; }}
     .foot {{ position:absolute; left:{px}px; width:{max(pw, 420)}px; top:{min(1290, meta_top)}px; color:{p.muted_ink}; }}
     """
-    leg = "" if px - 44 < 24 else f'<div class="leg mono" data-role="meta">{esc(ctx.accession)}</div>'
     body = f"""
     <div class="brand" data-role="brand">ARTFOLIO</div>
     <div class="kick mono" data-role="meta">{esc(ctx.kicker)}</div>
     <div class="top-zone"><h1 class="top" {hl_attrs(1, 56)}>{esc(top_t)}</h1></div>
     <figure class="art"><img src="{ctx.assets.main_uri}" alt="" /></figure>
-    {side_html}{bot_html}{leg}
+    {side_html}{bot_html}
     <div class="foot meta" data-role="meta">{esc(ctx.credit)}, {esc(ctx.museum)}</div>
     """
     return css, body

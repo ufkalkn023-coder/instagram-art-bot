@@ -602,7 +602,6 @@ def render_cover_html(
     credit = brief.subline
     museum_line = f"{brief.museum}" if brief.museum else "Public Domain Archive"
     kicker = brief.kicker or "ARTFOLIO EDITION"
-    accession = f"AF-{brief.artwork_id.upper()[:10]}"
     fx_pct = int(round(visual_profile.focal_xy[0] * 100))
     fy_pct = int(round(visual_profile.focal_xy[1] * 100))
     obj_pos = f"{fx_pct}% {fy_pct}%"
@@ -755,7 +754,6 @@ def render_cover_html(
         hl_sz = int(_size_for_multiline(hl, 108, 60) * font_scale)
         body_css = f"""
         .brand {{ position:absolute; top:56px; left:64px; font-family:{meta_fam}; font-size:20px; font-weight:700; letter-spacing:0.28em; color:{palette.ink}; z-index:30; }}
-        .acc {{ position:absolute; top:58px; right:64px; font-family:"Space Mono", {meta_fam}; font-size:18px; letter-spacing:0.12em; color:{palette.muted_ink}; z-index:30; }}
         .glyph-stage {{ position:absolute; left:64px; top:118px; width:952px; height:810px; z-index:15; }}
         .rule {{ position:absolute; left:64px; right:64px; top:948px; height:2px; background:{palette.ink}; opacity:0.25; }}
         .headline-area {{ position:absolute; left:64px; right:64px; top:974px; height:230px; z-index:25; }}
@@ -764,7 +762,6 @@ def render_cover_html(
         """
         body_html = f"""
         <div class="brand" data-role="brand">ARTFOLIO</div>
-        <div class="acc" data-role="meta">{_esc(accession)}</div>
         <div class="glyph-stage">
           <svg width="952" height="810" viewBox="0 0 952 810" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -918,7 +915,7 @@ def render_cover_html(
         body_html = f"""
         <figure class="top-peek"><img src="{assets.main_uri}" alt="" /></figure>
         <section class="curtain">
-          <div class="kicker-row" data-role="meta"><span>{_esc(kicker)}</span><span>{_esc(accession)}</span></div>
+          <div class="kicker-row" data-role="meta"><span>{_esc(kicker)}</span></div>
           <h1 class="hl" data-role="headline" data-autofit="true" data-max-lines="3" data-min-px="62">{_format_italic_headline(hl)}</h1>
           <div class="foot-row">
             <span class="brand" data-role="brand">ARTFOLIO</span>
@@ -1044,7 +1041,6 @@ def render_cover_html(
         .outer-frame {{ position:absolute; inset:44px; border:16px solid {palette.ink}; background:{palette.ground}; padding:54px 56px; display:flex; flex-direction:column; justify-content:space-between; }}
         .top-head {{ display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid {palette.ink}; padding-bottom:24px; }}
         .brand {{ font-family:{meta_fam}; font-size:19px; font-weight:700; letter-spacing:0.28em; color:{palette.ink}; }}
-        .acc {{ font-family:"Space Mono", {meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         .hl {{ font-family:{disp_fam}; font-weight:{typo.display_weight}; font-size:{hl_sz}px; line-height:0.96; letter-spacing:{disp_track}; text-transform:{disp_transform}; color:{palette.ink}; margin-top:20px; }}
         .center-specimen {{ width:472px; height:472px; margin:16px auto; overflow:hidden; border:1px solid {palette.ink}; background:{palette.surface}; }}
         .center-specimen img {{ width:100%; height:100%; object-fit:cover; object-position:{obj_pos}; display:block; }}
@@ -1055,7 +1051,6 @@ def render_cover_html(
           <div>
             <div class="top-head">
               <span class="brand" data-role="brand">ARTFOLIO</span>
-              <span class="acc" data-role="meta">{_esc(accession)}</span>
             </div>
             <h1 class="hl" data-role="headline" data-autofit="true" data-max-lines="2" data-min-px="58">{_esc(hl)}</h1>
           </div>
@@ -1301,7 +1296,7 @@ def render_cover_html(
         """
         body_html = f"""
         <div class="brand" data-role="brand">ARTFOLIO</div>
-        <div class="acc" data-role="meta">CHROMATIC STUDY · {_esc(accession)}</div>
+        <div class="acc" data-role="meta">CHROMATIC STUDY</div>
         <svg class="svg-orbit" viewBox="0 0 1080 640" xmlns="http://www.w3.org/2000/svg">
           <circle cx="540" cy="320" r="290" fill="none" stroke="{palette.ink}" stroke-width="1.5" opacity="0.22" />
           <circle cx="540" cy="320" r="245" fill="none" stroke="{palette.accent}" stroke-width="2" stroke-dasharray="6 8" opacity="0.65" />
@@ -1480,7 +1475,6 @@ def render_cover_html(
             )
         body_css = f"""
         .kicker {{ position:absolute; top:56px; left:64px; font-family:"Space Mono", {meta_fam}; font-size:18px; letter-spacing:0.16em; text-transform:uppercase; color:{palette.muted_ink}; }}
-        .acc {{ position:absolute; top:56px; right:64px; font-family:"Space Mono", {meta_fam}; font-size:18px; color:{palette.accent}; }}
         .rib {{ position:absolute; width:176px; height:648px; overflow:hidden; background:{palette.surface}; }}
         .rib img {{ position:absolute; top:0; width:952px; height:648px; object-fit:cover; object-position:{obj_pos}; display:block; }}
         .hl-zone {{ position:absolute; left:64px; right:64px; top:888px; height:316px; }}
@@ -1491,7 +1485,6 @@ def render_cover_html(
         """
         body_html = f"""
         <div class="kicker" data-role="meta">{_esc(kicker)}</div>
-        <div class="acc" data-role="meta">{_esc(accession)}</div>
         {"".join(ribbons)}
         <section class="hl-zone"><h1 class="hl" data-role="headline" data-autofit="true" data-max-lines="3" data-min-px="60">{_esc(hl)}</h1></section>
         <footer class="foot"><span class="brand" data-role="brand">ARTFOLIO</span><span class="credit" data-role="meta">{_esc(credit)} · {_esc(museum_line)}</span></footer>
@@ -1519,7 +1512,7 @@ def render_cover_html(
         body_html = f"""
         <aside class="spine-col"><div class="spine-title" data-role="headline" data-autofit="true" data-max-lines="2" data-min-px="64">{_esc(hl)}</div></aside>
         <section class="right-col">
-          <div class="top-meta"><span class="brand" data-role="brand">ARTFOLIO</span><span class="kicker" data-role="meta">{_esc(accession)}</span></div>
+          <div class="top-meta"><span class="brand" data-role="brand">ARTFOLIO</span></div>
           <figure class="art-box"><img src="{assets.main_uri}" alt="" /></figure>
           <div class="dossier">
             <div class="dossier-title">{_esc(brief.artwork_title[:54])}</div>
@@ -1550,7 +1543,7 @@ def render_cover_html(
         <div class="card">
           <div class="row-top">
             <div class="cell"><div class="brand" data-role="brand">ARTFOLIO</div></div>
-            <div class="cell"><div class="lbl" data-role="meta">DOSSIER · {_esc(accession)}</div></div>
+            <div class="cell"><div class="lbl" data-role="meta">DOSSIER</div></div>
           </div>
           <div class="hl-cell"><h1 class="hl" data-role="headline" data-autofit="true" data-max-lines="3" data-min-px="56">{_esc(hl)}</h1></div>
           <div class="plate-cell"><figure class="plate-inner"><img src="{assets.main_uri}" alt="" /></figure></div>
@@ -1578,7 +1571,7 @@ def render_cover_html(
         .foot {{ position:absolute; left:60px; right:60px; bottom:46px; display:flex; justify-content:space-between; font-family:{meta_fam}; font-size:18px; color:{palette.muted_ink}; }}
         """
         body_html = f"""
-        <div class="top"><span class="brand" data-role="brand">ARTFOLIO</span><span class="acc" data-role="meta">CONTACT SHEET · {_esc(accession)}</span></div>
+        <div class="top"><span class="brand" data-role="brand">ARTFOLIO</span><span class="acc" data-role="meta">CONTACT SHEET</span></div>
         <section class="hl-wrap"><h1 class="hl" data-role="headline" data-autofit="true" data-max-lines="2" data-min-px="56">{_esc(hl)}</h1></section>
         <section class="sheet">
           <div class="frame"><div class="frame-img"><img src="{roi_list[0]}" alt="" /></div><div class="frame-num" data-role="meta">FIG 01 · PRIMARY</div></div>
