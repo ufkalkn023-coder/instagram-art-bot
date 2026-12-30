@@ -1,7 +1,7 @@
 """Skip Cover Lab test modules whose runtime dependencies are not installed.
 
 Cover Lab's artwork analysis needs scipy/numpy and its renderer needs Playwright. They are
-not yet part of ``requirements.lock``, so in the Python 3.10 CI environment those modules
+not yet part of ``requirements.lock``, so in an environment without them those modules
 are skipped explicitly (reported as skipped, never silently passing) instead of breaking
 collection for the whole suite.
 """

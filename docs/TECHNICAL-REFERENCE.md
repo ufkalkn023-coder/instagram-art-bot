@@ -98,7 +98,7 @@ python scripts/studio.py [--port 38145] [--studio-dir data/studio] [--history-pa
 
 ## CI Checks (`.github/workflows/ci.yml`)
 
-Every push/PR to `main` runs on Python 3.10 with `requirements-dev.lock` (`--require-hashes`):
+Every push/PR to `main` runs on Python 3.13 with `requirements-dev.lock` (`--require-hashes`):
 
 ```bash
 ./scripts/compile_requirements.sh

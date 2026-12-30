@@ -67,13 +67,13 @@ def test_r2_workflow_has_only_an_explicit_manual_trigger():
     )
 
 
-def test_r2_workflow_uses_python_310_and_the_hashed_development_lock():
+def test_r2_workflow_uses_python_313_and_the_hashed_development_lock():
     steps = _steps_by_name()
-    setup = steps["Set up Python 3.10"]
+    setup = steps["Set up Python 3.13"]
     install = steps["Install locked development dependencies"]
 
     assert setup["uses"] == "actions/setup-python@v6"
-    assert setup["with"]["python-version"] == "3.10"
+    assert setup["with"]["python-version"] == "3.13"
     assert setup["with"]["cache-dependency-path"] == "requirements-dev.lock"
     assert install["run"] == (
         "python -m pip install --require-hashes -r requirements-dev.lock"

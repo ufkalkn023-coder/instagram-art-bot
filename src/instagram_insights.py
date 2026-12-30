@@ -258,8 +258,8 @@ def _media_from_payload(value: Any) -> InstagramMedia | None:
     try:
         parsed_timestamp = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
     except ValueError:
-        # Meta commonly emits +0000. Python 3.11 accepts it in fromisoformat,
-        # while the production Python 3.10 runtime requires explicit %z parsing.
+        # Meta commonly emits +0000. fromisoformat accepts it from Python 3.11 on;
+        # Python 3.10 requires explicit %z parsing.
         try:
             parsed_timestamp = datetime.strptime(
                 timestamp, "%Y-%m-%dT%H:%M:%S%z"

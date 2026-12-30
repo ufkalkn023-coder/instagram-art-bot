@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-python -c 'import sys; assert sys.version_info[:2] == (3, 10), "lock files must be generated with Python 3.10"'
+python -c 'import sys; assert sys.version_info[:2] == (3, 13), "lock files must be generated with Python 3.13"'
 
 export CUSTOM_COMPILE_COMMAND='./scripts/compile_requirements.sh'
 
