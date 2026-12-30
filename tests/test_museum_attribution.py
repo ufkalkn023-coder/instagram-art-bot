@@ -178,3 +178,16 @@ def test_promote_holds_such_a_work_without_a_verdict(conn) -> None:
     conn.execute("UPDATE normalized_artworks SET artist_name='School of Rembrandt van Rijn'")
     conn.commit()
     assert lp.promote(conn, phases=("museums",), limit=10, probe=lambda url: _OK, sleep=lambda s: None)["promoted"] == 1
+
+
+def test_a_date_in_words_does_not_let_a_copy_through(conn) -> None:
+    """aic_3697: only the missing year held this copy back before a century counted as a date."""
+    _add(conn, "aic_1", "Raphael", {"artist_display": "After Raffaello Sanzio, called Raphael"})
+    _add(conn, "aic_2", "Raphael", {"artist_display": "Raffaello Sanzio, called Raphael"})
+    conn.execute("UPDATE normalized_artworks SET creation_date='18th century'")
+    conn.execute("UPDATE collection_items SET quality_class='needs_verification', reasons_json='[\"date_missing\"]'")
+    conn.commit()
+    _verify(conn)
+    assert _verdicts(conn) == {"aic_1": ("needs_verification", ["attribution_lost:after"]), "aic_2": ("publish_ready", [])}
+    # The class speaks of the metadata, which is complete for both; the verdict carries the lost words.
+    assert set(conn.execute("SELECT quality_class, reasons_json FROM collection_items")) == {("research_ready", "[]")}

@@ -38,16 +38,18 @@ otherwise its images come back as `url_not_allowed`. A host that does not resolv
 `dns_lookup_failed` and retried later, never `broken_image`. Then
 the licence is re-checked, official-record facts are extracted (from the record stored in
 line 1 when possible, otherwise fetched by the existing enrichment code), Wikidata is
-matched by museum ID, and the publish decision is made. A work whose stored maker leaves out what
-the museum says ("After Raphael", "School of Rembrandt") is held, and so is one the museum calls a
-forgery or a reproduction (`src/museum_attribution.py`; `promote` asks the same). Cleveland's
-open-access CSV leaves these words out, so `verify` reads the makers of such a work from the API
-first; when the API does not answer, the work keeps waiting.
+matched by museum ID, and the publish decision is made. Verify judges the date again under the
+current rules, so works collected before a rule change need no correction; a work it already gave
+a verdict is not read again. A work whose stored maker leaves out what the museum says
+("After Raphael", "School of Rembrandt") is held, and so is one the museum calls a forgery or a
+reproduction (`src/museum_attribution.py`; `promote` asks the same). Cleveland's open-access CSV
+leaves these words out, so `verify` reads the makers of such a work from the API first; when the
+API does not answer, the work keeps waiting.
 
 | Result | Condition |
 |---|---|
-| `publish_ready` | image reachable, short edge at least 1080 px, open licence, metadata class `research_ready` |
-| `research_only` | image fine but below 1080 px, or metadata needs verification |
+| `publish_ready` | image reachable, short edge at least 1080 px, open licence, metadata class `research_ready`, and no `publish_ready` work with the same `dedup_key` |
+| `research_only` | image fine but below 1080 px, metadata needs verification, the twin of a `publish_ready` work (`duplicate_of:<id>`), or a Wikidata work (`commons_licence_unchecked`: only the `wikidata` phase of `promote` reads the file licence) |
 | `broken_image` | image URL returns a permanent error (404, 410, wrong type) |
 | unchanged, retried later | a 403 (the work then waits behind every never-tried work), a 429, ten 403s or five network errors in a row (the host is skipped for the rest of the run) or a single network error |
 
@@ -57,13 +59,22 @@ first; when the API does not answer, the work keeps waiting.
 * `needs_verification`: kept for research but never published until a person checks it
   (`promote` skips works whose `verify_status` carries this mark).
   Reasons are stored in `reasons_json`: `artist_id_unresolved` (a numeric id where a name
-  should be), `date_missing`, `photo_date_unknown`, `no_artist_or_culture`,
-  `possible_match:<id>` (same normalized artist and title as another record: never merged
-  automatically; the other record cannot become `publish_ready` either),
-  `date_inconsistent` (a year range that ends before it starts, such as "1945/1902"),
-  `date_is_artist_lifespan` (SMK gives the artist's birth and death years as the date).
+  should be), `date_missing` (blank, "n.d.", "Unknown", or the date of an imitation such as
+  "20th century fake"), `photo_date_unknown` (nothing proves the photograph is from 1950 or
+  earlier), `no_artist_or_culture`, `date_inconsistent` (a year range that runs the wrong way,
+  such as "1945/1902"), `date_is_artist_lifespan` (SMK gives the artist's birth and death years
+  as the date), `marked_without_reason` (marked, but nothing says why).
   `verify` adds, in `verify_reasons_json`: `attribution_lost:<the museum's words>`,
   `attribution_unchecked` (no museum record that could tell) and `not_an_original`.
+* A date the museum states without a year is complete: a century ("late 15th/early 16th
+  century"), an era year ("c. 50 BCE", "1-25 CE") or a period ("late Edo", "Qianlong period").
+  BCE ranges count down ("1523-1028 BCE"). The credit prints the museum's own words
+  (`src/autonomous_gate.py`), and code that needs a CE year reads none from a BCE date
+  (`states_bce` in `src/artwork_metadata.py`).
+* `possible_match:<id>` in `reasons_json` (same normalized artist and title as another record)
+  is a note, not a mark. The two are never merged; they share a `dedup_key`, and `verify` and
+  `promote` let only one work per key become `publish_ready`, the first that passes every other
+  check. The other one stays `research_only` with `duplicate_of:<id>`.
 * Notes that start with `editorial:` (for example `editorial:title_not_english`) are for
   the carousel editor and never block metadata.
 * Rejected records are counted per reason and not stored: `out_of_scope`,

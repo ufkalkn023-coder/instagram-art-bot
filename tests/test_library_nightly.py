@@ -70,8 +70,8 @@ def _waiting(db, n, museum="nga"):
         cid = f"{museum}_{i}"
         conn.execute(
             "INSERT INTO normalized_artworks (artistic_technique_json, subjects_json, work_copyright_status, canonical_id, "
-            "source_object_id, museum_name, museum_code, title, artist_name, image_url, image_license, rights_state, "
-            "archive_tier) VALUES ('[]', '[]', 'public_domain', ?, ?, ?, ?, 'T', 'A', 'https://x', 'CC0-1.0', "
+            "source_object_id, museum_name, museum_code, title, artist_name, creation_date, image_url, image_license, "
+            "rights_state, archive_tier) VALUES ('[]', '[]', 'public_domain', ?, ?, ?, ?, 'T', 'A', '1660', 'https://x', 'CC0-1.0', "
             "'verified_open_usable', 'research_only')", (cid, cid, museum, museum))
         conn.execute("INSERT INTO collection_items (canonical_id, museum_code, stream, run_id, art_type, quality_class, "
                      "collected_at) VALUES (?, ?, 's', 'r0', 'print', 'research_ready', '2026-12-11')", (cid, museum))

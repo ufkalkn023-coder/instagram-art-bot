@@ -44,6 +44,7 @@ from scripts.build_artwork_library import (
 )
 from src import artwork_enrichment as ae
 from src.aic_image_policy import aic_request_headers
+from src.artwork_metadata import is_worded_date, states_bce
 from src.library_collectors import (
     AIC_API_PAGE_SIZE,
     FETCHERS,
@@ -337,6 +338,36 @@ def first_year(text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+DATE_GAPS = frozenset({"photo_date_unknown", "date_missing", "date_inconsistent"})
+_CENTURY_NUMBER = re.compile(r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)\b", re.I)
+
+
+def date_gaps(creation_date: Any, art_type: str | None) -> list[str]:
+    """What is wrong with a museum's date; empty when it states one, in years or as a century, era or period."""
+    text = str(creation_date or "")
+    year = first_year(text)
+    gaps = []
+    if art_type == "photograph" and year is None:
+        # Only a century that ended before HISTORICAL_PHOTO_MAX_YEAR proves a historical photograph.
+        centuries = [int(n) for n in _CENTURY_NUMBER.findall(text)]
+        if not centuries or max(centuries) * 100 > HISTORICAL_PHOTO_MAX_YEAR:
+            gaps.append("photo_date_unknown")
+    if year is None and not is_worded_date(text):
+        gaps.append("date_missing")
+    pair = _YEAR_PAIR.search(text)
+    if pair:
+        first, last = int(pair.group(1)), int(pair.group(2))
+        if (last > first) if states_bce(text[pair.end():]) else (last < first):  # BCE years count down
+            gaps.append("date_inconsistent")
+    return gaps
+
+
+def metadata_gaps(reasons: Iterable[str]) -> list[str]:
+    """The reasons a person has to settle. Editorial notes never block metadata, and a possible twin lacks
+    nothing: the dedup key lets one work of the pair become publish_ready (``publish_ready_keys``)."""
+    return [r for r in reasons if not r.startswith(("editorial:", "possible_match:"))]
+
+
 @dataclass
 class Decision:
     accepted: bool
@@ -365,11 +396,8 @@ def classify_candidate(cand: Candidate) -> Decision:
     if w and h and min(w, h) < MIN_KNOWN_SHORT_EDGE:
         return Decision(False, "rejected:low_resolution", art_type, reasons)
     year = first_year(row.get("creation_date") or "")
-    if art_type == "photograph":
-        if year is None:
-            reasons.append("photo_date_unknown")
-        elif year > HISTORICAL_PHOTO_MAX_YEAR:
-            return Decision(False, "rejected:photo_not_historical", art_type, reasons)
+    if art_type == "photograph" and year is not None and year > HISTORICAL_PHOTO_MAX_YEAR:
+        return Decision(False, "rejected:photo_not_historical", art_type, reasons)
     score = _compute_curator_score(
         title=row["title"], artist_name=row["artist_name"], creation_date=row.get("creation_date") or "",
         artistic_technique_json=row.get("artistic_technique_json") or "", subjects_json=row.get("subjects_json") or "",
@@ -378,11 +406,7 @@ def classify_candidate(cand: Candidate) -> Decision:
     )
     if score < QUALITY_FLOOR:
         return Decision(False, "rejected:low_quality", art_type, reasons, score)
-    if year is None and _extract_century(row.get("creation_date") or "") is None:
-        reasons.append("date_missing")
-    pair = _YEAR_PAIR.search(str(row.get("creation_date") or ""))
-    if pair and int(pair.group(2)) < int(pair.group(1)):
-        reasons.append("date_inconsistent")
+    reasons += date_gaps(row.get("creation_date"), art_type)
     artist_unknown = _is_placeholder(row.get("artist_name"))
     has_culture = any(
         not _is_placeholder(row.get(k))
@@ -390,8 +414,7 @@ def classify_candidate(cand: Candidate) -> Decision:
     )
     if artist_unknown and not has_culture:
         reasons.append("no_artist_or_culture")
-    blocking = [r for r in reasons if not r.startswith("editorial:")]  # editorial notes never block metadata
-    quality = "needs_verification" if blocking else "research_ready"
+    quality = "needs_verification" if metadata_gaps(reasons) else "research_ready"
     return Decision(True, quality, art_type, reasons, score)
 
 
@@ -886,7 +909,6 @@ def _drain_deferred(
                 tag = f"possible_match:{other}"
                 if tag not in decision.reasons:
                     decision.reasons.append(tag)
-                decision.quality_class = "needs_verification"
             t2 = time.perf_counter()
             write_candidate(conn, cand, decision, stream=stream_id, run_id=run_id)
             timing["db_write_s"] += time.perf_counter() - t2
@@ -1108,7 +1130,6 @@ def collect(
                             continue
                         if kind == "possible":
                             decision.reasons.append(f"possible_match:{other}")
-                            decision.quality_class = "needs_verification"
                         t2 = time.perf_counter()
                         write_candidate(conn, cand, decision, stream=s.stream_id, run_id=run_id)
                         timing["db_write_s"] += time.perf_counter() - t2
@@ -1382,6 +1403,7 @@ def select_for_verification(conn: sqlite3.Connection, limit: int, *,
             SELECT c.canonical_id, c.museum_code, c.quality_class, c.art_type, n.image_url, n.image_width,
                    n.image_height, n.image_license, n.rights_state, n.curator_score, n.source_object_id,
                    n.title, n.artist_name, n.creation_date, n.subjects_json, n.classification,
+                   n.dedup_key, c.reasons_json,
                    {_VERIFY_TIER_SQL} AS tier, f.last_403,
                    ROW_NUMBER() OVER (PARTITION BY {_VERIFY_TIER_SQL}, c.museum_code, f.last_403 IS NOT NULL
                                       ORDER BY f.last_403, c.collected_at, c.canonical_id) AS rn
@@ -1392,6 +1414,21 @@ def select_for_verification(conn: sqlite3.Connection, limit: int, *,
     ).fetchall()
     conn.row_factory = None
     return [dict(r) for r in rows]
+
+
+def publish_ready_keys(conn: sqlite3.Connection) -> dict[str, str]:
+    """dedup_key -> the publish_ready work that holds it. Verify and promote let one work per key through."""
+    return dict(conn.execute("SELECT dedup_key, canonical_id FROM normalized_artworks "
+                             "WHERE archive_tier = 'publish_ready' AND COALESCE(dedup_key, '') != ''"))
+
+
+def _current_reasons(row: Mapping[str, Any]) -> list[str]:
+    """The reasons stored at collection, with the date judged again: the backlog was collected under older rules."""
+    stored = json.loads(row["reasons_json"] or "[]")
+    gaps = date_gaps(row["creation_date"], row["art_type"])
+    if row["quality_class"] != "research_ready" and all(r.startswith("editorial:") for r in stored):
+        gaps.append("marked_without_reason")  # nothing says what to settle, so a person still has to look
+    return [r for r in stored if r not in DATE_GAPS or r in gaps] + [g for g in gaps if g not in stored]
 
 
 def museum_record(conn: sqlite3.Connection, cid: str, museum: str) -> Any:
@@ -1436,6 +1473,7 @@ def verify(
     failures: Counter = Counter()
     refusals = HostRefusals()
     done: list[str] = []
+    published = publish_ready_keys(conn)
     status = "completed"
     t0 = time.perf_counter()
     for r in rows:
@@ -1518,16 +1556,19 @@ def verify(
             reasons.append(f"below_{PUBLISH_MIN_SHORT_EDGE}px")
         if r["image_license"] not in OPEN_LICENSES or r["rights_state"] != "verified_open_usable":
             reasons.append("license_not_open")
-        if r["quality_class"] != "research_ready":
+        if r["museum_code"] == "wikidata":
+            reasons.append("commons_licence_unchecked")  # only the wikidata phase of promote reads the file licence
+        twin = published.get(r["dedup_key"] or "")
+        if twin and twin != cid:
+            reasons.append(f"duplicate_of:{twin}")
+        metadata = _current_reasons(r)
+        unsettled = bool(metadata_gaps(metadata))
+        if unsettled:
             reasons.append("metadata_needs_verification")
-        twin = conn.execute("SELECT canonical_id FROM collection_items WHERE reasons_json LIKE ? LIMIT 1",
-                            (f'%"possible_match:{cid}"%',)).fetchone()
-        if twin:
-            reasons.append(f"possible_duplicate_of:{twin[0]}")
         attribution = attribution_gaps(r, record)
         reasons += attribution
         publish = not reasons
-        needs_check = r["quality_class"] != "research_ready" or bool(twin) or bool(attribution)
+        needs_check = bool(unsettled or attribution)
         verdict = "publish_ready" if publish else ("needs_verification" if needs_check else "research_only")
         with conn:
             conn.execute(
@@ -1536,9 +1577,12 @@ def verify(
                 "WHERE canonical_id=? AND canonical_id IN (SELECT canonical_id FROM collection_items)",
                 (w, h, round(w / h, 3) if w and h else None, "publish_ready" if publish else "research_only", cid),
             )
-            conn.execute("UPDATE collection_items SET verify_status=?, verify_reasons_json=?, verified_at=?, "
-                         "verified_short_edge=? WHERE canonical_id=?",
-                         (verdict, json.dumps(reasons), utc_now(), short, cid))
+            conn.execute("UPDATE collection_items SET quality_class=?, reasons_json=?, verify_status=?, "
+                         "verify_reasons_json=?, verified_at=?, verified_short_edge=? WHERE canonical_id=?",
+                         ("needs_verification" if unsettled else "research_ready", json.dumps(metadata), verdict,
+                          json.dumps(reasons), utc_now(), short, cid))
+        if publish and r["dedup_key"]:
+            published[r["dedup_key"]] = cid
         stats[f"verify:{verdict}"] += 1
         done.append(cid)
     timing["image_check_s"] = time.perf_counter() - t0
@@ -1623,8 +1667,6 @@ def renormalize(conn: sqlite3.Connection) -> dict[str, int]:
         item_prev = conn.execute("SELECT reasons_json FROM collection_items WHERE canonical_id=?", (cid,)).fetchone()
         # Dedupe findings come from the collection run, not the record: keep them.
         decision.reasons += [r for r in json.loads(item_prev[0] or "[]") if r.startswith("possible_match:")]
-        if decision.accepted and any(r.startswith("possible_match:") for r in decision.reasons):
-            decision.quality_class = "needs_verification"
         current = conn.execute(f"SELECT {', '.join(_RENORMALIZE_COLS)} FROM normalized_artworks WHERE canonical_id=?",
                                (cid,)).fetchone()
         values = row_values(cand, decision)
@@ -1662,10 +1704,13 @@ def renormalize(conn: sqlite3.Connection) -> dict[str, int]:
                      (decision.art_type, decision.quality_class, json.dumps(decision.reasons), decision.score, cid))
         stats["changed"] += 1
         touched.append(cid)
-    # A row another item names as its possible twin cannot stay publish_ready from an older verdict.
+    # Older verdicts let both works of a pair stay publish_ready: the one named as the twin is checked again.
     twins = [r[0] for r in conn.execute(
-        "SELECT a.canonical_id FROM collection_items a WHERE a.verify_status='publish_ready' AND EXISTS ("
-        "SELECT 1 FROM collection_items b WHERE b.reasons_json LIKE '%\"possible_match:' || a.canonical_id || '\"%')")]
+        "SELECT a.canonical_id FROM collection_items a JOIN normalized_artworks na ON na.canonical_id = a.canonical_id "
+        "WHERE a.verify_status='publish_ready' AND EXISTS (SELECT 1 FROM normalized_artworks nb "
+        "JOIN collection_items b ON b.canonical_id = nb.canonical_id "
+        "WHERE nb.dedup_key = na.dedup_key AND nb.archive_tier='publish_ready' "
+        "AND b.reasons_json LIKE '%\"possible_match:' || a.canonical_id || '\"%')")]
     for cid in twins:
         conn.execute("UPDATE normalized_artworks SET archive_tier='research_only' WHERE canonical_id=?", (cid,))
         conn.execute("UPDATE collection_items SET verify_status=NULL, verify_reasons_json=NULL, verified_at=NULL "
