@@ -5,7 +5,7 @@ GitHub drops most scheduled runs (2026-12-11/12: two of about forty hourly Feed 
 none in the publication window; the 05:00 UTC daily report ran 16 hours late or not at all),
 so this job sends a ``repository_dispatch`` for each workflow whose hour has come:
 
-- "feed-tick" every hour (four six_hourly_utc17 windows a day, owner decision 2026-12-14).
+- "feed-tick" every hour, whatever the approved cadence (one post a day since 2026-12-23).
   The Feed workflow treats it exactly like a schedule run: schedule flag, permit, cadence
   window, spacing and run identity are checked there, so a tick that is not due or has
   nothing ready publishes nothing. Hourly ticks also retry a window whose first run failed

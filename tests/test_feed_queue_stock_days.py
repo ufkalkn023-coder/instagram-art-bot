@@ -93,4 +93,4 @@ def test_production_default_is_the_feed_rate():
     from src.feed_cadence import FEED_POSTS_PER_DAY
     from src.r2_feed_queue import R2PreparedFeedQueue as Queue
     import inspect
-    assert inspect.signature(Queue.stock_status).parameters["posts_per_day"].default == FEED_POSTS_PER_DAY == 4
+    assert inspect.signature(Queue.stock_status).parameters["posts_per_day"].default == FEED_POSTS_PER_DAY == 1

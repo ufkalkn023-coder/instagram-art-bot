@@ -11,11 +11,10 @@ DAILY_ONCE_SPACING = timedelta(hours=12)
 LEGACY_DAILY_ONCE_SPACING = timedelta(hours=20)
 LEGACY_SPACING = timedelta(hours=48)
 SIX_HOUR_SPACING = timedelta(hours=6)
-# Feed posts a day (owner decision 2026-12-14: four, one per six_hourly_utc17 window).
-# Stock days and autopilot refill divide by this; the tick hours (scripts/feed_tick.py,
-# workers/feed-tick) decide which windows get a run. To post three a day, set 3 here and
-# drop one six-hour window from the tick hours and the Feed workflow cron.
-FEED_POSTS_PER_DAY = 4
+# Feed posts a day (owner decision 2026-12-23: one, in the daily_once_utc1717 window; four from
+# 2026-12-14 to 2026-12-18). Stock days and autopilot refill divide by this. It does not set the
+# schedule: that is the approved cadence (scripts/manage_feed_schedule.py), so change both.
+FEED_POSTS_PER_DAY = 1
 
 
 def timestamp(value):
