@@ -24,6 +24,9 @@ WHOLE_PLATE_CROPS = frozenset({"uncropped_plate", "balanced_plate", "vertical_pl
 CLEAN_LAYERING_MODES = frozenset({"clean_plane"})
 # Graphic components drawn across the plate rather than in the margin.
 OVERLAY_COMPONENTS = frozenset({"registration_crosshairs"})
+# Compositions whose headline strips lie over the lower edge of the work (owner decision
+# 2026-12-23). Their labels say "clean_plane", so they are named here.
+STRIP_OVER_WORK_COMPOSITIONS = frozenset({"ac_label_strips", "ac_taped_print"})
 
 # Inner-slide designs that crop the work: bleed crops and detail loupes or strips.
 CROPPING_INNER_DESIGNS = frozenset({"A05", "A06", "B06", "B09", "C10"})
@@ -40,7 +43,12 @@ def contain_only_enabled() -> bool:
 
 
 def composition_is_contain_safe(composition: Any) -> bool:
-    """True for a Cover Lab composition that shows the whole work with nothing over it."""
+    """True for a Cover Lab composition that shows the whole work with nothing over it.
+
+    These are labels; ``tests/cover_lab/test_whole_work_covers.py`` measures the layouts behind them.
+    """
+    if getattr(composition, "id", None) in STRIP_OVER_WORK_COMPOSITIONS:
+        return False
     crop = getattr(composition, "crop_mode", None)
     layering = getattr(composition, "layering_mode", None)
     components = set(getattr(composition, "graphic_components", ()) or ())
@@ -74,6 +82,8 @@ def manifest_contain_violations(manifest: Mapping[str, Any], *, safe_composition
         if safe_composition_ids is not None:
             if composition not in safe_composition_ids:
                 issues.append(f"cover_composition_not_contain_safe:{composition or 'unknown'}")
+        elif composition in STRIP_OVER_WORK_COMPOSITIONS:
+            issues.append(f"cover_composition_not_contain_safe:{composition}")
         elif cover.get("crop_mode") not in WHOLE_PLATE_CROPS:
             issues.append(f"cover_crop_mode:{cover.get('crop_mode') or 'unknown'}")
         if cover.get("qa_passed") is not True:
